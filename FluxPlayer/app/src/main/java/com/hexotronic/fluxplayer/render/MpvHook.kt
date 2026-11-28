@@ -23,6 +23,9 @@ data class HookPass(
  */
 object MpvHook {
 
+    /** Deklarationen lokaler vec2-Variablen (meist Texturkoordinaten) -> highp. */
+    private val HIGHP_VEC2 = Regex("(^|[^\\w.])vec2(\\s+[A-Za-z_]\\w*\\s*[=;,)])")
+
     fun parse(text: String): List<HookPass> {
         val passes = ArrayList<HookPass>()
         var desc = ""
@@ -159,16 +162,24 @@ object MpvHook {
         return Math.round(stack.removeLast()).toInt()
     }
 
-    /** Erzeugt den Fragment-Shader eines Passes (alle Texturen decken denselben Bildausschnitt ab). */
-    fun fragmentSource(pass: HookPass): String {
+    /**
+     * Erzeugt den Fragment-Shader eines Passes (alle Texturen decken denselben Bildausschnitt ab).
+     * [fp16]: Netzrechnung in mediump (doppelt so schnell auf Mali/Adreno); Texturkoordinaten bleiben
+     * highp (gl_FragCoord, Größen, lokale vec2-Variablen), damit auch große Bilder exakt abgetastet werden.
+     */
+    fun fragmentSource(pass: HookPass, fp16: Boolean = true): String {
         val sb = StringBuilder()
         sb.append("#version 300 es\n")
-        sb.append("precision highp float;\nprecision highp int;\nprecision highp sampler2D;\n")
-        sb.append("uniform vec2 uOutSize;\nout vec4 fragColor;\n")
+        if (fp16) {
+            sb.append("precision mediump float;\nprecision highp int;\nprecision mediump sampler2D;\n")
+        } else {
+            sb.append("precision highp float;\nprecision highp int;\nprecision highp sampler2D;\n")
+        }
+        sb.append("uniform highp vec2 uOutSize;\nout vec4 fragColor;\n")
         for (name in pass.binds) {
             sb.append("uniform sampler2D ${name}_raw;\n")
-            sb.append("uniform vec2 ${name}_size;\n")
-            sb.append("uniform vec2 ${name}_pt;\n")
+            sb.append("uniform highp vec2 ${name}_size;\n")
+            sb.append("uniform highp vec2 ${name}_pt;\n")
             sb.append("#define ${name}_pos (gl_FragCoord.xy / uOutSize)\n")
             sb.append("#define ${name}_tex(pos) texture(${name}_raw, (pos))\n")
             sb.append("#define ${name}_texOff(off) ${name}_tex(${name}_pos + ${name}_pt * vec2(off))\n")
@@ -179,7 +190,8 @@ object MpvHook {
             for (suffix in listOf("raw", "size", "pt", "pos", "mul")) sb.append("#define HOOKED_$suffix ${hooked}_$suffix\n")
             sb.append("#define HOOKED_tex(pos) ${hooked}_tex(pos)\n#define HOOKED_texOff(off) ${hooked}_texOff(off)\n")
         }
-        sb.append(pass.body).append('\n')
+        val body = if (fp16) HIGHP_VEC2.replace(pass.body) { m -> m.groupValues[1] + "highp vec2" + m.groupValues[2] } else pass.body
+        sb.append(body).append('\n')
         sb.append("void main() {\n    fragColor = hook();\n}\n")
         return sb.toString()
     }

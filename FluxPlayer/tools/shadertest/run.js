@@ -27,7 +27,9 @@ const scenes = [
   { name: 'Objekt 20/8 Ausgew.', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true, slowmo: true },
 ];
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  if (process.env.EMULATE_PRECISION) args.push('--emulate-shader-precision'); // EMULATE_PRECISION
+  const browser = await chromium.launch({ args });
   const page = await browser.newPage();
   page.on('console', m => console.log('console:', m.text()));
   await page.setContent('<html><body></body></html>');

@@ -6,7 +6,10 @@ import android.opengl.GLSurfaceView
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * GLSurfaceView mit dem Frame-Generierungs-Renderer und der kompletten Gestensteuerung
@@ -35,6 +38,8 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
 
     val renderer = FrameGenRenderer()
     var gestureListener: GestureListener? = null
+    /** Mindestbreite der Randzonen für Android-Gesten in dp (0 = aus). */
+    var edgeMarginDp: Int = 40
 
     private var swipeKind: SwipeKind? = null
     private var multiTouch = false
@@ -72,8 +77,8 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
             val totalDy = e2.y - start.y
             var kind = swipeKind
             if (kind == null) {
-                // Wischen vom oberen/unteren Rand gehört dem System
-                if (start.y < height * 0.06f || start.y > height * 0.96f) return false
+                // Wischen vom Rand gehört Android (Zurück, Benachrichtigungen, Home)
+                if (EdgeGuard.inEdge(start.x, start.y, width, height, edgeZones())) return false
                 kind = when {
                     l.isVideoZoomed() -> SwipeKind.PAN
                     abs(totalDx) > abs(totalDy) -> SwipeKind.SEEK
@@ -126,6 +131,18 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
         renderer.renderRequester = { requestRender() }
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    private fun edgeZones(): IntArray {
+        val density = resources.displayMetrics.density
+        val gesture = try {
+            ViewCompat.getRootWindowInsets(this)
+                ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemGestures())
+                ?.let { intArrayOf(it.left, it.top, it.right, it.bottom) }
+        } catch (_: Exception) {
+            null
+        }
+        return EdgeGuard.zones((edgeMarginDp * density).roundToInt(), (32 * density).roundToInt(), gesture)
     }
 
     fun setContinuous(continuous: Boolean) {

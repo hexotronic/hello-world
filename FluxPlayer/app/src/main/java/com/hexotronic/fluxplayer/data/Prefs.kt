@@ -94,6 +94,10 @@ class Prefs(context: Context) {
     var gestureZoom: Boolean
         get() = sp.getBoolean("g_zoom", true)
         set(v) = putBool("g_zoom", v)
+    /** Randschutz für Android-Gesten in dp (0 = aus). */
+    var edgeGuardDp: Int
+        get() = sp.getInt("edge_guard_dp", 40)
+        set(v) = sp.edit().putInt("edge_guard_dp", v).apply()
     var longPressSpeed: Boolean
         get() = sp.getBoolean("g_long_press", true)
         set(v) = putBool("g_long_press", v)

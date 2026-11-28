@@ -149,6 +149,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var lastUpscaleNote = ""
     private var autoChosen: UpscalerMode = UpscalerMode.EDGE
     private var autoDowngrade = 0
+    private val calibrator = UpscaleCalibrator()
+    private var measureCounter = 0
+    private var worker: GlWorker? = null
+    private var glGen = 0
+    private val pendingAi = AtomicReference<Triple<Int, String, HookUpscaler?>?>(null)
+    private var aiBuilding: String? = null
+    private var reprocessPending = false
+    private val slowWarned = HashSet<String>()
     private var paceWindowStart = 0L
     private var paceFrames = 0
     private var paceMissed = 0
@@ -252,6 +260,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     /** Gibt Surface/SurfaceTexture frei (Activity wird zerstört). */
     fun releaseSurface() {
+        worker?.release()
         surface?.release()
         surfaceTexture?.release()
         surface = null
@@ -297,6 +306,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         } catch (e: Exception) {
             false
         }
+        worker?.release()
+        worker = GlWorker.create()
         activeQuality = effectiveQuality()
         buildMotionPrograms(activeQuality)
         quadVbo = GlUtil.createQuadBuffer()
@@ -335,6 +346,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 activeQuality = q
                 buildMotionPrograms(q)
             }
+            pollPendingAi()
             updateAutoChoice()
             ensureFrameTextures()
             if (flowAllocatedFor != activeQuality) allocateFlowTextures()
@@ -360,6 +372,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         progBlit = 0
         srcTex = 0; srcFbo = 0; srcW = 0; srcH = 0; srcValid = false
         ai = null; aiFor = null; aiFailed = false; floatTargets = null
+        glGen++
+        aiBuilding = null
+        pendingAi.set(null)
         aiOut1Tex = 0; aiOut1Fbo = 0; aiOut1W = 0; aiOut1H = 0
         aiOut2Tex = 0; aiOut2Fbo = 0; aiOut2W = 0; aiOut2H = 0
         appliedMode = null; appliedFactor = null; appliedSharp = -1f
@@ -444,12 +459,49 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         if (!upscalerAuto || upscaler == UpscalerMode.OFF) return
         val src = sourceSize()
+        calibrator.resetIfSizeChanged(src[0], src[1])
         val auto = targetSizeFor(src[0], src[1], UpscaleFactor.AUTO)
-        autoChosen = UpscaleAuto.choose(
-            src[0], src[1], contentFrameRate, playbackSpeed,
-            needsUpscale = auto[0] > src[0], aiSupported = floatTargets == true && !aiFailed,
-            downgrade = autoDowngrade
-        )
+        autoChosen = if (auto[0] <= src[0]) {
+            UpscalerMode.EDGE // keine Vergrößerung nötig – nur Schärfe
+        } else {
+            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed, autoDowngrade)
+        }
+    }
+
+    /**
+     * Zeitbudget pro Videobild fürs Hochrechnen: höchstens 40 % des Bildabstands (max. 12 ms);
+     * mit Frame-Generierung höchstens 60 % eines Display-Refreshs, damit keine Zwischenbilder ausfallen.
+     */
+    private fun upscaleBudgetMs(): Float {
+        val fps = if (contentFrameRate > 1f) contentFrameRate else 30f
+        val interval = 1000f / (fps * max(0.01f, playbackSpeed))
+        var budget = min(0.4f * interval, 12f)
+        if (mode != FrameGenMode.OFF && realtime) budget = min(budget, 0.6f * currentVsyncNs() / 1_000_000f)
+        return max(budget, 2.5f)
+    }
+
+    /** Im Hintergrund kompiliertes Modell übernehmen. */
+    private fun pollPendingAi() {
+        val p = pendingAi.getAndSet(null) ?: return
+        val (gen, source, net) = p
+        if (gen != glGen) return // gehört zu einem alten Kontext – wird mit dessen Worker freigegeben
+        if (source != aiFor) {
+            net?.release()
+            return
+        }
+        aiBuilding = null
+        if (net == null || !net.ok) {
+            net?.release()
+            if (source.startsWith("file:")) {
+                listener?.onRendererError("Eigener Upscaler läuft auf dieser GPU nicht – nutze Kantenadaptiv.")
+            } else {
+                if (!aiFailed) listener?.onRendererError("KI-Upscaler wird von dieser GPU nicht unterstützt – nutze Kantenadaptiv.")
+                aiFailed = true
+            }
+            return
+        }
+        ai = net
+        reprocessPending = true
     }
 
     /** Ruckelt die Anzeige im Automatik-Modus, eine Stufe leichter wählen. */
@@ -460,11 +512,15 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         paceFrames++
         if (dt > nominalVsyncNs * 16 / 10) paceMissed++
-        if (now - paceWindowStart < 2_000_000_000L) return
-        val overloaded = paceFrames > 30 && paceMissed * 8 > paceFrames
-        if (overloaded && now > paceCooldownUntil && autoChosen != UpscaleAuto.LADDER.last()) {
+        val elapsed = now - paceWindowStart
+        if (elapsed < 1_500_000_000L) return
+        // auch bei starkem Einbruch (wenige Bilder im Fenster) erkennen
+        val avgDt = elapsed / max(1, paceFrames)
+        val overloaded = paceFrames >= 3 && (paceMissed * 8 > paceFrames || avgDt > nominalVsyncNs * 2)
+        if (overloaded && now > paceCooldownUntil && autoChosen != UpscalerMode.EDGE) {
+            calibrator.markTooSlow(autoChosen, upscaleBudgetMs())
             autoDowngrade++
-            paceCooldownUntil = now + 4_000_000_000L
+            paceCooldownUntil = now + 3_000_000_000L
             Log.i(TAG, "Automatik: Upscaler wird leichter gewählt (Stufe $autoDowngrade)")
         }
         paceWindowStart = now
@@ -553,7 +609,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private fun applyUpscaleSettingsIfChanged() {
         val eff = effectiveUpscaler()
         val custom = customModelPath
-        if (appliedMode == eff && appliedSharp == sharpness && appliedFactor == upscaleFactor && appliedCustom == custom) return
+        if (!reprocessPending && appliedMode == eff && appliedSharp == sharpness && appliedFactor == upscaleFactor && appliedCustom == custom) return
+        reprocessPending = false
         appliedMode = eff
         appliedCustom = custom
         appliedSharp = sharpness
@@ -732,6 +789,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val upscaling = frameW != srcW || frameH != srcH
         var note = ""
         var done = false
+        val measure = mode != UpscalerMode.OFF && (upscaling || sharp > 0f) &&
+            (calibrator.needsSamples(mode) || ++measureCounter % 90 == 0)
+        if (measure) GLES20.glFinish()
+        val t0 = System.nanoTime()
         if (mode.isAi && upscaling) {
             val net = ensureAi(mode)
             if (net != null) {
@@ -747,7 +808,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 }
                 if (!done) note = "KI-Fehler → Kantenadaptiv"
             } else {
-                note = "KI nicht verfügbar → Kantenadaptiv"
+                note = if (aiBuilding != null) "KI wird geladen…" else "KI nicht verfügbar → Kantenadaptiv"
             }
         }
         if (!done) {
@@ -759,11 +820,35 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 upscalePass(srcTex, frameW, frameH, if (mode == UpscalerMode.BICUBIC) 0 else 1, sharp)
             }
         }
+        if (measure && (done || !mode.isAi || !upscaling)) {
+            GLES20.glFinish()
+            calibrator.record(mode, (System.nanoTime() - t0) / 1_000_000f)
+            // Hinweis bei manueller Wahl eines viel zu schweren Modells (einmal je Modell und Auflösung)
+            val c = calibrator.cost(mode)
+            val b = upscaleBudgetMs()
+            val key = "${mode.name}@${srcW}x$srcH"
+            if (!upscalerAuto && c != null && calibrator.isCalibrated(mode) && c > b * 2f && slowWarned.add(key)) {
+                listener?.onRendererError(
+                    String.format(
+                        java.util.Locale.GERMANY,
+                        "%s braucht auf diesem Gerät %.0f ms pro Bild (Budget %.0f ms) – das ruckelt. " +
+                            "Tipp: Upscaler auf „Automatisch“ stellen.",
+                        mode.label, c, b
+                    )
+                )
+            }
+        }
         lastUpscaleNote = note
+        val budget = upscaleBudgetMs()
+        val cost = if (done || !mode.isAi) calibrator.cost(mode) else null
         upscaleInfo = buildString {
             if (upscalerAuto && mode != UpscalerMode.OFF) append("Automatisch: ${mode.label} · ")
             append("${srcW}×${srcH} → ${frameW}×${frameH}")
             if (frameW != srcW) append(String.format(java.util.Locale.GERMANY, " (×%.2f)", frameW.toFloat() / srcW))
+            if (cost != null) {
+                append(String.format(java.util.Locale.GERMANY, " · %.1f ms/Bild", cost))
+                if (cost > budget) append(String.format(java.util.Locale.GERMANY, " – zu langsam (Budget %.0f ms)", budget))
+            }
             if (note.isNotEmpty()) append(" · ").append(note)
         }
         bindTexture(0, slot.tex)
@@ -823,6 +908,24 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         } catch (e: Exception) {
             null
         } ?: return null
+        // im Hintergrund kompilieren, solange läuft Kantenadaptiv
+        val w = worker
+        if (w != null) {
+            val gen = glGen
+            aiBuilding = source
+            val submitted = w.submit {
+                val built = try {
+                    HookUpscaler(MpvHook.parse(text)) { drawQuad() }
+                } catch (e: Throwable) {
+                    null
+                }
+                GLES20.glFinish()
+                pendingAi.set(Triple(gen, source, built))
+                renderRequester?.invoke()
+            }
+            if (submitted) return null
+            aiBuilding = null
+        }
         val net = try {
             HookUpscaler(MpvHook.parse(text)) { drawQuad() }
         } catch (e: Exception) {

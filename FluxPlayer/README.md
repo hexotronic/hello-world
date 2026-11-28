@@ -51,8 +51,9 @@ flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
 
 **Upscaler** (einmal pro Videobild, nicht pro Display-Refresh)
 - Ein/Aus-Schalter („Upscale“ in der Player-Leiste: Tippen = an/aus, lang drücken = Einstellungen)
-- **Automatisch** (Standard): Modell und Faktor passend zu Auflösung × Bildrate × Tempo und GPU
-  (KI M → KI S → Kantenadaptiv), bei Rucklern schaltet die Automatik selbst eine Stufe herunter;
+- **Automatisch** (Standard): misst die Rechenzeit jedes Modells auf dem Gerät und nimmt das stärkste,
+  das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL; mit Frame-Generierung ≤ 60 % eines
+  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter;
   oder **selbst bestimmen**: Modell und Faktor frei wählen
 - Modelle: *Bikubisch* (Catmull-Rom), *Kantenadaptiv* (glättet Treppen, FSR-artig) und
   **KI S / M / L / VL** sowie **KI M + Entrauschen** – neuronale Upscaler (Anime4K CNN x2 von bloc97, MIT-Lizenz, siehe
@@ -72,7 +73,7 @@ flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
 - Pinch-Zoom 25 %–1000 % um den Fingerpunkt, Verschieben mit einem oder zwei Fingern
 - Seitenverhältnis: Einpassen, Füllen, Strecken, Original 1:1, 16:9, 4:3, 21:9, 1.85:1, 2.35:1, 1:1
 
-**Gesten**: Wischen horizontal = Spulen, links vertikal = Helligkeit, rechts vertikal = Lautstärke,
+**Gesten** (Randzonen bleiben für Android-Gesten frei, einstellbar): Wischen horizontal = Spulen, links vertikal = Helligkeit, rechts vertikal = Lautstärke,
 Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
 
 ## Installation

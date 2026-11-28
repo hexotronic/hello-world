@@ -67,6 +67,7 @@ fun SettingsScreen() {
     var gDouble by remember { mutableStateOf(p.gestureDoubleTap) }
     var gZoom by remember { mutableStateOf(p.gestureZoom) }
     var gLong by remember { mutableStateOf(p.longPressSpeed) }
+    var edge by remember { mutableStateOf(p.edgeGuardDp) }
     var boost by remember { mutableStateOf(p.volumeBoost) }
     var subScale by remember { mutableStateOf(p.subtitleScale) }
     var subBg by remember { mutableStateOf(p.subtitleBackground) }
@@ -98,7 +99,7 @@ fun SettingsScreen() {
         if (upOn) {
             SwitchSetting(
                 "Automatisch wählen",
-                if (upAuto) "Player wählt Modell und Faktor passend zu Video und Gerät, schaltet bei Rucklern herunter"
+                if (upAuto) "Misst die Rechenzeit auf deinem Gerät und nimmt das stärkste Modell, das flüssig läuft"
                 else "Aus – Modell und Faktor selbst bestimmen",
                 upAuto
             ) { upAuto = it; p.upscalerAuto = it }
@@ -147,6 +148,13 @@ fun SettingsScreen() {
 
         Section("Gesten")
         SwitchSetting("Wischen zum Spulen", "Horizontal wischen", gSeek) { gSeek = it; p.gestureSeek = it }
+        ChoiceSetting(
+            "Ränder für Android-Gesten freihalten",
+            edge,
+            listOf(0, 24, 40, 64),
+            { if (it == 0) "Aus" else if (it == 24) "Schmal (24 dp)" else if (it == 40) "Normal (40 dp)" else "Breit (64 dp)" },
+            { if (it == 0) "Wischen funktioniert bis zum Rand" else "Wischer, die am Rand beginnen, spulen nicht – für Zurück-Geste, Benachrichtigungen und Home" }
+        ) { edge = it; p.edgeGuardDp = it }
         SwitchSetting("Helligkeit", "Links vertikal wischen", gBright) { gBright = it; p.gestureBrightness = it }
         SwitchSetting("Lautstärke", "Rechts vertikal wischen", gVol) { gVol = it; p.gestureVolume = it }
         SwitchSetting("Lautstärke-Boost bis 200 %", "Über das Maximum hinaus wischen", boost) { boost = it; p.volumeBoost = it }

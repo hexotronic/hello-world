@@ -417,8 +417,10 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
         }
         if (ui.upscalerAuto) {
             Text(
-                "Der Player wählt Modell und Faktor selbst: bis zur Displayauflösung, je nach Videoauflösung, " +
-                    "Bildrate und GPU (KI M → KI S → Kantenadaptiv). Ruckelt es, schaltet er automatisch eine Stufe herunter.",
+                "Der Player misst auf deinem Gerät, wie lange jedes Modell pro Bild braucht, und nimmt das stärkste, " +
+                    "das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL). Mit Frame-Generierung auf einem " +
+                    "120-Hz-Display ist das Budget klein (≈ 5 ms) – auf Mittelklasse-Handys bleibt es dann oft bei Kantenadaptiv. " +
+                    "Ruckelt es trotzdem, schaltet er selbst herunter.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)

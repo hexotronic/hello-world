@@ -240,6 +240,7 @@ class PlayerActivity : ComponentActivity(),
 
         glView = VideoSurfaceView(this)
         glView.gestureListener = this
+        glView.edgeMarginDp = prefs.edgeGuardDp
         glView.renderer.listener = this
         subtitleView = SubtitleView(this)
         val overlay = ComposeView(this).apply {
