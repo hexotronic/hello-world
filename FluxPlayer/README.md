@@ -73,6 +73,17 @@ flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
 
 **Zoom & Bild**
 - Pinch-Zoom 25 %–1000 % um den Fingerpunkt, Verschieben mit einem oder zwei Fingern
+- **Zoom-Ausschnitt hochrechnen** (Standard an): beim Hineinzoomen wird nur der sichtbare Teil
+  (+12 % Rand, damit Verschieben keine Neuberechnung braucht) bis 8× auf Bildschirmschärfe hochgerechnet –
+  vorher wurde das ganze Bild hochgerechnet und der Ausschnitt nur bilinear vergrößert. Die KI bekommt nur
+  den Ausschnitt (bei 4× Zoom ≈ 1/10 der Pixel), Frame-Generierung läuft weiter auf dem Ausschnitt.
+  Gemessen (2× Zoom, Video in Bildschirmauflösung, PSNR gegen Original): Bikubisch +2,3 dB,
+  Kantenadaptiv +3,1 dB; Foto mit KI VL +0,9 dB. Schnappschüsse im Zoom speichern genau den sichtbaren Bereich.
+- **Downscaler** (Ressourcen sparen): Render-Auflösung 100 / 85 / 75 / 66 / 50 % – Frame-Generierung und
+  Upscaler rechnen auf weniger Pixeln, Android skaliert per Hardware hoch (Bedienelemente und Untertitel
+  bleiben scharf). „Auf Anzeigegröße verkleinern“ (Standard an) verkleinert Videos, die größer sind als
+  ihre Anzeige (Hochformat, Bild-in-Bild, 4K), vorab in 1,25er-Stufen – beim Hineinzoomen wird automatisch
+  wieder die volle Auflösung genutzt
 - Seitenverhältnis: Einpassen, Füllen, Strecken, Original 1:1, 16:9, 4:3, 21:9, 1.85:1, 2.35:1, 1:1
 
 **Gesten** (Randzonen bleiben für Android-Gesten frei, einstellbar): Wischen horizontal = Spulen, links vertikal = Helligkeit, rechts vertikal = Lautstärke,

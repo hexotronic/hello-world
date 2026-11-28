@@ -44,6 +44,18 @@ class Prefs(context: Context) {
     var sharpness: Float
         get() = sp.getFloat("sharpness", 0.3f)
         set(v) = sp.edit().putFloat("sharpness", v).apply()
+    /** Beim Zoomen nur den sichtbaren Ausschnitt hochrechnen (bis 8x). */
+    var zoomUpscale: Boolean
+        get() = sp.getBoolean("zoom_upscale", true)
+        set(v) = putBool("zoom_upscale", v)
+    /** Downscaler: Render-Auflösung in Prozent der Bildschirmauflösung. */
+    var renderScale: Int
+        get() = sp.getInt("render_scale", 100)
+        set(v) = sp.edit().putInt("render_scale", v).apply()
+    /** Videos, die größer sind als ihre Anzeige, vorab auf Anzeigegröße verkleinern. */
+    var downscaleToDisplay: Boolean
+        get() = sp.getBoolean("downscale_display", true)
+        set(v) = putBool("downscale_display", v)
     var frameGenFps: FrameGenFps
         get() = if (sp.contains("fg_fps")) enumValue("fg_fps", FrameGenFps.MAX)
         else if (highRefreshRate) FrameGenFps.MAX else FrameGenFps.SYSTEM

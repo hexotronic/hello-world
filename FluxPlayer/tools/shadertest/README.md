@@ -11,3 +11,6 @@ cd FluxPlayer
 node tools/shadertest/run.js app/build/shaders > /tmp/result.json   # benötigt playwright
 python3 tools/shadertest/summarize.py /tmp/result.json
 ```
+
+Abschnitt `roi` im Ergebnis: Zoom-Ausschnitt-Upscaling (2× Zoom) – „alt“ = ganzes Bild hochrechnen und
+vergrößern, „neu“ = nur den Ausschnitt hochrechnen; `cropMaxDiff` prüft, dass das 1:1-Ausschneiden verlustfrei ist.

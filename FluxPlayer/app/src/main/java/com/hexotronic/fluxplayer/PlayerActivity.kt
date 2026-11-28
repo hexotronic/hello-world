@@ -256,6 +256,7 @@ class PlayerActivity : ComponentActivity(),
         setContentView(root)
         glView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             zoom.setViewSize(v.width.toFloat(), v.height.toFloat())
+            applyRenderScale()
             applyZoom()
         }
 
@@ -410,6 +411,9 @@ class PlayerActivity : ComponentActivity(),
         ui.upscaleFactor = prefs.upscaleFactor
         ui.upscalerEnabled = prefs.upscalerEnabled
         ui.upscalerAuto = prefs.upscalerAuto
+        ui.zoomUpscale = prefs.zoomUpscale
+        ui.renderScale = prefs.renderScale
+        ui.downscaleToDisplay = prefs.downscaleToDisplay
         ui.showStats = prefs.showStats
         ui.backgroundPlayback = prefs.backgroundPlayback
         ui.orientation = prefs.orientation
@@ -425,6 +429,9 @@ class PlayerActivity : ComponentActivity(),
         r.slowMoBoost = ui.slowMoBoost
         r.upscaler = if (ui.upscalerEnabled) ui.upscaler else UpscalerMode.OFF
         r.upscalerAuto = ui.upscalerAuto
+        r.zoomUpscale = ui.zoomUpscale
+        r.downscaleToDisplay = ui.downscaleToDisplay
+        applyRenderScale()
         r.sharpness = ui.sharpness
         r.upscaleFactor = ui.upscaleFactor
         val appAssets = applicationContext.assets
@@ -1431,6 +1438,49 @@ class PlayerActivity : ComponentActivity(),
         prefs.upscaler = mode
         if (ui.upscalerEnabled) glView.renderer.upscaler = mode
         glView.requestRender()
+    }
+
+    override fun setZoomUpscale(enabled: Boolean) {
+        ui.zoomUpscale = enabled
+        prefs.zoomUpscale = enabled
+        glView.renderer.zoomUpscale = enabled
+        glView.requestRender()
+    }
+
+    override fun setRenderScale(percent: Int) {
+        ui.renderScale = percent
+        prefs.renderScale = percent
+        applyRenderScale()
+        glView.requestRender()
+    }
+
+    override fun setDownscaleToDisplay(enabled: Boolean) {
+        ui.downscaleToDisplay = enabled
+        prefs.downscaleToDisplay = enabled
+        glView.renderer.downscaleToDisplay = enabled
+        glView.requestRender()
+    }
+
+    private var fixedSurface: Pair<Int, Int>? = null
+
+    /** Downscaler: kleinere Render-Fläche, die Android beim Anzeigen hochskaliert (Hardware-Scaler). */
+    private fun applyRenderScale() {
+        val w = glView.width
+        val h = glView.height
+        if (w <= 0 || h <= 0) return
+        val s = ui.renderScale.coerceIn(25, 100) / 100f
+        if (s >= 0.999f) {
+            if (fixedSurface != null) {
+                glView.holder.setSizeFromLayout()
+                fixedSurface = null
+            }
+            return
+        }
+        val size = Pair(maxOf(16, Math.round(w * s)), maxOf(16, Math.round(h * s)))
+        if (size != fixedSurface) {
+            glView.holder.setFixedSize(size.first, size.second)
+            fixedSurface = size
+        }
     }
 
     override fun setUpscalerEnabled(enabled: Boolean) {

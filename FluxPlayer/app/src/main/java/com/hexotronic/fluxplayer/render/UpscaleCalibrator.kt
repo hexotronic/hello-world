@@ -4,7 +4,8 @@ import com.hexotronic.fluxplayer.data.UpscalerMode
 import kotlin.math.max
 
 /**
- * Automatische Upscaler-Wahl auf Basis gemessener Rechenzeiten auf dem Gerät:
+ * Automatische Upscaler-Wahl auf Basis gemessener Rechenzeiten auf dem Gerät (gespeichert als ms pro Megapixel,
+ * damit Messungen auch bei wechselnder Ausschnittgröße – z. B. beim Zoomen – gültig bleiben):
  * Es wird vom leichtesten zum schwersten Modell probiert und das stärkste gewählt,
  * dessen Zeit pro Videobild ins Budget passt. Schwerere Modelle werden nur probiert,
  * wenn das nächstleichtere genug Luft lässt (vermeidet Ruckler auf schwachen GPUs).
@@ -31,34 +32,38 @@ class UpscaleCalibrator {
         }
     }
 
-    fun cost(mode: UpscalerMode): Float? = costs[mode]
+    /** Geschätzte Zeit in ms für [megapixels]. */
+    fun cost(mode: UpscalerMode, megapixels: Float = 1f): Float? = costs[mode]?.let { it * megapixels }
 
     fun isCalibrated(mode: UpscalerMode): Boolean = (samples[mode] ?: 0) >= SAMPLES_NEEDED
 
     fun needsSamples(mode: UpscalerMode): Boolean = !isCalibrated(mode)
 
-    fun record(mode: UpscalerMode, ms: Float) {
+    /** [megapixels] = Arbeitsgröße (Eingabe bei KI, Ausgabe bei klassischen Verfahren). */
+    fun record(mode: UpscalerMode, ms: Float, megapixels: Float = 1f) {
         val n = samples[mode] ?: 0
         samples[mode] = n + 1
         if (n == 0) return
+        val perMp = ms / max(0.01f, megapixels)
         val old = costs[mode]
-        costs[mode] = if (old == null) ms else old * 0.7f + ms * 0.3f
+        costs[mode] = if (old == null) perMp else old * 0.7f + perMp * 0.3f
     }
 
     /** Modell als zu langsam markieren (z. B. nach Rucklern), ohne weitere Probe. */
-    fun markTooSlow(mode: UpscalerMode, budgetMs: Float) {
+    fun markTooSlow(mode: UpscalerMode, budgetMs: Float, megapixels: Float = 1f) {
         samples[mode] = SAMPLES_NEEDED
-        costs[mode] = max(costs[mode] ?: 0f, budgetMs * 2f)
+        costs[mode] = max(costs[mode] ?: 0f, budgetMs * 2f / max(0.01f, megapixels))
     }
 
-    fun choose(budgetMs: Float, aiSupported: Boolean, downgrade: Int): UpscalerMode {
+    /** [aiMegapixels] = Eingabegröße der KI (Quelle bzw. Zoom-Ausschnitt). */
+    fun choose(budgetMs: Float, aiSupported: Boolean, downgrade: Int, aiMegapixels: Float = 1f): UpscalerMode {
         var best = UpscalerMode.EDGE
         for (m in LADDER.drop(1)) {
             if (!aiSupported) break
-            val c = costs[m]
+            val c = costs[m]?.let { it * aiMegapixels }
             if (c == null || !isCalibrated(m)) {
                 if (downgrade > 0) break
-                val prevCost = costs[best] ?: 0f
+                val prevCost = if (best == UpscalerMode.EDGE) 0f else (costs[best] ?: 0f) * aiMegapixels
                 val growth = if (m == UpscalerMode.AI_VL) 3.5f else if (m == UpscalerMode.AI_M) 2.2f else 1f
                 if (best != UpscalerMode.EDGE && prevCost * growth > budgetMs * 1.2f) break
                 return m // probieren

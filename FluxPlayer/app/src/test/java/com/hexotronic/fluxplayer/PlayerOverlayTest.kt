@@ -73,6 +73,9 @@ class PlayerOverlayTest {
         override fun setUpscaleFactor(factor: UpscaleFactor) {}
         override fun setUpscalerEnabled(enabled: Boolean) {}
         override fun setUpscalerAuto(auto: Boolean) {}
+        override fun setZoomUpscale(enabled: Boolean) {}
+        override fun setRenderScale(percent: Int) {}
+        override fun setDownscaleToDisplay(enabled: Boolean) {}
         override fun loadCustomUpscaler() {}
         override fun selectCustomUpscaler(name: String) {}
         override fun deleteCustomUpscaler(name: String) {}
@@ -140,6 +143,8 @@ class PlayerOverlayTest {
             assertTrue(rule.onAllNodesWithText("Selbst bestimmen").fetchSemanticsNodes().isNotEmpty())
             val manualVisible = rule.onAllNodesWithText("Hochrechnen auf").fetchSemanticsNodes().isNotEmpty()
             assertTrue("Manuelle Optionen nur bei „Selbst bestimmen“", manualVisible == !auto)
+            assertTrue(rule.onAllNodesWithText("Zoom-Ausschnitt hochrechnen").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(rule.onAllNodesWithText("75 %").fetchSemanticsNodes().isNotEmpty())
         }
         rule.runOnIdle {
             ui.dialog = null

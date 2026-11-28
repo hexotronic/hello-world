@@ -27,6 +27,7 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Laufzeit-Statistik für das Overlay. */
 data class RenderStats(
@@ -85,6 +86,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var upscaleFactor: UpscaleFactor = UpscaleFactor.AUTO
     /** Modell und Faktor automatisch wählen (mit Herunterschalten bei Rucklern). */
     @Volatile var upscalerAuto: Boolean = false
+    /** Beim Zoomen nur den sichtbaren Ausschnitt hochrechnen. */
+    @Volatile var zoomUpscale: Boolean = true
+    /** Videos, die größer sind als ihre Anzeige, vorab verkleinern (spart Rechenleistung). */
+    @Volatile var downscaleToDisplay: Boolean = true
     @Volatile private var resetAutoDowngrade = false
     /** Lädt Modell-Dateien: „upscalers/…“ aus den Assets, „file:…“ aus dem Dateisystem. */
     @Volatile var assetLoader: ((String) -> String?)? = null
@@ -131,6 +136,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var srcW = 0
     private var srcH = 0
     private var srcValid = false
+    private var srcVideoW = 0
+    private var srcVideoH = 0
     private var srcTs = 0L
     private var meLodOffset = 0
 
@@ -151,6 +158,15 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var appliedSharp = -1f
     private var appliedFactor: UpscaleFactor? = null
     private var appliedCustom: String? = null
+    private var appliedRoi: FloatArray = ZoomRoi.FULL
+    /** Aktueller Zoom-Ausschnitt für neue Bilder (Video-UV). */
+    private var roi: FloatArray = ZoomRoi.FULL
+    /** Arbeitsgröße der letzten Hochrechnung (für die Ruckel-Erkennung der Automatik). */
+    private var lastWorkMp = 1f
+    private var roiTex = 0
+    private var roiFbo = 0
+    private var roiW = 0
+    private var roiH = 0
     private var lastUpscaleNote = ""
     private var autoChosen: UpscalerMode = UpscalerMode.EDGE
     private var autoDowngrade = 0
@@ -186,6 +202,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         var cutTex = 0
         var cutFbo = 0
         var cutValid = false
+        var roi: FloatArray = ZoomRoi.FULL
         var valid = false
         var flowValid = false
         var linked = false
@@ -355,6 +372,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 buildMotionPrograms(q)
             }
             pollPendingAi()
+            updateRoi()
             updateAutoChoice()
             ensureFrameTextures()
             if (flowAllocatedFor != activeQuality) allocateFlowTextures()
@@ -385,6 +403,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         aiBuilding = null
         pendingAi.set(null)
         aiOut1Tex = 0; aiOut1Fbo = 0; aiOut1W = 0; aiOut1H = 0
+        roiTex = 0; roiFbo = 0; roiW = 0; roiH = 0
         aiOut2Tex = 0; aiOut2Fbo = 0; aiOut2W = 0; aiOut2H = 0
         appliedMode = null; appliedFactor = null; appliedSharp = -1f
         motionSupported = false
@@ -454,7 +473,24 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         else -> upscaler
     }
 
+    /** Arbeitsgröße des Quellbilds: wie [baseSourceSize], ggf. auf die Anzeigegröße verkleinert (1,25er-Stufen). */
     private fun sourceSize(): IntArray {
+        val base = baseSourceSize()
+        if (!downscaleToDisplay || !ZoomRoi.isFull(roi)) return base
+        val r = displayRect
+        val onW = (r[2] - r[0]) * surfW
+        val onH = (r[3] - r[1]) * surfH
+        if (onW < 8f || onH < 8f) return base
+        val ratio = min(base[0] / onW, base[1] / onH)
+        if (ratio < DOWNSCALE_STEP) return base
+        val k = kotlin.math.floor(ln(ratio.toDouble()) / ln(DOWNSCALE_STEP.toDouble())).toInt().coerceIn(0, 8)
+        if (k == 0) return base
+        val s = Math.pow(DOWNSCALE_STEP.toDouble(), -k.toDouble()).toFloat()
+        return intArrayOf(max(16, (base[0] * s).roundToInt()), max(16, (base[1] * s).roundToInt()))
+    }
+
+    /** Volle Quellgröße (höchstens [MAX_FRAME_DIM]). */
+    private fun baseSourceSize(): IntArray {
         var vw = videoWidth
         var vh = videoHeight
         if (vw <= 0 || vh <= 0) {
@@ -464,6 +500,13 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         return intArrayOf(max(2, (vw * scale).roundToInt()), max(2, (vh * scale).roundToInt()))
     }
 
+    private fun updateRoi() {
+        val src = baseSourceSize()
+        roi = if (zoomUpscale && upscaler != UpscalerMode.OFF && progUpscale != 0) {
+            ZoomRoi.update(roi, displayRect, src[0], src[1])
+        } else ZoomRoi.FULL
+    }
+
     private fun updateAutoChoice() {
         if (resetAutoDowngrade) {
             resetAutoDowngrade = false
@@ -471,12 +514,16 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         if (!upscalerAuto || upscaler == UpscalerMode.OFF) return
         val src = sourceSize()
-        calibrator.resetIfSizeChanged(src[0], src[1])
-        val auto = targetSizeFor(src[0], src[1], UpscaleFactor.AUTO)
-        autoChosen = if (auto[0] <= src[0]) {
+        // Kosten sind pro Megapixel gespeichert – nur bei neuem Video neu messen, nicht bei Zoom/Downscaler
+        calibrator.resetIfSizeChanged(videoWidth, videoHeight)
+        val full = ZoomRoi.isFull(roi)
+        val needs = if (full) targetSizeFor(src[0], src[1], UpscaleFactor.AUTO)[0] > src[0] else true
+        val rs = ZoomRoi.sourceSize(roi, src[0], src[1])
+        autoChosen = if (!needs) {
             UpscalerMode.EDGE // keine Vergrößerung nötig – nur Schärfe
         } else {
-            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed, autoDowngrade)
+            val target = targetSize(src[0], src[1])
+            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed, autoDowngrade, aiWorkMp(rs, target[0]))
         }
     }
 
@@ -530,7 +577,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val avgDt = elapsed / max(1, paceFrames)
         val overloaded = paceFrames >= 3 && (paceMissed * 8 > paceFrames || avgDt > nominalVsyncNs * 2)
         if (overloaded && now > paceCooldownUntil && autoChosen != UpscalerMode.EDGE) {
-            calibrator.markTooSlow(autoChosen, upscaleBudgetMs())
+            calibrator.markTooSlow(autoChosen, upscaleBudgetMs(), lastWorkMp)
             autoDowngrade++
             paceCooldownUntil = now + 3_000_000_000L
             Log.i(TAG, "Automatik: Upscaler wird leichter gewählt (Stufe $autoDowngrade)")
@@ -542,7 +589,22 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun targetSize(sw: Int, sh: Int): IntArray {
         if (effectiveUpscaler() == UpscalerMode.OFF) return intArrayOf(sw, sh)
-        return targetSizeFor(sw, sh, if (upscalerAuto) UpscaleFactor.AUTO else upscaleFactor)
+        val factor = if (upscalerAuto) UpscaleFactor.AUTO else upscaleFactor
+        if (ZoomRoi.isFull(roi)) return targetSizeFor(sw, sh, factor)
+        // Zoom: nur der Ausschnitt in fester Größe nach dem Bildschirm (Ausschnitt ≈ 1,25x Bildschirm wegen Rand),
+        // damit Zoomen und Verschieben keine Texturen neu anlegt.
+        val rs = ZoomRoi.sourceSize(roi, sw, sh)
+        var tw = min((surfW * ROI_SCREEN_SCALE).roundToInt(), MAX_UPSCALED_DIM)
+        var th = min((surfH * ROI_SCREEN_SCALE).roundToInt(), MAX_UPSCALED_DIM)
+        val cap = if (factor == UpscaleFactor.AUTO) MAX_ROI_FACTOR else factor.factor
+        // höchstens cap-fach vergrößern – in festen 1,25er-Stufen kleiner
+        var steps = 0
+        while (steps < 16 && sqrt(tw.toFloat() * th / (rs[0].toFloat() * rs[1])) > cap * 1.001f) {
+            tw = max(8, (tw / 1.25f).roundToInt())
+            th = max(8, (th / 1.25f).roundToInt())
+            steps++
+        }
+        return intArrayOf(tw, th)
     }
 
     private fun targetSizeFor(sw: Int, sh: Int, factor: UpscaleFactor): IntArray {
@@ -571,12 +633,20 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val sw = srcSize[0]
         val sh = srcSize[1]
         if (sw != srcW || sh != srcH || srcTex == 0) {
+            // gleiches Video, nur andere Arbeitsgröße (Zoom/Downscaler): letztes Bild aus der Videotextur übernehmen
+            val restore = srcValid && srcTex != 0 && oesTex != 0 && srcVideoW == videoWidth && srcVideoH == videoHeight
             GlUtil.deleteFramebuffer(srcFbo); GlUtil.deleteTexture(srcTex)
             srcTex = GlUtil.createStorageTexture(sw, sh, 1, mipmapped = false, linear = true)
             srcFbo = GlUtil.createFramebuffer(srcTex)
             srcW = sw
             srcH = sh
             srcValid = false
+            srcVideoW = videoWidth
+            srcVideoH = videoHeight
+            if (restore) {
+                copyOesToSource()
+                srcValid = true
+            }
             ai?.releaseTargets()
         }
         val target = targetSize(sw, sh)
@@ -595,7 +665,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         frameH = h
         frameLevels = levelsFor(max(w, h))
         // Bewegungsschätzung auf derselben absoluten Auflösung wie ohne Upscaling
-        val ratio = frameW.toFloat() / srcW
+        val ratio = frameW.toFloat() / ZoomRoi.sourceSize(roi, srcW, srcH)[0]
         meLodOffset = kotlin.math.floor(ln(ratio.toDouble()) / ln(2.0) + 0.25).toInt().coerceAtLeast(0)
         // Szenenschnitt-Vergleich auf einer Stufe mit ca. 48–96 px Breite
         cutLod = 0
@@ -625,14 +695,19 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         appliedMode = effectiveUpscaler()
         appliedSharp = sharpness
         appliedFactor = upscaleFactor
+        appliedRoi = roi.copyOf()
     }
 
     /** Geänderte Upscaler-Einstellungen sofort auf das aktuelle Bild anwenden (auch in der Pause). */
     private fun applyUpscaleSettingsIfChanged() {
         val eff = effectiveUpscaler()
         val custom = customModelPath
-        if (!reprocessPending && appliedMode == eff && appliedSharp == sharpness && appliedFactor == upscaleFactor && appliedCustom == custom) return
+        val roiChanged = !appliedRoi.contentEquals(roi)
+        if (!reprocessPending && !roiChanged && appliedMode == eff && appliedSharp == sharpness &&
+            appliedFactor == upscaleFactor && appliedCustom == custom
+        ) return
         reprocessPending = false
+        appliedRoi = roi.copyOf()
         appliedMode = eff
         appliedCustom = custom
         appliedSharp = sharpness
@@ -642,6 +717,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             processInto(last)
             last.flowValid = false
             last.bwdValid = false
+            if (roiChanged) {
+                last.linked = false
+                last.cutValid = false
+            }
         }
     }
 
@@ -749,6 +828,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 linked = false
             }
         }
+        if (prev != null && !prev.roi.contentEquals(roi)) linked = false
         val slot = pickSlot(prev)
         copyOesToSource()
         srcValid = true
@@ -808,7 +888,13 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private fun processInto(slot: Slot) {
         val mode = effectiveUpscaler()
         val sharp = sharpness.coerceIn(0f, 1f)
-        val upscaling = frameW != srcW || frameH != srcH
+        val sroi = roi.copyOf()
+        slot.roi = sroi
+        val fullRoi = ZoomRoi.isFull(sroi)
+        val rs = ZoomRoi.sourceSize(sroi, srcW, srcH)
+        val upscaling = !fullRoi || frameW != srcW || frameH != srcH
+        val workMp = if (mode.isAi) aiWorkMp(rs, frameW) else frameW * frameH / 1e6f
+        lastWorkMp = workMp
         var note = ""
         var done = false
         val measure = mode != UpscalerMode.OFF && (upscaling || sharp > 0f) &&
@@ -819,7 +905,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             val net = ensureAi(mode)
             if (net != null) {
                 done = try {
-                    runAi(net, slot, sharp)
+                    runAi(net, slot, sharp, sroi)
                     true
                 } catch (e: Exception) {
                     Log.w(TAG, "KI-Upscaler-Lauf fehlgeschlagen", e)
@@ -839,14 +925,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             } else {
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, slot.fbo)
                 GLES20.glViewport(0, 0, frameW, frameH)
-                upscalePass(srcTex, frameW, frameH, if (mode == UpscalerMode.BICUBIC) 0 else 1, sharp)
+                upscalePass(srcTex, frameW, frameH, if (mode == UpscalerMode.BICUBIC) 0 else 1, sharp, sroi)
             }
         }
         if (measure && (done || !mode.isAi || !upscaling)) {
             GLES20.glFinish()
-            calibrator.record(mode, (System.nanoTime() - t0) / 1_000_000f)
+            calibrator.record(mode, (System.nanoTime() - t0) / 1_000_000f, workMp)
             // Hinweis bei manueller Wahl eines viel zu schweren Modells (einmal je Modell und Auflösung)
-            val c = calibrator.cost(mode)
+            val c = calibrator.cost(mode, workMp)
             val b = upscaleBudgetMs()
             val key = "${mode.name}@${srcW}x$srcH"
             if (!upscalerAuto && c != null && calibrator.isCalibrated(mode) && c > b * 2f && slowWarned.add(key)) {
@@ -862,11 +948,12 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         lastUpscaleNote = note
         val budget = upscaleBudgetMs()
-        val cost = if (done || !mode.isAi) calibrator.cost(mode) else null
+        val cost = if (done || !mode.isAi) calibrator.cost(mode, workMp) else null
         upscaleInfo = buildString {
             if (upscalerAuto && mode != UpscalerMode.OFF) append("Automatisch: ${mode.label} · ")
-            append("${srcW}×${srcH} → ${frameW}×${frameH}")
-            if (frameW != srcW) append(String.format(java.util.Locale.GERMANY, " (×%.2f)", frameW.toFloat() / srcW))
+            if (!fullRoi) append("Zoom-Ausschnitt ")
+            append("${rs[0]}×${rs[1]} → ${frameW}×${frameH}")
+            if (frameW != rs[0]) append(String.format(java.util.Locale.GERMANY, " (×%.2f)", frameW.toFloat() / rs[0]))
             if (cost != null) {
                 append(String.format(java.util.Locale.GERMANY, " · %.1f ms/Bild", cost))
                 if (cost > budget) append(String.format(java.util.Locale.GERMANY, " – zu langsam (Budget %.0f ms)", budget))
@@ -877,15 +964,41 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GLES30.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
     }
 
-    private fun runAi(net: HookUpscaler, slot: Slot, sharp: Float) {
-        val o1 = net.outputSize(srcW, srcH)
+    /** KI-Arbeit in Megapixeln Eingabe: ein 2x-Durchgang, oder zwei (zweiter auf 4-facher Fläche) für größere Ziele. */
+    private fun aiWorkMp(input: IntArray, targetW: Int): Float {
+        val mp = input[0] * input[1] / 1e6f
+        val twoPasses = targetW > input[0] * 2 * 1.15f && max(input[0], input[1]) * 4 <= MAX_AI_DIM
+        return if (twoPasses) mp * 5f else mp
+    }
+
+    private fun runAi(net: HookUpscaler, slot: Slot, sharp: Float, sroi: FloatArray) {
+        var input = srcTex
+        var iw = srcW
+        var ih = srcH
+        if (!ZoomRoi.isFull(sroi)) {
+            // nur den sichtbaren Ausschnitt durch das Netz schicken (1:1 ausgeschnitten)
+            val rs = ZoomRoi.sourceSize(sroi, srcW, srcH)
+            if (roiTex == 0 || roiW != rs[0] || roiH != rs[1]) {
+                GlUtil.deleteFramebuffer(roiFbo); GlUtil.deleteTexture(roiTex)
+                roiTex = GlUtil.createStorageTexture(rs[0], rs[1], 1, mipmapped = false, linear = true)
+                roiFbo = GlUtil.createFramebuffer(roiTex)
+                roiW = rs[0]; roiH = rs[1]
+            }
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, roiFbo)
+            GLES20.glViewport(0, 0, rs[0], rs[1])
+            upscalePass(srcTex, rs[0], rs[1], 0, 0f, sroi)
+            input = roiTex
+            iw = rs[0]
+            ih = rs[1]
+        }
+        val o1 = net.outputSize(iw, ih)
         if (aiOut1Tex == 0 || aiOut1W != o1[0] || aiOut1H != o1[1]) {
             GlUtil.deleteFramebuffer(aiOut1Fbo); GlUtil.deleteTexture(aiOut1Tex)
             aiOut1Tex = GlUtil.createStorageTexture(o1[0], o1[1], 1, mipmapped = false, linear = true)
             aiOut1Fbo = GlUtil.createFramebuffer(aiOut1Tex)
             aiOut1W = o1[0]; aiOut1H = o1[1]
         }
-        net.run(srcTex, srcW, srcH, aiOut1Fbo)
+        net.run(input, iw, ih, aiOut1Fbo)
         var cur = aiOut1Tex
         var cw = o1[0]
         var ch = o1[1]
@@ -1271,11 +1384,13 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         if (generated) statsGenerated++
     }
 
-    private fun upscalePass(src: Int, w: Int, h: Int, kernel: Int, sharp: Float) {
+    private fun upscalePass(src: Int, w: Int, h: Int, kernel: Int, sharp: Float, srcRect: FloatArray? = null) {
         GLES20.glUseProgram(progUpscale)
         bindTexture(0, src)
         GLES20.glUniform1i(uniform(progUpscale, "uSrc"), 0)
         GLES20.glUniform4f(uniform(progUpscale, "uRect"), 0f, 0f, w.toFloat(), h.toFloat())
+        val sr = srcRect ?: FULL_RECT
+        GLES20.glUniform4f(uniform(progUpscale, "uSrcRect"), sr[0], sr[1], sr[2], sr[3])
         GLES20.glUniform1i(uniform(progUpscale, "uKernel"), kernel)
         GLES20.glUniform1f(uniform(progUpscale, "uSharp"), sharp)
         drawQuad()
@@ -1284,6 +1399,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private fun displayPass(sel: Selection, shown: Slot, generated: Boolean, rect: FloatArray) {
         GLES20.glUseProgram(progDisplay)
         GLES20.glUniform4f(uniform(progDisplay, "uRect"), rect[0], rect[1], rect[2], rect[3])
+        val sroi = if (generated) sel.a.roi else shown.roi
+        GLES20.glUniform4f(uniform(progDisplay, "uRoi"), sroi[0], sroi[1], max(1e-4f, sroi[2]), max(1e-4f, sroi[3]))
         val adj = adjustments
         GLES20.glUniform4f(uniform(progDisplay, "uAdj"), adj[0], adj[1], adj[2], max(0.1f, adj[3]))
         GLES20.glUniform1i(uniform(progDisplay, "uAdjOn"), if (adjustmentsActive()) 1 else 0)
@@ -1338,11 +1455,42 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             raw.copyPixelsFromBuffer(buf)
             val flipped = Bitmap.createBitmap(raw, 0, 0, frameW, frameH, Matrix().apply { preScale(1f, -1f) }, false)
             if (flipped !== raw) raw.recycle()
-            cb(flipped)
+            cb(if (ZoomRoi.isFull(slot.roi)) flipped else cropToVisible(flipped, slot.roi))
         } catch (e: Throwable) {
             Log.e(TAG, "Schnappschuss fehlgeschlagen", e)
             cb(null)
         }
+    }
+
+    /** Gezoomter Schnappschuss: genau der sichtbare Bereich, mit richtigem Seitenverhältnis. */
+    private fun cropToVisible(bmp: Bitmap, sroi: FloatArray): Bitmap {
+        val vis = ZoomRoi.visible(displayRect)
+        val bw = bmp.width
+        val bh = bmp.height
+        // sichtbarer Bereich relativ zum Ausschnitt (GL: v nach oben, Bitmap: y nach unten)
+        val rx0 = ((vis[0] - sroi[0]) / sroi[2]).coerceIn(0f, 1f)
+        val rx1 = ((vis[0] + vis[2] - sroi[0]) / sroi[2]).coerceIn(0f, 1f)
+        val ry0 = ((vis[1] - sroi[1]) / sroi[3]).coerceIn(0f, 1f)
+        val ry1 = ((vis[1] + vis[3] - sroi[1]) / sroi[3]).coerceIn(0f, 1f)
+        val x = (rx0 * bw).roundToInt().coerceIn(0, bw - 1)
+        val y = ((1f - ry1) * bh).roundToInt().coerceIn(0, bh - 1)
+        val w = ((rx1 - rx0) * bw).roundToInt().coerceIn(1, bw - x)
+        val h = ((ry1 - ry0) * bh).roundToInt().coerceIn(1, bh - y)
+        // Slot-Textur ist evtl. anders gestreckt als der Ausschnitt: auf echtes Seitenverhältnis bringen
+        // wie auf dem Bildschirm (berücksichtigt Pixel-Seitenverhältnis und Bildformat-Einstellung)
+        val r = displayRect
+        val aspect = (vis[2] * (r[2] - r[0]) * surfW) / max(1e-6f, vis[3] * (r[3] - r[1]) * surfH)
+        var ow = w
+        var oh = (w / aspect).roundToInt()
+        if (oh > h) {
+            oh = h
+            ow = (h * aspect).roundToInt()
+        }
+        val cropped = Bitmap.createBitmap(bmp, x, y, w, h)
+        val out = if (ow != w || oh != h) Bitmap.createScaledBitmap(cropped, max(1, ow), max(1, oh), true) else cropped
+        if (cropped !== bmp && cropped !== out) cropped.recycle()
+        if (out !== bmp) bmp.recycle()
+        return out
     }
 
     // ------------------------------------------------------------------ Hilfen
@@ -1433,6 +1581,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         private const val SLOT_COUNT = 6
         private const val MAX_FRAME_DIM = 1920
         private const val MAX_UPSCALED_DIM = 2560
+        private const val MAX_ROI_FACTOR = 8f
+        private const val ROI_SCREEN_SCALE = 1.25f
+        private const val DOWNSCALE_STEP = 1.25f
+        private val FULL_RECT = floatArrayOf(0f, 0f, 1f, 1f)
         private const val MAX_AI_DIM = 4096
         private const val MAX_LINK_GAP_NS = 150_000_000L
         private const val EARLY_RELEASE_NS = 38_000_000.0

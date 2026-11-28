@@ -349,7 +349,7 @@ function run(SHADERS, scenes, quality) {
       gl.uniform1i(u(p, 'uCut'), 4); gl.uniform1i(u(p, 'uPro'), o.mask ? 1 : 0); gl.uniform1i(u(p, 'uCutOn'), o.cut ? 1 : 0);
       gl.uniform1i(u(p, 'uA'), 0); gl.uniform1i(u(p, 'uB'), 1); gl.uniform1i(u(p, 'uFlow'), 2);
       gl.uniform1i(u(p, 'uFlowB'), 3); gl.uniform1i(u(p, 'uDual'), dual ? 1 : 0);
-      gl.uniform4f(u(p, 'uRect'), 0, 0, W, H);
+      gl.uniform4f(u(p, 'uRect'), 0, 0, W, H); gl.uniform4f(u(p, 'uRoi'), 0, 0, 1, 1); gl.uniform4f(u(p, 'uSrcRect'), 0, 0, 1, 1);
       gl.uniform1f(u(p, 'uT'), tt); gl.uniform1i(u(p, 'uMode'), mode);
       gl.uniform4f(u(p, 'uAdj'), 0, 1, 1, 1); gl.uniform1i(u(p, 'uAdjOn'), 0);
       draw();
@@ -445,7 +445,7 @@ function run(SHADERS, scenes, quality) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fO); gl.viewport(0, 0, W, H); gl.useProgram(p);
     bind(0, tS); bind(1, tS); bind(2, tS); bind(3, tS);
     gl.uniform1i(u(p, 'uA'), 0); gl.uniform1i(u(p, 'uB'), 1); gl.uniform1i(u(p, 'uFlow'), 2); gl.uniform1i(u(p, 'uFlowB'), 3);
-    gl.uniform4f(u(p, 'uRect'), 0, 0, W, H); gl.uniform1i(u(p, 'uMode'), 0); gl.uniform1i(u(p, 'uDual'), 0);
+    gl.uniform4f(u(p, 'uRect'), 0, 0, W, H); gl.uniform4f(u(p, 'uRoi'), 0, 0, 1, 1); gl.uniform4f(u(p, 'uSrcRect'), 0, 0, 1, 1); gl.uniform1i(u(p, 'uMode'), 0); gl.uniform1i(u(p, 'uDual'), 0);
     gl.uniform1f(u(p, 'uT'), 0); gl.uniform4f(u(p, 'uAdj'), 0, 1, 1, 1); gl.uniform1i(u(p, 'uAdjOn'), 0);
     draw();
     res.bilinear = +psnr(read(fO, W, H), img, null).toFixed(2);
@@ -453,7 +453,7 @@ function run(SHADERS, scenes, quality) {
     for (const [label, kernel, sharp] of [['bikubisch', 0, 0], ['bikubisch+schärfe0.3', 0, 0.3], ['kantenadaptiv', 1, 0], ['kantenadaptiv+schärfe0.3', 1, 0.3]]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fO); gl.viewport(0, 0, W, H); gl.useProgram(p);
       bind(0, tS); gl.uniform1i(u(p, 'uSrc'), 0);
-      gl.uniform4f(u(p, 'uRect'), 0, 0, W, H); gl.uniform1i(u(p, 'uKernel'), kernel); gl.uniform1f(u(p, 'uSharp'), sharp);
+      gl.uniform4f(u(p, 'uRect'), 0, 0, W, H); gl.uniform4f(u(p, 'uRoi'), 0, 0, 1, 1); gl.uniform4f(u(p, 'uSrcRect'), 0, 0, 1, 1); gl.uniform1i(u(p, 'uKernel'), kernel); gl.uniform1f(u(p, 'uSharp'), sharp);
       draw();
       res[label] = +psnr(read(fO, W, H), img, null).toFixed(2);
     }
@@ -481,7 +481,7 @@ function run(SHADERS, scenes, quality) {
       for (const [kname, kernel, sharp] of [['bikubisch', 0, 0], ['kantenadaptiv+schärfe', 1, 0.3]]) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fD); gl.viewport(0, 0, dw, dh); gl.useProgram(p);
         bind(0, tS); gl.uniform1i(u(p, 'uSrc'), 0);
-        gl.uniform4f(u(p, 'uRect'), 0, 0, dw, dh); gl.uniform1i(u(p, 'uKernel'), kernel); gl.uniform1f(u(p, 'uSharp'), sharp);
+        gl.uniform4f(u(p, 'uRect'), 0, 0, dw, dh); gl.uniform4f(u(p, 'uSrcRect'), 0, 0, 1, 1); gl.uniform1i(u(p, 'uKernel'), kernel); gl.uniform1f(u(p, 'uSharp'), sharp);
         draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
         const n = 4, t0 = performance.now();
         for (let i = 0; i < n; i++) draw();
@@ -534,6 +534,83 @@ function run(SHADERS, scenes, quality) {
     const img = new Uint8Array(data);
     upTest('Foto ' + pname, img, false, 0);
     upTest('Foto ' + pname + ' verrauscht', img, false, 6);
+  }
+  // ---------------------------------------------------------------- Zoom-Ausschnitt (ROI)
+  // Original T (640x360) -> Quelle S = T/4 (160x90). Bildschirm 320x180 zeigt 2x Zoom auf die Mitte,
+  // Referenz = Mitte von T 1:1. Alt: ganzes Bild auf Bildschirmgröße hochrechnen, dann vergrößern.
+  // Neu: nur den Ausschnitt (+12 % Rand) direkt auf Bildschirmschärfe hochrechnen.
+  out.roi = [];
+  function roiTest(name, T, d) {
+    // d = 4: Quelle halb so groß wie der Bildschirm; d = 2: Quelle so groß wie der Bildschirm (vorher kein Upscaling)
+    const sw = W / d, sh = H / d, dw = W / 2, dh = H / 2;
+    const S = new Uint8Array(sw * sh * 4);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) for (let c = 0; c < 4; c++) {
+      let a = 0; for (let j = 0; j < d; j++) for (let i = 0; i < d; i++) a += T[((d * y + j) * W + d * x + i) * 4 + c];
+      S[(y * sw + x) * 4 + c] = Math.round(a / (d * d));
+    }
+    const ref = new Uint8Array(dw * dh * 4);
+    for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) for (let c = 0; c < 4; c++) ref[(y * dw + x) * 4 + c] = T[((y + H / 4) * W + x + W / 4) * 4 + c];
+    const lin = (t) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); return t; };
+    const tS = lin(tex(sw, sh, 1, false, S));
+    const ps = (a, b, w, h) => { let se = 0, n = 0; for (let y = 4; y < h - 4; y++) for (let x = 4; x < w - 4; x++) for (let c = 0; c < 3; c++) { const i = (y * w + x) * 4 + c, d = a[i] - b[i]; se += d * d; n++; } return se === 0 ? 99 : +(10 * Math.log10(65025 * n / se)).toFixed(2); };
+    // wie ZoomRoi.update: sichtbar [0.25, 0.25, 0.5, 0.5], 12 % Rand, an Quellpixel ausgerichtet
+    const x0 = Math.floor((0.25 - 0.06) * sw), x1 = Math.ceil((0.75 + 0.06) * sw), y0 = Math.floor((0.25 - 0.06) * sh), y1 = Math.ceil((0.75 + 0.06) * sh);
+    const roi = [x0 / sw, y0 / sh, (x1 - x0) / sw, (y1 - y0) / sh], cw = x1 - x0, ch = y1 - y0;
+    const tw = Math.round(dw * 1.25), th = Math.round(dh * 1.25); // feste Größe nach Bildschirm
+    const tOut = tex(dw, dh, 1, false), fOut = fbo(tOut);
+    const up = (src, outF, w, h, rect, kernel, sharp) => {
+      const p = progs.upscale; gl.bindFramebuffer(gl.FRAMEBUFFER, outF); gl.viewport(0, 0, w, h); gl.useProgram(p);
+      bind(0, src); gl.uniform1i(u(p, 'uSrc'), 0); gl.uniform4f(u(p, 'uRect'), 0, 0, w, h);
+      gl.uniform4f(u(p, 'uSrcRect'), rect[0], rect[1], rect[2], rect[3]); gl.uniform1i(u(p, 'uKernel'), kernel); gl.uniform1f(u(p, 'uSharp'), sharp); draw();
+    };
+    const show = (slot, r) => {
+      const p = progs.display; gl.bindFramebuffer(gl.FRAMEBUFFER, fOut); gl.viewport(0, 0, dw, dh); gl.useProgram(p);
+      bind(0, slot); bind(1, slot); bind(2, slot); bind(3, slot);
+      gl.uniform1i(u(p, 'uA'), 0); gl.uniform1i(u(p, 'uB'), 1); gl.uniform1i(u(p, 'uFlow'), 2); gl.uniform1i(u(p, 'uFlowB'), 3);
+      gl.uniform4f(u(p, 'uRect'), -dw / 2, -dh / 2, dw * 2, dh * 2); // 2x Zoom auf die Mitte
+      gl.uniform4f(u(p, 'uRoi'), r[0], r[1], r[2], r[3]); gl.uniform1i(u(p, 'uMode'), 0); gl.uniform1i(u(p, 'uDual'), 0);
+      gl.uniform1f(u(p, 'uT'), 0); gl.uniform4f(u(p, 'uAdj'), 0, 1, 1, 1); gl.uniform1i(u(p, 'uAdjOn'), 0); draw();
+      return read(fOut, dw, dh);
+    };
+    const res = { name: name + (d === 2 ? ' (Quelle = Bildschirmgröße)' : ' (Quelle = halbe Bildschirmgröße)'), crop: cw + 'x' + ch, slot: tw + 'x' + th };
+    // 1:1-Ausschnitt muss verlustfrei sein
+    const tCrop = lin(tex(cw, ch, 1, false)), fCrop = fbo(tCrop);
+    up(tS, fCrop, cw, ch, roi, 0, 0);
+    const cr = read(fCrop, cw, ch); let maxd = 0;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) for (let c = 0; c < 3; c++) maxd = Math.max(maxd, Math.abs(cr[(y * cw + x) * 4 + c] - S[((y + y0) * sw + x + x0) * 4 + c]));
+    res.cropMaxDiff = maxd;
+    const tFull = lin(tex(dw, dh, 1, false)), fFull = fbo(tFull);
+    const tRoi = lin(tex(tw, th, 1, false)), fRoi = fbo(tRoi);
+    for (const [label, kernel, sharp] of [['bikubisch', 0, 0], ['kantenadaptiv+schärfe0.3', 1, 0.3]]) {
+      up(tS, fFull, dw, dh, [0, 0, 1, 1], kernel, sharp);
+      res[label + ' alt'] = ps(show(tFull, [0, 0, 1, 1]), ref, dw, dh);
+      up(tS, fRoi, tw, th, roi, kernel, sharp);
+      res[label + ' neu'] = ps(show(tRoi, roi), ref, dw, dh);
+    }
+    for (const [nname, net] of Object.entries(aiNets)) {
+      if (nname.startsWith('cand_')) continue;
+      // alt: KI 2x auf das ganze Bild (nur wenn die Quelle kleiner als der Bildschirm ist), dann vergrößert
+      if (d === 4) {
+        runAi(net, tS, sw, sh, fFull);
+        res['KI ' + nname + ' alt'] = ps(show(tFull, [0, 0, 1, 1]), ref, dw, dh);
+      }
+      // neu: KI nur auf den Ausschnitt (2x, bei Bedarf zweimal), dann auf die Slot-Größe
+      const t1 = lin(tex(cw * 2, ch * 2, 1, false)), f1 = fbo(t1);
+      runAi(net, tCrop, cw, ch, f1);
+      let cur = t1;
+      if (tw > cw * 2 * 1.15) {
+        const t2 = lin(tex(cw * 4, ch * 4, 1, false)), f2 = fbo(t2);
+        runAi(net, t1, cw * 2, ch * 2, f2); cur = t2;
+      }
+      up(cur, fRoi, tw, th, [0, 0, 1, 1], 0, 0);
+      res['KI ' + nname + ' neu'] = ps(show(tRoi, roi), ref, dw, dh);
+    }
+    out.roi.push(res);
+  }
+  NATURAL = true;
+  for (const d of [2, 4]) {
+    roiTest('natürliches Muster', render({ kind: 'pan', vx: 0, vy: 0 }, 0), d);
+    for (const [pname, data] of Object.entries(SHADERS.photos || {})) roiTest('Foto ' + pname, new Uint8Array(data), d);
   }
   return out;
 }

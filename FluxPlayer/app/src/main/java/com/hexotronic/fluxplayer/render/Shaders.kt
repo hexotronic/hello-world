@@ -417,6 +417,7 @@ internal object Shaders {
         uniform int uDual;
         uniform int uPro;
         uniform int uCutOn;
+        uniform vec4 uRoi;
         uniform vec4 uRect;
         uniform float uT;
         uniform int uMode;
@@ -447,10 +448,12 @@ internal object Shaders {
         }
 
         void main() {
-            vec2 uv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
+            // vuv: Position im ganzen Video; uv: Position im gespeicherten Ausschnitt (beim Zoomen nur der sichtbare Teil)
+            vec2 vuv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
+            vec2 uv = (vuv - uRoi.xy) / uRoi.zw;
             vec2 gx = dFdx(uv);
             vec2 gy = dFdy(uv);
-            if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+            if (vuv.x < 0.0 || vuv.y < 0.0 || vuv.x > 1.0 || vuv.y > 1.0) {
                 fragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 return;
             }
@@ -540,6 +543,7 @@ internal object Shaders {
         """
         uniform sampler2D uSrc;
         uniform vec4 uRect;
+        uniform vec4 uSrcRect;
         uniform int uKernel;
         uniform float uSharp;
         out vec4 fragColor;
@@ -549,11 +553,13 @@ internal object Shaders {
         }
 
         void main() {
-            vec2 uv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
-            if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+            vec2 ouv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
+            if (ouv.x < 0.0 || ouv.y < 0.0 || ouv.x > 1.0 || ouv.y > 1.0) {
                 fragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 return;
             }
+            // Quell-Teilrechteck (beim Zoomen nur der sichtbare Ausschnitt)
+            vec2 uv = uSrcRect.xy + ouv * uSrcRect.zw;
             ivec2 isz = textureSize(uSrc, 0);
             vec2 fsz = vec2(isz);
             vec2 inv = 1.0 / fsz;

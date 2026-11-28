@@ -482,9 +482,15 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             valueRange = 0f..1f,
             enabled = ui.upscalerEnabled
         )
+        SwitchRow(
+            "Zoom-Ausschnitt hochrechnen",
+            "Beim Hineinzoomen nur den sichtbaren Teil bis 8× hochrechnen – schärfer und sparsamer",
+            ui.zoomUpscale
+        ) { actions.setZoomUpscale(it) }
         if (ui.upscalerEnabled && ui.upscaleInfo.isNotEmpty()) {
             Text("Aktuell: " + ui.upscaleInfo, style = MaterialTheme.typography.bodySmall, color = Accent)
         }
+        DownscalerSection(ui, actions)
         Text(
             "Tipp: In der Leiste unten schaltet „Upscale“ per Tippen an/aus, langes Drücken öffnet diese Einstellungen. " +
                 "KI-Modelle: Anime4K von bloc97 (MIT-Lizenz).",
@@ -494,6 +500,35 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
         )
     }
 }
+
+/** Downscaler: Render-Auflösung und Verkleinern auf Anzeigegröße – spart GPU-Leistung und Akku. */
+@Composable
+private fun DownscalerSection(ui: PlayerUiState, actions: PlayerActions) {
+    SectionTitle("Downscaler – Ressourcen sparen")
+    Text("Render-Auflösung", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RENDER_SCALES.forEach { s ->
+            FilterChip(
+                selected = ui.renderScale == s,
+                onClick = { actions.setRenderScale(s) },
+                label = { Text("$s %") }
+            )
+        }
+    }
+    Text(
+        "Unter 100 % rechnen Frame-Generierung und Upscaler auf weniger Pixeln; Android skaliert das Bild am Ende " +
+            "hoch. 75 % spart fast die Hälfte, Bedienelemente und Untertitel bleiben scharf.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    SwitchRow(
+        "Auf Anzeigegröße verkleinern",
+        "Videos, die größer sind als ihre Anzeige (Hochformat, Bild-in-Bild, 4K), vorab verkleinern",
+        ui.downscaleToDisplay
+    ) { actions.setDownscaleToDisplay(it) }
+}
+
+val RENDER_SCALES = listOf(100, 85, 75, 66, 50)
 
 @Composable
 private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
@@ -546,6 +581,7 @@ private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        DownscalerSection(ui, actions)
         SwitchRow("Statistik einblenden", "Quell-/Ausgabe-fps und Anteil generierter Bilder", ui.showStats) { actions.setShowStats(it) }
         ui.stats?.let { s ->
             if (s.sourceFps > 0) {

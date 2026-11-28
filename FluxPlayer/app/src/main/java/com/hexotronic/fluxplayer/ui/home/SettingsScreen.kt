@@ -53,6 +53,9 @@ fun SettingsScreen() {
     var factor by remember { mutableStateOf(p.upscaleFactor) }
     var upOn by remember { mutableStateOf(p.upscalerEnabled) }
     var upAuto by remember { mutableStateOf(p.upscalerAuto) }
+    var zoomUp by remember { mutableStateOf(p.zoomUpscale) }
+    var renderScale by remember { mutableStateOf(p.renderScale) }
+    var downDisplay by remember { mutableStateOf(p.downscaleToDisplay) }
     var resume by remember { mutableStateOf(p.resumePlayback) }
     var background by remember { mutableStateOf(p.backgroundPlayback) }
     var autoPip by remember { mutableStateOf(p.autoPip) }
@@ -118,7 +121,26 @@ fun SettingsScreen() {
                     p.sharpness = sharp
                 }, valueRange = 0f..1f)
             }
+            SwitchSetting(
+                "Zoom-Ausschnitt hochrechnen",
+                "Beim Hineinzoomen nur den sichtbaren Teil bis 8× hochrechnen – schärfer und sparsamer",
+                zoomUp
+            ) { zoomUp = it; p.zoomUpscale = it }
         }
+
+        Section("Downscaler")
+        ChoiceSetting(
+            "Render-Auflösung",
+            renderScale,
+            listOf(100, 85, 75, 66, 50),
+            { "$it %" + if (it == 100) " (volle Auflösung)" else "" },
+            { if (it == 100) null else "Frame-Generierung und Upscaler rechnen auf ca. ${it * it / 100} % der Pixel" }
+        ) { renderScale = it; p.renderScale = it }
+        SwitchSetting(
+            "Auf Anzeigegröße verkleinern",
+            "Videos, die größer sind als ihre Anzeige (Hochformat, Bild-in-Bild, 4K), vorab verkleinern",
+            downDisplay
+        ) { downDisplay = it; p.downscaleToDisplay = it }
 
         Section("Wiedergabe")
         SwitchSetting("Wiedergabe fortsetzen", "An der zuletzt gesehenen Stelle weitermachen", resume) {
