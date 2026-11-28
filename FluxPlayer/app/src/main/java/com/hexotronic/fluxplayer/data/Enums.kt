@@ -4,7 +4,14 @@ package com.hexotronic.fluxplayer.data
 enum class FrameGenMode(val label: String, val description: String) {
     OFF("Aus", "Originale Bildrate des Videos"),
     BLEND("Überblenden", "Zwischenbilder durch weiches Überblenden – sehr sparsam"),
-    MOTION("Bewegungsinterpolation", "Bewegungskompensierte Zwischenbilder (optischer Fluss auf der GPU)")
+    MOTION("Bewegungsinterpolation", "Bewegungskompensierte Zwischenbilder (optischer Fluss auf der GPU)"),
+    MOTION_PRO(
+        "Bewegung Pro",
+        "Wie Bewegungsinterpolation, plus Kanten-Verfeinerung mit Farbvergleich und präzisem Warping – " +
+            "sauberere Objektkonturen (gemessen +0,6 bis +3 dB), etwas mehr GPU-Last"
+    );
+
+    val usesMotion: Boolean get() = this == MOTION || this == MOTION_PRO
 }
 
 /**

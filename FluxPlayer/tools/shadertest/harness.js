@@ -33,6 +33,20 @@ function run(SHADERS, scenes, quality) {
   progs.upscale = program(SHADERS.vs_es3, SHADERS.upscale, 'upscale');
   progs.boundary = program(SHADERS.vs_es3, SHADERS.boundary, 'boundary');
   if (SHADERS.blit) progs.blit = program(SHADERS.vs_es3, SHADERS.blit, 'blit');
+  if (SHADERS.cut) progs.cut = program(SHADERS.vs_es3, SHADERS.cut, 'cut');
+  if (SHADERS.flow_up) progs.flowUp = program(SHADERS.vs_es3, SHADERS.flow_up, 'flow_up');
+  // Foto als Szenenquelle (bilinear, Randwerte geklemmt)
+  const photo = SHADERS.photos && SHADERS.photos.test2 ? SHADERS.photos.test2 : null;
+  function P(x, y) {
+    x = Math.min(638.999, Math.max(0, x)); y = Math.min(358.999, Math.max(0, y));
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const r = [0, 0, 0];
+    for (let c = 0; c < 3; c++) {
+      const g = (xx, yy) => photo[(yy * 640 + xx) * 4 + c];
+      r[c] = ((g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy) / 255;
+    }
+    return r;
+  }
   // AI_MODELS: mpv-Hook-Passes, wie sie der Kotlin-Interpreter erzeugt
   const floatExt = gl.getExtension('EXT_color_buffer_float');
   out.floatTargets = !!floatExt;
@@ -189,7 +203,16 @@ function run(SHADERS, scenes, quality) {
     const vx = scene.vx * t, vy = scene.vy * t;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       let c;
-      if (scene.kind === 'pan') {
+      if (scene.kind === 'photoPan') {
+        c = P(0.75 * (x - vx) + 80, 0.75 * (y - vy) + 45);
+      } else if (scene.kind === 'photoObj') {
+        const cx = scene.ox + vx + scene.size / 2, cy = scene.oy + vy + scene.size / 2;
+        const inside = Math.hypot(x - cx, y - cy) < scene.size / 2;
+        c = inside ? P(0.75 * (x - scene.ox - vx) + 420, 0.75 * (y - scene.oy - vy) + 150) : P(0.75 * x + 80, 0.75 * y + 45);
+        if (inside) c = [Math.min(1, c[0] * 1.2 + 0.05), c[1] * 0.85, c[2] * 0.8];
+      } else if (scene.kind === 'cut') {
+        c = t < 0.5 ? P(0.75 * x + 80, 0.75 * y + 45) : P(0.75 * (639 - x) + 60, 0.75 * (359 - y) + 40);
+      } else if (scene.kind === 'pan') {
         c = pattern(nb1, nb2, x - vx + 1000, y - vy + 1000);
       } else {
         const ox = scene.ox + vx, oy = scene.oy + vy;
@@ -257,10 +280,11 @@ function run(SHADERS, scenes, quality) {
         pred = out.t;
       }
       p = progs.median;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, bidi ? fFine2 : outFbo); gl.viewport(0, 0, fw, fh); gl.useProgram(p);
+      const useBoundary = bidi || !!scene.boundary;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, useBoundary ? fFine2 : outFbo); gl.viewport(0, 0, fw, fh); gl.useProgram(p);
       bind(0, tFine); gl.uniform1i(u(p, 'uFlow'), 0);
       draw();
-      if (bidi) {
+      if (useBoundary) {
         p = progs.boundary;
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo); gl.viewport(0, 0, fw, fh); gl.useProgram(p);
         bind(0, searchIn); bind(1, grid); bind(2, tFine2);
@@ -275,6 +299,29 @@ function run(SHADERS, scenes, quality) {
       estimate(tA, tB, tFine2, fFlow);
     }
     if (bidi) estimate(tB, tA, null, fBwd);
+    // Pro: kantengenaues Feld (4x feiner) und Szenenschnitt-Wert
+    let tFlowHi = null;
+    if (progs.flowUp && fl >= 2) {
+      const ol = Math.max(1, fl - 2);
+      const tHi = tex(W >> ol, H >> ol, 1, false), fHi = fbo(tHi);
+      const p = progs.flowUp;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fHi); gl.viewport(0, 0, W >> ol, H >> ol); gl.useProgram(p);
+      bind(0, tFlow); bind(1, tB);
+      gl.uniform1i(u(p, 'uFlow'), 0); gl.uniform1i(u(p, 'uGuide'), 1); gl.uniform1i(u(p, 'uOutLod'), ol); gl.uniform1i(u(p, 'uFlowLod'), fl);
+      draw();
+      tFlowHi = tHi;
+    }
+    let cutLod = 0; while ((W >> (cutLod + 1)) >= 48) cutLod++;
+    const cw2 = W >> cutLod, ch2 = H >> cutLod;
+    let cl2 = 1, mm = Math.max(cw2, ch2); while (mm > 1) { mm >>= 1; cl2++; }
+    const tCut = tex(cw2, ch2, cl2, true), fCut = fbo(tCut);
+    { const p = progs.cut; gl.bindFramebuffer(gl.FRAMEBUFFER, fCut); gl.viewport(0, 0, cw2, ch2); gl.useProgram(p);
+      bind(0, tA); bind(1, tB); gl.uniform1i(u(p, 'uA'), 0); gl.uniform1i(u(p, 'uB'), 1); gl.uniform1i(u(p, 'uLod'), cutLod); draw();
+      gl.bindTexture(gl.TEXTURE_2D, tCut); gl.generateMipmap(gl.TEXTURE_2D); }
+    const fTop = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fTop);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tCut, cl2 - 1);
+    const topPx = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, topPx);
+    const cutScore = topPx[0] / 255;
     const flowPx = read(fFlow, fw, fh);
     const mePx = (performance.now() - t0);
 
@@ -293,10 +340,13 @@ function run(SHADERS, scenes, quality) {
       if (Math.abs(fx - ex) < 1.5 && Math.abs(fy - ey) < 1.5) good++;
     }
 
-    function displayAt(mode, tt, dual) {
+    // pro: false | true (Schnitt+Hi+Maske) | {cut, hi, mask}
+    function displayAt(mode, tt, dual, pro) {
+      const o = pro === true ? { cut: 1, hi: 1, mask: 1 } : (pro || { cut: 0, hi: 0, mask: 0 });
       const p = progs.display;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fOut); gl.viewport(0, 0, W, H); gl.useProgram(p);
-      bind(0, tA); bind(1, tB); bind(2, tFlow); bind(3, tBwd);
+      bind(0, tA); bind(1, tB); bind(2, o.hi && tFlowHi ? tFlowHi : tFlow); bind(3, tBwd); bind(4, tCut);
+      gl.uniform1i(u(p, 'uCut'), 4); gl.uniform1i(u(p, 'uPro'), o.mask ? 1 : 0); gl.uniform1i(u(p, 'uCutOn'), o.cut ? 1 : 0);
       gl.uniform1i(u(p, 'uA'), 0); gl.uniform1i(u(p, 'uB'), 1); gl.uniform1i(u(p, 'uFlow'), 2);
       gl.uniform1i(u(p, 'uFlowB'), 3); gl.uniform1i(u(p, 'uDual'), dual ? 1 : 0);
       gl.uniform4f(u(p, 'uRect'), 0, 0, W, H);
@@ -307,15 +357,33 @@ function run(SHADERS, scenes, quality) {
     }
     const motion = displayAt(2, 0.5, false), blend = displayAt(1, 0.5, false), single = displayAt(0, 0.5, false);
     const dualImg = bidi ? displayAt(2, 0.5, true) : null;
+    const proImg = displayAt(2, 0.5, false, { cut: 1, hi: 0, mask: 1 });
+    const cutOnlyImg = displayAt(2, 0.5, false, { cut: 1, hi: 0, mask: 0 });
+    let slowStd = 0, slowPro = 0, slowK = 0, cutStd = null, cutPro = null;
+    if (scene.slowmo) {
+      for (const tt of [0.1, 0.25, 0.4, 0.6, 0.75, 0.9]) {
+        const g = render(scene, tt);
+        slowStd += psnr(displayAt(2, tt, false, false), g, null); slowPro += psnr(displayAt(2, tt, false, { cut: 1, hi: 0, mask: 1 }), g, null); slowK++;
+      }
+    }
+    if (scene.kind === 'cut') {
+      cutStd = 0; cutPro = 0;
+      for (const tt of [0.25, 0.75]) {
+        const g = render(scene, tt);
+        cutStd += psnr(displayAt(2, tt, false, false), g, null) / 2; cutPro += psnr(displayAt(2, tt, false, true), g, null) / 2;
+      }
+    }
     // Zeitlupe: viele Zwischenzeitpunkte gegen Ground Truth
     let slowSum = 0, slowN = 0;
-    if (scene.slowmo) {
+    if (false) {
       for (const tt of [0.1, 0.25, 0.4, 0.6, 0.75, 0.9]) {
         const img = displayAt(2, tt, bidi);
         slowSum += psnr(img, render(scene, tt), null); slowN++;
       }
     }
-    const mask = scene.kind === 'object'
+    const mask = scene.kind === 'photoObj'
+      ? (x, y) => x >= scene.ox - 12 && x < scene.ox + scene.size + scene.vx + 12 && y >= scene.oy - 12 && y < scene.oy + scene.size + scene.vy + 12
+      : scene.kind === 'object'
       ? (x, y) => x >= scene.ox - 10 && x < scene.ox + scene.size + scene.vx + 10 && y >= scene.oy - 10 && y < scene.oy + scene.size + scene.vy + 10
       : null;
     // DEBUG_IMAGES: Ausschnitte für visuelle Kontrolle
@@ -342,7 +410,10 @@ function run(SHADERS, scenes, quality) {
       psnrMotion: +psnr(motion, GT, mask).toFixed(2), psnrBlend: +psnr(blend, GT, mask).toFixed(2),
       psnrRepeat: +psnr(single, GT, mask).toFixed(2), meMs: +mePx.toFixed(1),
       psnrDual: dualImg ? +psnr(dualImg, GT, mask).toFixed(2) : null,
-      psnrSlowmoAvg: slowN ? +(slowSum / slowN).toFixed(2) : null
+      psnrSlowmoAvg: slowN ? +(slowSum / slowN).toFixed(2) : null,
+      psnrPro: +psnr(proImg, GT, mask).toFixed(2), psnrCutOnly: +psnr(cutOnlyImg, GT, mask).toFixed(2), cutScore: +cutScore.toFixed(3),
+      slowStd: slowK ? +(slowStd / slowK).toFixed(2) : null, slowPro: slowK ? +(slowPro / slowK).toFixed(2) : null,
+      cutStd: cutStd != null ? +cutStd.toFixed(2) : null, cutPro: cutPro != null ? +cutPro.toFixed(2) : null
     });
   }
   // ---------------------------------------------------------------- Upscaler

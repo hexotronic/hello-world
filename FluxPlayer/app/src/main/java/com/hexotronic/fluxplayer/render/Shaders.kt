@@ -336,6 +336,34 @@ internal object Shaders {
         """
     )
 
+    /**
+     * Szenenwechsel-Erkennung (je Bildpaar): auf einer kleinen Mipmap-Stufe wird jedes Texel von A mit dem
+     * ähnlichsten Texel aus der 3x3-Nachbarschaft in B verglichen (Kameraschwenks zählen damit nicht als Schnitt).
+     * Der Mittelwert über das Bild ergibt sich danach per Mipmap.
+     */
+    val CUT_FS: String = es3(
+        "",
+        """
+        uniform sampler2D uA;
+        uniform sampler2D uB;
+        uniform int uLod;
+        out vec4 fragColor;
+
+        void main() {
+            ivec2 sz = textureSize(uA, uLod);
+            ivec2 p = ivec2(gl_FragCoord.xy);
+            vec3 a = texelFetch(uA, p, uLod).rgb;
+            float best = 1e9;
+            for (int i = 0; i < 9; i++) {
+                ivec2 q = clamp(p + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), sz - ivec2(1));
+                vec3 d = abs(a - texelFetch(uB, q, uLod).rgb);
+                best = min(best, d.r + d.g + d.b);
+            }
+            fragColor = vec4(clamp(best * 1.5, 0.0, 1.0), 0.0, 0.0, 1.0);
+        }
+        """
+    )
+
     /** Komponentenweiser 3x3-Median (entfernt Ausreißer im Bewegungsfeld). */
     val MEDIAN_FS: String = es3(
         "",
@@ -385,7 +413,10 @@ internal object Shaders {
         uniform sampler2D uB;
         uniform sampler2D uFlow;
         uniform sampler2D uFlowB;
+        uniform sampler2D uCut;
         uniform int uDual;
+        uniform int uPro;
+        uniform int uCutOn;
         uniform vec4 uRect;
         uniform float uT;
         uniform int uMode;
@@ -424,7 +455,14 @@ internal object Shaders {
                 return;
             }
             vec3 c;
-            if (uMode == 0) {
+            // Szenenwechsel: zwischen zwei Einstellungen wird nichts gemorpht, sondern hart geschnitten
+            float cut = 0.0;
+            if (uCutOn == 1 && uMode >= 1) {
+                cut = smoothstep(0.35, 0.5, textureLod(uCut, vec2(0.5), 16.0).r);
+            }
+            if (cut > 0.999) {
+                c = uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb;
+            } else if (uMode == 0) {
                 c = textureGrad(uA, uv, gx, gy).rgb;
             } else if (uMode == 1) {
                 c = mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT);
@@ -461,6 +499,11 @@ internal object Shaders {
                 }
             } else {
                 vec2 f = flowAt(uFlow, uv);
+                if (uPro == 1) {
+                    // Präzises Warping: Vektor des B-Pixels verwenden, das zum Zeitpunkt t hier liegt
+                    f = flowAt(uFlow, uv - (1.0 - uT) * f);
+                    f = flowAt(uFlow, uv - (1.0 - uT) * f);
+                }
                 vec3 ca = textureGrad(uA, uv + uT * f, gx, gy).rgb;
                 vec3 cb = textureGrad(uB, uv - (1.0 - uT) * f, gx, gy).rgb;
                 vec3 warped = mix(ca, cb, uT);
@@ -472,6 +515,9 @@ internal object Shaders {
                     vec3 plain = mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT);
                     c = mix(warped, plain, w);
                 }
+            }
+            if (cut > 0.0 && cut <= 0.999) {
+                c = mix(c, uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb, cut);
             }
             if (uAdjOn == 1) {
                 c = adjust(c);

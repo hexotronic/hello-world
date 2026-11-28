@@ -15,16 +15,21 @@ if (process.env.UPVARIANT === 'noalong' || process.env.UPVARIANT === 'both') SH.
 if (process.env.UPVARIANT === 'sharpbil' || process.env.UPVARIANT === 'both') SH.upscale = SH.upscale.replace('res = clamp(res + (res - avg) * amount, lo - k, hi + k);', 'res = clamp(res + (res - tex(uv)) * amount * 1.5, lo - k, hi + k);');
 if (process.env.UPVARIANT === 'iso') SH.upscale = SH.upscale.replace(/float edge = [^;]+;/, 'float edge = 0.0;');
 if (process.env.UPVARIANT === 'noclamp') SH.upscale = SH.upscale.replace(/res = mix\(res, clamp\(res, mn4, mx4\), edge\);/, '');
-const scenes = [
+const scenes = (process.env.SCENES === 'pro') ? [
+  { name: 'Foto-Schwenk 18/-7', kind: 'photoPan', vx: 18, vy: -7, slowmo: true },
+  { name: 'Foto-Schwenk schnell 44/10', kind: 'photoPan', vx: 44, vy: 10, slowmo: true },
+  { name: 'Foto-Objekt 22/9', kind: 'photoObj', vx: 22, vy: 9, ox: 220, oy: 100, size: 150, slowmo: true },
+  { name: 'Foto-Objekt 22/9 +Kante', kind: 'photoObj', vx: 22, vy: 9, ox: 220, oy: 100, size: 150, slowmo: true, boundary: true },
+  { name: 'Foto-Schwenk 18/-7 +Kante', kind: 'photoPan', vx: 18, vy: -7, slowmo: true, boundary: true },
+  { name: 'Objekt 20/8 +Kante', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true, slowmo: true, boundary: true },
+  { name: 'Foto-Objekt 22/9', kind: 'photoObj', vx: 22, vy: 9, ox: 220, oy: 100, size: 150, slowmo: true, quality: 'QUALITY' },
+  { name: 'Foto-Objekt 22/9', kind: 'photoObj', vx: 22, vy: 9, ox: 220, oy: 100, size: 150, slowmo: true, quality: 'ULTRA' },
+  { name: 'Szenenschnitt', kind: 'cut', vx: 0, vy: 0 },
+  { name: 'Schwenk 14/-6', kind: 'pan', vx: 14, vy: -6, natural: true, slowmo: true },
+  { name: 'Objekt 20/8', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true, slowmo: true },
+] : [
   { name: 'Schwenk 14/-6', kind: 'pan', vx: 14, vy: -6, natural: true },
-  { name: 'Schneller Schwenk 47/12', kind: 'pan', vx: 47, vy: 12, natural: true, temporal: true },
-  { name: 'Subpixel 3.5/1.25', kind: 'pan', vx: 3.5, vy: 1.25, natural: true },
-  { name: 'Objekt 20/8', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true },
-  { name: 'Objekt 20/8', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: false },
-  { name: 'Schwenk 14/-6 Ultra', kind: 'pan', vx: 14, vy: -6, natural: true, quality: 'ULTRA', slowmo: true },
-  { name: 'Objekt 20/8 Ultra', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true, quality: 'ULTRA', slowmo: true, debug: true },
-  { name: 'Objekt 20/8 Ultra', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: false, quality: 'ULTRA' },
-  { name: 'Objekt 20/8 Ausgew.', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true, slowmo: true },
+  { name: 'Objekt 20/8 Ultra', kind: 'object', vx: 20, vy: 8, ox: 200, oy: 110, size: 140, natural: true, quality: 'ULTRA', slowmo: true },
 ];
 (async () => {
   const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];

@@ -118,6 +118,11 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var progMedian = 0
     private var progUpscale = 0
     private var progBoundary = 0
+    private var progCut = 0
+    private var cutLod = 0
+    private var cutW = 1
+    private var cutH = 1
+    private var cutLevels = 1
     private var progBlit = 0
 
     // Quellbild (Videoauflösung) – wird beim Eingang einmal hochgerechnet
@@ -178,6 +183,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         var bwdTex = 0
         var bwdFbo = 0
         var bwdValid = false
+        var cutTex = 0
+        var cutFbo = 0
+        var cutValid = false
         var valid = false
         var flowValid = false
         var linked = false
@@ -369,6 +377,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private fun forgetGlObjects() {
         // Der alte Kontext ist weg – IDs sind ungültig und werden nur vergessen.
         progCopy = 0; progDisplay = 0; progCoarse = 0; progRefine = 0; progMedian = 0; progUpscale = 0; progBoundary = 0
+        progCut = 0
         progBlit = 0
         srcTex = 0; srcFbo = 0; srcW = 0; srcH = 0; srcValid = false
         ai = null; aiFor = null; aiFailed = false; floatTargets = null
@@ -385,6 +394,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         uniformCache.clear()
         for (s in slots) {
             s.tex = 0; s.fbo = 0; s.flowTex = 0; s.flowFbo = 0; s.bwdTex = 0; s.bwdFbo = 0
+            s.cutTex = 0; s.cutFbo = 0; s.cutValid = false
             s.valid = false; s.flowValid = false; s.bwdValid = false; s.linked = false
         }
         frameW = 0; frameH = 0
@@ -402,14 +412,16 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GlUtil.deleteProgram(progRefine)
         GlUtil.deleteProgram(progMedian)
         GlUtil.deleteProgram(progBoundary)
-        progCoarse = 0; progRefine = 0; progMedian = 0; progBoundary = 0
+        GlUtil.deleteProgram(progCut)
+        progCoarse = 0; progRefine = 0; progMedian = 0; progBoundary = 0; progCut = 0
         uniformCache.clear()
         builtQuality = q
         motionSupported = try {
             progCoarse = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.coarseFs(q.coarseRadius, 0.012f))
             progRefine = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.refineFs(q.fineRadius, 0.010f, 0.015f))
             progMedian = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.MEDIAN_FS)
-            if (q.bidirectional) progBoundary = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.boundaryFs(0.02f))
+            progBoundary = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.boundaryFs(0.02f))
+            progCut = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.CUT_FS)
             true
         } catch (e: Exception) {
             Log.w(TAG, "Bewegungsschätzung nicht verfügbar – Überblendung als Rückfall", e)
@@ -425,7 +437,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun effectiveQuality(): FrameGenQuality {
         val q = quality
-        if (!slowMoBoost || mode != FrameGenMode.MOTION) return q
+        if (!slowMoBoost || !mode.usesMotion) return q
         val sp = playbackSpeed
         return when {
             sp <= 0.3f -> FrameGenQuality.ULTRA
@@ -574,7 +586,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
         for (s in slots) {
             GlUtil.deleteFramebuffer(s.fbo); GlUtil.deleteTexture(s.tex)
+            GlUtil.deleteFramebuffer(s.cutFbo); GlUtil.deleteTexture(s.cutTex)
             s.fbo = 0; s.tex = 0; s.valid = false; s.flowValid = false; s.bwdValid = false
+            s.cutFbo = 0; s.cutTex = 0; s.cutValid = false
         }
         jobs.clear()
         frameW = w
@@ -583,9 +597,17 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         // Bewegungsschätzung auf derselben absoluten Auflösung wie ohne Upscaling
         val ratio = frameW.toFloat() / srcW
         meLodOffset = kotlin.math.floor(ln(ratio.toDouble()) / ln(2.0) + 0.25).toInt().coerceAtLeast(0)
+        // Szenenschnitt-Vergleich auf einer Stufe mit ca. 48–96 px Breite
+        cutLod = 0
+        while ((w shr (cutLod + 1)) >= 48 && cutLod + 1 < frameLevels) cutLod++
+        cutW = max(1, w shr cutLod)
+        cutH = max(1, h shr cutLod)
+        cutLevels = levelsFor(max(cutW, cutH))
         for (s in slots) {
             s.tex = GlUtil.createStorageTexture(w, h, frameLevels, mipmapped = true, linear = true)
             s.fbo = GlUtil.createFramebuffer(s.tex)
+            s.cutTex = GlUtil.createStorageTexture(cutW, cutH, cutLevels, mipmapped = true, linear = true)
+            s.cutFbo = GlUtil.createFramebuffer(s.cutTex)
         }
         lastIngest = null
         displayedSlot = null
@@ -658,10 +680,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         fineTmpTex = GlUtil.createStorageTexture(fineW, fineH, 1, mipmapped = false, linear = false)
         fineTmpFbo = GlUtil.createFramebuffer(fineTmpTex)
-        if (q.bidirectional) {
-            fineTmp2Tex = GlUtil.createStorageTexture(fineW, fineH, 1, mipmapped = false, linear = false)
-            fineTmp2Fbo = GlUtil.createFramebuffer(fineTmp2Tex)
-        }
+        fineTmp2Tex = GlUtil.createStorageTexture(fineW, fineH, 1, mipmapped = false, linear = false)
+        fineTmp2Fbo = GlUtil.createFramebuffer(fineTmp2Tex)
         for (s in slots) {
             s.flowTex = GlUtil.createStorageTexture(fineW, fineH, 1, mipmapped = false, linear = false)
             s.flowFbo = GlUtil.createFramebuffer(s.flowTex)
@@ -740,10 +760,12 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         slot.linked = linked
         slot.flowValid = false
         slot.bwdValid = false
+        slot.cutValid = false
         if (linked && prev != null) {
             val dt = (ts - prev.ts).toDouble()
             intervalEmaNs = if (intervalEmaNs == 0.0) dt else intervalEmaNs * 0.8 + dt * 0.2
-            if (mode == FrameGenMode.MOTION && motionSupported && prev.valid) {
+            if (mode != FrameGenMode.OFF) computeCut(prev, slot)
+            if (mode.usesMotion && motionSupported && prev.valid) {
                 enqueueFlow(prev, slot)
             }
         }
@@ -959,6 +981,22 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
     }
 
+    /** Szenenwechsel-Wert des Paares (a, b): kleiner Pass + Mipmap, die Anzeige liest den Mittelwert. */
+    private fun computeCut(a: Slot, b: Slot) {
+        if (progCut == 0 || b.cutFbo == 0) return
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, b.cutFbo)
+        GLES20.glViewport(0, 0, cutW, cutH)
+        GLES20.glUseProgram(progCut)
+        bindTexture(0, a.tex); bindTexture(1, b.tex)
+        GLES20.glUniform1i(uniform(progCut, "uA"), 0)
+        GLES20.glUniform1i(uniform(progCut, "uB"), 1)
+        GLES20.glUniform1i(uniform(progCut, "uLod"), cutLod)
+        drawQuad()
+        bindTexture(0, b.cutTex)
+        GLES30.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        b.cutValid = true
+    }
+
     // ------------------------------------------------------------------ Bewegungsschätzung (Jobs)
 
     /**
@@ -1015,7 +1053,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             }
             predTex = outTex
         }
-        val boundary = progBoundary != 0 && fineTmp2Fbo != 0
+        val boundary = progBoundary != 0 && fineTmp2Fbo != 0 &&
+            (activeQuality.bidirectional || mode == FrameGenMode.MOTION_PRO)
         job.passes.addLast {
             val target = if (forward) b.flowFbo else b.bwdFbo
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (boundary) fineTmp2Fbo else target)
@@ -1252,7 +1291,12 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GLES20.glUniform1i(uniform(progDisplay, "uB"), 1)
         GLES20.glUniform1i(uniform(progDisplay, "uFlow"), 2)
         GLES20.glUniform1i(uniform(progDisplay, "uFlowB"), 3)
+        GLES20.glUniform1i(uniform(progDisplay, "uCut"), 4)
+        GLES20.glUniform1i(uniform(progDisplay, "uPro"), if (mode == FrameGenMode.MOTION_PRO) 1 else 0)
         val b = sel.b
+        val cutOn = generated && b != null && b.cutValid && b.cutTex != 0
+        bindTexture(4, if (cutOn) b!!.cutTex else shown.tex)
+        GLES20.glUniform1i(uniform(progDisplay, "uCutOn"), if (cutOn) 1 else 0)
         if (!generated || b == null) {
             bindTexture(0, shown.tex); bindTexture(1, shown.tex)
             bindTexture(2, shown.flowTex); bindTexture(3, shown.flowTex)
@@ -1260,7 +1304,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             GLES20.glUniform1i(uniform(progDisplay, "uDual"), 0)
             GLES20.glUniform1f(uniform(progDisplay, "uT"), 0f)
         } else {
-            val motion = mode == FrameGenMode.MOTION && motionSupported && b.flowValid
+            val motion = mode.usesMotion && motionSupported && b.flowValid
             val dual = motion && activeQuality.bidirectional && b.bwdValid && b.bwdTex != 0
             bindTexture(0, sel.a.tex); bindTexture(1, b.tex)
             bindTexture(2, b.flowTex); bindTexture(3, if (dual) b.bwdTex else b.flowTex)
@@ -1269,6 +1313,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             GLES20.glUniform1f(uniform(progDisplay, "uT"), sel.t)
             lastActiveMode = when {
                 dual -> "Bewegung (bidirektional)"
+                motion && mode == FrameGenMode.MOTION_PRO -> "Bewegung Pro"
                 motion -> "Bewegung"
                 else -> "Überblendung"
             }

@@ -372,7 +372,7 @@ private fun SpeedDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> 
         }
         val hint = buildString {
             append("Unter 0,1x wird der Ton stummgeschaltet (Grenze der Audio-Engine). ")
-            if (ui.frameGenMode == FrameGenMode.MOTION) {
+            if (ui.frameGenMode.usesMotion) {
                 append("Die Frame-Generierung füllt die Zeitlupe mit berechneten Zwischenbildern")
                 if (ui.slowMoBoost) append(" – Zeitlupen-Boost aktiv")
                 append(". ")

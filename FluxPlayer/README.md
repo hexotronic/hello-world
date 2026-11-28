@@ -33,7 +33,9 @@ flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
 **Frame-Generierung** (eigener OpenGL-ES-3-Renderer)
 - Jedes Videobild wird mit seinem Präsentationszeitstempel in einen Ringpuffer kopiert;
   bei jedem Display-Refresh wird das Bild für den exakten Zeitpunkt berechnet
-- Modi: *Aus*, *Überblenden*, *Bewegungsinterpolation*
+- Modi: *Aus*, *Überblenden*, *Bewegungsinterpolation*, **Bewegung Pro** (zusätzlich Kanten-Verfeinerung mit
+  Farbvergleich und präzises Warping per Fixpunkt-Iteration – gemessen +0,6 bis +3 dB an Objektkanten)
+- **Szenenwechsel-Erkennung** in allen Modi: bei harten Schnitten wird nicht gemorpht (keine Geisterbilder)
 - Bewegungsschätzung auf der GPU: grobe Vollsuche → zwei Verfeinerungsstufen mit Kandidatensuche
   (räumliche Nachbarn + zeitliche Vorhersage, Subpixel-Genauigkeit) → Median-Filter;
   das Zwischenbild entsteht durch Warping beider Nachbarbilder entlang des Bewegungsfelds,

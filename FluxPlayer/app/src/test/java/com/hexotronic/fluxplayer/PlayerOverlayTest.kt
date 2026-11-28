@@ -125,6 +125,9 @@ class PlayerOverlayTest {
             rule.runOnIdle { ui.dialog = d }
             rule.waitForIdle()
             assertTrue("Dialog $d", rule.onAllNodesWithText("Fertig").fetchSemanticsNodes().isNotEmpty())
+            if (d == PlayerDialog.FRAME_GEN) {
+                assertTrue(rule.onAllNodesWithText("Bewegung Pro").fetchSemanticsNodes().isNotEmpty())
+            }
         }
         // Upscaler-Dialog in beiden Varianten und ausgeschaltet
         for ((auto, on) in listOf(true to true, false to true, false to false)) {
