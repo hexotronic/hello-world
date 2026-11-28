@@ -183,7 +183,7 @@ class PlayerActivity : ComponentActivity(),
     private fun upscalerDir(): java.io.File = java.io.File(filesDir, "upscalers").apply { mkdirs() }
 
     private fun refreshCustomUpscalers() {
-        ui.customUpscalers = upscalerDir().listFiles { f -> f.name.endsWith(".glsl") }
+        ui.customUpscalers = upscalerDir().listFiles { f -> f.name.endsWith(".glsl") && f.isFile }
             ?.map { it.name }?.sorted() ?: emptyList()
         val sel = prefs.customUpscaler?.takeIf { it in ui.customUpscalers }
         ui.customUpscaler = sel
@@ -199,7 +199,7 @@ class PlayerActivity : ComponentActivity(),
                         ?: return@withContext "Datei konnte nicht gelesen werden."
                     val text = bytes.toString(Charsets.UTF_8)
                     com.hexotronic.fluxplayer.render.MpvHook.validate(text)?.let { return@withContext it }
-                    val safe = name.replace(Regex("[^A-Za-z0-9._+-]"), "_").let { if (it.endsWith(".glsl")) it else "$it.glsl" }
+                    val safe = name.replace(Regex("[^A-Za-z0-9._+-]"), "_").removeSuffix(".hook").let { if (it.endsWith(".glsl")) it else "$it.glsl" }
                     java.io.File(upscalerDir(), safe).writeText(text)
                     "OK:$safe"
                 } catch (e: Exception) {
@@ -527,7 +527,18 @@ class PlayerActivity : ComponentActivity(),
                     startPlayback(listOf(MediaEntry(stream.toString(), MediaRepository.displayName(this, stream))), 0)
                 } else {
                     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-                    resolveAndPlay(StreamResolver.extractUrl(text) ?: text.trim(), emptyMap())
+                    if (com.hexotronic.fluxplayer.net.UpscalerDownloader.looksLikeShader(text)) {
+                        // geteilter Shader-Link aus dem Browser -> als Upscaler laden statt abspielen
+                        if (player.mediaItemCount > 0) {
+                            if (fromCreate) restoreFromPlayer()
+                        } else {
+                            shaderOnlyLaunch = true
+                        }
+                        openDialog(PlayerDialog.UPSCALER_CATALOG)
+                        downloadUpscalerFromUrl(text)
+                    } else {
+                        resolveAndPlay(StreamResolver.extractUrl(text) ?: text.trim(), emptyMap())
+                    }
                 }
             }
             data != null -> {
@@ -1239,6 +1250,11 @@ class PlayerActivity : ComponentActivity(),
 
     override fun openDialog(dialog: PlayerDialog?) {
         ui.dialog = dialog
+        if (dialog == null && shaderOnlyLaunch && player.mediaItemCount == 0 && ui.catalogProgress.isEmpty()) {
+            // nur zum Laden eines geteilten Upscalers geöffnet -> wieder schließen
+            finish()
+            return
+        }
         if (dialog != null) hideJob?.cancel() else {
             hideSystemBars()
             userInteracted()
@@ -1494,6 +1510,56 @@ class PlayerActivity : ComponentActivity(),
             if (enabled) "Upscaler an ($what)" else "Upscaler aus",
             autoHideMs = 1500
         )
+    }
+
+    /** true, wenn die Activity nur für einen geteilten Upscaler-Link gestartet wurde (kein Video). */
+    private var shaderOnlyLaunch = false
+
+    override fun downloadUpscaler(id: String) {
+        val entry = com.hexotronic.fluxplayer.data.UpscalerCatalog.byId(id) ?: return
+        runUpscalerDownload(id, entry.url, entry.fileName, entry.name)
+    }
+
+    override fun downloadUpscalerFromUrl(url: String) {
+        if (url.isBlank()) return
+        runUpscalerDownload(com.hexotronic.fluxplayer.ui.player.CATALOG_URL_KEY, url, null, null)
+    }
+
+    private fun runUpscalerDownload(key: String, url: String, fileName: String?, label: String?) {
+        if (key in ui.catalogProgress) return
+        ui.catalogProgress = ui.catalogProgress + (key to -1f)
+        ui.catalogMessage = null
+        lifecycleScope.launch {
+            var last = 0L
+            val result = withContext(Dispatchers.IO) {
+                com.hexotronic.fluxplayer.net.UpscalerDownloader.download(url, upscalerDir(), fileName) { p ->
+                    val now = System.nanoTime()
+                    if (now - last > 100_000_000L) {
+                        last = now
+                        runOnUiThread { if (key in ui.catalogProgress) ui.catalogProgress = ui.catalogProgress + (key to p) }
+                    }
+                }
+            }
+            ui.catalogProgress = ui.catalogProgress - key
+            val file = result.fileName
+            if (file != null) {
+                refreshCustomUpscalers()
+                selectCustomUpscaler(file)
+                val name = label ?: com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(file)
+                ui.catalogMessage = "✓ $name geladen und aktiv"
+                showFeedback(FeedbackKind.INFO, "Upscaler: $name", autoHideMs = 2000)
+            } else {
+                ui.catalogMessage = (label?.let { "$it: " } ?: "") + (result.error ?: "Fehler")
+            }
+        }
+    }
+
+    override fun openWebsite(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Kein Browser gefunden", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun loadCustomUpscaler() {

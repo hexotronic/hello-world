@@ -19,7 +19,7 @@ import com.hexotronic.fluxplayer.player.AudioEffects
 import com.hexotronic.fluxplayer.render.RenderStats
 
 enum class PlayerDialog {
-    MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, ZOOM, ADJUST, EQUALIZER,
+    MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, ZOOM, ADJUST, EQUALIZER,
     SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION
 }
 
@@ -63,6 +63,9 @@ class PlayerUiState {
     var downscaleToDisplay by mutableStateOf(true)
     var customUpscalers by mutableStateOf<List<String>>(emptyList())
     var customUpscaler by mutableStateOf<String?>(null)
+    /** Laufende Upscaler-Downloads (Katalog-ID bzw. CATALOG_URL_KEY -> Fortschritt). */
+    var catalogProgress by mutableStateOf<Map<String, Float>>(emptyMap())
+    var catalogMessage by mutableStateOf<String?>(null)
     var upscaleInfo by mutableStateOf("")
     var slowMoMuted by mutableStateOf(false)
     var displayHz by mutableFloatStateOf(60f)
@@ -137,6 +140,9 @@ interface PlayerActions {
     fun loadCustomUpscaler()
     fun selectCustomUpscaler(name: String)
     fun deleteCustomUpscaler(name: String)
+    fun downloadUpscaler(id: String)
+    fun downloadUpscalerFromUrl(url: String)
+    fun openWebsite(url: String)
 
     fun setAspect(mode: AspectMode)
     fun setZoomPercent(percent: Int)

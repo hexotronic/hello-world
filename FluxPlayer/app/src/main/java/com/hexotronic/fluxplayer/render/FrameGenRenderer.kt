@@ -951,6 +951,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val cost = if (done || !mode.isAi) calibrator.cost(mode, workMp) else null
         upscaleInfo = buildString {
             if (upscalerAuto && mode != UpscalerMode.OFF) append("Automatisch: ${mode.label} · ")
+            if (mode == UpscalerMode.CUSTOM) customModelPath?.let {
+                append(com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(java.io.File(it).name)).append(" · ")
+            }
             if (!fullRoi) append("Zoom-Ausschnitt ")
             append("${rs[0]}×${rs[1]} → ${frameW}×${frameH}")
             if (frameW != rs[0]) append(String.format(java.util.Locale.GERMANY, " (×%.2f)", frameW.toFloat() / rs[0]))
@@ -973,38 +976,49 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun runAi(net: HookUpscaler, slot: Slot, sharp: Float, sroi: FloatArray) {
         var input = srcTex
-        var iw = srcW
-        var ih = srcH
-        if (!ZoomRoi.isFull(sroi)) {
-            // nur den sichtbaren Ausschnitt durch das Netz schicken (1:1 ausgeschnitten)
-            val rs = ZoomRoi.sourceSize(sroi, srcW, srcH)
-            if (roiTex == 0 || roiW != rs[0] || roiH != rs[1]) {
+        val full = ZoomRoi.isFull(sroi)
+        val rs = if (full) intArrayOf(srcW, srcH) else ZoomRoi.sourceSize(sroi, srcW, srcH)
+        var iw = rs[0]
+        var ih = rs[1]
+        // 3x/4x-Modelle auf großen Videos: Eingabe so verkleinern, dass das Ergebnis nicht unnötig riesig wird
+        // (Speicher und Rechenzeit); Obergrenze 1,5x der Slot-Größe bzw. MAX_AI_DIM
+        var o1 = net.outputSize(iw, ih, frameW, frameH)
+        val cap = min(MAX_AI_DIM.toFloat(), max(frameW, frameH) * 1.5f)
+        val big = max(o1[0], o1[1])
+        if (big > cap) {
+            val k = cap / big
+            iw = max(8, (iw * k).toInt())
+            ih = max(8, (ih * k).toInt())
+        }
+        if (!full || iw != rs[0] || ih != rs[1]) {
+            // nur den sichtbaren Ausschnitt (1:1 ausgeschnitten) bzw. verkleinerte Eingabe ins Netz schicken
+            if (roiTex == 0 || roiW != iw || roiH != ih) {
                 GlUtil.deleteFramebuffer(roiFbo); GlUtil.deleteTexture(roiTex)
-                roiTex = GlUtil.createStorageTexture(rs[0], rs[1], 1, mipmapped = false, linear = true)
+                roiTex = GlUtil.createStorageTexture(iw, ih, 1, mipmapped = false, linear = true)
                 roiFbo = GlUtil.createFramebuffer(roiTex)
-                roiW = rs[0]; roiH = rs[1]
+                roiW = iw; roiH = ih
             }
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, roiFbo)
-            GLES20.glViewport(0, 0, rs[0], rs[1])
-            upscalePass(srcTex, rs[0], rs[1], 0, 0f, sroi)
+            GLES20.glViewport(0, 0, iw, ih)
+            upscalePass(srcTex, iw, ih, 0, 0f, if (full) null else sroi)
             input = roiTex
-            iw = rs[0]
-            ih = rs[1]
+            o1 = net.outputSize(iw, ih, frameW, frameH)
         }
-        val o1 = net.outputSize(iw, ih)
         if (aiOut1Tex == 0 || aiOut1W != o1[0] || aiOut1H != o1[1]) {
             GlUtil.deleteFramebuffer(aiOut1Fbo); GlUtil.deleteTexture(aiOut1Tex)
             aiOut1Tex = GlUtil.createStorageTexture(o1[0], o1[1], 1, mipmapped = false, linear = true)
             aiOut1Fbo = GlUtil.createFramebuffer(aiOut1Tex)
             aiOut1W = o1[0]; aiOut1H = o1[1]
         }
-        net.run(input, iw, ih, aiOut1Fbo)
+        net.run(input, iw, ih, aiOut1Fbo, frameW, frameH)
+        var offX = net.outputOffset[0]
+        var offY = net.outputOffset[1]
         var cur = aiOut1Tex
         var cw = o1[0]
         var ch = o1[1]
         // Zweiter Durchlauf (4x), wenn das Ziel deutlich größer ist als 2x
         if (frameW > cw * 1.15f) {
-            val o2 = net.outputSize(cw, ch)
+            val o2 = net.outputSize(cw, ch, frameW, frameH)
             if (max(o2[0], o2[1]) <= MAX_AI_DIM) {
                 if (aiOut2Tex == 0 || aiOut2W != o2[0] || aiOut2H != o2[1]) {
                     GlUtil.deleteFramebuffer(aiOut2Fbo); GlUtil.deleteTexture(aiOut2Tex)
@@ -1012,18 +1026,22 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                     aiOut2Fbo = GlUtil.createFramebuffer(aiOut2Tex)
                     aiOut2W = o2[0]; aiOut2H = o2[1]
                 }
-                net.run(aiOut1Tex, cw, ch, aiOut2Fbo)
+                net.run(aiOut1Tex, cw, ch, aiOut2Fbo, frameW, frameH)
+                offX += net.outputOffset[0]
+                offY += net.outputOffset[1]
                 cur = aiOut2Tex
                 cw = o2[0]
                 ch = o2[1]
             }
         }
-        if (cw == frameW && ch == frameH && sharp <= 0f) {
+        val shifted = offX != 0f || offY != 0f
+        if (cw == frameW && ch == frameH && sharp <= 0f && !shifted) {
             blit(cur, slot.fbo, frameW, frameH)
         } else {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, slot.fbo)
             GLES20.glViewport(0, 0, frameW, frameH)
-            upscalePass(cur, frameW, frameH, 0, sharp)
+            // Pixelversatz des Netzes (mpv //!OFFSET) beim Abtasten ausgleichen
+            upscalePass(cur, frameW, frameH, 0, sharp, if (shifted) floatArrayOf(offX, offY, 1f, 1f) else null)
         }
     }
 
@@ -1050,7 +1068,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             aiBuilding = source
             val submitted = w.submit {
                 val built = try {
-                    HookUpscaler(MpvHook.parse(text)) { drawQuad() }
+                    HookUpscaler(MpvHook.parseShader(text)) { drawQuad() }
                 } catch (e: Throwable) {
                     null
                 }
@@ -1062,7 +1080,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             aiBuilding = null
         }
         val net = try {
-            HookUpscaler(MpvHook.parse(text)) { drawQuad() }
+            HookUpscaler(MpvHook.parseShader(text)) { drawQuad() }
         } catch (e: Exception) {
             Log.w(TAG, "KI-Upscaler fehlgeschlagen", e)
             null

@@ -79,6 +79,9 @@ class PlayerOverlayTest {
         override fun loadCustomUpscaler() {}
         override fun selectCustomUpscaler(name: String) {}
         override fun deleteCustomUpscaler(name: String) {}
+        override fun downloadUpscaler(id: String) {}
+        override fun downloadUpscalerFromUrl(url: String) {}
+        override fun openWebsite(url: String) {}
         override fun setAspect(mode: AspectMode) {}
         override fun setZoomPercent(percent: Int) {}
         override fun resetZoom() {}
@@ -130,6 +133,10 @@ class PlayerOverlayTest {
             assertTrue("Dialog $d", rule.onAllNodesWithText("Fertig").fetchSemanticsNodes().isNotEmpty())
             if (d == PlayerDialog.FRAME_GEN) {
                 assertTrue(rule.onAllNodesWithText("Bewegung Pro").fetchSemanticsNodes().isNotEmpty())
+            }
+            if (d == PlayerDialog.UPSCALER_CATALOG) {
+                assertTrue(rule.onAllNodesWithText("RAVU-Lite AR (r4)").fetchSemanticsNodes().isNotEmpty())
+                assertTrue(rule.onAllNodesWithText("Von einer Webseite laden").fetchSemanticsNodes().isNotEmpty())
             }
         }
         // Upscaler-Dialog in beiden Varianten und ausgeschaltet

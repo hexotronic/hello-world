@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -98,6 +99,18 @@ fun PlayerDialogs(ui: PlayerUiState, actions: PlayerActions) {
         PlayerDialog.SPEED -> SpeedDialog(ui, actions, close)
         PlayerDialog.FRAME_GEN -> FrameGenDialog(ui, actions, close)
         PlayerDialog.UPSCALER -> UpscalerDialog(ui, actions, close)
+        PlayerDialog.UPSCALER_CATALOG -> DialogFrame("Upscaler herunterladen", close) {
+            UpscalerCatalogContent(
+                installed = ui.customUpscalers,
+                active = if (ui.upscalerEnabled && !ui.upscalerAuto && ui.upscaler == UpscalerMode.CUSTOM) ui.customUpscaler else null,
+                progress = ui.catalogProgress,
+                message = ui.catalogMessage,
+                onDownload = { actions.downloadUpscaler(it.id) },
+                onUse = { actions.selectCustomUpscaler(it.fileName) },
+                onDownloadUrl = { actions.downloadUpscalerFromUrl(it) },
+                onOpenSite = { actions.openWebsite(it) }
+            )
+        }
         PlayerDialog.ZOOM -> ZoomDialog(ui, actions, close)
         PlayerDialog.ADJUST -> AdjustDialog(ui, actions, close)
         PlayerDialog.EQUALIZER -> EqualizerDialog(ui, actions, close)
@@ -425,6 +438,9 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
             )
+            OutlinedButton(onClick = { actions.openDialog(PlayerDialog.UPSCALER_CATALOG) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Text("Weitere Upscaler herunterladen…")
+            }
         } else {
             SectionTitle("Modell")
             UpscalerMode.entries.filter { it != UpscalerMode.OFF && it != UpscalerMode.CUSTOM }.forEach { m ->
@@ -436,8 +452,8 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             SectionTitle("Eigene Upscaler")
             if (ui.customUpscalers.isEmpty()) {
                 Text(
-                    "Noch keine geladen. Unterstützt werden mpv-User-Shader (.glsl) für MAIN oder LUMA, " +
-                        "z. B. FSRCNNX oder weitere Anime4K-Varianten.",
+                    "Noch keine geladen. Im Katalog gibt es getestete Modelle zum Herunterladen (RAVU, NNEDI3, FSRCNNX, " +
+                        "weitere Anime4K-Netze); eigene mpv-User-Shader (.glsl/.hook für MAIN oder LUMA) gehen auch.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -445,7 +461,9 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             ui.customUpscalers.forEach { name ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        RadioRow(name, "Eigene Datei", ui.upscaler == UpscalerMode.CUSTOM && ui.customUpscaler == name) {
+                        val entry = com.hexotronic.fluxplayer.data.UpscalerCatalog.byFileName(name)
+                        val sub = entry?.let { "Heruntergeladen · ${it.speedLabel} · Aufwand ${it.costLabel}" } ?: "Eigene Datei"
+                        RadioRow(entry?.name ?: name, sub, ui.upscaler == UpscalerMode.CUSTOM && ui.customUpscaler == name) {
                             actions.selectCustomUpscaler(name)
                         }
                     }
@@ -454,8 +472,11 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
                     }
                 }
             }
+            Button(onClick = { actions.openDialog(PlayerDialog.UPSCALER_CATALOG) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Weitere Upscaler herunterladen…")
+            }
             OutlinedButton(onClick = { actions.loadCustomUpscaler() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Upscaler-Datei laden (.glsl)…")
+                Text("Upscaler-Datei vom Gerät laden (.glsl)…")
             }
             SectionTitle("Hochrechnen auf")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

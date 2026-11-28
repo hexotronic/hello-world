@@ -643,6 +643,7 @@ internal object Shaders {
         uniform sampler2D uSrc;
         uniform sampler2D uLuma;
         uniform vec2 uOutSize;
+        uniform vec2 uLumaOff; // Pixelversatz des Netzes (z. B. NNEDI3), normiert
         out vec4 fragColor;
 
         vec3 tex(vec2 p) {
@@ -670,7 +671,9 @@ internal object Shaders {
                 (tex(vec2(t0.x, t0.y)) * w0.x + tex(vec2(t12.x, t0.y)) * w12.x + tex(vec2(t3.x, t0.y)) * w3.x) * w0.y +
                 (tex(vec2(t0.x, t12.y)) * w0.x + tex(vec2(t12.x, t12.y)) * w12.x + tex(vec2(t3.x, t12.y)) * w3.x) * w12.y +
                 (tex(vec2(t0.x, t3.y)) * w0.x + tex(vec2(t12.x, t3.y)) * w12.x + tex(vec2(t3.x, t3.y)) * w3.x) * w3.y;
-            float y = texelFetch(uLuma, ivec2(gl_FragCoord.xy), 0).r;
+            float y = (uLumaOff.x == 0.0 && uLumaOff.y == 0.0)
+                ? texelFetch(uLuma, ivec2(gl_FragCoord.xy), 0).r
+                : textureLod(uLuma, uv + uLumaOff, 0.0).r;
             float yb = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
             fragColor = vec4(clamp(rgb + (y - yb), 0.0, 1.0), 1.0);
         }

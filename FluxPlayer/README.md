@@ -61,8 +61,21 @@ flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
   **KI S / M / L / VL** sowie **KI M + Entrauschen** – neuronale Upscaler (Anime4K CNN x2 von bloc97, MIT-Lizenz, siehe
   `app/src/main/assets/upscalers/LICENSE-Anime4K.txt`), ausgeführt über einen eingebauten
   Interpreter für mpv-User-Shader (`render/MpvHook.kt`); Zwischenergebnisse in RGBA16F
-- **Eigene Upscaler laden**: mpv-User-Shader (.glsl) für MAIN oder LUMA, z. B. FSRCNNX; die Datei wird
-  vor dem Übernehmen geprüft (nicht unterstützt: //!TEXTURE, //!COMPUTE)
+- **Upscaler herunterladen** (Upscaler-Dialog → „Weitere Upscaler herunterladen…“ oder Einstellungen):
+  Katalog mit 18 getesteten Modellen direkt von den Projektseiten (GitHub) –
+  *Realfilm*: RAVU-Lite AR r4, RAVU-Lite r3 (schneller als KI S), RAVU-Zoom AR (beliebiger Faktor in einem Schritt),
+  NNEDI3 32/64, FSRCNNX 8/16; *Anime*: Anime4K CNN UL, Entrauschen S/L/VL/UL, GAN 2× S/M;
+  *nur für Pause/Schnappschuss*: GAN 3×/4×. Jeder Eintrag mit Rechenaufwand (gemessen, relativ zu KI S),
+  Größe und Lizenz. Gemessen (2× gegen Original, harte Kanten): bikubisch 29,1 dB, RAVU-Lite AR 35,7 dB,
+  FSRCNNX 16 35,5 dB, Anime4K CNN UL 40,8 dB
+- **Von einer Webseite laden**: beliebige Adresse eines mpv-Shaders (.glsl/.hook) – GitHub-Seitenlinks
+  (…/blob/…), Gists, GitLab und Codeberg werden automatisch in Datei-Links umgewandelt; oder im Browser einen
+  Shader-Link „teilen“ → FluxPlayer. Jede Datei wird vor dem Speichern geprüft (HTML-Seiten, falsche Formate
+  und Compute-Shader wie CuNNy/ArtCNN werden mit Begründung abgelehnt)
+- **Eigene Upscaler vom Gerät laden**: mpv-User-Shader (.glsl/.hook) für MAIN oder LUMA. Der Interpreter
+  unterstützt eingebettete Texturen (//!TEXTURE, z. B. RAVU-Gewichte), Pixelversatz (//!OFFSET, z. B. NNEDI3 –
+  ohne Ausgleich 45,5 dB statt 52,9 dB) und Zielgrößen (OUTPUT); Netze mit exp() rechnen automatisch in FP32.
+  3×/4×-Modelle bekommen bei großen Videos eine verkleinerte Eingabe, damit der Speicher reicht
 - Faktor wählbar: Automatisch (bis Displayauflösung), 1,5×, 2×, 3×, 4× (max. 2560 px);
   KI-Modelle rechnen je Durchgang 2×, ab 3× zweimal hintereinander
 - Kontrastadaptive Schärfung; Frame-Generierung arbeitet direkt auf den hochgerechneten Bildern
@@ -115,3 +128,6 @@ Workflow `.github/workflows/fluxplayer-apk.yml` die APK (Artefakt „FluxPlayer-
 - DRM-geschützte Streams (Netflix, Disney+ …) und Seiten wie YouTube, die keine direkten Videolinks
   ausliefern, werden nicht unterstützt.
 - Frame-Generierung kostet GPU-Leistung und Akku; bei schwachen Geräten „Leistung“ oder „Überblenden“ wählen.
+- Heruntergeladene Upscaler: Compute-Shader (CuNNy, ArtCNN) und mpv-Shader mit //!PARAM, //!STORAGE oder
+  1D/3D-Texturen laufen nicht. Die Katalog-Dateien kommen von den jeweiligen Projekten (eigene Lizenzen:
+  MIT, LGPL-3.0, GPL-3.0) und werden nicht mit der App ausgeliefert.

@@ -36,6 +36,15 @@ import com.hexotronic.fluxplayer.data.Prefs
 import com.hexotronic.fluxplayer.data.UpscaleFactor
 import com.hexotronic.fluxplayer.data.UpscalerMode
 import com.hexotronic.fluxplayer.ui.theme.Accent
+import com.hexotronic.fluxplayer.data.UpscalerCatalog
+import com.hexotronic.fluxplayer.net.UpscalerDownloader
+import com.hexotronic.fluxplayer.ui.player.CATALOG_URL_KEY
+import com.hexotronic.fluxplayer.ui.player.DialogFrame
+import com.hexotronic.fluxplayer.ui.player.UpscalerCatalogContent
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
@@ -76,7 +85,66 @@ fun SettingsScreen() {
     var subBg by remember { mutableStateOf(p.subtitleBackground) }
     var bigBuffer by remember { mutableStateOf(p.largeBuffer) }
     var ua by remember { mutableStateOf(p.userAgent) }
+    // Upscaler-Katalog
+    val scope = rememberCoroutineScope()
+    val upDir = remember { java.io.File(context.filesDir, "upscalers") }
+    fun installedNow() = upDir.listFiles { f -> f.name.endsWith(".glsl") && f.isFile }?.map { it.name }?.sorted() ?: emptyList()
+    var installed by remember { mutableStateOf(installedNow()) }
+    var activeCustom by remember { mutableStateOf(p.customUpscaler) }
+    var catalogOpen by remember { mutableStateOf(false) }
+    var catalogProgress by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var catalogMessage by remember { mutableStateOf<String?>(null) }
+    fun useCustom(file: String) {
+        p.customUpscaler = file
+        p.upscaler = UpscalerMode.CUSTOM
+        p.upscalerAuto = false
+        p.upscalerEnabled = true
+        activeCustom = file
+        upscaler = UpscalerMode.CUSTOM
+        upAuto = false
+        upOn = true
+    }
+    fun download(key: String, url: String, fileName: String?) {
+        if (key in catalogProgress) return
+        catalogProgress = catalogProgress + (key to -1f)
+        catalogMessage = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                UpscalerDownloader.download(url, upDir, fileName) { pr ->
+                    scope.launch { if (key in catalogProgress) catalogProgress = catalogProgress + (key to pr) }
+                }
+            }
+            catalogProgress = catalogProgress - key
+            val f = r.fileName
+            if (f != null) {
+                installed = installedNow()
+                useCustom(f)
+                catalogMessage = "✓ ${UpscalerCatalog.displayName(f)} geladen und aktiv"
+            } else {
+                catalogMessage = r.error
+            }
+        }
+    }
 
+    if (catalogOpen) {
+        DialogFrame("Upscaler herunterladen", { catalogOpen = false }) {
+            UpscalerCatalogContent(
+                installed = installed,
+                active = activeCustom?.takeIf { upOn && !upAuto && upscaler == UpscalerMode.CUSTOM },
+                progress = catalogProgress,
+                message = catalogMessage,
+                onDownload = { e -> download(e.id, e.url, e.fileName) },
+                onUse = { e -> useCustom(e.fileName); catalogMessage = "✓ ${e.name} aktiv" },
+                onDownloadUrl = { u -> download(CATALOG_URL_KEY, u, null) },
+                onOpenSite = { u ->
+                    try {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)))
+                    } catch (_: Exception) {
+                    }
+                }
+            )
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Section("Frame-Generierung")
         ChoiceSetting("Modus", fgMode, FrameGenMode.entries, { it.label }, { it.description }) {
@@ -98,6 +166,18 @@ fun SettingsScreen() {
         Section("Upscaler")
         SwitchSetting("Upscaler", "Videos hochrechnen und schärfen", upOn) {
             upOn = it; p.upscalerEnabled = it
+        }
+        Column(
+            Modifier.fillMaxWidth().clickable { catalogOpen = true }.padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text("Upscaler herunterladen")
+            Text(
+                if (installed.isEmpty()) "RAVU, NNEDI3, FSRCNNX und weitere Anime4K-Netze von den Projektseiten"
+                else "${installed.size} installiert" + (activeCustom?.takeIf { upscaler == UpscalerMode.CUSTOM && !upAuto }
+                    ?.let { " · aktiv: " + UpscalerCatalog.displayName(it) } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = Accent
+            )
         }
         if (upOn) {
             SwitchSetting(

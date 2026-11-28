@@ -51,8 +51,29 @@ function run(SHADERS, scenes, quality) {
   const floatExt = gl.getExtension('EXT_color_buffer_float');
   out.floatTargets = !!floatExt;
   const aiNets = {};
-  for (const [name, passes] of Object.entries(SHADERS.ai || {})) {
-    aiNets[name] = passes.map((p, i) => ({ ...p, prog: program(SHADERS.vs_es3, p.fs, name + '_pass' + i) }));
+  for (const [name, spec] of Object.entries(SHADERS.ai || {})) {
+    const passes = Array.isArray(spec) ? spec : spec.passes;
+    const net = passes.map((p, i) => ({ ...p, prog: program(SHADERS.vs_es3, SHADERS.FP32 && p.fs32 ? p.fs32 : p.fs, name + '_pass' + i) }));
+    // eingebettete Texturen (//!TEXTURE) hochladen
+    net.textures = {};
+    for (const t of (spec.textures || [])) {
+      const bin = atob(t.b64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const F = { rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, Float32Array], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, Float32Array],
+        rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array], r16f: [gl.R16F, gl.RED, gl.FLOAT, Float32Array],
+        rg16f: [gl.RG16F, gl.RG, gl.FLOAT, Float32Array], r32f: [gl.R32F, gl.RED, gl.FLOAT, Float32Array], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, Uint8Array] }[t.format];
+      const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, F[0], t.w, t.h);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.w, t.h, F[1], F[2], new F[3](bytes.buffer));
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      const filt = t.linear && !t.format.endsWith('32f') ? gl.LINEAR : gl.NEAREST;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
+      const wrap = t.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      net.textures[t.name] = tx;
+    }
+    aiNets[name] = net;
   }
   function evalSize(expr, sizes) {
     const st = [];
@@ -75,7 +96,24 @@ function run(SHADERS, scenes, quality) {
     return (aiTargets[k] = { t, f: fbo(t) });
   }
   if (SHADERS.luma_in) { progs.lumaIn = program(SHADERS.vs_es3, SHADERS.luma_in, 'luma_in'); progs.lumaComb = program(SHADERS.vs_es3, SHADERS.luma_combine, 'luma_combine'); }
-  function runAi(net, srcTex, w, h, outFbo) {
+  function netOutSize(net, w, h, tw, th) {
+    const hook = net[0].hook || 'MAIN';
+    const sizes = { [hook]: [w, h], HOOKED: [w, h], OUTPUT: [tw, th] };
+    let out = [w, h];
+    for (const p of net) {
+      const s2 = [evalSize(p.width, sizes), evalSize(p.height, sizes)];
+      if (p.save === hook) { out = s2; sizes[hook] = s2; sizes.HOOKED = s2; } else sizes[p.save] = s2;
+    }
+    return out;
+  }
+  function resample(src, dstFbo, w, h, rect) {
+    const p = progs.upscale; gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo); gl.viewport(0, 0, w, h); gl.useProgram(p);
+    bind(0, src); gl.uniform1i(u(p, 'uSrc'), 0); gl.uniform4f(u(p, 'uRect'), 0, 0, w, h);
+    gl.uniform4f(u(p, 'uSrcRect'), rect[0], rect[1], rect[2], rect[3]); gl.uniform1i(u(p, 'uKernel'), 0); gl.uniform1f(u(p, 'uSharp'), 0); draw();
+  }
+  function runAi(net, srcTex, w, h, outFbo, tw, th) {
+    tw = tw || w * 2; th = th || h * 2;
+    let offX = 0, offY = 0;
     const hook = net[0].hook || 'MAIN';
     let input = srcTex;
     if (hook === 'LUMA') {
@@ -84,7 +122,7 @@ function run(SHADERS, scenes, quality) {
       bind(0, srcTex); gl.uniform1i(u(progs.lumaIn, 'uSrc'), 0); draw();
       input = y.t;
     }
-    const sizes = { [hook]: [w, h], HOOKED: [w, h] }, texs = { [hook]: input, HOOKED: input };
+    const sizes = { [hook]: [w, h], HOOKED: [w, h], OUTPUT: [tw, th] }, texs = { [hook]: input, HOOKED: input, ...net.textures };
     let outW = w, outH = h;
     for (let i = 0; i < net.length; i++) {
       const p = net[i];
@@ -96,19 +134,24 @@ function run(SHADERS, scenes, quality) {
       gl.uniform2f(u(p.prog, 'uOutSize'), ow, oh);
       p.binds.forEach((name, j) => {
         bind(j, texs[name]);
+        if (net.textures[name]) { gl.uniform1i(u(p.prog, name), j); return; }
         gl.uniform1i(u(p.prog, name + '_raw'), j);
         gl.uniform2f(u(p.prog, name + '_size'), sizes[name][0], sizes[name][1]);
         gl.uniform2f(u(p.prog, name + '_pt'), 1 / sizes[name][0], 1 / sizes[name][1]);
       });
       draw();
       if (tgt) { const k = isOut ? hook : p.save; sizes[k] = [ow, oh]; texs[k] = tgt.t; if (isOut) { sizes.HOOKED = [ow, oh]; texs.HOOKED = tgt.t; } }
+      if (isOut && !SHADERS.NOOFFSET) { if (p.align) { offX = 0; offY = 0; } else if (p.offset) { offX += p.offset[0] / ow; offY += p.offset[1] / oh; } }
     }
     if (hook === 'LUMA') {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo); gl.viewport(0, 0, outW, outH); gl.useProgram(progs.lumaComb);
       bind(0, srcTex); bind(1, texs.LUMA);
       gl.uniform1i(u(progs.lumaComb, 'uSrc'), 0); gl.uniform1i(u(progs.lumaComb, 'uLuma'), 1); gl.uniform2f(u(progs.lumaComb, 'uOutSize'), outW, outH);
+      gl.uniform2f(u(progs.lumaComb, 'uLumaOff'), offX, offY);
       draw();
+      return [0, 0];
     }
+    return [offX, offY];
   }
   if (SHADERS.upscale_old) progs.upscaleOld = program(SHADERS.vs_es3, SHADERS.upscale_old, 'upscale_old');
 
@@ -458,14 +501,26 @@ function run(SHADERS, scenes, quality) {
       res[label] = +psnr(read(fO, W, H), img, null).toFixed(2);
     }
     for (const [name, net] of Object.entries(aiNets)) {
-      runAi(net, tS, w2, h2, fO);
+      const os = netOutSize(net, w2, h2, W, H);
+      if (os[0] === W && os[1] === H) {
+        const off = runAi(net, tS, w2, h2, fO, W, H);
+        if (off && (off[0] || off[1])) { // Versatz (MAIN) beim Abtasten ausgleichen
+          const tT = aiTarget('__psnr_tmp', W, H); runAi(net, tS, w2, h2, tT.f, W, H);
+          resample(tT.t, fO, W, H, [off[0], off[1], 1, 1]);
+        }
+      } else {
+        // 3x/4x-Modelle: Ergebnis auf W x H zurückrechnen (wie die App beim Einpassen in den Slot)
+        const tT = aiTarget('__psnr_big', os[0], os[1]);
+        const off = runAi(net, tS, w2, h2, tT.f, W, H);
+        resample(tT.t, fO, W, H, [off[0], off[1], 1, 1]);
+      }
       res['KI ' + name] = +psnr(read(fO, W, H), img, null).toFixed(2);
     }
     out.upscale.push(res);
   }
   // BENCH: Upscaler-Kosten 854x480 -> 2400x1080 (relativ, SwiftShader)
   out.bench = {};
-  {
+  if (!SHADERS.NOBENCH) {
     const sw = 854, sh = 480, dw = 2400, dh = 1080;
     const data = new Uint8Array(sw * sh * 4);
     for (let i = 0; i < data.length; i++) data[i] = (i * 2654435761 >>> 24) & 255;
@@ -608,7 +663,7 @@ function run(SHADERS, scenes, quality) {
     out.roi.push(res);
   }
   NATURAL = true;
-  for (const d of [2, 4]) {
+  for (const d of (SHADERS.NOROI ? [] : [2, 4])) {
     roiTest('natürliches Muster', render({ kind: 'pan', vx: 0, vy: 0 }, 0), d);
     for (const [pname, data] of Object.entries(SHADERS.photos || {})) roiTest('Foto ' + pname, new Uint8Array(data), d);
   }
