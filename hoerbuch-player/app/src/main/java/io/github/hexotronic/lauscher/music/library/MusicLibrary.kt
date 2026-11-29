@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.InputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -80,6 +81,47 @@ class MusicLibrary(
 
     fun installedBytes(): Long = installedTracks.sumOf { it.bytes }
 
+    /** The files of all installed pieces, by the name they have here (to hand them to another device). */
+    fun exportFiles(): List<Pair<String, File>> =
+        installedTracks.flatMap { t -> t.files.indices.map { i -> fileName(t, i) to File(dir, fileName(t, i)) } }
+
+    /**
+     * Takes a piece's file from another device ([name] as in [exportFiles]). It is kept only if it
+     * is one of the catalogue's files with the right size and checksum. Call [reload] afterwards.
+     */
+    fun importFile(name: String, input: InputStream): Boolean {
+        val (track, index) = MusicCatalog.tracks.firstNotNullOfOrNull { t ->
+            t.files.indices.firstOrNull { fileName(t, it) == name }?.let { t to it }
+        } ?: return false
+        val expected = track.files[index]
+        val target = File(dir, name)
+        if (target.isFile && target.length() == expected.bytes) return true
+        val part = File(dir, "$name.part")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var count = 0L
+        part.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                digest.update(buf, 0, n)
+                count += n
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        if (count != expected.bytes || sha != expected.sha256 || !part.renameTo(target)) {
+            part.delete()
+            Log.w(TAG, "Übernommene Datei $name passt nicht zum Katalog")
+            return false
+        }
+        return true
+    }
+
+    /** Looks again which pieces are complete (after files were added from outside). */
+    fun reload() = rescan()
+
+    @Synchronized
     private fun rescan() {
         val present = MusicCatalog.tracks.filter { filesFor(it) != null }
         installedTracks = present

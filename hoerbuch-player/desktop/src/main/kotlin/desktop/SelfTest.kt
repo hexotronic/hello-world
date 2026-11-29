@@ -97,6 +97,23 @@ object SelfTest {
                 "${d.book.title}, ${d.chapters.size} Kapitel, ${app.repository.scenes(demoId).size} Szenen"
             }
         }
+        step("Cloud-Abgleich") {
+            runBlocking {
+                // A new cloud file is empty, as after "Abgleich-Datei anlegen".
+                val file = File(work, "Lauscher-Abgleich.zip").apply { createNewFile() }
+                app.cloud.link(Uri.fromFile(file))
+                check(file.length() > 100) { "Abgleich-Datei nicht geschrieben" }
+                val before = app.repository.analysedWindows(demoId).size
+                // As if this were a second device without the analysis: it comes back from the file.
+                app.repository.clearAnalysis(demoId)
+                check(app.repository.analysedWindows(demoId).isEmpty())
+                val summary = app.cloud.sync()
+                val after = app.repository.analysedWindows(demoId).size
+                app.cloud.unlink()
+                check(before > 0 && after == before) { "$after von $before Abschnitten zurück ($summary)" }
+                "$after Abschnitte über ${file.length()} Bytes zurückgeholt – $summary"
+            }
+        }
         step("Bibliothek scannen") {
             runBlocking {
                 app.scanner.addFolder(Uri.fromFile(books.parentFile))

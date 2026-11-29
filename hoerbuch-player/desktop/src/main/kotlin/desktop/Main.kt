@@ -36,6 +36,9 @@ import java.awt.Dimension
 import java.io.File
 import javax.imageio.ImageIO
 import javax.swing.UIManager
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.system.exitProcess
 
 /** Command line: audio files to open, and the options of the Android app's test extras. */
@@ -147,6 +150,8 @@ private fun startup(app: LauscherApp, vm: MainViewModel, options: Options) {
     app.downloads.resumeInterrupted()
     app.voice.appVisible = true
     app.voice.ensureRunning()
+    // Analyses other devices put into the cloud file (Google Drive folder) since the last time.
+    app.appScope.launch { app.cloud.syncIfDue() }
 }
 
 /** Keys the screens did not use: space = play/pause, arrows = back/forward, Escape = back. */
@@ -177,5 +182,7 @@ private fun handleKey(event: KeyEvent, vm: MainViewModel): Boolean {
 fun shutdown(app: LauscherApp) {
     runCatching { app.analysis.stop() }
     runCatching { PlaybackService.stop() }
+    // What was analysed here goes to the cloud file; the Google Drive folder is a local disk, so this is quick.
+    runCatching { runBlocking { withTimeoutOrNull(15_000) { app.cloud.syncIfDue(minIntervalMs = 2 * 60_000L) } } }
     DesktopPreferences.flush()
 }

@@ -26,6 +26,7 @@ import io.github.hexotronic.lauscher.ui.LauscherRoot
 import io.github.hexotronic.lauscher.ui.MainViewModel
 import io.github.hexotronic.lauscher.ui.Screen
 import io.github.hexotronic.lauscher.ui.theme.LauscherTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
         vm.connect()
         // Downloads stopped by the app being closed go on now.
         (application as LauscherApp).downloads.resumeInterrupted()
+        // Analyses other devices put into the cloud file since the last time.
+        (application as LauscherApp).let { app -> app.appScope.launch { app.cloud.syncIfDue() } }
         // Voice commands: the microphone may only be opened while the app is on screen.
         (application as LauscherApp).voice.let {
             it.appVisible = true
@@ -67,6 +70,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         (application as LauscherApp).voice.appVisible = false
+        // What was analysed here goes to the cloud file (not more often than every few minutes).
+        (application as LauscherApp).let { app -> app.appScope.launch { app.cloud.syncIfDue(minIntervalMs = 2 * 60_000L) } }
         // Releasing the controller lets the service stop when nothing is playing.
         vm.disconnect()
         super.onStop()

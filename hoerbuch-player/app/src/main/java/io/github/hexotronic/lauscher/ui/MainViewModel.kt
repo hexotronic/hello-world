@@ -1010,6 +1010,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---------------------------------------------------------------- cloud sync
+
+    val cloud: StateFlow<io.github.hexotronic.lauscher.data.CloudSyncState> = app.cloud.state
+
+    private fun cloudJob(block: suspend () -> String) {
+        viewModelScope.launch {
+            runCatching { block() }
+                .onSuccess { toast(it) }
+                .onFailure { toast("Cloud-Abgleich: ${it.message ?: "fehlgeschlagen"}") }
+        }
+    }
+
+    /** A cloud file was created or picked: link it and sync right away. */
+    fun cloudLink(uri: Uri) = cloudJob { app.cloud.link(uri) }
+
+    fun cloudSync() = cloudJob { app.cloud.sync() }
+
+    fun cloudUnlink() {
+        app.cloud.unlink()
+        toast("Verbindung gelöst – die Datei in der Cloud bleibt erhalten")
+    }
+
+    fun setCloudAuto(on: Boolean) = app.cloud.setAuto(on)
+
+    fun cloudExportMusic(uri: Uri) = cloudJob { app.cloud.exportMusic(uri) }
+
+    fun cloudImport(uri: Uri) = cloudJob { app.cloud.importFile(uri) }
+
+    fun cloudLoadMissingMusic() {
+        app.cloud.loadMissingMusic()
+        toast("Die Stücke werden geladen – siehe Musikbibliothek")
+    }
+
+    fun cloudMissingMusicBytes(): Long = app.cloud.missingMusicBytes()
+
     fun clearStatistics() {
         viewModelScope.launch {
             repository.clearStatistics()

@@ -55,7 +55,8 @@ Was am PC anders ist:
   ich?“) kommen von der deutschen Windows-Stimme. „Lauter/Leiser“ ändert die Lautstärke des Buchs.
 - **Herunterladen** speichert nach `Musik\Hörbücher\Lauscher` (oder einen gewählten Ordner).
 - **Daten** (Bibliothek, Fortschritt, Modelle, Einstellungen, `lauscher.log`) liegen in
-  `%LOCALAPPDATA%\Lauscher`. Die Sicherung (Einstellungen → Sicherung) lässt sich zwischen Handy und
+  `%LOCALAPPDATA%\Lauscher`. Analysen und Musikstücke gleicht der Cloud-Abgleich (Google-Drive-
+  Ordner) mit dem Handy ab. Die Sicherung (Einstellungen → Sicherung) lässt sich zwischen Handy und
   PC austauschen.
 - Nicht am PC: Schütteln zum Verlängern des Schlaf-Timers, Android Auto, Widget, Ausgabe-Wahl
   (Windows nimmt das Standard-Ausgabegerät).
@@ -483,6 +484,28 @@ Fantasy-Hörbüchern passt.
 - Tagesdiagramm für 7/30/90 Tage, meistgehörte Bücher
 - Sicherung exportieren/importieren (Fortschritt, Lesezeichen, Statistik, Einstellungen)
 - Design: System, Hell, Dunkel, AMOLED-Schwarz; optional Material-You-Farben statt Erdtönen
+
+### Cloud-Abgleich über Google Drive (Analysen und Musikstücke auf andere Geräte)
+- Unter *Einstellungen → Cloud-Abgleich* teilen Handy, Tablet und Lauscher für Windows die Ergebnisse
+  der Szenen-Analyse: Abschnitte mit Stimmung, Ort und Musik-Merkmalen, deine Korrekturen, die
+  Abschriften (für „Frag das Buch“ und die Suche), genauere Szenenwechsel, die Zusammenfassung und
+  eingespielte Buchtexte. So kann zum Beispiel der PC ein Buch analysieren, und das Handy spielt
+  danach gleich die passende Musik.
+- **Einrichten:** auf dem ersten Gerät „Abgleich-Datei in Google Drive anlegen“ und im Dateidialog
+  *Drive* wählen; auf den anderen Geräten „Vorhandene Abgleich-Datei verbinden“ und dieselbe Datei
+  wählen. Am PC liegt Google Drive als Laufwerk vor (Google Drive für Desktop, z. B. `G:\Meine Ablage`).
+  Kein Google-Login in Lauscher nötig: Zugriff hat nur diese eine Datei, die du ausgewählt hast.
+- **Abgleichen** liest die Datei, übernimmt, was andere Geräte dort abgelegt haben, und schreibt alles
+  zurück. Automatisch beim Öffnen und Schließen der App (höchstens alle 10 Minuten) oder per „Jetzt
+  abgleichen“. Bücher werden an Titel, Länge und Dateizahl erkannt, egal in welchem Ordner sie liegen;
+  Bücher, die ein Gerät nicht hat, bleiben für die anderen in der Datei.
+- **Zusammenführen:** deine Korrekturen gehen vor die KI, Korrekturen auf diesem Gerät werden nie
+  überschrieben; sonst füllt das andere Gerät nur Lücken (was hier schon analysiert ist, bleibt).
+- **Musikstücke:** Der Abgleich nennt die Stücke, die das andere Gerät geladen hat, und lädt sie auf
+  Wunsch aus denselben freien Quellen. Ohne Internet-Quellen: „Musikstücke in die Cloud legen“ packt
+  alle Stücke in eine eigene Datei (`Lauscher-Musik.zip`), „Lauscher-Datei einspielen“ holt sie auf dem
+  anderen Gerät (jede Datei wird gegen die Prüfsumme des Katalogs geprüft). Lieblinge und
+  ausgeblendete Stücke werden mit abgeglichen.
 
 ## Technik
 

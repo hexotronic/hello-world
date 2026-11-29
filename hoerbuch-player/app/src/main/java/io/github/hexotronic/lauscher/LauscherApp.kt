@@ -36,6 +36,8 @@ class LauscherApp : Application() {
     val musicLibrary by lazy { MusicLibrary(this, musicSettings, appScope) }
     val downloads by lazy { DownloadManager(this, scanner, appScope) }
     val voice by lazy { VoiceControl(this) }
+    /** Analyses and music pieces shared with other devices through a file in Google Drive. */
+    val cloud by lazy { io.github.hexotronic.lauscher.data.CloudSync(this, repository, musicLibrary, musicSettings) }
 
     override fun onCreate() {
         super.onCreate()

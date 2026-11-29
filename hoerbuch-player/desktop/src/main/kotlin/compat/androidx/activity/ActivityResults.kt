@@ -31,7 +31,11 @@ class ActivityResultContracts private constructor() {
     }
 
     class CreateDocument(private val mimeType: String) : ActivityResultContract<String, Uri?>() {
-        override fun run(input: String): Uri? = FileDialogs.saveFile("Speichern unter", input)?.let(Uri::fromFile)
+        /** As on Android, the document exists (empty) once it has been created. */
+        override fun run(input: String): Uri? = FileDialogs.saveFile("Speichern unter", input)?.let { file ->
+            runCatching { if (!file.exists()) file.createNewFile() }
+            Uri.fromFile(file)
+        }
     }
 
     class PickVisualMedia : ActivityResultContract<PickVisualMediaRequest, Uri?>() {

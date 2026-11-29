@@ -178,6 +178,9 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
             SwitchRow("Bildschirm im Player anlassen", null, s.keepScreenOn) { v -> vm.updateSettings { it.copy(keepScreenOn = v) } }
 
+            SectionHeader("Cloud-Abgleich (Google Drive)")
+            CloudSyncSection(vm)
+
             SectionHeader("Daten")
             ClickRow("Sicherung exportieren", "Fortschritt, Lesezeichen, Statistik und Einstellungen als Datei") {
                 exportBackup.launch("lauscher-sicherung-${LocalDate.now()}.json")

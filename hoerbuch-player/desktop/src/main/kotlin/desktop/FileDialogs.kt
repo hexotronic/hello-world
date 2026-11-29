@@ -23,6 +23,8 @@ object FileDialogs {
         "application/xhtml+xml" to listOf("xhtml", "html"),
         "application/epub+zip" to listOf("epub"),
         "application/json" to listOf("json"),
+        "application/zip" to listOf("zip"),
+        "application/x-zip-compressed" to listOf("zip"),
     )
 
     /** File extensions for Android-style MIME filters (audio/ with a star, application/json …); empty means all. */
