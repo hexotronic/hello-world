@@ -35,8 +35,32 @@ val androidOnly = listOf(
     "widget/PlayerWidget.kt",
 ).map { "io/github/hexotronic/lauscher/$it" }
 
+// Texts of the shared screens that speak of the phone, as they read on a PC.
+val desktopWording = listOf(
+    "Hände frei, auch mit dem Handy in der Tasche: " to "Hände frei: ",
+    "auf diesem Handy" to "auf diesem PC",
+    "Auf diesem Handy" to "Auf diesem PC",
+    "auf deinem Handy" to "auf deinem PC",
+    "auf dem Handy" to "auf dem PC",
+    "dein Handy hat" to "dein PC hat",
+    "das Handy rechnet" to "der PC rechnet",
+    "Dateien vom Handy" to "Dateien vom PC",
+    "Tondateien vom Handy" to "Tondateien vom PC",
+    "\"Vom Handy\"" to "\"Vom PC\"",
+    "\"Handy-Lautsprecher\"" to "\"Lautsprecher\"",
+    "Handy schütteln startet den Timer neu" to "Schütteln startet den Timer neu (nur am Handy)",
+    "auf einem neuen Handy" to "auf einem neuen Gerät",
+    " – auch bei ausgeschaltetem Bildschirm." to ".",
+)
+
 val sharedSources = tasks.register<Sync>("sharedSources") {
-    from("../app/src/main/java") { exclude(androidOnly) }
+    inputs.property("wording", desktopWording.joinToString("\n"))
+    from("../app/src/main/java") {
+        exclude(androidOnly)
+        filesMatching("**/ui/**") {
+            filter { line -> desktopWording.fold(line) { text, (phone, pc) -> text.replace(phone, pc) } }
+        }
+    }
     // The JNI wrappers of llama.cpp and whisper.cpp; only loading the library differs.
     from("../llm/src/main/java") { exclude("**/NativeCpu.kt") }
     from("../whisper/src/main/java") { exclude("**/NativeCpu.kt", "**/WhisperNative.kt") }
@@ -100,6 +124,10 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
+    // ViewModel/viewModelScope and collectAsStateWithLifecycle, as on Android (KMP versions).
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel:2.8.4")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime:2.8.4")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     // Android has org.json built in.
     implementation("org.json:json:20250517")
