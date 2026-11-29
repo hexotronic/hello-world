@@ -26,6 +26,46 @@ Echte Screenshots aus dem Emulator hängen bei jedem Build am Release (hell und 
 Mindestens Android 8.0. Neue Builds lassen sich einfach über die alte Version installieren,
 Fortschritt und Einstellungen bleiben erhalten.
 
+## Lauscher für Windows
+
+Dieselbe App mit allen Funktionen gibt es auch für Windows 10/11 (64 Bit):
+
+1. Unter **Releases** beim neuesten „Lauscher für Windows – neuester Build“
+   `Lauscher-Windows.msi` herunterladen und öffnen. Installiert wird ins eigene Benutzerprofil,
+   ohne Administratorrechte; Startmenü-Eintrag und Desktop-Verknüpfung inklusive.
+   Ohne Installation: `Lauscher-Windows.zip` entpacken und `Lauscher\Lauscher.exe` starten.
+2. Windows SmartScreen meldet beim ersten Start eine „unbekannte App“ (der Build ist nicht
+   signiert): **Weitere Informationen → Trotzdem ausführen**.
+3. **Ordner hinzufügen** und den Hörbuch-Ordner wählen – fertig. Einzelne Dateien öffnet
+   „Dateien hinzufügen“ oder der Aufruf `Lauscher.exe Buch.m4b`.
+
+Was am PC anders ist:
+
+- **Bedienung:** Leertaste = Wiedergabe/Pause, ← / → = zurück/vor, Bild ↑ / Bild ↓ = Kapitel,
+  Esc = zurück. Das Symbol im Infobereich (neben der Uhr) zeigt das laufende Buch und hat
+  Wiedergabe, Zurück, Vor und Nächstes Kapitel im Menü.
+- **Abspielen und Umwandeln** erledigt das mitgelieferte FFmpeg (LGPL-Build mit LAME): alle
+  Formate (MP3, M4B/AAC, Opus, FLAC, WMA …), Tempo ohne Tonhöhenänderung, MP3-Umwandlung.
+  Das Klangstudio, die Hintergrundmusik und „Stille überspringen“ laufen wie am Handy.
+- **Lokale KI:** llama.cpp und whisper.cpp in denselben Versionen wie am Handy, als Windows-DLL
+  einmal mit AVX2/FMA (die meisten PCs seit 2013, wird automatisch gewählt) und einmal
+  portabel. Ein PC ist meist deutlich schneller als ein Handy, auch größere Modelle laufen flüssig.
+- **Sprachsteuerung** nutzt das Standard-Mikrofon von Windows; gesprochene Antworten („Wo bin
+  ich?“) kommen von der deutschen Windows-Stimme. „Lauter/Leiser“ ändert die Lautstärke des Buchs.
+- **Herunterladen** speichert nach `Musik\Hörbücher\Lauscher` (oder einen gewählten Ordner).
+- **Daten** (Bibliothek, Fortschritt, Modelle, Einstellungen, `lauscher.log`) liegen in
+  `%LOCALAPPDATA%\Lauscher`. Die Sicherung (Einstellungen → Sicherung) lässt sich zwischen Handy und
+  PC austauschen.
+- Nicht am PC: Schütteln zum Verlängern des Schlaf-Timers, Android Auto, Widget, Ausgabe-Wahl
+  (Windows nimmt das Standard-Ausgabegerät).
+
+Gebaut wird die Windows-App aus demselben Code: `desktop/` ist ein Compose-Desktop-Projekt, das
+`app/src/main/java` mitübersetzt und nur die Android-Teile (Wiedergabe, Scanner, Mikrofon,
+Downloads-Ablage …) durch Desktop-Fassungen ersetzt. Der Workflow `windows.yml` baut auf einem
+Windows-Rechner von GitHub die KI-Bibliotheken mit MSVC, legt FFmpeg bei, erzeugt MSI und ZIP und
+prüft die fertige App mit `Lauscher.exe --selftest` (FFmpeg, MP3, Datenbank, Bibliothek-Scan,
+KI-Bibliotheken, Bilder aller Hauptseiten – sie hängen am Release).
+
 ## Funktionen
 
 ### Bibliothek
