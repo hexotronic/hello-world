@@ -53,12 +53,18 @@ val desktopWording = listOf(
     " – auch bei ausgeschaltetem Bildschirm." to ".",
 )
 
+// The few expressions of the shared screens that only make sense for Android storage URIs.
+val desktopCode = listOf(
+    // Library folders: "D:\Hörbücher" instead of the part after the last colon of a content URI.
+    "Uri.decode(folder.uri).substringAfterLast(':')" to "io.github.hexotronic.lauscher.desktop.displayPath(folder.uri)",
+)
+
 val sharedSources = tasks.register<Sync>("sharedSources") {
-    inputs.property("wording", desktopWording.joinToString("\n"))
+    inputs.property("wording", (desktopWording + desktopCode).joinToString("\n"))
     from("../app/src/main/java") {
         exclude(androidOnly)
         filesMatching("**/ui/**") {
-            filter { line -> desktopWording.fold(line) { text, (phone, pc) -> text.replace(phone, pc) } }
+            filter { line -> (desktopWording + desktopCode).fold(line) { text, (phone, pc) -> text.replace(phone, pc) } }
         }
     }
     // The JNI wrappers of llama.cpp and whisper.cpp; only loading the library differs.

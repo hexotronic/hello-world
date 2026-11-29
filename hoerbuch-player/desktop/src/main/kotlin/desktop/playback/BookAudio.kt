@@ -20,7 +20,7 @@ import kotlin.math.sqrt
  *
  * Positions are per file, like ExoPlayer's media items. All methods may be called from any thread.
  */
-class BookAudio(private val listener: Listener) {
+class BookAudio(private val listener: Listener, private val openOutput: () -> PcmOutput? = ::openSpeakers) {
     interface Listener {
         /** Play/pause, buffering, a new file … – the core reads the state again. */
         fun onChanged()
@@ -73,7 +73,7 @@ class BookAudio(private val listener: Listener) {
     /** Output frame [outFrame] (counted from the last seek) plays file [index] at [startMs]. */
     private class Mark(val outFrame: Long, val index: Int, val startMs: Long, val speed: Float)
 
-    private var line: SourceDataLine? = null
+    private var line: PcmOutput? = null
     private val thread = Thread({ loop() }, "LauscherBookAudio").apply {
         isDaemon = true
         priority = Thread.MAX_PRIORITY
@@ -169,13 +169,6 @@ class BookAudio(private val listener: Listener) {
         input = null
     }
 
-    private fun openLine(): SourceDataLine? = runCatching {
-        val format = AudioFormat(RATE.toFloat(), 16, 2, true, false)
-        AudioSystem.getSourceDataLine(format).apply {
-            open(format, RATE * FRAME_BYTES * BUFFER_MS / 1000)
-        }
-    }.onFailure { Log.w(TAG, "no audio output", it) }.getOrNull()
-
     private fun loop() {
         val bytes = ByteArray(BLOCK * FRAME_BYTES)
         val samples = FloatArray(BLOCK * 2)
@@ -223,7 +216,7 @@ class BookAudio(private val listener: Listener) {
             if (!playWhenReady) continue
 
             if (line == null) {
-                line = openLine()
+                line = openOutput()
                 if (line == null) {
                     synchronized(lock) { playWhenReady = false }
                     listener.onError("Keine Tonausgabe gefunden")
@@ -373,7 +366,6 @@ class BookAudio(private val listener: Listener) {
         private const val FRAME_BYTES = 4
         private const val BLOCK = 2048
         private const val CHUNK = 4096
-        private const val BUFFER_MS = 300
         private const val SILENCE_DB = -48f
         private const val SILENCE_KEEP_MS = 400
 
@@ -394,3 +386,35 @@ class BookAudio(private val listener: Listener) {
         }
     }
 }
+
+/** Where the decoded book goes: the speakers, or a stand-in in tests. 16-bit stereo at [BookAudio.RATE]. */
+interface PcmOutput {
+    /** Bytes the output buffers. */
+    val bufferSize: Int
+
+    /** Bytes that can be written now without waiting. */
+    fun available(): Int
+    fun start()
+    fun stop()
+    fun flush()
+    fun drain()
+    fun write(bytes: ByteArray, offset: Int, length: Int): Int
+    fun close()
+}
+
+/** The system's default sound output (Java Sound). */
+fun openSpeakers(): PcmOutput? = runCatching {
+    val format = AudioFormat(BookAudio.RATE.toFloat(), 16, 2, true, false)
+    val line: SourceDataLine = AudioSystem.getSourceDataLine(format)
+    line.open(format, BookAudio.RATE * 4 * 300 / 1000)
+    object : PcmOutput {
+        override val bufferSize: Int get() = line.bufferSize
+        override fun available(): Int = line.available()
+        override fun start() = line.start()
+        override fun stop() = line.stop()
+        override fun flush() = line.flush()
+        override fun drain() = line.drain()
+        override fun write(bytes: ByteArray, offset: Int, length: Int): Int = line.write(bytes, offset, length)
+        override fun close() = line.close()
+    }
+}.onFailure { Log.w("LauscherAudio", "no audio output", it) }.getOrNull()

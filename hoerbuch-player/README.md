@@ -34,6 +34,7 @@ Dieselbe App mit allen Funktionen gibt es auch für Windows 10/11 (64 Bit):
    `Lauscher-Windows.msi` herunterladen und öffnen. Installiert wird ins eigene Benutzerprofil,
    ohne Administratorrechte; Startmenü-Eintrag und Desktop-Verknüpfung inklusive.
    Ohne Installation: `Lauscher-Windows.zip` entpacken und `Lauscher\Lauscher.exe` starten.
+   Beide sind etwa 230 MB groß, weil FFmpeg, die KI-Bibliotheken und eine Java-Laufzeit dabei sind.
 2. Windows SmartScreen meldet beim ersten Start eine „unbekannte App“ (der Build ist nicht
    signiert): **Weitere Informationen → Trotzdem ausführen**.
 3. **Ordner hinzufügen** und den Hörbuch-Ordner wählen – fertig. Einzelne Dateien öffnet
@@ -64,7 +65,9 @@ Gebaut wird die Windows-App aus demselben Code: `desktop/` ist ein Compose-Deskt
 Downloads-Ablage …) durch Desktop-Fassungen ersetzt. Der Workflow `windows.yml` baut auf einem
 Windows-Rechner von GitHub die KI-Bibliotheken mit MSVC, legt FFmpeg bei, erzeugt MSI und ZIP und
 prüft die fertige App mit `Lauscher.exe --selftest` (FFmpeg, MP3, Datenbank, Bibliothek-Scan,
-KI-Bibliotheken, Bilder aller Hauptseiten – sie hängen am Release).
+KI-Bibliotheken, Bilder aller Hauptseiten – sie hängen am Release). Die Wiedergabe-Engine (Springen,
+Tempo, Dateiwechsel, Buchende, Stille überspringen) prüft `desktop/src/test` mit einer simulierten
+Soundkarte: `./gradlew -p desktop test` (braucht `ffmpeg` im PATH).
 
 ## Funktionen
 

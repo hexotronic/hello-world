@@ -24,3 +24,6 @@ fun Uri.toFile(): File? {
 }
 
 fun File.toUri(): Uri = Uri.fromFile(this)
+
+/** How a stored folder or file URI is shown: as the path Windows Explorer shows. */
+fun displayPath(uri: String): String = Uri.parse(uri).toFile()?.path ?: Uri.decode(uri)
