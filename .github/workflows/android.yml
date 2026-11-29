@@ -1,17 +1,19 @@
 name: Lauscher APK
 
 on:
-  # Changes to documentation alone (README, docs/) start no build.
+  # Changes to documentation alone (README, docs/) or to the Windows app start no build here.
   push:
     paths:
       - "hoerbuch-player/**"
       - "!hoerbuch-player/**/*.md"
+      - "!hoerbuch-player/desktop/**"
       - ".github/workflows/android.yml"
       - ".github/scripts/**"
   pull_request:
     paths:
       - "hoerbuch-player/**"
       - "!hoerbuch-player/**/*.md"
+      - "!hoerbuch-player/desktop/**"
   workflow_dispatch:
 
 permissions:
