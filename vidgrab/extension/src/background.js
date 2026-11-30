@@ -344,13 +344,100 @@ async function downloadM3u(msg) {
   }
 }
 
+// ------------------------------------------------------------- YouTube-Seiten
+
+/**
+ * YouTube & Co. liefern keine abspielbare Datei – der Seitenlink geht an einen Player, der das
+ * Video selbst lädt. YouTube wechselt Videos ohne Neuladen; pro Frame gilt nur der neueste Link.
+ */
+function addPageItem(tabId, sender, msg) {
+  const url = V.youtubeWatchUrl(msg.url);
+  if (!url) return;
+  const t = getTab(tabId);
+  const frameKey = String(sender.frameId || 0);
+  for (const [key, item] of t.items) {
+    if (item.kind === 'page' && item.frameKey === frameKey && key !== url) t.items.delete(key);
+  }
+  const title = V.cleanPageTitle(msg.title);
+  const existing = t.items.get(url);
+  if (existing) {
+    if (title && existing.title !== title) {
+      existing.title = title;
+      scheduleUpdate(tabId);
+    }
+    return;
+  }
+  t.items.set(url, {
+    id: nextId++,
+    url,
+    kind: 'page',
+    ext: '',
+    mime: '',
+    size: null,
+    sources: ['page'],
+    referer: '',
+    title: title || 'YouTube-Video',
+    firstSeen: Date.now(),
+    analysis: null,
+    isVariant: false,
+    masterUrl: null,
+    frameKey,
+  });
+  scheduleUpdate(tabId);
+}
+
+// ------------------------------------------------------- Windows-Helfer (PC)
+
+const NATIVE_HOST = 'vidgrab.player';
+let nativeCache = { at: 0, value: null };
+
+/** Ist der Windows-Helfer installiert? (Ergebnis 30 s zwischengespeichert) */
+async function nativePing(force) {
+  if (!browser.runtime.sendNativeMessage) return { ok: false, reason: 'unsupported' };
+  if (!force && nativeCache.value && Date.now() - nativeCache.at < 30000) return nativeCache.value;
+  let value;
+  try {
+    const res = await browser.runtime.sendNativeMessage(NATIVE_HOST, { action: 'ping' });
+    value = res && res.ok ? { ok: true, version: res.version || '', players: res.players || {} } : { ok: false, reason: 'answer' };
+  } catch (e) {
+    value = { ok: false, reason: 'missing' };
+  }
+  nativeCache = { at: Date.now(), value };
+  return value;
+}
+
+/** Lässt den Windows-Helfer VLC/mpv/… mit der Adresse starten. */
+async function nativePlay(msg) {
+  if (typeof msg.url !== 'string' || !V.normalizeUrl(msg.url)) return { ok: false, error: 'Ungültige Adresse' };
+  const isPage = msg.kind === 'page';
+  const payload = {
+    action: 'play',
+    player: settings.desktopPlayer || 'vlc',
+    playerPath: settings.desktopPlayer === 'custom' ? String(settings.desktopPlayerPath || '') : '',
+    url: msg.url,
+    kind: String(msg.kind || 'video'),
+    title: String(msg.title || '').replace(/[\u0000-\u001f"]/g, ' ').slice(0, 200),
+    // Bei YouTube-Links lädt der Player selbst – dort keine fremden Header mitschicken
+    referer: isPage ? '' : String(msg.referer || ''),
+    userAgent: isPage ? '' : String(msg.userAgent || ''),
+  };
+  try {
+    const res = await browser.runtime.sendNativeMessage(NATIVE_HOST, payload);
+    return res && typeof res === 'object' ? res : { ok: false, error: 'Keine Antwort vom Windows-Helfer' };
+  } catch (e) {
+    nativeCache = { at: 0, value: null };
+    return { ok: false, error: 'Windows-Helfer nicht gefunden – bitte installieren.' };
+  }
+}
+
 /** Startet den Player über den Haupt-Frame des Tabs (Videos in iframes). */
 async function openInTop(sender, msg) {
   if (!sender.tab || typeof msg.url !== 'string') return false;
   const t = tabs.get(sender.tab.id);
+  const target = V.launchTarget(msg.kind, settings);
   const intent = V.buildIntentUrl(msg.url, {
-    pkg: V.effectivePlayer(settings),
-    mime: V.intentMime(msg.kind),
+    pkg: target.pkg,
+    mime: target.mime,
     title: (t && t.pageTitle) || sender.tab.title || '',
   });
   if (!intent) return false;
@@ -372,6 +459,13 @@ VidGrabCompat.addMessageListener(whenReady((msg, sender) => {
       }
       return undefined;
     }
+    case 'page-media':
+      if (sender.tab && sender.tab.id >= 0 && typeof msg.url === 'string') addPageItem(sender.tab.id, sender, msg);
+      return undefined;
+    case 'native-ping':
+      return nativePing(!!msg.force);
+    case 'native-play':
+      return nativePlay(msg);
     case 'get-media':
       return Promise.resolve(snapshot(msg.tabId));
     case 'clear': {

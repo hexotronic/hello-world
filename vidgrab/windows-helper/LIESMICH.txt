@@ -1,0 +1,27 @@
+﻿VidGrab - Windows-Helfer
+========================
+
+Damit startet VidGrab Videos am PC direkt in VLC oder mpv (auch YouTube-Links).
+
+Installieren
+1. VLC installieren (https://www.videolan.org) - oder mpv.
+2. Diesen Ordner entpacken (nicht direkt aus dem ZIP starten).
+3. "Installieren.bat" doppelklicken.
+   Warnt Windows ("Der Computer wurde durch Windows geschützt"):
+   "Weitere Informationen" -> "Trotzdem ausführen".
+4. Browser neu starten.
+
+Entfernen
+"Deinstallieren.bat" doppelklicken.
+
+Was macht der Helfer?
+Der Browser startet ihn nur, wenn du in VidGrab auf "In VLC öffnen" tippst.
+Er startet dann ausschließlich den eingestellten Player mit der Video-Adresse.
+Kein Hintergrunddienst, keine Internetverbindung, keine Administratorrechte.
+Installiert wird nach %LOCALAPPDATA%\VidGrab, angemeldet für Firefox, Chrome,
+Edge, Brave, Vivaldi und Chromium (Registry unter HKEY_CURRENT_USER).
+
+YouTube
+VLC lädt YouTube-Links mit eingebauten Skripten - das klappt nicht immer
+(VLC aktuell halten). Zuverlässiger: mpv mit yt-dlp (yt-dlp.exe in denselben
+Ordner wie mpv.exe legen) und in den VidGrab-Einstellungen "mpv" wählen.

@@ -47,6 +47,29 @@
     </fieldset>
 
     <fieldset>
+      <legend>YouTube</legend>
+      <label class="field">
+        YouTube-Videos öffnen mit (Android)
+        <select id="youtubeApp" name="youtubeApp"></select>
+        <span class="hint">YouTube liefert keine Videodatei – VidGrab gibt den YouTube-Link weiter. NewPipe, Tubular und LibreTube (über F-Droid bzw. GitHub) spielen ihn zuverlässig ab; VLC versucht es selbst. Am PC übernimmt das der unten eingestellte Player.</span>
+      </label>
+    </fieldset>
+
+    <fieldset id="desktop-fieldset">
+      <legend>PC (Windows-Helfer)</legend>
+      <p class="hint" id="helper-status">Prüfe Windows-Helfer …</p>
+      <label class="field">
+        Player am PC
+        <select id="desktopPlayer" name="desktopPlayer"></select>
+      </label>
+      <label class="field" id="desktop-path-wrap" hidden>
+        Pfad zum Programm
+        <input type="text" id="desktopPlayerPath" name="desktopPlayerPath" placeholder="C:\Program Files\MeinPlayer\player.exe" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="helper-help" class="btn" type="button">Windows-Helfer einrichten</button>
+    </fieldset>
+
+    <fieldset>
       <legend>Qualität</legend>
       <label class="field">
         Maximale Qualität beim Abspielen

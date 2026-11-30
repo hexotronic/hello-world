@@ -11,6 +11,7 @@ const state = {
   settings: Object.assign({}, V.DEFAULT_SETTINGS),
   android: false,
   showHidden: false,
+  native: { ok: false }, // Windows-Helfer (PC)
   canShare: typeof navigator.share === 'function',
 };
 
@@ -98,23 +99,28 @@ function mediaTitle() {
 
 // ---------------------------------------------------------------- Aktionen
 
-function launchUrl(intent, mediaUrl) {
+function launchUrl(intent, mediaUrl, label) {
   const params = new URLSearchParams({
     u: intent,
     m: mediaUrl,
     t: mediaTitle(),
-    p: V.playerLabel(state.settings),
+    p: label || V.playerLabel(state.settings),
   });
   return browser.runtime.getURL('src/launch/launch.html') + '?' + params.toString();
 }
 
-async function openLaunchPage(intent, mediaUrl) {
-  await browser.tabs.create({ url: launchUrl(intent, mediaUrl) });
+async function openLaunchPage(intent, mediaUrl, label) {
+  await browser.tabs.create({ url: launchUrl(intent, mediaUrl, label) });
   closeSelf();
 }
 
-async function play(mediaUrl, kind, pkg) {
-  const intent = V.buildIntentUrl(mediaUrl, { pkg, mime: V.intentMime(kind), title: mediaTitle() });
+/**
+ * Android: App per Intent starten. chooser = true -> Android fragt nach der App.
+ * YouTube-Links gehen ggf. an die eingestellte YouTube-App (NewPipe …).
+ */
+async function play(mediaUrl, kind, chooser) {
+  const target = chooser ? { pkg: '', mime: V.intentMime(kind), label: 'App' } : V.launchTarget(kind, state.settings);
+  const intent = V.buildIntentUrl(mediaUrl, { pkg: target.pkg, mime: target.mime, title: mediaTitle() });
   if (!intent) return;
   // Chromium startet Apps nur aus einem echten Fingertipp heraus -> „über die Seite“ geht dort nicht.
   const method = IS_CHROMIUM && state.settings.launchMethod === 'tab' ? 'popup' : state.settings.launchMethod;
@@ -134,7 +140,37 @@ async function play(mediaUrl, kind, pkg) {
       // Seite ohne Content-Script (z. B. about:-Seiten) – Startseite als Ausweg
     }
   }
-  await openLaunchPage(intent, mediaUrl);
+  await openLaunchPage(intent, mediaUrl, target.label);
+}
+
+/** PC: Windows-Helfer startet VLC/mpv/… */
+async function playDesktop(item, url) {
+  const res = await browser.runtime
+    .sendMessage({
+      type: 'native-play',
+      url,
+      kind: item.kind,
+      title: item.kind === 'page' ? item.title : mediaTitle() || item.title,
+      referer: item.referer || state.data.pageUrl,
+      userAgent: navigator.userAgent,
+    })
+    .catch(() => null);
+  if (res && res.ok) {
+    toast('Wird in ' + (res.player || desktopLabel()) + ' geöffnet …');
+    setTimeout(closeSelf, 700);
+  } else {
+    toast((res && res.error) || 'Konnte den Player nicht starten.');
+  }
+}
+
+function desktopLabel() {
+  const s = state.settings;
+  if (s.desktopPlayer === 'mpv') return 'mpv';
+  if (s.desktopPlayer === 'custom') {
+    const file = String(s.desktopPlayerPath || '').split(/[\\/]/).pop().replace(/\.exe$/i, '');
+    return file || 'Player';
+  }
+  return 'VLC';
 }
 
 async function copy(url) {
@@ -207,25 +243,36 @@ function metaLine(item) {
   if (q) parts.push('bis ' + q + 'p');
   if (a.isMaster && a.variants.length) parts.push(a.variants.length + (a.variants.length === 1 ? ' Qualität' : ' Qualitäten'));
   if (a.pending) parts.push('wird analysiert …');
+  if (item.kind === 'page') parts.push('der Player lädt das Video selbst');
   const chosen = V.chooseStream(item, state.settings);
   if (chosen.limited) parts.push('startet mit ' + chosen.label);
   return parts.join(' · ');
 }
 
 function actionButtons(item) {
-  const pkg = V.effectivePlayer(state.settings);
   const url = item.url;
   // Zum Abspielen ggf. eine Qualitätsstufe unterhalb des Maximums (statt z. B. 4K)
   const playUrl = V.chooseStream(item, state.settings).url;
   if (state.android) {
-    const label = pkg ? 'In ' + V.playerLabel(state.settings) + ' öffnen' : 'Mit App öffnen';
+    const target = V.launchTarget(item.kind, state.settings);
+    const label = target.pkg ? 'In ' + target.label + ' öffnen' : 'Mit App öffnen';
     return h('div', { class: 'buttons' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => play(playUrl, item.kind, pkg) }, icon('play'), label),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => play(playUrl, item.kind, false) }, icon('play'), label),
       h('div', { class: 'row' },
-        pkg ? h('button', { class: 'btn small', type: 'button', title: 'Mit anderer App öffnen', onclick: () => play(playUrl, item.kind, '') }, icon('apps'), 'Andere App') : null,
+        target.pkg ? h('button', { class: 'btn small', type: 'button', title: 'Mit anderer App öffnen', onclick: () => play(playUrl, item.kind, true) }, icon('apps'), 'Andere App') : null,
         h('button', { class: 'btn small', type: 'button', onclick: () => copy(url) }, icon('copy'), 'Kopieren'),
         state.canShare ? h('button', { class: 'btn small', type: 'button', onclick: () => share(url) }, icon('share'), 'Teilen') : null,
         h('button', { class: 'btn small', type: 'button', title: 'Playlist mit Referer speichern (für geschützte Streams)', onclick: () => saveM3u(item, playUrl) }, icon('file'), 'M3U')
+      )
+    );
+  }
+  if (state.native.ok) {
+    // PC mit Windows-Helfer: direkt im Player öffnen
+    return h('div', { class: 'buttons' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => playDesktop(item, playUrl) }, icon('play'), 'In ' + desktopLabel() + ' öffnen'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small', type: 'button', onclick: () => copy(url) }, icon('copy'), 'Link kopieren'),
+        h('button', { class: 'btn small', type: 'button', title: 'Playlist speichern und mit VLC öffnen', onclick: () => saveM3u(item, playUrl) }, icon('file'), 'M3U')
       )
     );
   }
@@ -233,7 +280,8 @@ function actionButtons(item) {
     h('button', { class: 'btn primary', type: 'button', onclick: () => copy(url) }, icon('copy'), 'Link kopieren'),
     h('div', { class: 'row' },
       h('button', { class: 'btn small', type: 'button', title: 'Playlist speichern und mit VLC öffnen', onclick: () => saveM3u(item, playUrl) }, icon('file'), 'M3U für VLC'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => browser.tabs.create({ url }).then(closeSelf) }, icon('open'), 'Im Tab öffnen')
+      item.kind === 'page' ? null
+        : h('button', { class: 'btn small', type: 'button', onclick: () => browser.tabs.create({ url }).then(closeSelf) }, icon('open'), 'Im Tab öffnen')
     )
   );
 }
@@ -244,15 +292,19 @@ function qualityChips(item) {
   // Varianten mit getrennter Tonspur hätten allein keinen Ton – nicht anbieten.
   const usable = a.variants.filter((v) => !v.separateAudio);
   if (usable.length < 2) return null;
-  const pkg = V.effectivePlayer(state.settings);
+  const direct = state.android || state.native.ok;
   return h('div', { class: 'qualities' },
-    h('span', { class: 'label' }, state.android ? 'Direkt starten:' : 'Variante kopieren:'),
+    h('span', { class: 'label' }, direct ? 'Direkt starten:' : 'Variante kopieren:'),
     usable.slice(0, 12).map((v) =>
       h('button', {
         class: 'quality',
         type: 'button',
         title: v.url,
-        onclick: () => (state.android ? play(v.url, 'hls', pkg) : copy(v.url)),
+        onclick: () => {
+          if (state.android) play(v.url, 'hls', false);
+          else if (state.native.ok) playDesktop(item, v.url);
+          else copy(v.url);
+        },
       }, v.label))
   );
 }
@@ -290,6 +342,8 @@ function render() {
     ? ''
     : hiddenCount + (hiddenCount === 1 ? ' Eintrag ausgeblendet' : ' Einträge ausgeblendet') + ' (Varianten, Audio, sehr kleine Dateien).';
   $('toggle-hidden').textContent = state.showHidden ? 'Nur wichtige anzeigen' : 'Alle anzeigen';
+  // PC ohne Windows-Helfer: Hinweis, wie es direkt in VLC geht
+  $('helper-note').hidden = state.android || state.native.ok;
 }
 
 // -------------------------------------------------------------------- Start
@@ -299,6 +353,13 @@ async function init() {
   document.documentElement.classList.add(state.android ? 'android' : 'desktop');
 
   state.settings = Object.assign({}, V.DEFAULT_SETTINGS, await browser.storage.local.get(V.DEFAULT_SETTINGS));
+  if (!state.android) {
+    state.native = (await browser.runtime.sendMessage({ type: 'native-ping', force: true }).catch(() => null)) || { ok: false };
+  }
+  $('helper-link').addEventListener('click', (e) => {
+    e.preventDefault();
+    browser.tabs.create({ url: browser.runtime.getURL('src/help/windows.html') }).then(closeSelf);
+  });
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     for (const k of Object.keys(changes)) state.settings[k] = changes[k].newValue;

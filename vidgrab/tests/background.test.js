@@ -196,3 +196,74 @@ test('Update von 1.2.x setzt die alte 1080p-Voreinstellung zurück', () => {
   browserMock.runtime.onInstalled.fire({ reason: 'install' });
   assert.deepEqual(removedKeys, ['maxHeight']);
 });
+
+test('YouTube: Seitenlink, Wechsel ohne Neuladen und Titel', async () => {
+  wr.onBeforeRequest.fire({ tabId: 6, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', type: 'main_frame' });
+  const sender = { tab: { id: 6 }, frameId: 0, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' };
+  await send({ type: 'page-media', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: '(3) Erstes Video - YouTube' }, sender);
+  // YouTube-Fragmente werden wie bisher ignoriert
+  response(6, 'https://rr1---sn-x.googlevideo.com/videoplayback?itag=137&range=0-99999', { 'Content-Type': 'video/mp4' }, { type: 'xmlhttprequest' });
+  response(6, 'https://rr1---sn-x.googlevideo.com/videoplayback?itag=137', { 'Content-Type': 'application/vnd.yt-ump' }, { type: 'xmlhttprequest' });
+  await tick();
+  let data = await getMedia(6);
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].kind, 'page');
+  assert.equal(data.items[0].title, 'Erstes Video');
+  assert.equal(badges[6], '1');
+
+  // Nächstes Video (YouTube lädt die Seite dabei nicht neu)
+  await send({ type: 'page-media', url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', title: 'Zweites Video - YouTube' }, sender);
+  await tick();
+  data = await getMedia(6);
+  assert.deepEqual(data.items.map((i) => i.url), ['https://www.youtube.com/watch?v=aaaaaaaaaaa']);
+
+  // Eingebettetes YouTube-Video in einem iframe kommt dazu, ersetzt nichts
+  await send({ type: 'page-media', url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb', title: 'Eingebettet' }, { tab: { id: 6 }, frameId: 7 });
+  await tick();
+  assert.equal((await getMedia(6)).items.length, 2);
+
+  // Knopf am Video (blob): best-media liefert den Seitenlink
+  const best = await send({ type: 'best-media' }, sender);
+  assert.equal(best.item.kind, 'page');
+});
+
+test('Windows-Helfer: Ping und Abspielen', async () => {
+  const native = [];
+  let installed = false;
+  browserMock.runtime.sendNativeMessage = async (host, msg) => {
+    native.push({ host, msg });
+    if (!installed) throw new Error('Specified native messaging host not found.');
+    return msg.action === 'ping' ? { ok: true, version: '1.0', players: { vlc: true, mpv: false } } : { ok: true, player: 'VLC' };
+  };
+
+  assert.deepEqual(await send({ type: 'native-ping', force: true }), { ok: false, reason: 'missing' });
+  const missing = await send({ type: 'native-play', url: 'https://cdn.test/a.mp4', kind: 'video' });
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /nicht gefunden/);
+
+  installed = true;
+  const ping = await send({ type: 'native-ping', force: true });
+  assert.equal(ping.ok, true);
+  assert.deepEqual(ping.players, { vlc: true, mpv: false });
+
+  const played = await send({
+    type: 'native-play', url: 'https://cdn.test/a.mp4', kind: 'video', title: 'Film "1"\n', referer: 'https://seite.test/', userAgent: 'UA',
+  });
+  assert.deepEqual(played, { ok: true, player: 'VLC' });
+  const last = native[native.length - 1];
+  assert.equal(last.host, 'vidgrab.player');
+  assert.deepEqual(last.msg, {
+    action: 'play', player: 'vlc', playerPath: '', url: 'https://cdn.test/a.mp4', kind: 'video',
+    title: 'Film  1  ', referer: 'https://seite.test/', userAgent: 'UA',
+  });
+
+  // YouTube-Link: keine fremden Header an den Player
+  await send({ type: 'native-play', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', kind: 'page', referer: 'https://x.test/', userAgent: 'UA' });
+  const yt = native[native.length - 1].msg;
+  assert.equal(yt.referer, '');
+  assert.equal(yt.userAgent, '');
+
+  const bad = await send({ type: 'native-play', url: 'javascript:alert(1)', kind: 'video' });
+  assert.equal(bad.ok, false);
+  delete browserMock.runtime.sendNativeMessage;
+});

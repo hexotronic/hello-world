@@ -295,3 +295,33 @@ test('Eigene App: Paketname, Anzeigename und Rückfall auf Android-Auswahl', () 
   assert.equal(V.playerLabel({ player: '' }), 'App');
   assert.equal(V.playerLabel({ player: 'dev.anilbeesetti.nextplayer' }), 'Next Player');
 });
+
+test('YouTube: Links erkennen und vereinheitlichen', () => {
+  const W = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  for (const u of [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s&list=PL1',
+    'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://music.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+    'https://www.youtube.com/live/dQw4w9WgXcQ?feature=share',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1',
+    'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    'https://youtu.be/dQw4w9WgXcQ?si=abc',
+  ]) assert.equal(V.youtubeWatchUrl(u), W, u);
+  for (const u of ['https://www.youtube.com/', 'https://www.youtube.com/watch?v=kurz', 'https://notyoutube.com/watch?v=dQw4w9WgXcQ', 'blob:https://www.youtube.com/x']) {
+    assert.equal(V.youtubeWatchUrl(u), null, u);
+  }
+  assert.equal(V.cleanPageTitle('(12) Mein Video - YouTube'), 'Mein Video');
+  assert.equal(V.cleanPageTitle('Song - YouTube Music'), 'Song');
+  assert.equal(V.typeLabel({ kind: 'page' }), 'YOUTUBE');
+});
+
+test('launchTarget: YouTube-App oder Standard-Player', () => {
+  assert.deepEqual(V.launchTarget('page', {}), { pkg: 'org.videolan.vlc', mime: 'video/*', label: 'VLC' });
+  assert.deepEqual(V.launchTarget('page', { youtubeApp: 'org.schabi.newpipe' }), { pkg: 'org.schabi.newpipe', mime: '', label: 'NewPipe' });
+  // Für normale Videos gilt die YouTube-App nicht
+  assert.equal(V.launchTarget('video', { youtubeApp: 'org.schabi.newpipe' }).pkg, 'org.videolan.vlc');
+  assert.equal(V.launchTarget('audio', {}).mime, 'audio/*');
+  const intent = V.buildIntentUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { pkg: 'org.schabi.newpipe', mime: '' });
+  assert.equal(intent, 'intent://www.youtube.com/watch?v=dQw4w9WgXcQ#Intent;scheme=https;action=android.intent.action.VIEW;package=org.schabi.newpipe;end');
+});

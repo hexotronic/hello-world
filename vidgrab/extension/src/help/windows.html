@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VidGrab – Windows-Helfer</title>
+  <link rel="stylesheet" href="../ui/style.css">
+</head>
+<body>
+  <div class="page">
+    <header>
+      <img src="../../icons/icon.svg" alt="" width="36" height="36">
+      <h1>Am PC direkt in VLC abspielen</h1>
+    </header>
+
+    <fieldset>
+      <legend>Status</legend>
+      <p id="status" class="hint">Prüfe …</p>
+      <button id="recheck" class="btn" type="button">Erneut prüfen</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Einrichten (Windows, einmalig)</legend>
+      <ol class="steps">
+        <li><b>VLC installieren</b> von <code>videolan.org</code> – oder mpv (für YouTube zusätzlich yt-dlp).</li>
+        <li><b>Windows-Helfer herunterladen:</b> die Datei <code>vidgrab-windows-helfer.zip</code>.</li>
+        <li><b>Entpacken</b> und <b>„Installieren.bat“</b> doppelklicken.
+          Warnt Windows („Der Computer wurde durch Windows geschützt“): „Weitere Informationen“ → „Trotzdem ausführen“.</li>
+        <li><b>Browser neu starten.</b> Danach steht oben „Windows-Helfer ist installiert“ und VidGrab zeigt „In VLC öffnen“
+          – im Menü und als kleines Symbol direkt auf den Videos.</li>
+      </ol>
+      <p class="hint">Den Player wählst du in den VidGrab-Einstellungen unter „PC (Windows-Helfer)“: VLC, mpv oder ein eigenes Programm.</p>
+    </fieldset>
+
+    <section class="help">
+      <h2>Was macht der Helfer?</h2>
+      <ul>
+        <li>Der Browser startet ihn nur, wenn du in VidGrab auf „In VLC öffnen“ klickst.</li>
+        <li>Er startet ausschließlich den eingestellten Player mit der Video-Adresse – kein Hintergrunddienst, keine Internetverbindung, keine Administratorrechte.</li>
+        <li>Installiert nach <code>%LOCALAPPDATA%\VidGrab</code>; entfernen mit „Deinstallieren.bat“.</li>
+        <li><b>YouTube:</b> VLC lädt YouTube-Links mit eingebauten Skripten – das klappt nicht immer (VLC aktuell halten). Zuverlässiger ist mpv mit yt-dlp (<code>yt-dlp.exe</code> in den Ordner von <code>mpv.exe</code> legen).</li>
+      </ul>
+    </section>
+  </div>
+  <script src="../common/compat.js"></script>
+  <script src="windows.js"></script>
+</body>
+</html>

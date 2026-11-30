@@ -109,6 +109,30 @@ npm run start:android -- --android-device <GERÄTE-ID>   # Geräte-ID: adb devic
 
 Das Add-on ist dann bis zum Beenden von Firefox geladen.
 
+## YouTube
+
+YouTube liefert keine abspielbare Videodatei (nur verschlüsselte Häppchen über `blob:`). VidGrab gibt
+deshalb den **YouTube-Link** (`https://www.youtube.com/watch?v=…`) an einen Player, der YouTube selbst
+laden kann – erkannt werden Videos, Shorts, Live, `youtu.be` und auf anderen Seiten eingebettete Videos.
+
+- **Android:** VidGrab → Einstellungen → „YouTube-Videos öffnen mit“: NewPipe, Tubular, LibreTube
+  (über F-Droid/GitHub) oder die Standard-App (VLC versucht YouTube-Links selbst).
+- **PC:** mit dem Windows-Helfer (unten) in VLC oder – zuverlässiger – mpv mit yt-dlp.
+
+## Am PC direkt in VLC abspielen (Windows-Helfer)
+
+Browser-Add-ons dürfen am PC keine Programme starten. Dafür gibt es den kleinen **Windows-Helfer**
+(Ordner `windows-helper/`, gepackt als `dist/vidgrab-windows-helfer.zip`):
+
+1. VLC installieren (oder mpv; für YouTube mit yt-dlp).
+2. ZIP entpacken, **„Installieren.bat“** doppelklicken (keine Administratorrechte nötig).
+3. Browser neu starten. Jetzt zeigt VidGrab „**In VLC öffnen**“ – im Menü und als Symbol auf den Videos.
+
+Der Helfer ist ein PowerShell-Skript (Native Messaging) für Firefox, Chrome, Edge, Brave, Vivaldi und
+Chromium. Er läuft nur, wenn VidGrab ihn aufruft, und startet ausschließlich den eingestellten Player
+(VLC, mpv oder eigenes Programm) mit Adresse, Titel, Referer und User-Agent. Entfernen: „Deinstallieren.bat“.
+Die Chromium-Variante hat dafür eine feste Erweiterungs-ID (`key` im Manifest).
+
 ## Installation in Chromium (Chrome, Edge, Brave, Vivaldi …)
 
 `npm run build` erzeugt zusätzlich `dist/vidgrab-chromium-<version>.zip` (Manifest V3) und den entpackten
@@ -134,8 +158,8 @@ Unterschiede zur Firefox-Variante:
 
 - **DRM** (Netflix, Prime Video, Disney+, viele Mediatheken mit Widevine): nicht extern abspielbar.
   VidGrab zeigt in dem Fall eine Warnung.
-- **YouTube** & Co. liefern Bild und Ton als getrennte Häppchen über Media Source Extensions –
-  dafür ist VidGrab nicht gedacht.
+- **YouTube** liefert keine Datei – VidGrab übergibt den YouTube-Link (siehe oben). Ob er abspielt,
+  hängt vom Player ab (NewPipe/mpv+yt-dlp zuverlässig, VLC je nach Version).
 - Manche Server verlangen **Cookies**; die kann ein externer Player nicht mitschicken.
   Gegen Referer-Sperren hilft der **M3U**-Knopf.
 - Signierte Links laufen oft nach einiger Zeit ab – dann die Seite neu laden.
@@ -150,6 +174,7 @@ npm test          # Unit-Tests (Node, ohne Browser)
 npm run lint      # Mozilla-Prüfung des Add-ons
 npm run build     # Firefox: dist/vidgrab-<version>.xpi + .zip; Chromium: dist/vidgrab-chromium-<version>.zip
 npm run build:chromium   # nur die Chromium-Variante
+                  # außerdem: dist/vidgrab-windows-helfer.zip (Windows-Helfer)
 npm run icons     # PNG-Symbole aus icons/icon.svg rendern (benötigt Playwright)
 ```
 

@@ -13,6 +13,28 @@
   for (const p of V.PLAYERS) player.append(new Option(p.name, p.id));
   player.append(new Option('Eigene App (Paketname eingeben)', 'custom'));
   const maxHeight = document.getElementById('maxHeight');
+  const youtubeApp = document.getElementById('youtubeApp');
+  for (const a of V.YOUTUBE_APPS) youtubeApp.append(new Option(a.name, a.id));
+  const desktopPlayer = document.getElementById('desktopPlayer');
+  for (const p of V.DESKTOP_PLAYERS) desktopPlayer.append(new Option(p.name, p.id));
+  const desktopPathWrap = document.getElementById('desktop-path-wrap');
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  document.getElementById('desktop-fieldset').hidden = isAndroid;
+  document.getElementById('helper-help').addEventListener('click', () => {
+    browser.tabs.create({ url: browser.runtime.getURL('src/help/windows.html') });
+  });
+  if (!isAndroid) {
+    const status = document.getElementById('helper-status');
+    browser.runtime.sendMessage({ type: 'native-ping', force: true }).then((res) => {
+      if (res && res.ok) {
+        const found = Object.entries(res.players || {}).filter(([, ok]) => ok).map(([name]) => name.toUpperCase());
+        status.textContent = '✓ Windows-Helfer ist installiert' + (res.version ? ' (Version ' + res.version + ')' : '')
+          + (found.length ? '. Gefunden: ' + found.join(', ') + '.' : '. Kein Player gefunden – VLC installieren oder Pfad angeben.');
+      } else {
+        status.textContent = 'Windows-Helfer nicht gefunden. Ohne ihn kann VidGrab am PC nur Links kopieren.';
+      }
+    }).catch(() => {});
+  }
   for (const q of V.QUALITY_LIMITS) maxHeight.append(new Option(q.name, String(q.value)));
 
   const s = Object.assign({}, V.DEFAULT_SETTINGS, await browser.storage.local.get(V.DEFAULT_SETTINGS));
@@ -20,6 +42,11 @@
   if (player.value !== s.player) player.value = V.DEFAULT_SETTINGS.player;
   form.customPackage.value = s.customPackage;
   form.customName.value = s.customName || '';
+  youtubeApp.value = s.youtubeApp;
+  if (youtubeApp.value !== s.youtubeApp) youtubeApp.value = V.DEFAULT_SETTINGS.youtubeApp;
+  desktopPlayer.value = s.desktopPlayer;
+  if (desktopPlayer.value !== s.desktopPlayer) desktopPlayer.value = V.DEFAULT_SETTINGS.desktopPlayer;
+  form.desktopPlayerPath.value = s.desktopPlayerPath || '';
   maxHeight.value = String(s.maxHeight);
   if (maxHeight.value !== String(s.maxHeight)) maxHeight.value = String(V.DEFAULT_SETTINGS.maxHeight);
   for (const r of form.querySelectorAll('input[name="launchMethod"]')) r.checked = r.value === s.launchMethod;
@@ -36,6 +63,7 @@
   form.minSizeMB.value = s.minSizeMB;
   function updateVisibility() {
     customWrap.hidden = player.value !== 'custom';
+    desktopPathWrap.hidden = desktopPlayer.value !== 'custom';
     chooserHint.hidden = player.value !== '';
     const pkg = form.customPackage.value.trim();
     pkgError.hidden = !pkg || V.isValidPackage(pkg);
@@ -52,6 +80,9 @@
       player: player.value,
       customPackage: form.customPackage.value.trim(),
       customName: form.customName.value.trim().slice(0, 30),
+      youtubeApp: youtubeApp.value,
+      desktopPlayer: desktopPlayer.value,
+      desktopPlayerPath: form.desktopPlayerPath.value.trim(),
       launchMethod: checked ? checked.value : V.DEFAULT_SETTINGS.launchMethod,
       showOverlay: form.showOverlay.checked,
       maxHeight: Number(maxHeight.value) || 0,

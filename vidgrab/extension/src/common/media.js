@@ -49,7 +49,53 @@
     analyzeManifests: true,
     showOverlay: true,
     maxHeight: 0, // 0 = immer höchste Stufe, -1 = VLC entscheidet, sonst Obergrenze in Pixeln
+    youtubeApp: 'same', // Android: 'same' = Standard-App, sonst Paketname (NewPipe …)
+    desktopPlayer: 'vlc', // PC mit Windows-Helfer: 'vlc' | 'mpv' | 'custom'
+    desktopPlayerPath: '',
   };
+
+  /** Android-Apps, die YouTube-Links selbst abspielen. */
+  const YOUTUBE_APPS = [
+    { id: 'same', name: 'Wie andere Videos (Standard-App)' },
+    { id: 'org.schabi.newpipe', name: 'NewPipe' },
+    { id: 'org.polymorphicshade.tubular', name: 'Tubular' },
+    { id: 'com.github.libretube', name: 'LibreTube' },
+  ];
+
+  /** PC-Player für den Windows-Helfer. */
+  const DESKTOP_PLAYERS = [
+    { id: 'vlc', name: 'VLC' },
+    { id: 'mpv', name: 'mpv (spielt YouTube über yt-dlp)' },
+    { id: 'custom', name: 'Eigenes Programm (Pfad zur .exe)' },
+  ];
+
+  /**
+   * Kanonischer YouTube-Link (watch?v=…) für Video-, Shorts-, Live-, Embed- und youtu.be-Adressen.
+   * Solche Seiten liefern keine direkt abspielbare Datei; Player wie VLC, mpv (yt-dlp) oder NewPipe
+   * laden das Video über den Link selbst.
+   */
+  function youtubeWatchUrl(href) {
+    let u;
+    try {
+      u = new URL(href);
+    } catch (e) {
+      return null;
+    }
+    const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      const m = /^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})(?:[/?#]|$)/.exec(u.pathname);
+      if (m) id = m[1];
+      else if (u.pathname === '/watch') id = u.searchParams.get('v');
+    } else if (host === 'youtu.be') {
+      id = u.pathname.slice(1).split('/')[0];
+    }
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? 'https://www.youtube.com/watch?v=' + id : null;
+  }
+
+  function cleanPageTitle(title) {
+    return String(title || '').replace(/^\(\d+\)\s*/, '').replace(/\s+-\s+YouTube(?: Music)?$/, '').trim();
+  }
 
   const QUALITY_LIMITS = [
     { value: 0, name: 'Höchste Qualität (Standard)' },
@@ -324,6 +370,16 @@
     return kind === 'audio' ? 'audio/*' : 'video/*';
   }
 
+  /** Welche App und welcher Typ für einen Eintrag (YouTube-Links ggf. an NewPipe & Co.). */
+  function launchTarget(kind, settings) {
+    const s = Object.assign({}, DEFAULT_SETTINGS, settings);
+    if (kind === 'page' && s.youtubeApp && s.youtubeApp !== 'same') {
+      const app = YOUTUBE_APPS.find((a) => a.id === s.youtubeApp);
+      return { pkg: s.youtubeApp, mime: '', label: app ? app.name : playerName(s.youtubeApp) };
+    }
+    return { pkg: effectivePlayer(s), mime: intentMime(kind), label: playerLabel(s) };
+  }
+
   /** M3U-Playlist mit Referer/User-Agent für VLC (hilft bei geschützten Streams). */
   function buildM3u(opts) {
     const o = opts || {};
@@ -379,6 +435,7 @@
   }
 
   function typeLabel(item) {
+    if (item.kind === 'page') return 'YOUTUBE';
     if (item.kind === 'hls') return 'HLS';
     if (item.kind === 'dash') return 'DASH';
     if (item.ext) return item.ext.toUpperCase();
@@ -408,7 +465,8 @@
     if (item.kind === 'hls') return a.isMaster ? 0 : 2;
     if (item.kind === 'dash') return 1;
     if (item.kind === 'video') return item.size ? 3 : 4;
-    return 5;
+    if (item.kind === 'page') return 5;
+    return 6;
   }
 
   function sortItems(items) {
@@ -478,7 +536,8 @@
   }
 
   const api = {
-    EXT, PLAYERS, DEFAULT_SETTINGS, QUALITY_LIMITS, chooseStream,
+    EXT, PLAYERS, DEFAULT_SETTINGS, QUALITY_LIMITS, YOUTUBE_APPS, DESKTOP_PLAYERS, chooseStream,
+    youtubeWatchUrl, cleanPageTitle, launchTarget,
     baseMime, getExtension, normalizeUrl, isSegmentUrl, classify, classifyDom, parseSize,
     parseHls, parseDash, parseIsoDuration, buildIntentUrl, intentMime, buildM3u,
     safeFilename, filenameFromUrl, formatBytes, formatDuration, formatBitrate, typeLabel,

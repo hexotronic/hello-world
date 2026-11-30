@@ -85,7 +85,9 @@
     let rafPending = false;
     let interval = null;
 
-    const enabled = () => isAndroid && settings.showOverlay !== false;
+    // Android: App per Intent. PC: nur mit installiertem Windows-Helfer (startet VLC/mpv).
+    let desktopHelper = false;
+    const enabled = () => (isAndroid || desktopHelper) && settings.showOverlay !== false;
 
     // Zuletzt berührt/getippt – danach blendet der Knopf bei laufendem Video aus.
     let lastActivity = Date.now();
@@ -213,12 +215,17 @@
     }
 
     async function openVideo(entry) {
-      const pkg = V.effectivePlayer(settings);
       let url = V.normalizeUrl(entry.video.currentSrc || entry.video.getAttribute('src') || '');
       let c = url ? V.classifyDom(url, 'video') : null;
       let title = isTop ? document.title : '';
+      let referer = location.href;
 
-      if (!c) {
+      if (!c && V.youtubeWatchUrl(location.href)) {
+        // YouTube (auch eingebettet): Seitenlink, den Player wie VLC/mpv/NewPipe selbst laden
+        url = V.youtubeWatchUrl(location.href);
+        c = { kind: 'page' };
+        title = V.cleanPageTitle(document.title);
+      } else if (!c) {
         // Video läuft über blob:/MediaSource – dann den erkannten Stream des Tabs nehmen
         const res = await browser.runtime.sendMessage({ type: 'best-media' }).catch(() => null);
         if (!res || !res.item) {
@@ -227,12 +234,20 @@
         }
         url = V.chooseStream(res.item, settings).url; // z. B. 1080p statt 4K
         c = { kind: res.item.kind };
-        title = title || res.pageTitle || '';
+        title = (res.item.kind === 'page' ? res.item.title : title) || res.pageTitle || '';
+        referer = res.item.referer || referer;
       }
 
-      if (isTop || isChromium) {
+      if (!isAndroid) {
+        // PC: Windows-Helfer startet den Player
+        const res = await browser.runtime
+          .sendMessage({ type: 'native-play', url, kind: c.kind, title, referer, userAgent: navigator.userAgent })
+          .catch(() => null);
+        if (!res || !res.ok) flash(entry, (res && res.error) || 'Konnte den Player nicht starten.');
+      } else if (isTop || isChromium) {
         // Chromium startet Apps nur mit echtem Fingertipp – also direkt hier, auch im iframe.
-        const intent = V.buildIntentUrl(url, { pkg, mime: V.intentMime(c.kind), title });
+        const target = V.launchTarget(c.kind, settings);
+        const intent = V.buildIntentUrl(url, { pkg: target.pkg, mime: target.mime, title });
         if (intent) window.location.href = intent;
       } else {
         // Firefox: In iframes übernimmt der Haupt-Frame das Öffnen.
@@ -303,13 +318,20 @@
     }
 
     function track(video) {
-      if (!isAndroid || entries.has(video)) return;
+      if (entries.has(video)) return;
       entries.set(video, create(video));
       if (!interval) interval = setInterval(requestUpdate, 700); // fängt Layout-Änderungen ab
       requestUpdate();
     }
 
-    if (isAndroid) {
+    if (!isAndroid) {
+      // Am PC nur, wenn der Windows-Helfer installiert ist
+      browser.runtime.sendMessage({ type: 'native-ping' }).then((res) => {
+        desktopHelper = !!(res && res.ok);
+        requestUpdate();
+      }).catch(() => {});
+    }
+    {
       window.addEventListener('scroll', requestUpdate, { capture: true, passive: true });
       window.addEventListener('resize', requestUpdate, { passive: true });
       document.addEventListener('fullscreenchange', requestUpdate);
@@ -339,6 +361,25 @@
     attributes: true,
     attributeFilter: ['src', 'href'],
   });
+
+  // ------------------------------------------------------- YouTube-Seiten
+
+  // YouTube wechselt Videos ohne Neuladen – Adresse und Titel regelmäßig prüfen.
+  if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/i.test(location.hostname)) {
+    let lastReport = '';
+    const reportPage = () => {
+      const url = V.youtubeWatchUrl(location.href);
+      if (!url) return;
+      const title = V.cleanPageTitle(document.title);
+      const key = url + '|' + title;
+      if (key === lastReport) return;
+      lastReport = key;
+      browser.runtime.sendMessage({ type: 'page-media', url, title }).catch(() => {});
+    };
+    reportPage();
+    document.addEventListener('yt-navigate-finish', () => setTimeout(reportPage, 300));
+    setInterval(reportPage, 1500);
+  }
 
   collect();
   setTimeout(collect, 2500);
