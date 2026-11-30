@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
@@ -34,6 +35,7 @@ private data class Tab(val title: String, val icon: ImageVector)
 private val tabs = listOf(
     Tab("Videos", Icons.Rounded.VideoLibrary),
     Tab("Netzwerk", Icons.Rounded.Language),
+    Tab("Geräte", Icons.Rounded.Devices),
     Tab("Verlauf", Icons.Rounded.History),
     Tab("Einstellungen", Icons.Rounded.Settings)
 )
@@ -77,7 +79,8 @@ fun HomeScreen(onOpenFile: () -> Unit) {
             when (selected) {
                 0 -> VideosScreen()
                 1 -> NetworkScreen()
-                2 -> HistoryScreen()
+                2 -> DevicesScreen()
+                3 -> HistoryScreen()
                 else -> SettingsScreen()
             }
         }

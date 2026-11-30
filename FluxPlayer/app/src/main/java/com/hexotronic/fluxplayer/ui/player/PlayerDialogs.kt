@@ -23,6 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
@@ -44,6 +47,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -111,6 +115,7 @@ fun PlayerDialogs(ui: PlayerUiState, actions: PlayerActions) {
                 onOpenSite = { actions.openWebsite(it) }
             )
         }
+        PlayerDialog.CAST -> CastDialog(ui, actions, close)
         PlayerDialog.ZOOM -> ZoomDialog(ui, actions, close)
         PlayerDialog.ADJUST -> AdjustDialog(ui, actions, close)
         PlayerDialog.EQUALIZER -> EqualizerDialog(ui, actions, close)
@@ -260,6 +265,9 @@ private fun MenuDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
                 else -> ui.upscaler.label
             }
         ) { actions.openDialog(PlayerDialog.UPSCALER) }
+        MenuItem(Icons.Rounded.Cast, "An Gerät senden", ui.remote?.let { "Läuft auf ${it.deviceName}" } ?: "PC (FluxPlayer für Windows), anderes Handy") {
+            actions.openDialog(PlayerDialog.CAST)
+        }
         MenuItem(Icons.Rounded.AspectRatio, "Zoom & Seitenverhältnis", "${ui.aspect.label} · ${ui.zoomPercent} %") { actions.openDialog(PlayerDialog.ZOOM) }
         MenuItem(Icons.Rounded.Audiotrack, "Audiospur") { actions.openDialog(PlayerDialog.AUDIO) }
         MenuItem(Icons.Rounded.Subtitles, "Untertitel") { actions.openDialog(PlayerDialog.SUBTITLES) }
@@ -519,6 +527,99 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
         )
+    }
+}
+
+/** Video an ein gekoppeltes Gerät senden (FluxLink) und dort fernsteuern. */
+@Composable
+private fun CastDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
+    DialogFrame("An Gerät senden", close) {
+        val r = ui.remote
+        if (r != null) {
+            Text("Läuft auf ${r.deviceName}", style = MaterialTheme.typography.titleMedium, color = Accent)
+            Text(r.title.ifBlank { ui.title }, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                when (r.state) { "playing" -> "Wiedergabe"; "paused" -> "Pausiert"; else -> "Wird gestartet…" } +
+                    if (r.duration > 0) " · ${Format.time(r.position)} / ${Format.time(r.duration)}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (r.duration > 0) {
+                var drag by remember { mutableStateOf<Float?>(null) }
+                Slider(
+                    value = drag ?: (r.position.toFloat() / r.duration).coerceIn(0f, 1f),
+                    onValueChange = { drag = it },
+                    onValueChangeFinished = {
+                        drag?.let { actions.remoteControl("seek", (it * r.duration).toLong()) }
+                        drag = null
+                    }
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { actions.remoteControl("seek", (r.position - 10_000).coerceAtLeast(0)) }) { Text("−10 s") }
+                Button(onClick = { actions.remoteControl("toggle") }) { Text(if (r.state == "playing") "Pause" else "Abspielen") }
+                OutlinedButton(onClick = { actions.remoteControl("seek", r.position + 10_000) }) { Text("+10 s") }
+            }
+            Spacer(Modifier.size(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { actions.endRemote(takeBack = true) }) { Text("Hier weiterschauen") }
+                TextButton(onClick = { actions.endRemote(takeBack = false) }) { Text("Dort beenden") }
+            }
+        } else {
+            val devices = com.hexotronic.fluxplayer.lan.LanManager.devices
+            Text(
+                "Das Video läuft dann auf dem anderen Gerät weiter (ab der aktuellen Stelle); hier wird es zur Fernbedienung. " +
+                    "Videos vom Handy werden dafür kurz im WLAN freigegeben.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (devices.none { it.online }) {
+                Text(
+                    "Keine Geräte gefunden. Öffne FluxPlayer für Windows im selben WLAN (oder füge den PC im Tab „Geräte“ per IP hinzu).",
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+            for (d in devices) {
+                var code by remember(d.id) { mutableStateOf("") }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (d.platform == "android") Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer,
+                        null,
+                        tint = if (d.online) Accent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(d.name)
+                        Text(
+                            if (!d.online) "offline" else if (d.paired) "gekoppelt" else "Code von ${d.name} eingeben",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (d.online && d.paired) {
+                        Button(enabled = !ui.castBusy, onClick = { actions.castTo(d.id) }) { Text("Senden") }
+                    }
+                }
+                if (d.online && !d.paired) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { v -> code = v.filter { it.isDigit() }.take(6) },
+                            singleLine = true,
+                            label = { Text("Code") },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Button(enabled = code.length == 6 && !ui.castBusy, onClick = { actions.pairAndCast(d.id, code) }) { Text("Koppeln & senden") }
+                    }
+                }
+            }
+        }
+        ui.castMessage?.let {
+            Text(it, color = if (it.startsWith("✓")) Accent else MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+        }
     }
 }
 

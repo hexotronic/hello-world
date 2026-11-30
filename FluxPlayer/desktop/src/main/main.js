@@ -1,0 +1,315 @@
+'use strict';
+// FluxPlayer für Windows – Hauptprozess (Fenster, Einstellungen, FluxLink, Dateien, Downloads)
+const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Settings } = require('./settings');
+const { PairingStore } = require('./lan/pairing');
+const { FluxServer } = require('./lan/server');
+const { Discovery, addressFor, localAddresses } = require('./lan/discovery');
+const { FolderLibrary } = require('./lan/library');
+const { client } = require('./lan/client');
+const MpvHook = require('../renderer/player/mpvhook');
+
+const VERSION = require('../../package.json').version;
+// eigener Datenordner (Tests, portable Nutzung)
+if (process.env.FLUX_USER_DATA) app.setPath('userData', process.env.FLUX_USER_DATA);
+const userData = app.getPath('userData');
+const settings = new Settings(path.join(userData, 'settings.json'));
+const store = new PairingStore(path.join(userData, 'fluxlink.json'));
+const upscalerDir = path.join(userData, 'upscalers');
+const library = new FolderLibrary(() => settings.get('sharedFolders'));
+let win = null;
+let server = null; // FluxLink (LAN)
+let localServer = null; // nur 127.0.0.1: eigene Wiedergabe lokaler Dateien
+let discovery = null;
+const isFile = (a) => { try { return !a.startsWith('-') && fs.statSync(a).isFile(); } catch (_) { return false; } };
+let pendingOpen = process.argv.slice(1).filter(isFile);
+const statusWaiters = new Map();
+let statusSeq = 0;
+let blocker = null;
+
+function deviceName() {
+  return settings.get('deviceName') || os.hostname() || 'Windows-PC';
+}
+function info() { return { name: deviceName(), platform: 'windows', version: VERSION }; }
+
+// ------------------------------------------------------------------ FluxLink
+async function startLan() {
+  if (server || !settings.get('lanEnabled')) return;
+  server = new FluxServer({
+    store, library, info,
+    onCast: async (p, from) => {
+      if (!win) return false;
+      win.webContents.send('lan:cast', { ...p, from: from.name });
+      if (win.isMinimized()) win.restore();
+      win.show(); win.focus();
+      return true;
+    },
+    onControl: async (p) => { if (win) win.webContents.send('lan:control', p); },
+    getStatus: () => new Promise((resolve) => {
+      if (!win) return resolve({ state: 'idle' });
+      const id = ++statusSeq;
+      const timer = setTimeout(() => { statusWaiters.delete(id); resolve({ state: 'idle' }); }, 1500);
+      statusWaiters.set(id, (st) => { clearTimeout(timer); resolve(st); });
+      win.webContents.send('lan:status-request', id);
+    })
+  });
+  server.on('paired', (c) => { if (win) win.webContents.send('lan:paired', c); });
+  try {
+    await server.start();
+  } catch (e) {
+    server = null;
+    if (win) win.webContents.send('lan:error', 'Netzwerk-Dienst konnte nicht starten: ' + e.message);
+    return;
+  }
+  discovery = new Discovery({ id: store.deviceId, hello: () => ({ ...info(), port: server.port }) });
+  discovery.on('change', () => sendDevices());
+  discovery.on('error', () => {});
+  try { await discovery.start(); } catch (_) { /* UDP gesperrt – manuell per IP geht weiter */ }
+}
+
+function stopLan() {
+  if (discovery) discovery.stop();
+  if (server) server.stop();
+  discovery = null;
+  server = null;
+  sendDevices();
+}
+
+function devices() {
+  const found = discovery ? discovery.list() : [];
+  const paired = store.peers();
+  const out = new Map();
+  for (const p of found) {
+    const known = store.peer(p.id);
+    if (known && (known.host !== p.host || known.port !== p.port)) store.setPeer(p.id, { host: p.host, port: p.port });
+    out.set(p.id, { id: p.id, name: p.name, platform: p.platform, host: p.host, port: p.port, online: true, paired: !!known });
+  }
+  for (const p of paired) if (!out.has(p.id)) out.set(p.id, { id: p.id, name: p.name, platform: p.platform, host: p.host, port: p.port, online: false, paired: true });
+  return [...out.values()].sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+}
+
+function sendDevices() { if (win) win.webContents.send('lan:devices', devices()); }
+
+function peerTarget(id) {
+  const p = store.peer(id);
+  if (!p) throw new Error('Gerät ist nicht gekoppelt.');
+  return { host: p.host, port: p.port, token: p.token };
+}
+
+async function withPeer(id, fn) {
+  try {
+    return await fn(peerTarget(id));
+  } catch (e) {
+    if (e.status === 401) { store.removePeer(id); sendDevices(); throw new Error('Kopplung abgelaufen – bitte neu koppeln.'); }
+    throw e;
+  }
+}
+
+// ------------------------------------------------------------------ Fenster
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 760, minWidth: 640, minHeight: 400, backgroundColor: '#000000', title: 'FluxPlayer',
+    icon: path.join(__dirname, '../../build/icon.png'),
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  });
+  Menu.setApplicationMenu(null);
+  win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  win.on('closed', () => { win = null; });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.on('enter-full-screen', () => win.webContents.send('window:fullscreen', true));
+  win.on('leave-full-screen', () => win.webContents.send('window:fullscreen', false));
+}
+
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
+
+const single = app.requestSingleInstanceLock();
+if (!single) app.quit();
+app.on('second-instance', (_e, argv) => {
+  const files = argv.slice(1).filter(isFile);
+  if (win) {
+    if (files.length) win.webContents.send('open-files', files);
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+app.whenReady().then(async () => {
+  // Internet-Videos ohne CORS-Freigabe: Antwort-Header ergänzen, damit WebGL die Bilder lesen darf
+  session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+    const h = { ...details.responseHeaders };
+    for (const k of Object.keys(h)) if (k.toLowerCase() === 'access-control-allow-origin') delete h[k];
+    h['Access-Control-Allow-Origin'] = ['*'];
+    cb({ responseHeaders: h });
+  });
+  createWindow();
+  await startLan();
+});
+app.on('window-all-closed', () => { settings.flush(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+
+// ------------------------------------------------------------------ IPC
+const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args));
+
+handle('app:info', () => ({ version: VERSION, platform: process.platform, pending: pendingOpen.splice(0) }));
+handle('settings:get', () => settings.get());
+handle('settings:set', (patch) => {
+  const before = settings.get();
+  const after = settings.set(patch);
+  if ('lanEnabled' in patch && patch.lanEnabled !== before.lanEnabled) { if (patch.lanEnabled) startLan(); else stopLan(); }
+  if ('sharedFolders' in patch) library.invalidate();
+  if ('deviceName' in patch && discovery) discovery.announce('hello');
+  return after;
+});
+handle('window:fullscreen', (on) => { if (win) win.setFullScreen(on === undefined ? !win.isFullScreen() : !!on); return win ? win.isFullScreen() : false; });
+handle('window:title', (t) => { if (win) win.setTitle(t ? `${t} – FluxPlayer` : 'FluxPlayer'); });
+handle('power:keepAwake', (on) => {
+  if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
+});
+handle('dialog:openFiles', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Videos und Musik', extensions: ['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'ts', 'm2ts', 'mts', 'wmv', 'flv', 'mpg', 'mpeg', 'ogv', '3gp', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'm3u', 'm3u8'] }, { name: 'Alle Dateien', extensions: ['*'] }]
+  });
+  return r.canceled ? [] : r.filePaths;
+});
+handle('dialog:openSubtitle', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Untertitel', extensions: ['srt', 'vtt'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return { name: path.basename(r.filePaths[0]), text: fs.readFileSync(r.filePaths[0], 'utf8') };
+});
+handle('dialog:openFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+handle('dialog:saveSnapshot', async (dataUrl, name) => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('pictures'), name || 'FluxPlayer.png'), filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
+  return r.filePath;
+});
+handle('files:siblings', (file) => {
+  // weitere Videos im selben Ordner (für Weiter/Zurück)
+  try {
+    const dir = path.dirname(file);
+    return fs.readdirSync(dir).filter((f) => /\.(mp4|m4v|mkv|webm|mov|avi|ts|wmv|mpg|mpeg|ogv)$/i.test(f))
+      .sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).map((f) => path.join(dir, f));
+  } catch (_) { return [file]; }
+});
+handle('files:readPlaylist', (file) => {
+  const text = fs.readFileSync(file, 'utf8');
+  const base = path.dirname(file);
+  return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+    .map((l) => (/^[a-z]+:\/\//i.test(l) ? l : path.resolve(base, l)));
+});
+// lokale Datei über einen nur lokal erreichbaren Server abspielen (Range-Anfragen, WebGL-tauglich)
+handle('files:url', async (file) => {
+  if (!localServer) {
+    localServer = new FluxServer({ store, library: null, info, port: 0, host: '127.0.0.1' });
+    await localServer.start();
+  }
+  return localServer.shareUrl(localServer.shareFile(file, path.basename(file)), '127.0.0.1');
+});
+
+// FluxLink
+handle('lan:me', () => ({
+  id: store.deviceId, name: deviceName(), code: store.code, port: server ? server.port : 0, running: !!(server && discovery),
+  addresses: localAddresses().map((a) => a.address), clients: store.clients()
+}));
+handle('lan:regenerateCode', () => store.regenerateCode());
+handle('lan:devices', () => { if (discovery) discovery.announce('query'); return devices(); });
+handle('lan:addManual', async (input) => {
+  const [host, p] = String(input).trim().split(':');
+  const port = Number(p) || 47821;
+  const i = await client.info(host, port);
+  if (discovery) discovery.addManual(i, host, port);
+  sendDevices();
+  return devices().find((d) => d.id === i.id);
+});
+handle('lan:pair', async (id, code) => {
+  const d = devices().find((x) => x.id === id);
+  if (!d) throw new Error('Gerät nicht gefunden.');
+  const r = await client.pair(d, code, { id: store.deviceId, name: deviceName(), platform: 'windows' });
+  store.setPeer(r.id || d.id, { name: r.name || d.name, platform: r.platform || d.platform, token: r.token, host: d.host, port: d.port });
+  sendDevices();
+  return true;
+});
+handle('lan:forget', (id) => { store.removePeer(id); sendDevices(); });
+handle('lan:removeClient', (id) => { store.removeClient(id); return store.clients(); });
+handle('lan:library', (id) => withPeer(id, (t) => client.library(t)));
+handle('lan:mediaUrl', (id, itemId) => client.mediaUrl(peerTarget(id), itemId));
+handle('lan:status', (id) => withPeer(id, (t) => client.status(t)));
+handle('lan:control', (id, payload) => withPeer(id, (t) => client.control(t, payload)));
+handle('lan:cast', async (id, payload) => {
+  const t = peerTarget(id);
+  let url = payload.url;
+  if (payload.path) {
+    if (!server) throw new Error('FluxLink ist ausgeschaltet.');
+    url = server.shareUrl(server.shareFile(payload.path, payload.title), addressFor(t.host));
+  }
+  return withPeer(id, (tt) => client.cast(tt, { url, title: payload.title || '', position: Math.round(payload.position || 0) }));
+});
+ipcMain.on('lan:status-reply', (_e, id, st) => { const w = statusWaiters.get(id); if (w) { statusWaiters.delete(id); w(st); } });
+
+// Upscaler (heruntergeladene/eigene mpv-Shader)
+handle('upscalers:list', () => {
+  try { return fs.readdirSync(upscalerDir).filter((f) => f.endsWith('.glsl')).sort(); } catch (_) { return []; }
+});
+handle('upscalers:read', (name) => fs.readFileSync(path.join(upscalerDir, path.basename(name)), 'utf8'));
+handle('upscalers:delete', (name) => { fs.rmSync(path.join(upscalerDir, path.basename(name)), { force: true }); });
+handle('upscalers:import', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'mpv-Shader', extensions: ['glsl', 'hook'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const text = fs.readFileSync(r.filePaths[0], 'utf8');
+  const err = MpvHook.validate(text);
+  if (err) throw new Error('Läuft in diesem Player nicht: ' + err);
+  const name = path.basename(r.filePaths[0]).replace(/[^A-Za-z0-9._+-]/g, '_').replace(/\.hook$/, '').replace(/(\.glsl)?$/, '.glsl');
+  fs.mkdirSync(upscalerDir, { recursive: true });
+  fs.writeFileSync(path.join(upscalerDir, name), text);
+  return name;
+});
+handle('upscalers:download', async (url, fileName) => {
+  const target = normalizeUrl(url);
+  if (!/^https?:\/\//.test(target)) throw new Error('Bitte eine Internet-Adresse (https://…) angeben.');
+  const res = await fetch(target, { headers: { 'User-Agent': 'FluxPlayer' }, redirect: 'follow' });
+  if (!res.ok) throw new Error(`Server antwortet mit Fehler ${res.status}.`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > 12 * 1024 * 1024) throw new Error('Datei zu groß (max. 12 MB).');
+  const text = await res.text();
+  if ((res.headers.get('content-type') || '').includes('html') || text.trimStart().startsWith('<')) {
+    throw new Error('Das ist eine Webseite, kein Shader. Öffne die Datei auf der Seite und nimm den Link „Raw“ bzw. „Download“.');
+  }
+  const err = MpvHook.validate(text);
+  if (err) throw new Error('Läuft in diesem Player nicht: ' + err);
+  let name = fileName || decodeURIComponent(target.split('?')[0].split('#')[0].replace(/\/+$/, '').split('/').pop() || 'upscaler');
+  name = name.replace(/[^A-Za-z0-9._+-]/g, '_').replace(/\.hook$/, '');
+  if (!name.endsWith('.glsl')) name += '.glsl';
+  fs.mkdirSync(upscalerDir, { recursive: true });
+  fs.writeFileSync(path.join(upscalerDir, name), text);
+  return name;
+});
+handle('shell:open', (url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
+
+/** GitHub-/Gist-/GitLab-/Codeberg-Seitenlinks in Datei-Links umwandeln (wie UpscalerDownloader.kt). */
+function normalizeUrl(input) {
+  let url = String(input || '').trim();
+  const m0 = /(https?:\/\/[^\s"'<>]+)/i.exec(url);
+  if (m0) url = m0[1];
+  url = url.split('#')[0];
+  let m = /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/.exec(url);
+  if (m) return `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3].split('?')[0]}`;
+  m = /^https?:\/\/gist\.github\.com\/([^/]+)\/([0-9a-fA-F]+)\/?$/.exec(url);
+  if (m) return `https://gist.githubusercontent.com/${m[1]}/${m[2]}/raw`;
+  m = /^https?:\/\/gitlab\.com\/(.+?)\/-\/blob\/(.+)$/.exec(url);
+  if (m) return `https://gitlab.com/${m[1]}/-/raw/${m[2]}`;
+  m = /^https?:\/\/codeberg\.org\/([^/]+)\/([^/]+)\/src\/(.+)$/.exec(url);
+  if (m) return `https://codeberg.org/${m[1]}/${m[2]}/raw/${m[3]}`;
+  return url;
+}
+
+module.exports = { normalizeUrl };

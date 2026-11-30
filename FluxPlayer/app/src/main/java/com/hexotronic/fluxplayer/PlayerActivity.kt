@@ -88,6 +88,7 @@ import com.hexotronic.fluxplayer.ui.player.FeedbackKind
 import com.hexotronic.fluxplayer.ui.player.GestureFeedback
 import com.hexotronic.fluxplayer.ui.player.PlayerActions
 import com.hexotronic.fluxplayer.ui.player.PlayerDialog
+import com.hexotronic.fluxplayer.ui.player.RemoteState
 import com.hexotronic.fluxplayer.ui.player.PlayerOverlay
 import com.hexotronic.fluxplayer.ui.player.PlayerUiState
 import com.hexotronic.fluxplayer.ui.player.TrackOption
@@ -118,6 +119,8 @@ class PlayerActivity : ComponentActivity(),
         private const val EXTRA_HEADER_KEYS = "flux.hk"
         private const val EXTRA_HEADER_VALUES = "flux.hv"
         private const val EXTRA_HANDOFF = "flux.handoff"
+        private const val EXTRA_TITLE = "flux.title"
+        private const val EXTRA_START_MS = "flux.start"
         private const val MIN_SPEED = 0.05f
         private const val MAX_SPEED = 4f
         private const val SLOWMO_AUDIO_LIMIT = 0.1f
@@ -126,6 +129,13 @@ class PlayerActivity : ComponentActivity(),
             PlaylistHandoff.put(entries, index)
             context.startActivity(Intent(context, PlayerActivity::class.java).putExtra(EXTRA_HANDOFF, true))
         }
+
+        /** Intent für ein Video von einem anderen Gerät (FluxLink): Titel und Startposition. */
+        fun urlIntent(context: Context, url: String, title: String, startMs: Long): Intent =
+            Intent(context, PlayerActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_START_MS, startMs)
 
         fun playUrl(context: Context, url: String, headers: Map<String, String> = emptyMap()) {
             context.startActivity(
@@ -261,6 +271,9 @@ class PlayerActivity : ComponentActivity(),
         }
 
         loadSettings()
+        com.hexotronic.fluxplayer.lan.LanManager.ensureStarted(this)
+        com.hexotronic.fluxplayer.lan.LanManager.controlHandler = lanControl
+        com.hexotronic.fluxplayer.lan.LanManager.statusProvider = lanStatus
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
         effects.attach(player.audioSessionId)
@@ -314,6 +327,8 @@ class PlayerActivity : ComponentActivity(),
     }
 
     override fun onDestroy() {
+        if (com.hexotronic.fluxplayer.lan.LanManager.controlHandler === lanControl) com.hexotronic.fluxplayer.lan.LanManager.controlHandler = null
+        if (com.hexotronic.fluxplayer.lan.LanManager.statusProvider === lanStatus) com.hexotronic.fluxplayer.lan.LanManager.statusProvider = null
         saveHistory()
         player.removeListener(playerListener)
         player.removeAnalyticsListener(analyticsListener)
@@ -515,6 +530,8 @@ class PlayerActivity : ComponentActivity(),
         when {
             handoff != null -> startPlayback(handoff.first, handoff.second)
             intent.hasExtra(EXTRA_URL) -> {
+                pendingStartMs = intent.getLongExtra(EXTRA_START_MS, 0L)
+                pendingTitle = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
                 val keys = intent.getStringArrayExtra(EXTRA_HEADER_KEYS) ?: emptyArray()
                 val values = intent.getStringArrayExtra(EXTRA_HEADER_VALUES) ?: emptyArray()
                 val headers = keys.indices.associate { keys[it] to (values.getOrNull(it) ?: "") }
@@ -603,14 +620,19 @@ class PlayerActivity : ComponentActivity(),
         ui.abStart = null
         ui.abEnd = null
         ui.choices = null
-        ui.playlist = list.map { it.title }
+        val named = pendingTitle
+        pendingTitle = null
+        val items = if (named != null && list.size == 1) listOf(list[0].copy(title = named)) else list
+        ui.playlist = items.map { it.title }
         ui.currentIndex = start
-        ui.title = list[start].title
-        val entry = list[start]
+        ui.title = items[start].title
+        val entry = items[start]
         HeaderStore.headers = entry.headers
-        val resume = if (prefs.resumePlayback) resumePositionFor(entry.uri) else 0L
+        val startAt = pendingStartMs
+        pendingStartMs = 0L
+        val resume = if (startAt > 0) startAt else if (prefs.resumePlayback) resumePositionFor(entry.uri) else 0L
         glView.renderer.markDiscontinuity()
-        player.setMediaItems(list.map { PlayerHolder.buildMediaItem(it) }, start, resume)
+        player.setMediaItems(items.map { PlayerHolder.buildMediaItem(it) }, start, resume)
         player.prepare()
         player.playWhenReady = true
         if (resume > 0) showFeedback(FeedbackKind.INFO, "Fortgesetzt bei ${Format.time(resume)}", autoHideMs = 1800)
@@ -1512,6 +1534,10 @@ class PlayerActivity : ComponentActivity(),
         )
     }
 
+    /** Startposition/Titel für das nächste Video (z. B. von einem anderen Gerät gesendet). */
+    private var pendingStartMs = 0L
+    private var pendingTitle: String? = null
+
     /** true, wenn die Activity nur für einen geteilten Upscaler-Link gestartet wurde (kein Video). */
     private var shaderOnlyLaunch = false
 
@@ -1550,6 +1576,136 @@ class PlayerActivity : ComponentActivity(),
                 showFeedback(FeedbackKind.INFO, "Upscaler: $name", autoHideMs = 2000)
             } else {
                 ui.catalogMessage = (label?.let { "$it: " } ?: "") + (result.error ?: "Fehler")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ FluxLink: an Gerät senden / fernsteuern
+
+    private var remoteJob: Job? = null
+
+    /** Fernsteuerung dieses Players von einem anderen Gerät. */
+    private val lanControl: (String, Long, Double) -> Unit = { action, pos, value ->
+        when (action) {
+            "play" -> player.play()
+            "pause" -> player.pause()
+            "toggle" -> if (player.isPlaying) player.pause() else player.play()
+            "seek" -> player.seekTo(pos.coerceAtLeast(0))
+            "volume" -> if (!value.isNaN()) player.volume = value.toFloat().coerceIn(0f, 1f)
+            "stop" -> {
+                player.pause()
+                close()
+            }
+        }
+        showFeedback(
+            FeedbackKind.INFO,
+            "Fernbedienung: " + when (action) {
+                "play" -> "Abspielen"; "pause" -> "Pause"; "toggle" -> "Pause/Abspielen"; "seek" -> "Springen"
+                "volume" -> "Lautstärke"; else -> "Beenden"
+            },
+            autoHideMs = 1200
+        )
+    }
+
+    private val lanStatus: () -> org.json.JSONObject = {
+        val state = when {
+            player.mediaItemCount == 0 -> "idle"
+            player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) -> "playing"
+            else -> "paused"
+        }
+        org.json.JSONObject().put("state", state).put("title", ui.title).put("position", player.currentPosition)
+            .put("duration", player.duration.coerceAtLeast(0)).put("speed", player.playbackParameters.speed.toDouble())
+    }
+
+    override fun castTo(deviceId: String) {
+        val d = com.hexotronic.fluxplayer.lan.LanManager.devices.firstOrNull { it.id == deviceId } ?: return
+        val uri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+        if (uri == null) {
+            ui.castMessage = "Es läuft gerade kein Video."
+            return
+        }
+        val title = ui.title
+        val pos = player.currentPosition
+        ui.castBusy = true
+        ui.castMessage = null
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { com.hexotronic.fluxplayer.lan.LanManager.castTo(d.id, uri, title, pos) } }
+            ui.castBusy = false
+            r.onSuccess {
+                player.pause()
+                ui.remote = RemoteState(d.id, d.name, "loading", title, pos, player.duration.coerceAtLeast(0))
+                ui.castMessage = "✓ Gesendet an ${d.name}"
+                startRemotePolling()
+            }.onFailure { ui.castMessage = it.message ?: "Senden fehlgeschlagen" }
+        }
+    }
+
+    override fun pairAndCast(deviceId: String, code: String) {
+        val d = com.hexotronic.fluxplayer.lan.LanManager.devices.firstOrNull { it.id == deviceId } ?: return
+        ui.castBusy = true
+        ui.castMessage = null
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { com.hexotronic.fluxplayer.lan.LanManager.pair(d, code) } }
+            ui.castBusy = false
+            r.onSuccess { castTo(deviceId) }.onFailure { ui.castMessage = it.message ?: "Koppeln fehlgeschlagen" }
+        }
+    }
+
+    override fun remoteControl(action: String, positionMs: Long) {
+        val r = ui.remote ?: return
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { com.hexotronic.fluxplayer.lan.LanManager.control(r.deviceId, action, positionMs) }
+            }
+            res.onFailure { ui.castMessage = it.message ?: "Fehler" }
+            if (action == "seek") ui.remote = ui.remote?.copy(position = positionMs)
+        }
+    }
+
+    override fun endRemote(takeBack: Boolean) {
+        val r = ui.remote ?: return
+        remoteJob?.cancel()
+        ui.remote = null
+        lifecycleScope.launch {
+            val st = withContext(Dispatchers.IO) {
+                runCatching {
+                    val s = com.hexotronic.fluxplayer.lan.LanManager.status(r.deviceId)
+                    com.hexotronic.fluxplayer.lan.LanManager.control(r.deviceId, "stop")
+                    s
+                }.getOrNull()
+            }
+            if (takeBack) {
+                player.seekTo(st?.optLong("position", r.position) ?: r.position)
+                player.play()
+                ui.castMessage = "✓ Weiter auf diesem Gerät"
+                openDialog(null)
+            } else {
+                ui.castMessage = "✓ Auf ${r.deviceName} beendet"
+            }
+        }
+    }
+
+    private fun startRemotePolling() {
+        remoteJob?.cancel()
+        remoteJob = lifecycleScope.launch {
+            var failures = 0
+            while (isActive && ui.remote != null) {
+                val r = ui.remote ?: break
+                val st = withContext(Dispatchers.IO) {
+                    runCatching { com.hexotronic.fluxplayer.lan.LanManager.status(r.deviceId) }.getOrNull()
+                }
+                if (st == null) {
+                    if (++failures >= 4) ui.castMessage = "Verbindung zu ${r.deviceName} unterbrochen"
+                } else {
+                    failures = 0
+                    ui.remote = ui.remote?.copy(
+                        state = st.optString("state", r.state),
+                        title = st.optString("title", r.title).ifBlank { r.title },
+                        position = st.optLong("position", r.position),
+                        duration = st.optLong("duration", r.duration)
+                    )
+                }
+                delay(1000)
             }
         }
     }

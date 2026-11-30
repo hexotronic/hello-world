@@ -1,0 +1,28 @@
+'use strict';
+// Sichere Brücke zwischen Oberfläche und Hauptprozess (kein Node-Zugriff in der Oberfläche).
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
+
+contextBridge.exposeInMainWorld('flux', {
+  app: { info: call('app:info') },
+  settings: { get: call('settings:get'), set: call('settings:set') },
+  window: { fullscreen: call('window:fullscreen'), title: call('window:title'), keepAwake: call('power:keepAwake') },
+  dialogs: { openFiles: call('dialog:openFiles'), openSubtitle: call('dialog:openSubtitle'), openFolder: call('dialog:openFolder'), saveSnapshot: call('dialog:saveSnapshot') },
+  files: { url: call('files:url'), siblings: call('files:siblings'), readPlaylist: call('files:readPlaylist'), pathOf: (file) => webUtils.getPathForFile(file) },
+  lan: {
+    me: call('lan:me'), regenerateCode: call('lan:regenerateCode'), devices: call('lan:devices'), addManual: call('lan:addManual'),
+    pair: call('lan:pair'), forget: call('lan:forget'), removeClient: call('lan:removeClient'), library: call('lan:library'),
+    mediaUrl: call('lan:mediaUrl'), status: call('lan:status'), control: call('lan:control'), cast: call('lan:cast'),
+    replyStatus: (id, st) => ipcRenderer.send('lan:status-reply', id, st)
+  },
+  upscalers: { list: call('upscalers:list'), read: call('upscalers:read'), remove: call('upscalers:delete'), import: call('upscalers:import'), download: call('upscalers:download') },
+  openExternal: call('shell:open'),
+  on: (channel, fn) => {
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'open-files', 'window:fullscreen'];
+    if (!allowed.includes(channel)) return () => {};
+    const h = (_e, ...args) => fn(...args);
+    ipcRenderer.on(channel, h);
+    return () => ipcRenderer.removeListener(channel, h);
+  }
+});

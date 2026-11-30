@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Build-Skripte und Icons (die übergeordnete Regel „build/“ gilt hier nicht)
+!build/

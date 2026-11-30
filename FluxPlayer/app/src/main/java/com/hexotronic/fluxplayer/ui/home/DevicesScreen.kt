@@ -1,0 +1,401 @@
+package com.hexotronic.fluxplayer.ui.home
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hexotronic.fluxplayer.PlayerActivity
+import com.hexotronic.fluxplayer.data.MediaEntry
+import com.hexotronic.fluxplayer.data.Prefs
+import com.hexotronic.fluxplayer.lan.LanDevice
+import com.hexotronic.fluxplayer.lan.LanItem
+import com.hexotronic.fluxplayer.lan.LanManager
+import com.hexotronic.fluxplayer.ui.theme.Accent
+import com.hexotronic.fluxplayer.util.Format
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** FluxLink: Geräte im lokalen Netz (FluxPlayer für Windows, andere Handys) finden, koppeln und streamen. */
+@Composable
+fun DevicesScreen() {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+    LaunchedEffect(Unit) {
+        LanManager.ensureStarted(context)
+        LanManager.refresh()
+    }
+    var browsing by remember { mutableStateOf<LanDevice?>(null) }
+    val b = browsing
+    if (b != null) {
+        RemoteLibrary(b) { browsing = null }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(prefs.lanEnabled) }
+    var share by remember { mutableStateOf(prefs.lanShare) }
+    var name by remember { mutableStateOf(prefs.deviceName) }
+    var renaming by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf<LanDevice?>(null) }
+    var manual by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var clients by remember { mutableStateOf(if (LanManager.isReady) LanManager.store.clients() else emptyList()) }
+    val devices = LanManager.devices
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("FluxLink", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Mit FluxPlayer für Windows und anderen Geräten im selben WLAN verbinden",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = enabled, onCheckedChange = {
+                            enabled = it
+                            prefs.lanEnabled = it
+                            if (it) LanManager.ensureStarted(context) else LanManager.stop()
+                        })
+                    }
+                    if (enabled) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Kopplungscode dieses Geräts", style = MaterialTheme.typography.labelLarge, color = Accent)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                LanManager.code.chunked(3).joinToString(" "),
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { LanManager.regenerateCode() }) { Text("Neuer Code") }
+                        }
+                        Text(
+                            "Diesen Code am PC eingeben, um ihn mit „$name“ zu koppeln. Gekoppelte Geräte können " +
+                                "freigegebene Videos abspielen und Videos an dieses Handy senden.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(Modifier.fillMaxWidth().clickable { renaming = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Gerätename")
+                                Text(name, style = MaterialTheme.typography.bodySmall, color = Accent)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Videos dieses Handys freigeben")
+                                Text(
+                                    "Nur für gekoppelte Geräte sichtbar",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = share, onCheckedChange = { share = it; prefs.lanShare = it })
+                        }
+                        LanManager.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+            if (enabled) {
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Geräte im Netzwerk", style = MaterialTheme.typography.titleSmall, color = Accent, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { LanManager.refresh() }) { Icon(Icons.Rounded.Refresh, "Aktualisieren") }
+                }
+                if (devices.isEmpty()) {
+                    Text(
+                        "Noch keine Geräte gefunden. Öffne FluxPlayer für Windows im selben WLAN – der PC erscheint hier " +
+                            "nach wenigen Sekunden. Klappt das nicht (z. B. Gast-WLAN), unten die IP-Adresse eingeben, die " +
+                            "der PC unter „Netzwerk“ anzeigt.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            message?.let {
+                Text(it, color = if (it.startsWith("✓")) Accent else MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp))
+            }
+        }
+        if (enabled) {
+            items(devices, key = { it.id }) { d ->
+                DeviceRow(
+                    d,
+                    onOpen = {
+                        message = null
+                        if (d.paired) browsing = d else if (d.online) pairing = d else message = "${d.name} ist gerade nicht erreichbar."
+                    },
+                    onForget = { LanManager.forget(d.id) }
+                )
+                HorizontalDivider()
+            }
+            item {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = manual,
+                        onValueChange = { manual = it },
+                        singleLine = true,
+                        label = { Text("Per IP-Adresse hinzufügen") },
+                        placeholder = { Text("192.168.1.20") },
+                        leadingIcon = { Icon(Icons.Rounded.Link, null) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(enabled = manual.isNotBlank() && !busy, onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { runCatching { LanManager.addManual(manual) } }
+                            busy = false
+                            r.onSuccess { d ->
+                                manual = ""
+                                if (!d.paired) pairing = d
+                            }.onFailure { message = it.message ?: "Nicht erreichbar" }
+                        }
+                    }) { Text("OK") }
+                }
+                if (clients.isNotEmpty()) {
+                    Spacer(Modifier.height(18.dp))
+                    Text("Dürfen auf dieses Handy zugreifen", style = MaterialTheme.typography.titleSmall, color = Accent)
+                }
+            }
+            items(clients, key = { "c" + it.id }) { c ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (c.platform == "android") Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Text(c.name, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        LanManager.removeClient(c.id)
+                        clients = LanManager.store.clients()
+                    }) { Icon(Icons.Rounded.Delete, "Zugriff entfernen") }
+                }
+            }
+        }
+    }
+
+    pairing?.let { d ->
+        PairDialog(d, onDismiss = { pairing = null }) { pin ->
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { runCatching { LanManager.pair(d, pin) } }
+                r.onSuccess {
+                    pairing = null
+                    message = "✓ Mit ${d.name} gekoppelt"
+                    browsing = d.copy(paired = true)
+                }.onFailure { message = it.message ?: "Koppeln fehlgeschlagen" }
+                if (r.isFailure) pairing = null
+            }
+        }
+    }
+    if (renaming) {
+        var text by remember { mutableStateOf(name) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Gerätename") },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it.take(40) }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    prefs.deviceName = text
+                    name = prefs.deviceName
+                    renaming = false
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Abbrechen") } }
+        )
+    }
+}
+
+@Composable
+private fun DeviceRow(d: LanDevice, onOpen: () -> Unit, onForget: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (d.platform == "android") Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer,
+            null,
+            tint = if (d.online) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(28.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                buildString {
+                    append(if (d.platform == "windows") "Windows" else if (d.platform == "android") "Android" else d.platform)
+                    append(" · ")
+                    append(if (d.online) "online" else "offline")
+                    append(" · ")
+                    append(if (d.paired) "gekoppelt – Tippen für Videos" else "Tippen zum Koppeln")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (d.paired) IconButton(onClick = onForget) { Icon(Icons.Rounded.Delete, "Kopplung entfernen") }
+    }
+}
+
+@Composable
+private fun PairDialog(d: LanDevice, onDismiss: () -> Unit, onPair: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mit ${d.name} koppeln") },
+        text = {
+            Column {
+                Text("Gib den 6-stelligen Code ein, den FluxPlayer auf „${d.name}“ unter „Netzwerk“ anzeigt.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { v -> pin = v.filter { it.isDigit() }.take(6) },
+                    singleLine = true,
+                    label = { Text("Code") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (pin.length == 6 && !sent) { sent = true; onPair(pin) } })
+                )
+                if (sent) CircularProgressIndicator(Modifier.padding(top = 8.dp).size(24.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = pin.length == 6 && !sent, onClick = { sent = true; onPair(pin) }) { Text("Koppeln") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
+    )
+}
+
+/** Videos eines gekoppelten Geräts: auf dem Handy abspielen oder dort abspielen lassen. */
+@Composable
+private fun RemoteLibrary(d: LanDevice, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<LanItem>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(d.id, reload) {
+        error = null
+        val r = withContext(Dispatchers.IO) { runCatching { LanManager.library(d.id) } }
+        r.onSuccess { items = it }.onFailure { error = it.message ?: "Fehler" }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
+            Column(Modifier.weight(1f)) {
+                Text(d.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    items?.let { "${it.size} Videos freigegeben" } ?: "Lade…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { reload++ }) { Icon(Icons.Rounded.Refresh, "Aktualisieren") }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+        info?.let { Text(it, color = Accent, modifier = Modifier.padding(horizontal = 16.dp)) }
+        val list = items
+        if (list == null && error == null) {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (list != null && list.isEmpty()) {
+            Text(
+                "Auf ${d.name} sind keine Videos freigegeben. In FluxPlayer für Windows unter „Netzwerk → Freigegebene Ordner“ Ordner hinzufügen.",
+                modifier = Modifier.padding(16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (!list.isNullOrEmpty()) {
+            val groups = list.groupBy { it.folder }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                for ((folder, vids) in groups) {
+                    item(key = "f$folder") {
+                        Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Folder, null, tint = Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(folder.ifBlank { "Videos" }, style = MaterialTheme.typography.labelLarge, color = Accent)
+                        }
+                    }
+                    items(vids, key = { it.id }) { v ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                // ganzer Ordner als Playlist, ab diesem Video
+                                val entries = vids.map { MediaEntry(LanManager.mediaUrl(d.id, it.id), it.title, it.mime.takeIf { m -> m.startsWith("video") || m.startsWith("audio") }) }
+                                PlayerActivity.playEntries(context, entries, vids.indexOf(v))
+                            }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Movie, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(v.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(Format.size(v.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        runCatching { LanManager.castTo(d.id, LanManager.mediaUrl(d.id, v.id), v.title, 0) }
+                                    }
+                                    info = r.fold({ "✓ Läuft jetzt auf ${d.name}" }, { it.message ?: "Fehler" })
+                                }
+                            }) { Icon(Icons.Rounded.Cast, "Auf ${d.name} abspielen") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

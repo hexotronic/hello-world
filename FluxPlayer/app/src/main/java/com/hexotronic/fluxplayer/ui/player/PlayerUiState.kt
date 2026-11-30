@@ -19,11 +19,21 @@ import com.hexotronic.fluxplayer.player.AudioEffects
 import com.hexotronic.fluxplayer.render.RenderStats
 
 enum class PlayerDialog {
-    MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, ZOOM, ADJUST, EQUALIZER,
+    MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, CAST, ZOOM, ADJUST, EQUALIZER,
     SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION
 }
 
 enum class FeedbackKind { SEEK_FORWARD, SEEK_BACK, BRIGHTNESS, VOLUME, ZOOM, SPEED, INFO }
+
+/** Wiedergabe auf einem anderen Gerät (FluxLink), gesteuert von hier. */
+data class RemoteState(
+    val deviceId: String,
+    val deviceName: String,
+    val state: String,
+    val title: String,
+    val position: Long,
+    val duration: Long
+)
 
 data class GestureFeedback(val kind: FeedbackKind, val text: String, val progress: Float? = null)
 
@@ -66,6 +76,10 @@ class PlayerUiState {
     /** Laufende Upscaler-Downloads (Katalog-ID bzw. CATALOG_URL_KEY -> Fortschritt). */
     var catalogProgress by mutableStateOf<Map<String, Float>>(emptyMap())
     var catalogMessage by mutableStateOf<String?>(null)
+    /** Läuft gerade auf einem anderen Gerät (Fernbedienung). */
+    var remote by mutableStateOf<RemoteState?>(null)
+    var castMessage by mutableStateOf<String?>(null)
+    var castBusy by mutableStateOf(false)
     var upscaleInfo by mutableStateOf("")
     var slowMoMuted by mutableStateOf(false)
     var displayHz by mutableFloatStateOf(60f)
@@ -143,6 +157,10 @@ interface PlayerActions {
     fun downloadUpscaler(id: String)
     fun downloadUpscalerFromUrl(url: String)
     fun openWebsite(url: String)
+    fun castTo(deviceId: String)
+    fun pairAndCast(deviceId: String, code: String)
+    fun remoteControl(action: String, positionMs: Long = 0)
+    fun endRemote(takeBack: Boolean)
 
     fun setAspect(mode: AspectMode)
     fun setZoomPercent(percent: Int)

@@ -1,8 +1,9 @@
-# FluxPlayer – Video-Player für Android mit Frame-Generierung
+# FluxPlayer – Video-Player für Android und Windows mit Frame-Generierung
 
 Ein vollwertiger Video-Player im Stil der großen Desktop-/Mobil-Player – für den privaten Gebrauch.
 Besonderheit: **Frame-Generierung** (Zwischenbildberechnung auf der GPU), damit 24/30-fps-Videos
-flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
+flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**. Die **Windows-Version** (`desktop/`) nutzt
+dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Netz (Streamen, Senden, Fernbedienung).
 
 ## Funktionen
 
@@ -102,7 +103,36 @@ flüssig mit 60/90/120 Hz laufen, plus **frei zoombares Bild**.
 **Gesten** (Randzonen bleiben für Android-Gesten frei, einstellbar): Wischen horizontal = Spulen, links vertikal = Helligkeit, rechts vertikal = Lautstärke,
 Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
 
+**FluxLink – Handy ↔ PC im lokalen Netz** (Protokoll: `docs/FluxLink.md`)
+- Geräte finden sich automatisch (UDP-Broadcast im WLAN) oder per IP-Adresse
+- Koppeln mit 6-stelligem Code (Sperre nach 5 Fehlversuchen); nur gekoppelte Geräte sehen etwas
+- **Streamen**: PC-Ordner auf dem Handy abspielen (Tab „Geräte“) und Handy-Videos am PC (Netzwerk-Panel) –
+  mit Spulen (HTTP-Range), ganzer Ordner als Playlist
+- **An Gerät senden** in beide Richtungen: das Video läuft ab der aktuellen Stelle auf dem anderen Gerät weiter,
+  lokale Dateien werden dafür kurz freigegeben; das sendende Gerät wird zur **Fernbedienung**
+  (Pause, Springen, ±10 s, „Hier weiterschauen“)
+- Empfang im Hintergrund (Android): Benachrichtigung „Video von …“ zum Antippen
+
+**FluxPlayer für Windows** (`desktop/`, Electron + WebGL2)
+- Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),
+  Upscaler (Bikubisch, Kantenadaptiv, Anime4K KI S–VL, Automatik, Zoom-Ausschnitt, Downscaler),
+  Upscaler-Katalog und eigene mpv-Shader – **gleiche Shader wie Android** (exportiert von
+  `DesktopExportTest`; der JS-Interpreter erzeugt nachweislich zeichengleiche Programme)
+- Ton wird um die Bildpuffer-Zeit verzögert (lippensynchron mit Frame-Generierung)
+- Mausrad-Zoom an der Mausposition, Ziehen, Seitenverhältnisse, Bildeinstellungen, Schnappschuss
+- Lokale Dateien, Ordner-Playlists, Internet-Adressen inkl. HLS (hls.js), Untertitel (.srt/.vtt),
+  Fortsetzen, Tastaturkürzel, Ziehen & Ablegen
+- Gemessen im Test (Chromium/WebGL2): Zwischenbild bei einer Kamerafahrt 32,1 dB (Bewegung) bzw. 33,9 dB
+  (Bewegung Pro) gegen 18,5 dB beim Überblenden
+
 ## Installation
+
+**Windows**: `FluxPlayer-<Version>-win-x64.zip` entpacken und `FluxPlayer.exe` starten (keine Installation).
+SmartScreen: „Weitere Informationen → Trotzdem ausführen“ (nicht signiert). Beim ersten Start in der
+Windows-Firewall **„Private Netzwerke“ erlauben**, sonst findet das Handy den PC nicht. Benötigt Windows 10/11 64 Bit
+und eine Grafikkarte mit WebGL2 (praktisch alle seit 2012).
+
+**Android**:
 
 APK auf das Handy kopieren und öffnen („Installation aus unbekannten Quellen“ erlauben).
 Voraussetzung: Android 8.0+ mit OpenGL ES 3.0 (praktisch jedes Gerät seit 2016).
@@ -123,11 +153,27 @@ cd FluxPlayer
 Benötigt JDK 17+ und Android SDK mit Plattform 37.2. Bei jedem Push baut außerdem der
 Workflow `.github/workflows/fluxplayer-apk.yml` die APK (Artefakt „FluxPlayer-apk“).
 
+Windows-Version (baut auch unter Linux/macOS – ohne Wine):
+
+```bash
+cd FluxPlayer/desktop
+npm install                      # hls.js, resedit (nur zum Bauen)
+npm test                         # Netzwerk, Shader-Gleichheit mit Kotlin, GPU-Renderer (Playwright)
+npm run package:win              # -> dist/FluxPlayer-<Version>-win-x64.zip
+```
+
+`./gradlew testDebugUnitTest` aktualisiert vorher die exportierten Shader (`desktop/src/generated`).
+Der Workflow `.github/workflows/fluxplayer-windows.yml` baut das ZIP (Artefakt „FluxPlayer-windows“).
+Ende-zu-Ende-Test der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/e2e.test.js`.
+
 ## Grenzen
 
 - DRM-geschützte Streams (Netflix, Disney+ …) und Seiten wie YouTube, die keine direkten Videolinks
   ausliefern, werden nicht unterstützt.
 - Frame-Generierung kostet GPU-Leistung und Akku; bei schwachen Geräten „Leistung“ oder „Überblenden“ wählen.
+- Windows: Formatunterstützung wie Chromium (H.264, VP9, AV1, HEVC mit Hardware; MKV meist, AC3/DTS-Ton nicht);
+  langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Für exotische Formate das Video ans Handy senden.
+- FluxLink braucht beide Geräte im selben Netz; Gast-WLANs mit „Client-Isolation“ blockieren die Verbindung.
 - Heruntergeladene Upscaler: Compute-Shader (CuNNy, ArtCNN) und mpv-Shader mit //!PARAM, //!STORAGE oder
   1D/3D-Texturen laufen nicht. Die Katalog-Dateien kommen von den jeweiligen Projekten (eigene Lizenzen:
   MIT, LGPL-3.0, GPL-3.0) und werden nicht mit der App ausgeliefert.

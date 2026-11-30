@@ -44,6 +44,19 @@ class Prefs(context: Context) {
     var sharpness: Float
         get() = sp.getFloat("sharpness", 0.3f)
         set(v) = sp.edit().putFloat("sharpness", v).apply()
+    /** FluxLink (Verbindung mit FluxPlayer für Windows) aktiv. */
+    var lanEnabled: Boolean
+        get() = sp.getBoolean("lan_enabled", true)
+        set(v) = putBool("lan_enabled", v)
+    /** Videos dieses Geräts für gekoppelte Geräte freigeben. */
+    var lanShare: Boolean
+        get() = sp.getBoolean("lan_share", true)
+        set(v) = putBool("lan_share", v)
+    /** Name dieses Geräts im Netzwerk. */
+    var deviceName: String
+        get() = sp.getString("device_name", null)?.takeIf { it.isNotBlank() }
+            ?: (android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android")
+        set(v) = sp.edit().putString("device_name", v.trim().take(40)).apply()
     /** Beim Zoomen nur den sichtbaren Ausschnitt hochrechnen (bis 8x). */
     var zoomUpscale: Boolean
         get() = sp.getBoolean("zoom_upscale", true)

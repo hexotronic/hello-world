@@ -1,0 +1,224 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const crypto = require('crypto');
+const { EventEmitter } = require('events');
+const { PROTOCOL, HTTP_PORT, HTTP_PORT_MAX, mimeFor } = require('./protocol');
+
+const MAX_BODY = 64 * 1024;
+const MAX_FAILS = 5;
+const LOCK_MS = 30000;
+
+/**
+ * FluxLink-HTTP-Server.
+ * options: store (PairingStore), info() -> {name, platform, version}, library {list(), resolve(id)},
+ * onCast(payload, client), onControl(payload, client), getStatus(), port (0 = beliebig), host.
+ */
+class FluxServer extends EventEmitter {
+  constructor(options) {
+    super();
+    this.o = options;
+    this.shares = new Map(); // Schlüssel -> {path, title, size}
+    this.fails = new Map(); // IP -> {n, until}
+    this.server = null;
+    this.port = 0;
+  }
+
+  async start() {
+    const first = this.o.port === undefined ? HTTP_PORT : this.o.port;
+    const last = first === 0 ? 0 : (this.o.portMax || HTTP_PORT_MAX);
+    for (let p = first; p <= last; p++) {
+      try {
+        await this._listen(p);
+        return this.port;
+      } catch (e) {
+        if (e.code !== 'EADDRINUSE' || p === last) throw e;
+      }
+    }
+    return this.port;
+  }
+
+  _listen(port) {
+    return new Promise((resolve, reject) => {
+      const srv = http.createServer((req, res) => this._handle(req, res).catch((e) => {
+        if (!res.headersSent) this._json(res, 500, { error: String(e && e.message || e) });
+        else res.destroy();
+      }));
+      srv.keepAliveTimeout = 5000;
+      srv.once('error', reject);
+      srv.listen(port, this.o.host || '0.0.0.0', () => {
+        srv.removeListener('error', reject);
+        this.server = srv;
+        this.port = srv.address().port;
+        resolve();
+      });
+    });
+  }
+
+  stop() {
+    if (this.server) {
+      this.server.close();
+      if (this.server.closeAllConnections) this.server.closeAllConnections();
+    }
+    this.server = null;
+  }
+
+  /** Gibt eine einzelne Datei unter /cast/<key> frei (für „An Gerät senden“ und lokale Wiedergabe). */
+  shareFile(filePath, title) {
+    for (const [k, v] of this.shares) if (v.path === filePath) return k;
+    const key = crypto.randomBytes(16).toString('hex');
+    this.shares.set(key, { path: filePath, title: title || require('path').basename(filePath) });
+    if (this.shares.size > 200) this.shares.delete(this.shares.keys().next().value);
+    return key;
+  }
+
+  shareUrl(key, host) {
+    return `http://${host}:${this.port}/cast/${key}`;
+  }
+
+  // ------------------------------------------------------------------ Anfragen
+
+  async _handle(req, res) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range',
+        'Access-Control-Max-Age': '600'
+      });
+      return res.end();
+    }
+    const url = new URL(req.url, 'http://x');
+    const p = url.pathname;
+    const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+
+    if (p === '/api/info' && req.method === 'GET') {
+      const i = this.o.info();
+      return this._json(res, 200, {
+        flux: PROTOCOL, id: this.o.store.deviceId, name: i.name, platform: i.platform, version: i.version,
+        features: ['library', 'cast', 'control']
+      });
+    }
+    if (p === '/api/pair' && req.method === 'POST') {
+      const lock = this.fails.get(ip);
+      if (lock && lock.until > Date.now()) return this._json(res, 429, { error: 'Zu viele Fehlversuche – bitte kurz warten.' });
+      const body = await this._body(req);
+      if (!this.o.store.checkCode(body.code)) {
+        const f = this.fails.get(ip) || { n: 0, until: 0 };
+        f.n++;
+        if (f.n >= MAX_FAILS) { f.until = Date.now() + LOCK_MS; f.n = 0; }
+        this.fails.set(ip, f);
+        return this._json(res, 403, { error: 'Falscher Code.' });
+      }
+      this.fails.delete(ip);
+      const token = this.o.store.addClient(body.id, body.name, body.platform);
+      this.emit('paired', { id: body.id, name: body.name, platform: body.platform, ip });
+      const i = this.o.info();
+      return this._json(res, 200, { token, id: this.o.store.deviceId, name: i.name, platform: i.platform });
+    }
+    if (p.startsWith('/cast/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      const share = this.shares.get(p.slice(6));
+      if (!share) return this._json(res, 404, { error: 'Freigabe nicht gefunden.' });
+      return this._sendFile(req, res, share.path);
+    }
+
+    // ab hier nur mit Token
+    const client = this.o.store.clientForToken(this._token(req, url));
+    if (!client) return this._json(res, 401, { error: 'Nicht gekoppelt.' });
+
+    if (p === '/api/library' && req.method === 'GET') {
+      const items = this.o.library ? await this.o.library.list() : [];
+      return this._json(res, 200, { items });
+    }
+    if (p.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      const item = this.o.library ? await this.o.library.resolve(decodeURIComponent(p.slice(7))) : null;
+      if (!item) return this._json(res, 404, { error: 'Datei nicht gefunden.' });
+      return this._sendFile(req, res, item.path);
+    }
+    if (p === '/api/cast' && req.method === 'POST') {
+      const body = await this._body(req);
+      if (!body.url || !/^(https?|rtsps?|rtmps?):\/\//i.test(body.url)) return this._json(res, 400, { error: 'Ungültige Adresse.' });
+      const ok = this.o.onCast ? await this.o.onCast({ url: String(body.url), title: String(body.title || ''), position: Number(body.position) || 0 }, client) : false;
+      return this._json(res, ok === false ? 503 : 200, { ok: ok !== false });
+    }
+    if (p === '/api/control' && req.method === 'POST') {
+      const body = await this._body(req);
+      const allowed = ['play', 'pause', 'toggle', 'seek', 'stop', 'volume'];
+      if (!allowed.includes(body.action)) return this._json(res, 400, { error: 'Unbekannte Aktion.' });
+      if (this.o.onControl) await this.o.onControl({ action: body.action, position: Number(body.position) || 0, value: Number(body.value) }, client);
+      return this._json(res, 200, { ok: true });
+    }
+    if (p === '/api/status' && req.method === 'GET') {
+      const st = this.o.getStatus ? await this.o.getStatus() : { state: 'idle' };
+      return this._json(res, 200, st);
+    }
+    return this._json(res, 404, { error: 'Unbekannter Pfad.' });
+  }
+
+  _token(req, url) {
+    const h = req.headers.authorization || '';
+    if (h.startsWith('Bearer ')) return h.slice(7).trim();
+    return url.searchParams.get('t') || '';
+  }
+
+  _body(req) {
+    return new Promise((resolve, reject) => {
+      let size = 0;
+      const chunks = [];
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > MAX_BODY) { reject(new Error('Anfrage zu groß')); req.destroy(); return; }
+        chunks.push(c);
+      });
+      req.on('end', () => {
+        try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (_) { resolve({}); }
+      });
+      req.on('error', reject);
+    });
+  }
+
+  _json(res, code, obj) {
+    const s = JSON.stringify(obj);
+    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(s), 'Cache-Control': 'no-store' });
+    res.end(s);
+  }
+
+  async _sendFile(req, res, filePath) {
+    let st;
+    try { st = await fs.promises.stat(filePath); } catch (_) { return this._json(res, 404, { error: 'Datei nicht gefunden.' }); }
+    if (!st.isFile()) return this._json(res, 404, { error: 'Keine Datei.' });
+    const size = st.size;
+    const headers = { 'Content-Type': mimeFor(filePath), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+    let start = 0;
+    let end = size - 1;
+    let code = 200;
+    const range = req.headers.range;
+    if (range) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (!m || (m[1] === '' && m[2] === '')) {
+        res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+        return res.end();
+      }
+      if (m[1] === '') { start = Math.max(0, size - Number(m[2])); } else {
+        start = Number(m[1]);
+        if (m[2] !== '') end = Math.min(size - 1, Number(m[2]));
+      }
+      if (start >= size || start > end) {
+        res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+        return res.end();
+      }
+      code = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+    }
+    headers['Content-Length'] = size === 0 ? 0 : end - start + 1;
+    res.writeHead(code, headers);
+    if (req.method === 'HEAD' || size === 0) return res.end();
+    const stream = fs.createReadStream(filePath, { start, end });
+    stream.on('error', () => res.destroy());
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
+  }
+}
+
+module.exports = { FluxServer };

@@ -1,0 +1,200 @@
+package com.hexotronic.fluxplayer.lan
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.InetAddress
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * FluxLink-Server (gleiches Verhalten wie desktop/src/main/lan/server.js).
+ */
+class FluxServer(
+    private val store: PairingStore,
+    private val info: () -> Info,
+    private val library: LanLibrary?,
+    private val callbacks: Callbacks
+) {
+    data class Info(val name: String, val platform: String, val version: String)
+
+    interface Callbacks {
+        /** Abspielen auf diesem Gerät; false = gerade nicht möglich. */
+        fun onCast(url: String, title: String, positionMs: Long, from: PairingStore.Client): Boolean
+        fun onControl(action: String, positionMs: Long, value: Double, from: PairingStore.Client)
+        /** {state, title, position, duration, speed} */
+        fun status(): JSONObject
+        fun onPaired(client: PairingStore.Client) {}
+    }
+
+    private val http = MiniHttpServer(::handle)
+    private val shares = ConcurrentHashMap<String, LanFile>()
+    private val fails = ConcurrentHashMap<String, LongArray>() // IP -> [Fehlversuche, gesperrt bis]
+    private val random = SecureRandom()
+    val port: Int get() = http.port
+
+    fun start(bind: InetAddress? = null, ports: IntRange = LanProtocol.HTTP_PORT..LanProtocol.HTTP_PORT_MAX): Int = http.start(bind, ports)
+
+    fun stop() = http.stop()
+
+    /** Einzelne Datei unter /cast/<key> freigeben (für „An Gerät senden“). */
+    fun share(file: LanFile): String {
+        val key = ByteArray(16).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        shares[key] = file
+        if (shares.size > 100) shares.keys.firstOrNull()?.let { shares.remove(it) }
+        return key
+    }
+
+    fun shareUrl(key: String, host: String) = "http://$host:$port/cast/$key"
+
+    private fun handle(req: HttpRequest, res: HttpResponder) {
+        if (req.method == "OPTIONS") {
+            res.send(
+                204,
+                mapOf(
+                    "Access-Control-Allow-Methods" to "GET, HEAD, POST, OPTIONS",
+                    "Access-Control-Allow-Headers" to "Authorization, Content-Type, Range",
+                    "Access-Control-Max-Age" to "600"
+                ),
+                ByteArray(0)
+            )
+            return
+        }
+        val p = req.path
+        val get = req.method == "GET" || req.method == "HEAD"
+        when {
+            p == "/api/info" && req.method == "GET" -> {
+                val i = info()
+                res.json(
+                    200,
+                    JSONObject().put("flux", LanProtocol.VERSION).put("id", store.deviceId).put("name", i.name)
+                        .put("platform", i.platform).put("version", i.version)
+                        .put("features", JSONArray(listOf("library", "cast", "control"))).toString()
+                )
+                return
+            }
+            p == "/api/pair" && req.method == "POST" -> {
+                pair(req, res)
+                return
+            }
+            p.startsWith("/cast/") && get -> {
+                val f = shares[p.removePrefix("/cast/")]
+                if (f == null) error(res, 404, "Freigabe nicht gefunden.") else sendFile(req, res, f)
+                return
+            }
+        }
+        val token = req.headers["authorization"]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+            ?: req.query["t"]
+        val client = store.clientForToken(token)
+        if (client == null) {
+            error(res, 401, "Nicht gekoppelt.")
+            return
+        }
+        when {
+            p == "/api/library" && req.method == "GET" -> {
+                val arr = JSONArray()
+                for (it in library?.list() ?: emptyList()) {
+                    arr.put(
+                        JSONObject().put("id", it.id).put("title", it.title).put("size", it.size).put("mime", it.mime)
+                            .put("folder", it.folder).put("modified", it.modified)
+                    )
+                }
+                res.json(200, JSONObject().put("items", arr).toString())
+            }
+            p.startsWith("/media/") && get -> {
+                val f = library?.open(p.removePrefix("/media/"))
+                if (f == null) error(res, 404, "Datei nicht gefunden.") else sendFile(req, res, f)
+            }
+            p == "/api/cast" && req.method == "POST" -> {
+                val b = body(req)
+                val url = b.optString("url", "")
+                if (!Regex("^(https?|rtsps?|rtmps?)://.+", RegexOption.IGNORE_CASE).matches(url)) {
+                    error(res, 400, "Ungültige Adresse.")
+                    return
+                }
+                val ok = callbacks.onCast(url, b.optString("title", ""), b.optLong("position", 0L), client)
+                res.json(if (ok) 200 else 503, JSONObject().put("ok", ok).toString())
+            }
+            p == "/api/control" && req.method == "POST" -> {
+                val b = body(req)
+                val action = b.optString("action", "")
+                if (action !in ACTIONS) {
+                    error(res, 400, "Unbekannte Aktion.")
+                    return
+                }
+                callbacks.onControl(action, b.optLong("position", 0L), b.optDouble("value", Double.NaN), client)
+                res.json(200, "{\"ok\":true}")
+            }
+            p == "/api/status" && req.method == "GET" -> res.json(200, callbacks.status().toString())
+            else -> error(res, 404, "Unbekannter Pfad.")
+        }
+    }
+
+    private fun pair(req: HttpRequest, res: HttpResponder) {
+        val now = System.currentTimeMillis()
+        val f = fails.getOrPut(req.remote) { longArrayOf(0, 0) }
+        if (f[1] > now) {
+            error(res, 429, "Zu viele Fehlversuche – bitte kurz warten.")
+            return
+        }
+        val b = body(req)
+        if (!store.checkCode(b.optString("code", ""))) {
+            f[0]++
+            if (f[0] >= MAX_FAILS) {
+                f[1] = now + LOCK_MS
+                f[0] = 0
+            }
+            error(res, 403, "Falscher Code.")
+            return
+        }
+        fails.remove(req.remote)
+        val id = b.optString("id", "")
+        val token = store.addClient(id, b.optString("name", "Gerät"), b.optString("platform", ""))
+        store.clientForToken(token)?.let { callbacks.onPaired(it) }
+        val i = info()
+        res.json(200, JSONObject().put("token", token).put("id", store.deviceId).put("name", i.name).put("platform", i.platform).toString())
+    }
+
+    private fun body(req: HttpRequest): JSONObject = try {
+        if (req.body.isEmpty()) JSONObject() else JSONObject(String(req.body, Charsets.UTF_8))
+    } catch (_: Exception) {
+        JSONObject()
+    }
+
+    private fun error(res: HttpResponder, code: Int, msg: String) = res.json(code, JSONObject().put("error", msg).toString())
+
+    private fun sendFile(req: HttpRequest, res: HttpResponder, f: LanFile) {
+        val size = f.length
+        val headers = mutableMapOf("Content-Type" to f.mime, "Accept-Ranges" to "bytes", "Cache-Control" to "no-store")
+        var start = 0L
+        var end = size - 1
+        var code = 200
+        val range = req.headers["range"]
+        if (range != null) {
+            val m = Regex("^bytes=(\\d*)-(\\d*)$").find(range.trim())
+            if (m == null || (m.groupValues[1].isEmpty() && m.groupValues[2].isEmpty())) {
+                res.send(416, mapOf("Content-Range" to "bytes */$size"), ByteArray(0))
+                return
+            }
+            if (m.groupValues[1].isEmpty()) {
+                start = (size - m.groupValues[2].toLong()).coerceAtLeast(0)
+            } else {
+                start = m.groupValues[1].toLong()
+                if (m.groupValues[2].isNotEmpty()) end = minOf(size - 1, m.groupValues[2].toLong())
+            }
+            if (start >= size || start > end) {
+                res.send(416, mapOf("Content-Range" to "bytes */$size"), ByteArray(0))
+                return
+            }
+            code = 206
+            headers["Content-Range"] = "bytes $start-$end/$size"
+        }
+        val length = if (size == 0L) 0L else end - start + 1
+        res.stream(code, headers, length) { f.open(start) }
+    }
+
+    companion object {
+        val ACTIONS = setOf("play", "pause", "toggle", "seek", "stop", "volume")
+        const val MAX_FAILS = 5
+        const val LOCK_MS = 30_000L
+    }
+}

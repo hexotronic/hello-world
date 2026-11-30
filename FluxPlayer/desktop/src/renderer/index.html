@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: blob:; style-src 'self' 'unsafe-inline' file:; img-src * data: blob:; media-src * data: blob:; connect-src *; worker-src blob: 'self' file:">
+  <title>FluxPlayer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="stage" tabindex="0">
+    <video id="video" crossorigin="anonymous" playsinline preload="auto"></video>
+    <canvas id="canvas"></canvas>
+    <div id="subs" aria-live="polite"></div>
+    <div id="feedback" hidden></div>
+    <pre id="stats" hidden></pre>
+    <div id="loading" hidden><div class="spinner"></div><span>Wird geladen…</span></div>
+    <div id="error" hidden><div class="err-text"></div><button class="btn" data-act="dismiss-error">OK</button></div>
+
+    <section id="start">
+      <div class="start-inner">
+        <h1><span class="logo">▶</span> FluxPlayer</h1>
+        <p class="sub">Frame-Generierung · Upscaler · Zoom · FluxLink</p>
+        <div class="start-actions">
+          <button class="btn primary" data-act="open-files">Datei öffnen…</button>
+          <button class="btn" data-act="panel" data-panel="network">Netzwerk &amp; Handy</button>
+        </div>
+        <form id="url-form" class="url-row">
+          <input id="url-input" type="text" placeholder="Video- oder Stream-Adresse (https://…/video.mp4, .m3u8)" spellcheck="false">
+          <button class="btn" type="submit">Abspielen</button>
+        </form>
+        <div id="start-devices"></div>
+        <div id="recent"></div>
+        <p class="hint">Tipp: Dateien einfach ins Fenster ziehen. Leertaste = Pause, ←/→ = Springen, Mausrad = Zoom, F = Vollbild.</p>
+      </div>
+    </section>
+
+    <header id="top" class="bar">
+      <div id="title"></div>
+      <div class="spacer"></div>
+      <button class="icon" data-act="panel" data-panel="cast" title="An Gerät senden">⇪ <span class="lbl">Senden</span></button>
+      <button class="icon" data-act="panel" data-panel="network" title="Netzwerk (FluxLink)">⌁ <span class="lbl">Netzwerk</span></button>
+      <button class="icon" data-act="toggle-stats" title="Statistik">ⓘ</button>
+      <button class="icon" data-act="open-files" title="Datei öffnen">📂</button>
+    </header>
+
+    <footer id="controls" class="bar">
+      <div class="seek-row">
+        <span id="time-cur">0:00</span>
+        <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position">
+        <span id="time-dur">0:00</span>
+      </div>
+      <div class="btn-row">
+        <button class="icon" data-act="prev" title="Vorheriges (Bild auf)">⏮</button>
+        <button class="icon" data-act="back" title="Zurück (←)">↺</button>
+        <button class="icon big" id="play" data-act="toggle" title="Abspielen/Pause (Leertaste)">▶</button>
+        <button class="icon" data-act="fwd" title="Vor (→)">↻</button>
+        <button class="icon" data-act="next" title="Nächstes (Bild ab)">⏭</button>
+        <button class="icon" data-act="mute" id="mute" title="Ton (M)">🔊</button>
+        <input id="volume" type="range" min="0" max="200" value="100" aria-label="Lautstärke">
+        <div class="spacer"></div>
+        <button class="chip" id="chip-speed" data-act="panel" data-panel="speed">1×</button>
+        <button class="chip" id="chip-fg" data-act="panel" data-panel="framegen">Bewegung</button>
+        <button class="chip" id="chip-up" data-act="toggle-upscaler" title="Tippen = an/aus, Rechtsklick = Einstellungen">Upscale</button>
+        <button class="chip" id="chip-zoom" data-act="panel" data-panel="picture">100 %</button>
+        <button class="icon" data-act="panel" data-panel="menu" title="Menü">☰</button>
+        <button class="icon" data-act="fullscreen" title="Vollbild (F)">⛶</button>
+      </div>
+    </footer>
+
+    <aside id="panel" hidden>
+      <div class="panel-head"><h2 id="panel-title"></h2><button class="icon" data-act="close-panel" title="Schließen (Esc)">✕</button></div>
+      <div id="panel-body"></div>
+    </aside>
+  </div>
+
+  <script src="../generated/flux-shaders.js"></script>
+  <script src="../generated/flux-data.js"></script>
+  <script src="../generated/flux-upscalers.js"></script>
+  <script src="vendor/hls.min.js"></script>
+  <script src="player/mpvhook.js"></script>
+  <script src="player/flux-renderer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

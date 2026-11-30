@@ -1,0 +1,361 @@
+package com.hexotronic.fluxplayer.lan
+
+import android.app.Activity
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import com.hexotronic.fluxplayer.BuildConfig
+import com.hexotronic.fluxplayer.PlayerActivity
+import com.hexotronic.fluxplayer.R
+import com.hexotronic.fluxplayer.data.MediaRepository
+import com.hexotronic.fluxplayer.data.Prefs
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+/** Ein Gerät, wie es die Oberfläche zeigt (gefunden und/oder gekoppelt). */
+data class LanDevice(
+    val id: String,
+    val name: String,
+    val platform: String,
+    val host: String,
+    val port: Int,
+    val online: Boolean,
+    val paired: Boolean
+)
+
+/**
+ * FluxLink auf Android: Server (Handy-Videos freigeben, Videos vom PC empfangen, Fernsteuerung),
+ * Gerätesuche und gekoppelte Geräte. Läuft, solange die App-Prozess lebt.
+ */
+object LanManager {
+
+    private const val TAG = "FluxLink"
+    private const val CHANNEL = "fluxlink"
+
+    private lateinit var app: Application
+    private lateinit var prefs: Prefs
+    lateinit var store: PairingStore
+        private set
+    private var server: FluxServer? = null
+    private var discovery: Discovery? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newCachedThreadPool { r -> Thread(r, "FluxLink-IO").apply { isDaemon = true } }
+    private var resumed: Activity? = null
+
+    /** Geräte für die Oberfläche (Compose-Zustand). */
+    var devices by mutableStateOf<List<LanDevice>>(emptyList())
+        private set
+    var running by mutableStateOf(false)
+        private set
+    var code by mutableStateOf("")
+        private set
+    var lastError by mutableStateOf<String?>(null)
+        private set
+
+    /** Player-Anbindung (gesetzt von PlayerActivity, solange sie lebt). */
+    @Volatile var controlHandler: ((action: String, positionMs: Long, value: Double) -> Unit)? = null
+    @Volatile var statusProvider: (() -> JSONObject)? = null
+
+    private val isTest: Boolean get() = Build.FINGERPRINT == "robolectric"
+
+    val isReady: Boolean get() = ::store.isInitialized
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext as Application
+        prefs = Prefs(app)
+        store = PairingStore(File(app.filesDir, "fluxlink.json"))
+        code = store.code
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) { resumed = activity }
+            override fun onActivityPaused(activity: Activity) { if (resumed === activity) resumed = null }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+        rebuildDevices()
+    }
+
+    /** Startet Server und Suche (falls in den Einstellungen aktiv). */
+    fun ensureStarted(context: Context) {
+        init(context)
+        if (running || isTest || !prefs.lanEnabled) return
+        io.execute { startNow() }
+    }
+
+    @Synchronized
+    private fun startNow() {
+        if (server != null) return
+        try {
+            val s = FluxServer(store, ::info, AndroidLibrary(), callbacks)
+            val port = s.start()
+            server = s
+            val wifi = app.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            multicastLock = wifi?.createMulticastLock("fluxlink")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            val d = Discovery(store.deviceId, { Discovery.Hello(prefs.deviceName, "android", BuildConfig.VERSION_NAME, port) }) {
+                main.post { rebuildDevices() }
+            }
+            d.start()
+            discovery = d
+            main.post {
+                running = true
+                lastError = null
+            }
+            Log.i(TAG, "FluxLink läuft auf Port $port")
+        } catch (e: Exception) {
+            Log.w(TAG, "FluxLink konnte nicht starten", e)
+            server?.stop()
+            server = null
+            main.post { lastError = "Netzwerk-Dienst konnte nicht starten: ${e.message}" }
+        }
+    }
+
+    fun stop() {
+        io.execute {
+            synchronized(this) {
+                discovery?.stop()
+                discovery = null
+                server?.stop()
+                server = null
+                try {
+                    multicastLock?.release()
+                } catch (_: Exception) {
+                }
+                multicastLock = null
+            }
+            main.post {
+                running = false
+                rebuildDevices()
+            }
+        }
+    }
+
+    fun refresh() {
+        discovery?.refresh()
+        rebuildDevices()
+    }
+
+    fun regenerateCode() {
+        code = store.regenerateCode()
+    }
+
+    private fun info() = FluxServer.Info(prefs.deviceName, "android", BuildConfig.VERSION_NAME)
+
+    private fun rebuildDevices() {
+        if (!::store.isInitialized) return
+        val found = discovery?.list() ?: emptyList()
+        val paired = store.peers()
+        val out = LinkedHashMap<String, LanDevice>()
+        for (p in found) {
+            val known = paired.firstOrNull { it.id == p.id }
+            if (known != null && (known.host != p.host || known.port != p.port)) store.setPeer(known.copy(host = p.host, port = p.port))
+            out[p.id] = LanDevice(p.id, p.name, p.platform, p.host, p.port, true, known != null)
+        }
+        for (p in paired) if (p.id !in out) out[p.id] = LanDevice(p.id, p.name, p.platform, p.host, p.port, false, true)
+        devices = out.values.sortedWith(compareByDescending<LanDevice> { it.online }.thenBy { it.name.lowercase() })
+    }
+
+    // ------------------------------------------------------------------ als Client (blockierend, im Hintergrund aufrufen)
+
+    private fun target(id: String): LanClient.Target {
+        val p = store.peer(id) ?: throw LanClient.LanException("Gerät ist nicht gekoppelt.")
+        return LanClient.Target(p.host, p.port, p.token)
+    }
+
+    private fun <T> withPeer(id: String, block: (LanClient.Target) -> T): T = try {
+        block(target(id))
+    } catch (e: LanClient.LanException) {
+        if (e.status == 401) {
+            store.removePeer(id)
+            main.post { rebuildDevices() }
+            throw LanClient.LanException("Kopplung abgelaufen – bitte neu koppeln.", 401)
+        }
+        throw e
+    }
+
+    /** Fügt ein Gerät per IP hinzu (prüft /api/info). Eingabe „192.168.1.20“ oder „192.168.1.20:47821“. */
+    fun addManual(input: String): LanDevice {
+        val host = input.trim().substringBefore(':')
+        val port = input.trim().substringAfter(':', "").toIntOrNull() ?: LanProtocol.HTTP_PORT
+        val info = LanClient.info(host, port)
+        val peer = LanPeer(info.getString("id"), info.optString("name", host), info.optString("platform"), info.optString("version"), host, port, System.currentTimeMillis(), true)
+        discovery?.addManual(peer)
+        main.post { rebuildDevices() }
+        return LanDevice(peer.id, peer.name, peer.platform, host, port, true, store.peer(peer.id) != null)
+    }
+
+    fun pair(device: LanDevice, pin: String) {
+        val r = LanClient.pair(LanClient.Target(device.host, device.port), pin.trim(), LanClient.Me(store.deviceId, prefs.deviceName, "android"))
+        val id = r.optString("id", device.id).ifEmpty { device.id }
+        store.setPeer(PairingStore.Paired(id, r.optString("name", device.name), r.optString("platform", device.platform), r.getString("token"), device.host, device.port))
+        main.post { rebuildDevices() }
+    }
+
+    fun forget(id: String) {
+        store.removePeer(id)
+        rebuildDevices()
+    }
+
+    fun removeClient(id: String) = store.removeClient(id)
+
+    fun library(id: String): List<LanItem> = withPeer(id) { LanClient.library(it) }
+
+    fun mediaUrl(id: String, itemId: String): String = LanClient.mediaUrl(target(id), itemId)
+
+    fun status(id: String): JSONObject = withPeer(id) { LanClient.status(it) }
+
+    fun control(id: String, action: String, positionMs: Long = 0, value: Double? = null) {
+        withPeer(id) { LanClient.control(it, action, positionMs, value) }
+    }
+
+    /**
+     * Schickt ein Video an ein Gerät. Internet-Adressen gehen direkt; lokale Dateien (content://, file://)
+     * werden kurz unter /cast/<Schlüssel> freigegeben.
+     */
+    fun castTo(id: String, uri: String, title: String, positionMs: Long) {
+        val t = target(id)
+        val url = if (uri.startsWith("content:") || uri.startsWith("file:") || uri.startsWith("/")) {
+            val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
+            val file = localFile(Uri.parse(if (uri.startsWith("/")) "file://$uri" else uri), title)
+                ?: throw LanClient.LanException("Datei kann nicht freigegeben werden.")
+            s.shareUrl(s.share(file), Discovery.addressFor(t.host))
+        } else uri
+        withPeer(id) { LanClient.cast(it, url, title, positionMs) }
+    }
+
+    private fun localFile(uri: Uri, title: String): LanFile? {
+        val cr = app.contentResolver
+        val length = try {
+            cr.openFileDescriptor(uri, "r")?.use { it.statSize } ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+        val name = MediaRepository.displayName(app, uri).ifBlank { title }
+        return LanFile(name, LanProtocol.mimeFor(name).takeIf { it != "application/octet-stream" } ?: "video/mp4", length) { off ->
+            val pfd = cr.openFileDescriptor(uri, "r") ?: throw java.io.IOException("Datei weg")
+            ParcelFileDescriptor.AutoCloseInputStream(pfd).also { it.channel.position(off) }
+        }
+    }
+
+    // ------------------------------------------------------------------ als Server
+
+    private val callbacks = object : FluxServer.Callbacks {
+        override fun onCast(url: String, title: String, positionMs: Long, from: PairingStore.Client): Boolean {
+            main.post { playIncoming(url, title, positionMs, from.name) }
+            return true
+        }
+
+        override fun onControl(action: String, positionMs: Long, value: Double, from: PairingStore.Client) {
+            val h = controlHandler ?: return
+            main.post { h(action, positionMs, value) }
+        }
+
+        override fun status(): JSONObject {
+            val p = statusProvider ?: return JSONObject().put("state", "idle")
+            // auf dem Haupt-Thread lesen (ExoPlayer)
+            val lock = Object()
+            var result: JSONObject? = null
+            main.post {
+                result = try {
+                    p()
+                } catch (_: Exception) {
+                    JSONObject().put("state", "idle")
+                }
+                synchronized(lock) { lock.notifyAll() }
+            }
+            synchronized(lock) { if (result == null) lock.wait(1500) }
+            return result ?: JSONObject().put("state", "idle")
+        }
+
+        override fun onPaired(client: PairingStore.Client) {
+            main.post { rebuildDevices() }
+        }
+    }
+
+    /** Video vom anderen Gerät: im Vordergrund direkt abspielen, sonst Benachrichtigung. */
+    private fun playIncoming(url: String, title: String, positionMs: Long, from: String) {
+        val intent = PlayerActivity.urlIntent(app, url, title, positionMs)
+        val act = resumed
+        if (act != null) {
+            act.startActivity(intent)
+            return
+        }
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Videos von anderen Geräten", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val pi = PendingIntent.getActivity(app, 7, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Video von $from")
+            .setContentText(title.ifBlank { "Tippen zum Abspielen" })
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        try {
+            nm.notify(7, n)
+        } catch (_: SecurityException) {
+            // Benachrichtigungen nicht erlaubt
+        }
+    }
+
+    /** Handy-Videos für gekoppelte Geräte (aus der Mediathek, nur wenn „freigeben“ an ist). */
+    private class AndroidLibrary : LanLibrary {
+        private var cache: List<com.hexotronic.fluxplayer.data.VideoItem> = emptyList()
+        private var cacheAt = 0L
+
+        private fun videos(): List<com.hexotronic.fluxplayer.data.VideoItem> {
+            if (!prefs.lanShare) return emptyList()
+            if (System.currentTimeMillis() - cacheAt > 30_000) {
+                cache = try {
+                    MediaRepository.loadVideos(app)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                cacheAt = System.currentTimeMillis()
+            }
+            return cache
+        }
+
+        override fun list(): List<LanItem> = videos().map {
+            LanItem("v${it.id}", it.name.substringBeforeLast('.'), it.size, LanProtocol.mimeFor(it.name).takeIf { m -> m.startsWith("video") } ?: "video/mp4", it.folderName, it.dateAdded * 1000)
+        }
+
+        override fun open(id: String): LanFile? {
+            val v = videos().firstOrNull { "v${it.id}" == id } ?: return null
+            val cr = app.contentResolver
+            val length = try {
+                cr.openFileDescriptor(v.uri, "r")?.use { it.statSize } ?: v.size
+            } catch (_: Exception) {
+                return null
+            }
+            return LanFile(v.name, LanProtocol.mimeFor(v.name).takeIf { it.startsWith("video") } ?: "video/mp4", length) { off ->
+                val pfd = cr.openFileDescriptor(v.uri, "r") ?: throw java.io.IOException("Datei weg")
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).also { it.channel.position(off) }
+            }
+        }
+    }
+}

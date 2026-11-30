@@ -82,6 +82,10 @@ class PlayerOverlayTest {
         override fun downloadUpscaler(id: String) {}
         override fun downloadUpscalerFromUrl(url: String) {}
         override fun openWebsite(url: String) {}
+        override fun castTo(deviceId: String) {}
+        override fun pairAndCast(deviceId: String, code: String) {}
+        override fun remoteControl(action: String, positionMs: Long) {}
+        override fun endRemote(takeBack: Boolean) {}
         override fun setAspect(mode: AspectMode) {}
         override fun setZoomPercent(percent: Int) {}
         override fun resetZoom() {}
@@ -134,11 +138,22 @@ class PlayerOverlayTest {
             if (d == PlayerDialog.FRAME_GEN) {
                 assertTrue(rule.onAllNodesWithText("Bewegung Pro").fetchSemanticsNodes().isNotEmpty())
             }
+            if (d == PlayerDialog.CAST) {
+                assertTrue(rule.onAllNodesWithText("Keine Geräte gefunden", substring = true).fetchSemanticsNodes().isNotEmpty())
+            }
             if (d == PlayerDialog.UPSCALER_CATALOG) {
                 assertTrue(rule.onAllNodesWithText("RAVU-Lite AR (r4)").fetchSemanticsNodes().isNotEmpty())
                 assertTrue(rule.onAllNodesWithText("Von einer Webseite laden").fetchSemanticsNodes().isNotEmpty())
             }
         }
+        rule.runOnIdle {
+            ui.remote = com.hexotronic.fluxplayer.ui.player.RemoteState("pc", "Wohnzimmer-PC", "playing", "Film", 60_000, 600_000)
+            ui.dialog = PlayerDialog.CAST
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Läuft auf Wohnzimmer-PC").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Hier weiterschauen").fetchSemanticsNodes().isNotEmpty())
+        rule.runOnIdle { ui.remote = null }
         // Upscaler-Dialog in beiden Varianten und ausgeschaltet
         for ((auto, on) in listOf(true to true, false to true, false to false)) {
             rule.runOnIdle {

@@ -1,0 +1,948 @@
+'use strict';
+/* global FluxRenderer, FLUX_SHADERS, FLUX_DATA, FLUX_UPSCALERS, MpvHook, Hls, flux */
+// FluxPlayer für Windows – Oberfläche
+
+const $ = (s) => document.querySelector(s);
+const D = FLUX_DATA;
+const V = $('#video');
+const C = $('#canvas');
+const stage = $('#stage');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtTime = (s) => {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const x = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+};
+const fmtSize = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + ' GB' : b >= 1 << 20 ? Math.round(b / (1 << 20)) + ' MB' : Math.round(b / 1024) + ' KB').replace('.', ',');
+const speedLabel = (s) => (Math.round(s * 100) / 100).toString().replace('.', ',') + '×';
+const SPEEDS = [0.0625, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
+let S = {};
+let R = null;
+let hls = null;
+let playlist = [];
+let index = -1;
+let current = null;
+let dirty = true;
+let lastRender = 0;
+let panel = null;
+let panelState = {};
+let devices = [];
+let customList = [];
+let remote = null;
+let remoteTimer = null;
+let cues = [];
+let hideTimer = null;
+let downloads = {};
+let catalogMsg = null;
+const zoom = { s: 1, x: 0, y: 0 };
+
+// ------------------------------------------------------------------ Start
+(async function init() {
+  S = await flux.settings.get();
+  try {
+    R = new FluxRenderer(C, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: (m) => feedback(m, 4000) });
+  } catch (e) {
+    R = null;
+    C.hidden = true;
+    showError('Grafikbeschleunigung nicht verfügbar – Video läuft ohne Frame-Generierung und Upscaler. (' + e.message + ')');
+  }
+  V.volume = 1;
+  applySettings();
+  resizeCanvas();
+  new ResizeObserver(() => { resizeCanvas(); dirty = true; }).observe(stage);
+  if ('requestVideoFrameCallback' in V) V.requestVideoFrameCallback(onVideoFrame);
+  requestAnimationFrame(frame);
+  bindEvents();
+  customList = await flux.upscalers.list();
+  if (S.upscaler === 'CUSTOM') await loadCustom();
+  devices = await flux.lan.devices();
+  renderStart();
+  const info = await flux.app.info();
+  if (info.pending && info.pending.length) openPaths(info.pending);
+  showControls();
+})();
+
+function applySettings() {
+  if (R) {
+    R.mode = S.frameGenMode;
+    R.quality = S.frameGenQuality;
+    R.slowMoBoost = S.slowMoBoost;
+    R.upscaler = S.upscalerEnabled ? S.upscaler : 'OFF';
+    R.upscalerAuto = S.upscalerAuto;
+    R.upscaleFactor = S.upscaleFactor;
+    R.sharpness = S.sharpness;
+    R.zoomUpscale = S.zoomUpscale;
+    R.downscaleToDisplay = S.downscaleToDisplay;
+  }
+  $('#stats').hidden = !S.showStats;
+  updateVolume();
+  updateChips();
+  resizeCanvas();
+  dirty = true;
+}
+
+function setS(patch) {
+  Object.assign(S, patch);
+  flux.settings.set(patch);
+  applySettings();
+}
+
+function resizeCanvas() {
+  const scale = (S.renderScale || 100) / 100;
+  const w = Math.max(16, Math.round(stage.clientWidth * devicePixelRatio * scale));
+  const h = Math.max(16, Math.round(stage.clientHeight * devicePixelRatio * scale));
+  if (C.width !== w || C.height !== h) { C.width = w; C.height = h; }
+  updateRect();
+}
+
+// ------------------------------------------------------------------ Medien
+async function openPaths(paths) {
+  const items = [];
+  for (const p of paths) {
+    if (/\.(m3u8?|pls)$/i.test(p) && !/^https?:/i.test(p)) {
+      for (const e of await flux.files.readPlaylist(p)) items.push(/^[a-z]+:\/\//i.test(e) ? { src: e, title: titleFromUrl(e), kind: 'url' } : { src: e, title: baseName(e), kind: 'file' });
+    } else items.push({ src: p, title: baseName(p), kind: 'file' });
+  }
+  if (items.length === 1 && items[0].kind === 'file') {
+    const sib = await flux.files.siblings(items[0].src);
+    const list = sib.map((s) => ({ src: s, title: baseName(s), kind: 'file' }));
+    const i = sib.indexOf(items[0].src);
+    if (i >= 0) return playList(list, i);
+  }
+  playList(items, 0);
+}
+
+function baseName(p) { return String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''); }
+function titleFromUrl(u) {
+  try { const x = new URL(u); return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host).replace(/\.[^.]+$/, ''); } catch (_) { return u; }
+}
+
+function playList(items, i, start) {
+  if (!items.length) return;
+  playlist = items;
+  load(i, start);
+}
+
+async function load(i, startPos) {
+  if (i < 0 || i >= playlist.length) return;
+  savePosition();
+  index = i;
+  current = playlist[i];
+  hideError();
+  $('#start').hidden = true;
+  $('#loading').hidden = false;
+  $('#title').textContent = current.title;
+  flux.window.title(current.title);
+  cues = [];
+  $('#subs').innerHTML = '';
+  zoom.s = 1; zoom.x = 0; zoom.y = 0;
+  if (hls) { hls.destroy(); hls = null; }
+  if (R) R.markDiscontinuity();
+  let url = current.src;
+  try {
+    if (current.kind === 'file') url = await flux.files.url(current.src);
+  } catch (e) { return showError('Datei kann nicht geöffnet werden: ' + e.message); }
+  const resume = startPos !== undefined ? startPos : (S.resume ? (S.positions || {})[current.src] || 0 : 0);
+  if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+    hls = new Hls({ enableWorker: true });
+    hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) showError('Stream-Fehler: ' + (d.details || d.type)); });
+    hls.loadSource(url);
+    hls.attachMedia(V);
+  } else {
+    V.src = url;
+  }
+  V.playbackRate = S.lastSpeed || 1;
+  V.addEventListener('loadedmetadata', () => {
+    if (resume > 1 && isFinite(V.duration) && resume < V.duration - 5) { V.currentTime = resume; feedback('Fortgesetzt bei ' + fmtTime(resume), 1800); }
+    updateRect();
+  }, { once: true });
+  ensureAudio();
+  V.play().catch(() => {});
+  addRecent(current);
+  if (panel) renderPanel();
+}
+
+function addRecent(item) {
+  if (item.kind === 'url' && /\/(cast|media)\//.test(item.src)) return; // FluxLink-Adressen sind kurzlebig
+  const recent = (S.recent || []).filter((r) => r.src !== item.src);
+  recent.unshift({ src: item.src, title: item.title, kind: item.kind });
+  setS({ recent: recent.slice(0, 15) });
+}
+
+function savePosition() {
+  if (!current || !isFinite(V.duration) || V.duration < 60) return;
+  const pos = (V.currentTime > V.duration - 10) ? 0 : V.currentTime;
+  const positions = { ...(S.positions || {}) };
+  if (pos > 5) positions[current.src] = Math.round(pos); else delete positions[current.src];
+  const keys = Object.keys(positions);
+  if (keys.length > 200) delete positions[keys[0]];
+  S.positions = positions;
+  flux.settings.set({ positions });
+}
+
+function next() { if (index + 1 < playlist.length) load(index + 1); }
+function prev() { if (V.currentTime > 5 || index <= 0) V.currentTime = 0; else load(index - 1); }
+
+// ------------------------------------------------------------------ Bild & Takt
+function onVideoFrame(_now, meta) {
+  if (R && V.videoWidth) {
+    R.setVideoSize(V.videoWidth, V.videoHeight);
+    R.ingest(V, meta.mediaTime);
+  }
+  dirty = true;
+  V.requestVideoFrameCallback(onVideoFrame);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const playing = !V.paused && !V.ended && V.readyState >= 2;
+  if (!R) return updateUi();
+  if (!playing && !dirty) return;
+  if (S.fpsCap > 0 && playing && now - lastRender < 1000 / S.fpsCap - 2) return;
+  lastRender = now;
+  dirty = false;
+  R.render(V.currentTime, playing, V.playbackRate, now);
+  updateAudio(playing);
+  updateUi();
+}
+
+let uiTick = 0;
+function updateUi() {
+  const t = performance.now();
+  if (t - uiTick < 200) return;
+  uiTick = t;
+  if (!seeking) {
+    $('#seek').value = isFinite(V.duration) && V.duration > 0 ? Math.round(V.currentTime / V.duration * 1000) : 0;
+    $('#time-cur').textContent = fmtTime(V.currentTime);
+  }
+  $('#time-dur').textContent = fmtTime(V.duration);
+  $('#play').textContent = V.paused ? '▶' : '⏸';
+  showCue();
+  if (S.showStats && R) {
+    const s = R.stats;
+    $('#stats').textContent = [
+      `Quelle ${s.source || '–'} · ${(s.srcFps || 0).toFixed(1)} fps  →  Ausgabe ${(s.outFps || 0).toFixed(0)} fps (${s.vsyncHz || '–'} Hz)`,
+      `Frame-Gen: ${s.active || '–'} · ${s.generatedPct || 0} % generiert · ${s.quality || ''}${s.boosted ? ' (Zeitlupen-Boost)' : ''}`,
+      `Bild ${s.frame || '–'} · Fluss ${s.flow || '–'} · Verzögerung ${s.lagMs || 0} ms`,
+      `Upscaler: ${s.upscaler || '–'}`,
+      R.upscaleInfo
+    ].join('\n');
+  }
+}
+
+// ------------------------------------------------------------------ Ton (Angleichung an die Bildverzögerung)
+let actx = null;
+let delayNode = null;
+let gainNode = null;
+function ensureAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  try {
+    actx = new AudioContext();
+    const src = actx.createMediaElementSource(V);
+    delayNode = actx.createDelay(3);
+    gainNode = actx.createGain();
+    src.connect(delayNode).connect(gainNode).connect(actx.destination);
+    updateVolume();
+  } catch (_) { actx = null; }
+}
+function updateAudio(playing) {
+  if (!actx || !delayNode) return;
+  const rate = V.playbackRate || 1;
+  let target = 0;
+  if (S.audioSync && R && R.mode !== 'OFF' && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate);
+  if (Math.abs(delayNode.delayTime.value - target) > 0.004) delayNode.delayTime.setTargetAtTime(target, actx.currentTime, 0.05);
+  const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1);
+  if (Math.abs(gainNode.gain.value - g) > 0.001) gainNode.gain.setTargetAtTime(g, actx.currentTime, 0.02);
+}
+function updateVolume() {
+  const vol = S.volume ?? 1;
+  $('#volume').value = Math.round(vol * 100);
+  $('#mute').textContent = S.muted || vol === 0 ? '🔇' : '🔊';
+  if (!actx) V.volume = Math.min(1, S.muted ? 0 : vol);
+}
+
+// ------------------------------------------------------------------ Zoom & Seitenverhältnis
+function baseRect() {
+  const W = stage.clientWidth || 1; const H = stage.clientHeight || 1;
+  const vw = V.videoWidth || 16; const vh = V.videoHeight || 9;
+  const aspect = (D.aspects.find((a) => a.id === S.aspect) || {}).ratio;
+  let a = aspect || vw / vh;
+  let w; let h;
+  switch (S.aspect) {
+    case 'STRETCH': w = W; h = H; break;
+    case 'FILL': if (W / H > a) { w = W; h = W / a; } else { h = H; w = H * a; } break;
+    case 'ORIGINAL': w = vw / devicePixelRatio; h = vh / devicePixelRatio; break;
+    default: if (W / H > a) { h = H; w = H * a; } else { w = W; h = W / a; }
+  }
+  return [(W - w) / 2 / W, (H - h) / 2 / H, (W + w) / 2 / W, (H + h) / 2 / H];
+}
+function updateRect() {
+  if (!R) return;
+  const b = baseRect();
+  const s = zoom.s;
+  R.displayRect = [0.5 + (b[0] - 0.5) * s + zoom.x, 0.5 + (b[1] - 0.5) * s + zoom.y, 0.5 + (b[2] - 0.5) * s + zoom.x, 0.5 + (b[3] - 0.5) * s + zoom.y];
+  $('#chip-zoom').textContent = Math.round(s * 100) + ' %';
+  dirty = true;
+}
+function zoomAt(f, px, py) {
+  const s2 = Math.min(10, Math.max(0.25, zoom.s * f));
+  f = s2 / zoom.s;
+  zoom.x = px + (0.5 + zoom.x - px) * f - 0.5;
+  zoom.y = py + (0.5 + zoom.y - py) * f - 0.5;
+  zoom.s = s2;
+  if (zoom.s <= 1.0001) { zoom.x = 0; zoom.y = 0; }
+  clampPan();
+  updateRect();
+  feedback('Zoom ' + Math.round(zoom.s * 100) + ' %', 700);
+}
+function clampPan() {
+  const b = baseRect();
+  const halfW = (b[2] - b[0]) * zoom.s / 2; const halfH = (b[3] - b[1]) * zoom.s / 2;
+  const mx = Math.max(0, halfW - 0.5); const my = Math.max(0, halfH - 0.5);
+  zoom.x = Math.min(mx, Math.max(-mx, zoom.x));
+  zoom.y = Math.min(my, Math.max(-my, zoom.y));
+}
+function resetZoom() { zoom.s = 1; zoom.x = 0; zoom.y = 0; updateRect(); }
+
+// ------------------------------------------------------------------ Untertitel (.srt/.vtt)
+function parseSubs(text) {
+  const out = [];
+  const t = (s) => { const m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(s); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / Math.pow(10, m[4].length) : 0; };
+  for (const block of text.replace(/\r/g, '').split(/\n\n+/)) {
+    const lines = block.split('\n');
+    const i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const [a, b] = lines[i].split('-->');
+    out.push({ start: t(a), end: t(b), text: lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim() });
+  }
+  return out;
+}
+let lastCue = null;
+function showCue() {
+  const now = V.currentTime;
+  const c = cues.find((x) => now >= x.start && now <= x.end) || null;
+  if (c === lastCue) return;
+  lastCue = c;
+  $('#subs').innerHTML = c ? `<span>${esc(c.text)}</span>` : '';
+}
+
+// ------------------------------------------------------------------ Bedienung
+let seeking = false;
+function bindEvents() {
+  document.addEventListener('click', onAction);
+  document.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('#chip-up')) { e.preventDefault(); openPanel('upscaler'); }
+  });
+  $('#url-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const u = $('#url-input').value.trim();
+    if (u) playList([{ src: u, title: titleFromUrl(u), kind: 'url' }], 0);
+  });
+  const seek = $('#seek');
+  seek.addEventListener('input', () => { seeking = true; if (isFinite(V.duration)) $('#time-cur').textContent = fmtTime(seek.value / 1000 * V.duration); });
+  seek.addEventListener('change', () => { if (isFinite(V.duration)) V.currentTime = seek.value / 1000 * V.duration; seeking = false; });
+  $('#volume').addEventListener('input', (e) => setS({ volume: e.target.value / 100, muted: false }));
+  V.addEventListener('seeking', () => { if (R) R.markDiscontinuity(); dirty = true; });
+  V.addEventListener('waiting', () => { $('#loading').hidden = false; });
+  V.addEventListener('playing', () => { $('#loading').hidden = true; flux.window.keepAwake(true); showControls(); });
+  V.addEventListener('canplay', () => { $('#loading').hidden = true; });
+  V.addEventListener('pause', () => { flux.window.keepAwake(false); showControls(); savePosition(); dirty = true; });
+  V.addEventListener('ended', () => { savePosition(); if (index + 1 < playlist.length) next(); });
+  V.addEventListener('ratechange', () => { updateChips(); dirty = true; });
+  V.addEventListener('error', () => {
+    const code = V.error ? V.error.code : 0;
+    showError(code === 4 ? 'Dieses Format kann Windows/Chromium nicht abspielen (z. B. AC3/DTS-Ton oder HEVC ohne Hardware-Unterstützung). Tipp: Datei an das Handy senden – dort spielt FFmpeg fast alles.'
+      : code === 2 ? 'Netzwerkfehler beim Laden.' : 'Video kann nicht abgespielt werden.');
+  });
+  stage.addEventListener('mousemove', showControls);
+  stage.addEventListener('dblclick', (e) => { if (e.target === C || e.target === stage) flux.window.fullscreen(); });
+  stage.addEventListener('wheel', (e) => {
+    if (e.target.closest('#panel') || e.target.closest('#start')) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  }, { passive: false });
+  let drag = null;
+  C.addEventListener('mousedown', (e) => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY, moved: false }; });
+  window.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (zoom.s > 1 && drag.moved) {
+      zoom.x += dx / stage.clientWidth; zoom.y += dy / stage.clientHeight;
+      drag.x = e.clientX; drag.y = e.clientY;
+      clampPan(); updateRect();
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (drag && !drag.moved && e.target === C && !panel) togglePlay();
+    drag = null;
+  });
+  stage.addEventListener('dragover', (e) => e.preventDefault());
+  stage.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const files = [...e.dataTransfer.files];
+    const subs = files.find((f) => /\.(srt|vtt)$/i.test(f.name));
+    if (subs) { subs.text().then((t) => { cues = parseSubs(t); feedback('Untertitel: ' + subs.name); }); return; }
+    const paths = files.map((f) => flux.files.pathOf(f)).filter(Boolean);
+    if (paths.length) openPaths(paths);
+  });
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('change', onChange);
+  document.addEventListener('input', onInput);
+  flux.on('open-files', (files) => openPaths(files));
+  flux.on('window:fullscreen', () => resizeCanvas());
+  flux.on('lan:devices', (list) => { devices = list; renderStart(); if (panel === 'network' || panel === 'cast') renderPanel(); });
+  flux.on('lan:paired', (c) => { feedback(`${c.name} ist jetzt gekoppelt`, 2500); if (panel === 'network') renderPanel(); });
+  flux.on('lan:error', (m) => feedback(m, 5000));
+  flux.on('lan:cast', (p) => {
+    playList([{ src: p.url, title: p.title || 'Video von ' + p.from, kind: 'url' }], 0, (p.position || 0) / 1000);
+    feedback('Video von ' + p.from, 2500);
+  });
+  flux.on('lan:control', (p) => {
+    if (p.action === 'play') V.play(); else if (p.action === 'pause') V.pause();
+    else if (p.action === 'toggle') togglePlay();
+    else if (p.action === 'seek') V.currentTime = (p.position || 0) / 1000;
+    else if (p.action === 'volume' && isFinite(p.value)) setS({ volume: Math.max(0, Math.min(2, p.value)) });
+    else if (p.action === 'stop') { V.pause(); closeMedia(); }
+    feedback('Fernbedienung', 800);
+  });
+  flux.on('lan:status-request', (id) => {
+    flux.lan.replyStatus(id, {
+      state: !current ? 'idle' : V.paused ? 'paused' : 'playing', title: current ? current.title : '',
+      position: Math.round(V.currentTime * 1000), duration: isFinite(V.duration) ? Math.round(V.duration * 1000) : 0, speed: V.playbackRate
+    });
+  });
+}
+
+function closeMedia() {
+  savePosition();
+  V.removeAttribute('src');
+  if (hls) { hls.destroy(); hls = null; }
+  V.load();
+  current = null;
+  playlist = [];
+  index = -1;
+  $('#start').hidden = false;
+  $('#title').textContent = '';
+  flux.window.title('');
+  renderStart();
+}
+
+function togglePlay() {
+  if (!current) return;
+  ensureAudio();
+  if (V.paused || V.ended) V.play().catch(() => {}); else V.pause();
+}
+
+function setSpeed(s) {
+  const v = Math.min(4, Math.max(0.0625, s));
+  V.playbackRate = v;
+  S.lastSpeed = v;
+  if (v < 0.1) feedback('Zeitlupe ' + speedLabel(v) + ' (ohne Ton)', 1500); else feedback('Geschwindigkeit ' + speedLabel(v), 1000);
+  updateChips();
+}
+
+function onKey(e) {
+  if (e.target.matches('input[type=text], input[type=number], input:not([type])')) { if (e.key === 'Escape') e.target.blur(); return; }
+  const step = (S.seekStep || 10) * (e.shiftKey ? 6 : 1);
+  switch (e.key) {
+    case ' ': case 'k': case 'K': e.preventDefault(); togglePlay(); break;
+    case 'ArrowLeft': V.currentTime = Math.max(0, V.currentTime - step); feedback('−' + step + ' s', 600); break;
+    case 'ArrowRight': V.currentTime = Math.min(V.duration || 0, V.currentTime + step); feedback('+' + step + ' s', 600); break;
+    case 'ArrowUp': e.preventDefault(); setS({ volume: Math.min(2, (S.volume ?? 1) + 0.1), muted: false }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
+    case 'ArrowDown': e.preventDefault(); setS({ volume: Math.max(0, (S.volume ?? 1) - 0.1) }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
+    case 'f': case 'F': flux.window.fullscreen(); break;
+    case 'm': case 'M': setS({ muted: !S.muted }); break;
+    case 'Escape': if (panel) closePanel(); else flux.window.fullscreen(false); break;
+    case '+': case ']': setSpeed(SPEEDS.find((s) => s > V.playbackRate + 1e-3) || 4); break;
+    case '-': case '[': setSpeed([...SPEEDS].reverse().find((s) => s < V.playbackRate - 1e-3) || 0.0625); break;
+    case 'z': case 'Z': resetZoom(); break;
+    case 's': case 'S': snapshot(); break;
+    case 'n': case 'N': case 'PageDown': next(); break;
+    case 'p': case 'P': case 'PageUp': prev(); break;
+    case 'i': case 'I': setS({ showStats: !S.showStats }); break;
+    case 'u': case 'U': toggleUpscaler(); break;
+    case 'g': case 'G': {
+      const ids = D.modes.map((m) => m.id);
+      const m = ids[(ids.indexOf(S.frameGenMode) + 1) % ids.length];
+      setS({ frameGenMode: m });
+      feedback('Frame-Generierung: ' + D.modes.find((x) => x.id === m).label, 1200);
+      break;
+    }
+    default: return;
+  }
+  showControls();
+}
+
+function toggleUpscaler() {
+  setS({ upscalerEnabled: !S.upscalerEnabled });
+  feedback(S.upscalerEnabled ? 'Upscaler an' + (S.upscalerAuto ? ' (automatisch)' : '') : 'Upscaler aus', 1200);
+}
+
+function showControls() {
+  stage.classList.add('controls-on');
+  stage.classList.remove('hide-cursor');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    if (!V.paused && !panel && current) { stage.classList.remove('controls-on'); stage.classList.add('hide-cursor'); }
+  }, 2600);
+}
+
+function feedback(text, ms = 1200) {
+  const f = $('#feedback');
+  f.textContent = text;
+  f.hidden = false;
+  clearTimeout(feedback.t);
+  feedback.t = setTimeout(() => { f.hidden = true; }, ms);
+}
+function showError(msg) { $('#loading').hidden = true; $('#error').hidden = false; $('#error .err-text').textContent = msg; }
+function hideError() { $('#error').hidden = true; }
+
+function updateChips() {
+  const mode = D.modes.find((m) => m.id === S.frameGenMode);
+  $('#chip-fg').textContent = mode ? mode.label.replace('Bewegungsinterpolation', 'Bewegung') : 'Aus';
+  $('#chip-fg').classList.toggle('on', S.frameGenMode !== 'OFF');
+  $('#chip-up').classList.toggle('on', !!S.upscalerEnabled);
+  $('#chip-speed').textContent = speedLabel(V.playbackRate || 1);
+}
+
+async function snapshot() {
+  if (!R) return;
+  const img = R.snapshot();
+  if (!img) return;
+  const cv = document.createElement('canvas');
+  let w = img.width; let h = img.height;
+  if (img.aspect) { const hh = Math.round(w / img.aspect); if (hh <= h) h = hh; else w = Math.round(h * img.aspect); }
+  const src = document.createElement('canvas'); src.width = img.width; src.height = img.height;
+  src.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+  cv.width = w; cv.height = h;
+  cv.getContext('2d').drawImage(src, 0, 0, w, h);
+  const file = await flux.dialogs.saveSnapshot(cv.toDataURL('image/png'), (current ? current.title : 'FluxPlayer') + '.png');
+  if (file) feedback('Schnappschuss gespeichert', 1500);
+}
+
+// ------------------------------------------------------------------ Aktionen (data-act)
+async function onAction(e) {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const a = el.dataset.act;
+  const d = el.dataset;
+  try {
+    switch (a) {
+      case 'open-files': { const f = await flux.dialogs.openFiles(); if (f.length) openPaths(f); break; }
+      case 'toggle': togglePlay(); break;
+      case 'back': V.currentTime = Math.max(0, V.currentTime - (S.seekStep || 10)); break;
+      case 'fwd': V.currentTime = Math.min(V.duration || 0, V.currentTime + (S.seekStep || 10)); break;
+      case 'prev': prev(); break;
+      case 'next': next(); break;
+      case 'mute': setS({ muted: !S.muted }); break;
+      case 'fullscreen': flux.window.fullscreen(); break;
+      case 'toggle-stats': setS({ showStats: !S.showStats }); break;
+      case 'toggle-upscaler': toggleUpscaler(); break;
+      case 'dismiss-error': hideError(); if (!current) $('#start').hidden = false; break;
+      case 'panel': openPanel(d.panel, d); break;
+      case 'close-panel': closePanel(); break;
+      case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else playList([r], 0); break; }
+      case 'set': setS({ [d.key]: parseValue(d.value) }); renderPanel(); break;
+      case 'speed': setSpeed(+d.value); renderPanel(); break;
+      case 'aspect': setS({ aspect: d.value }); resetZoom(); renderPanel(); break;
+      case 'zoom-reset': resetZoom(); renderPanel(); break;
+      case 'snapshot': snapshot(); break;
+      case 'load-subs': { const s = await flux.dialogs.openSubtitle(); if (s) { cues = parseSubs(s.text); feedback('Untertitel: ' + s.name); } break; }
+      case 'clear-subs': cues = []; showCue(); break;
+      case 'upscaler-model': setS({ upscaler: d.value, upscalerEnabled: true }); renderPanel(); break;
+      case 'custom-use': setS({ upscaler: 'CUSTOM', customUpscaler: d.name, upscalerAuto: false, upscalerEnabled: true }); await loadCustom(); renderPanel(); break;
+      case 'custom-delete': await flux.upscalers.remove(d.name); customList = await flux.upscalers.list(); if (S.customUpscaler === d.name) { setS({ upscaler: 'EDGE', customUpscaler: null }); await loadCustom(); } renderPanel(); break;
+      case 'custom-import': { const n = await flux.upscalers.import(); if (n) { customList = await flux.upscalers.list(); setS({ upscaler: 'CUSTOM', customUpscaler: n, upscalerAuto: false, upscalerEnabled: true }); await loadCustom(); } renderPanel(); break; }
+      case 'catalog-download': await downloadUpscaler(d.id); break;
+      case 'catalog-url': await downloadUpscaler(null, ($('#cat-url') || {}).value); break;
+      case 'site': flux.openExternal(d.url); break;
+      case 'lan-code': await flux.lan.regenerateCode(); renderPanel(); break;
+      case 'lan-pair-start': panelState.pairing = d.id; renderPanel(); break;
+      case 'lan-pair': {
+        const code = ($('#pair-code') || {}).value || '';
+        panelState.msg = null;
+        await flux.lan.pair(d.id, code.replace(/\D/g, ''));
+        panelState.pairing = null;
+        panelState.msg = '✓ Gekoppelt';
+        devices = await flux.lan.devices();
+        renderPanel();
+        break;
+      }
+      case 'lan-forget': await flux.lan.forget(d.id); devices = await flux.lan.devices(); renderPanel(); break;
+      case 'lan-browse': panelState.browse = d.id; panelState.items = null; openPanel('network', { keep: true }); loadLibrary(d.id); break;
+      case 'lan-back': panelState.browse = null; renderPanel(); break;
+      case 'lan-play': playRemote(d.dev, d.item); break;
+      case 'lan-play-there': {
+        const url = await flux.lan.mediaUrl(d.dev, d.item);
+        const it = (panelState.items || []).find((x) => x.id === d.item);
+        await flux.lan.cast(d.dev, { url, title: it ? it.title : '', position: 0 });
+        panelState.msg = '✓ Läuft jetzt auf ' + devName(d.dev);
+        renderPanel();
+        break;
+      }
+      case 'lan-add': {
+        const v = ($('#lan-ip') || {}).value || '';
+        const dev = await flux.lan.addManual(v);
+        devices = await flux.lan.devices();
+        if (dev && !dev.paired) panelState.pairing = dev.id;
+        renderPanel();
+        break;
+      }
+      case 'lan-client-remove': await flux.lan.removeClient(d.id); renderPanel(); break;
+      case 'folder-add': { const f = await flux.dialogs.openFolder(); if (f && !(S.sharedFolders || []).includes(f)) setS({ sharedFolders: [...(S.sharedFolders || []), f] }); renderPanel(); break; }
+      case 'folder-remove': setS({ sharedFolders: (S.sharedFolders || []).filter((x) => x !== d.path) }); renderPanel(); break;
+      case 'cast': await castTo(d.id); break;
+      case 'remote': await remoteControl(d.cmd, d.pos !== undefined ? +d.pos : undefined); break;
+      case 'remote-end': await endRemote(d.back === '1'); break;
+      case 'close-media': closeMedia(); closePanel(); break;
+      default:
+    }
+  } catch (err) {
+    panelState.msg = '✗ ' + (err && err.message ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : err);
+    if (panel) renderPanel(); else feedback(panelState.msg, 4000);
+  }
+}
+
+function parseValue(v) {
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  if (v !== '' && !isNaN(+v)) return +v;
+  return v;
+}
+
+function onChange(e) {
+  const el = e.target;
+  if (el.dataset.setBool) setS({ [el.dataset.setBool]: el.checked });
+  if (el.dataset.setBool === 'lanEnabled') setTimeout(renderPanel, 400);
+  if (el.id === 'dev-name') setS({ deviceName: el.value.trim().slice(0, 40) });
+}
+
+function onInput(e) {
+  const el = e.target;
+  if (el.dataset.setNum) {
+    setS({ [el.dataset.setNum]: +el.value });
+    const lbl = document.getElementById(el.dataset.setNum + '-lbl');
+    if (lbl) lbl.textContent = Math.round(+el.value * 100) + ' %';
+  }
+  if (el.dataset.adj !== undefined && R) {
+    const adj = R.adjustments.slice();
+    adj[+el.dataset.adj] = +el.value;
+    R.adjustments = adj;
+    dirty = true;
+  }
+  if (el.id === 'zoom-range') { zoom.s = +el.value / 100; if (zoom.s <= 1) { zoom.x = 0; zoom.y = 0; } clampPan(); updateRect(); }
+  if (el.id === 'remote-seek' && remote) remote.drag = +el.value;
+}
+
+async function loadCustom() {
+  if (!R) return;
+  if (S.upscaler === 'CUSTOM' && S.customUpscaler) {
+    try { R.customShader = { name: S.customUpscaler, text: await flux.upscalers.read(S.customUpscaler) }; } catch (_) { R.customShader = null; }
+  } else R.customShader = null;
+  dirty = true;
+}
+
+async function downloadUpscaler(id, url) {
+  const entry = id ? D.catalog.find((c) => c.id === id) : null;
+  const key = id || '__url';
+  if (downloads[key]) return;
+  downloads[key] = true;
+  catalogMsg = null;
+  renderPanel();
+  try {
+    const name = await flux.upscalers.download(entry ? entry.url : url, entry ? entry.fileName : undefined);
+    customList = await flux.upscalers.list();
+    setS({ upscaler: 'CUSTOM', customUpscaler: name, upscalerAuto: false, upscalerEnabled: true });
+    await loadCustom();
+    catalogMsg = '✓ ' + (entry ? entry.name : name) + ' geladen und aktiv';
+  } catch (e) {
+    catalogMsg = '✗ ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  } finally {
+    delete downloads[key];
+    renderPanel();
+  }
+}
+
+// ------------------------------------------------------------------ Netzwerk
+function devName(id) { const d = devices.find((x) => x.id === id); return d ? d.name : 'Gerät'; }
+
+async function loadLibrary(id) {
+  try {
+    panelState.items = await flux.lan.library(id);
+  } catch (e) {
+    panelState.items = [];
+    panelState.msg = '✗ ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  }
+  if (panel === 'network') renderPanel();
+}
+
+async function playRemote(devId, itemId) {
+  const items = panelState.items || [];
+  const it = items.find((x) => x.id === itemId);
+  const folder = items.filter((x) => x.folder === (it ? it.folder : ''));
+  const list = [];
+  for (const x of folder) list.push({ src: await flux.lan.mediaUrl(devId, x.id), title: x.title, kind: 'url' });
+  closePanel();
+  playList(list, Math.max(0, folder.indexOf(it)));
+}
+
+async function castTo(id) {
+  if (!current) throw new Error('Es läuft gerade kein Video.');
+  const payload = current.kind === 'file' ? { path: current.src, title: current.title, position: V.currentTime * 1000 }
+    : { url: current.src, title: current.title, position: V.currentTime * 1000 };
+  await flux.lan.cast(id, payload);
+  V.pause();
+  remote = { id, name: devName(id), state: 'loading', title: current.title, position: V.currentTime * 1000, duration: (V.duration || 0) * 1000 };
+  panelState.msg = '✓ Gesendet an ' + remote.name;
+  clearInterval(remoteTimer);
+  remoteTimer = setInterval(pollRemote, 1000);
+  renderPanel();
+}
+
+async function pollRemote() {
+  if (!remote) return;
+  try {
+    const st = await flux.lan.status(remote.id);
+    Object.assign(remote, { state: st.state, title: st.title || remote.title, position: st.position, duration: st.duration, fails: 0 });
+  } catch (_) {
+    remote.fails = (remote.fails || 0) + 1;
+    if (remote.fails >= 4) panelState.msg = '✗ Verbindung zu ' + remote.name + ' unterbrochen';
+  }
+  if (panel === 'cast' && remote.drag === undefined) renderPanel();
+}
+
+async function remoteControl(cmd, pos) {
+  if (!remote) return;
+  if (cmd === 'seek-drag') { pos = remote.drag !== undefined ? remote.drag : remote.position; remote.drag = undefined; cmd = 'seek'; }
+  await flux.lan.control(remote.id, { action: cmd, position: Math.max(0, Math.round(pos || 0)) });
+  if (cmd === 'seek') remote.position = pos;
+}
+
+async function endRemote(takeBack) {
+  if (!remote) return;
+  const r = remote;
+  remote = null;
+  clearInterval(remoteTimer);
+  let pos = r.position;
+  try { const st = await flux.lan.status(r.id); pos = st.position || pos; } catch (_) { /* egal */ }
+  try { await flux.lan.control(r.id, { action: 'stop' }); } catch (_) { /* egal */ }
+  if (takeBack && current) { V.currentTime = pos / 1000; V.play(); closePanel(); feedback('Weiter auf diesem PC', 1500); } else renderPanel();
+}
+
+// ------------------------------------------------------------------ Startseite
+function renderStart() {
+  const rec = (S.recent || []).map((r, i) => `<div class="row" data-act="recent" data-i="${i}"><span>${r.kind === 'file' ? '🎞' : '🔗'}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="meta">${esc(r.src)}</div></div></div>`).join('');
+  $('#recent').innerHTML = rec ? `<div class="list-title">Zuletzt geöffnet</div>${rec}` : '';
+  const online = devices.filter((d) => d.online);
+  $('#start-devices').innerHTML = online.length ? `<div class="list-title">Geräte im Netzwerk</div>` + online.map((d) => `
+    <div class="row" ${d.paired ? `data-act="lan-browse" data-id="${esc(d.id)}"` : `data-act="panel" data-panel="network" data-pair="${esc(d.id)}"`}>
+      <span class="dot on"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : esc(d.platform)} · ${d.paired ? 'gekoppelt – Videos ansehen' : 'Klicken zum Koppeln'}</div></div>
+    </div>`).join('') : '';
+}
+
+// ------------------------------------------------------------------ Panels
+const TITLES = { menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden' };
+
+function openPanel(name, d = {}) {
+  if (!d.keep) panelState = { browse: name === 'network' ? panelState.browse : null };
+  if (d.pair) panelState.pairing = d.pair;
+  panel = name;
+  $('#panel').hidden = false;
+  if (name === 'network' || name === 'cast') flux.lan.devices().then((l) => { devices = l; renderPanel(); });
+  renderPanel();
+  showControls();
+}
+function closePanel() { panel = null; $('#panel').hidden = true; panelState = {}; showControls(); }
+
+const sw = (key, title, desc) => `<label class="switch"><div class="grow"><div>${title}</div>${desc ? `<div class="desc">${desc}</div>` : ''}</div><input type="checkbox" data-set-bool="${key}" ${S[key] ? 'checked' : ''}></label>`;
+const chip = (on, act, attrs, label) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" ${attrs}>${label}</button>`;
+const msgHtml = (m) => (m ? `<div class="msg ${m.startsWith('✗') ? 'err' : ''}">${esc(m)}</div>` : '');
+
+async function renderPanel() {
+  if (!panel) return;
+  $('#panel-title').textContent = TITLES[panel] || '';
+  const body = $('#panel-body');
+  const scroll = body.scrollTop;
+  let h = '';
+  switch (panel) {
+    case 'menu': h = menuHtml(); break;
+    case 'framegen': h = framegenHtml(); break;
+    case 'upscaler': h = upscalerHtml(); break;
+    case 'catalog': h = catalogHtml(); break;
+    case 'picture': h = pictureHtml(); break;
+    case 'speed': h = speedHtml(); break;
+    case 'network': h = await networkHtml(); break;
+    case 'cast': h = castHtml(); break;
+    default:
+  }
+  if (!panel) return;
+  body.innerHTML = h;
+  body.scrollTop = scroll;
+}
+
+function menuHtml() {
+  const item = (p, label, v) => `<div class="menu-item" data-act="panel" data-panel="${p}"><span>${label}</span><span class="v">${esc(v || '')}</span></div>`;
+  const mode = D.modes.find((m) => m.id === S.frameGenMode);
+  return item('framegen', 'Frame-Generierung', mode ? mode.label : '') +
+    item('upscaler', 'Upscaler', S.upscalerEnabled ? (S.upscalerAuto ? 'Automatisch' : (D.upscalers.find((u) => u.id === S.upscaler) || {}).label || S.customUpscaler) : 'Aus') +
+    item('picture', 'Bild, Zoom & Seitenverhältnis', Math.round(zoom.s * 100) + ' %') +
+    item('speed', 'Geschwindigkeit', speedLabel(V.playbackRate || 1)) +
+    item('cast', 'An Gerät senden', remote ? 'Läuft auf ' + remote.name : 'Handy, anderer PC') +
+    item('network', 'Netzwerk (FluxLink)', '') +
+    `<div class="menu-item" data-act="load-subs"><span>Untertitel laden (.srt/.vtt)…</span><span class="v">${cues.length ? cues.length + ' Zeilen' : ''}</span></div>` +
+    (cues.length ? `<div class="menu-item" data-act="clear-subs"><span>Untertitel entfernen</span></div>` : '') +
+    `<div class="menu-item" data-act="snapshot"><span>Schnappschuss speichern</span><span class="v">S</span></div>` +
+    `<div class="menu-item" data-act="open-files"><span>Datei öffnen…</span></div>` +
+    (current ? `<div class="menu-item" data-act="close-media"><span>Video schließen</span></div>` : '') +
+    `<div class="sec">Tastatur</div><div class="desc">Leertaste Pause · ←/→ ±${S.seekStep || 10} s (Umschalt ×6) · ↑/↓ Lautstärke · +/− Geschwindigkeit · F Vollbild · M Ton · Mausrad Zoom, Ziehen verschiebt · Z Zoom zurück · G Frame-Gen-Modus · U Upscaler · I Statistik · N/P Nächstes/Vorheriges</div>`;
+}
+
+function framegenHtml() {
+  let h = `<div class="desc">Erzeugt Zwischenbilder bis zur Bildwiederholrate deines Monitors – flüssige Bewegung und Zeitlupe. Gleiche GPU-Shader wie FluxPlayer für Android.</div>`;
+  h += `<div class="sec">Modus</div>`;
+  for (const m of D.modes) h += `<label class="opt"><input type="radio" name="fgm" data-act="set" data-key="frameGenMode" data-value="${m.id}" ${S.frameGenMode === m.id ? 'checked' : ''}><div><div class="t">${esc(m.label)}</div><div class="desc">${esc(m.description)}</div></div></label>`;
+  h += `<div class="sec">Qualität der Bewegungsschätzung</div>`;
+  for (const q of D.qualities) h += `<label class="opt"><input type="radio" name="fgq" data-act="set" data-key="frameGenQuality" data-value="${q.id}" ${S.frameGenQuality === q.id ? 'checked' : ''}><div><div class="t">${esc(q.label)}</div><div class="desc">${esc(q.description)}</div></div></label>`;
+  h += sw('slowMoBoost', 'Zeitlupen-Boost', 'In Zeitlupe automatisch stärkere Bewegungsschätzung (bis „Ultra“)');
+  h += sw('audioSync', 'Ton angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit, damit Lippen synchron bleiben');
+  h += `<div class="sec">Ziel-Bildrate</div><div class="chips">` + [[0, 'Monitor'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144']].map(([v, l]) => chip(S.fpsCap === v, 'set', `data-key="fpsCap" data-value="${v}"`, l + (v ? ' fps' : ''))).join('') + `</div>`;
+  h += downscalerHtml();
+  h += sw('showStats', 'Statistik einblenden', 'Quell-/Ausgabe-fps und Anteil generierter Bilder (Taste I)');
+  return h;
+}
+
+function downscalerHtml() {
+  return `<div class="sec">Downscaler – Ressourcen sparen</div><div class="desc">Render-Auflösung</div><div class="chips">` +
+    [100, 85, 75, 66, 50].map((v) => chip(S.renderScale === v, 'set', `data-key="renderScale" data-value="${v}"`, v + ' %')).join('') + `</div>` +
+    `<div class="desc">Unter 100 % rechnen Frame-Generierung und Upscaler auf weniger Pixeln; Windows skaliert das Bild am Ende hoch.</div>` +
+    sw('downscaleToDisplay', 'Auf Anzeigegröße verkleinern', 'Videos, die größer sind als ihr Fenster (4K, kleines Fenster), vorab verkleinern');
+}
+
+function upscalerHtml() {
+  let h = sw('upscalerEnabled', 'Upscaler', S.upscalerEnabled ? 'An – Videos werden hochgerechnet und geschärft' : 'Aus – Bild wird nur von der GPU gefiltert');
+  h += `<div class="sec">Steuerung</div><div class="chips">${chip(S.upscalerAuto, 'set', 'data-key="upscalerAuto" data-value="true"', 'Automatisch')}${chip(!S.upscalerAuto, 'set', 'data-key="upscalerAuto" data-value="false"', 'Selbst bestimmen')}</div>`;
+  if (S.upscalerAuto) {
+    h += `<div class="desc">Misst die Rechenzeit jedes Modells auf deiner Grafikkarte und nimmt das stärkste, das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL).</div>`;
+  } else {
+    h += `<div class="sec">Modell</div>`;
+    for (const u of D.upscalers.filter((x) => x.id !== 'OFF' && x.id !== 'CUSTOM')) h += `<label class="opt"><input type="radio" name="upm" data-act="upscaler-model" data-value="${u.id}" ${S.upscaler === u.id ? 'checked' : ''}><div><div class="t">${esc(u.label)}</div><div class="desc">${esc(u.description)}</div></div></label>`;
+    h += `<div class="sec">Heruntergeladen & eigene</div>`;
+    if (!customList.length) h += `<div class="desc">Noch keine – im Katalog gibt es RAVU, NNEDI3, FSRCNNX und weitere Anime4K-Netze.</div>`;
+    for (const n of customList) {
+      const e = D.catalog.find((c) => c.fileName === n);
+      h += `<div class="opt"><input type="radio" name="upm" data-act="custom-use" data-name="${esc(n)}" ${S.upscaler === 'CUSTOM' && S.customUpscaler === n ? 'checked' : ''}><div style="flex:1"><div class="t">${esc(e ? e.name : n)}</div><div class="desc">${e ? `${esc(e.speed)} · Aufwand ${esc(e.costLabel)}` : 'Eigene Datei'}</div></div><button class="icon" data-act="custom-delete" data-name="${esc(n)}" title="Entfernen">🗑</button></div>`;
+    }
+    h += `<div class="sec">Hochrechnen auf</div><div class="chips">` + D.factors.map((f) => chip(S.upscaleFactor === f.factor, 'set', `data-key="upscaleFactor" data-value="${f.factor}"`, f.factor ? esc(f.label) : 'Auto (Anzeige)')).join('') + `</div>`;
+  }
+  h += `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary small" data-act="panel" data-panel="catalog">Weitere Upscaler herunterladen…</button><button class="btn small" data-act="custom-import">Datei laden…</button></div>`;
+  h += `<div class="sec">Schärfe: <span id="sharpness-lbl">${Math.round(S.sharpness * 100)} %</span></div><div class="slider-row"><input type="range" min="0" max="1" step="0.05" value="${S.sharpness}" data-set-num="sharpness"></div>`;
+  h += sw('zoomUpscale', 'Zoom-Ausschnitt hochrechnen', 'Beim Hineinzoomen nur den sichtbaren Teil bis 8× hochrechnen – schärfer und sparsamer');
+  if (R && R.upscaleInfo && S.upscalerEnabled) h += `<div class="info">Aktuell: ${esc(R.upscaleInfo)}</div>`;
+  h += downscalerHtml();
+  h += `<div class="desc" style="margin-top:12px">Upscale-Chip: Klick = an/aus, Rechtsklick = diese Einstellungen. KI-Modelle: Anime4K von bloc97 (MIT-Lizenz).</div>`;
+  return h;
+}
+
+function catalogHtml() {
+  let h = `<div class="desc">Getestete Upscaler direkt von den Projektseiten (gleicher Katalog wie auf Android). „Aufwand“ = Rechenzeit im Vergleich zu KI S.</div>`;
+  if (catalogMsg) h += msgHtml(catalogMsg);
+  let group = '';
+  for (const e of D.catalog) {
+    if (e.groupTitle !== group) { group = e.groupTitle; h += `<div class="sec">${esc(group)}</div>`; }
+    const inst = customList.includes(e.fileName);
+    const active = S.upscaler === 'CUSTOM' && S.customUpscaler === e.fileName && S.upscalerEnabled && !S.upscalerAuto;
+    const btn = downloads[e.id] ? '<progress></progress>' : active ? '<span class="meta">Aktiv</span>'
+      : inst ? `<button class="btn small" data-act="custom-use" data-name="${esc(e.fileName)}">Verwenden</button>` : `<button class="btn primary small" data-act="catalog-download" data-id="${e.id}">Laden</button>`;
+    h += `<div class="cat-item"><div class="top"><div class="grow"><b>${esc(e.name)}</b><div class="meta">${esc(e.speed)} · Aufwand ${esc(e.costLabel)} · ${e.sizeKb >= 1024 ? (e.sizeKb / 1024).toFixed(1).replace('.', ',') + ' MB' : e.sizeKb + ' KB'} · ${esc(e.license)}</div></div>${btn}</div><div class="desc">${esc(e.description)} Quelle: ${esc(e.project)}.</div></div>`;
+  }
+  h += `<div class="sec">Von einer Webseite laden</div><div class="url-row"><input id="cat-url" class="field" type="text" placeholder="Adresse eines .glsl/.hook-Shaders" spellcheck="false"><button class="btn" data-act="catalog-url" ${downloads.__url ? 'disabled' : ''}>Laden</button></div>`;
+  h += `<div class="desc">GitHub-Links (auch …/blob/…), Gists, GitLab, Codeberg und direkte Datei-Links. Compute-Shader (CuNNy, ArtCNN) laufen nicht.</div><div class="chips">` + D.sites.map((s) => `<button class="chip" data-act="site" data-url="${esc(s.url)}">${esc(s.name)}</button>`).join('') + `</div>`;
+  return h;
+}
+
+function pictureHtml() {
+  let h = `<div class="sec">Zoom: ${Math.round(zoom.s * 100)} %</div><div class="slider-row"><input id="zoom-range" type="range" min="25" max="1000" step="5" value="${Math.round(zoom.s * 100)}"><button class="btn small" data-act="zoom-reset">Zurücksetzen</button></div>`;
+  h += `<div class="desc">Mausrad = Zoom an der Mausposition, Ziehen = verschieben, Z = zurücksetzen.</div>`;
+  h += `<div class="sec">Seitenverhältnis</div><div class="chips">` + D.aspects.map((a) => chip(S.aspect === a.id, 'aspect', `data-value="${a.id}"`, esc(a.label))).join('') + `</div>`;
+  const adj = R ? R.adjustments : [0, 1, 1, 1];
+  const row = (i, label, min, max, step) => `<div class="desc">${label}</div><div class="slider-row"><input type="range" min="${min}" max="${max}" step="${step}" value="${adj[i]}" data-adj="${i}"></div>`;
+  h += `<div class="sec">Bildeinstellungen</div>` + row(0, 'Helligkeit', -0.5, 0.5, 0.02) + row(1, 'Kontrast', 0.5, 1.5, 0.02) + row(2, 'Sättigung', 0, 2, 0.05) + row(3, 'Gamma', 0.5, 2, 0.05);
+  return h;
+}
+
+function speedHtml() {
+  return `<div class="chips">` + SPEEDS.map((s) => chip(Math.abs((V.playbackRate || 1) - s) < 1e-3, 'speed', `data-value="${s}"`, speedLabel(s))).join('') + `</div>` +
+    `<div class="desc" style="margin-top:10px">Langsamste Stufe unter Windows: 1/16 (0,06×) – Grenze der Chromium-Videowiedergabe. Unter 0,1× ohne Ton. Mit Frame-Generierung bleibt auch die Zeitlupe flüssig.</div>`;
+}
+
+async function networkHtml() {
+  const me = await flux.lan.me();
+  if (panelState.browse) return libraryHtml(panelState.browse);
+  let h = msgHtml(panelState.msg);
+  h += sw('lanEnabled', 'FluxLink', 'Mit FluxPlayer auf dem Handy (und anderen PCs) im selben WLAN verbinden');
+  if (!S.lanEnabled) return h;
+  h += `<div class="sec">Kopplungscode dieses PCs</div><div style="display:flex;align-items:center;gap:10px"><div class="code">${esc(me.code.slice(0, 3))} ${esc(me.code.slice(3))}</div><button class="btn small" data-act="lan-code">Neuer Code</button></div>`;
+  h += `<div class="desc">Auf dem Handy in FluxPlayer → Geräte diesen PC antippen und den Code eingeben.${me.addresses.length ? ` Adresse für „Per IP hinzufügen“: <b>${me.addresses.map(esc).join(', ')}</b>${me.port && me.port !== 47821 ? ':' + me.port : ''}` : ''}</div>`;
+  h += `<div class="sec">Gerätename</div><input id="dev-name" class="field" style="width:100%" value="${esc(me.name)}">`;
+  h += `<div class="sec">Freigegebene Ordner</div><div class="desc">Diese Ordner sehen gekoppelte Geräte (z. B. dein Handy) und können sie streamen.</div>`;
+  for (const f of S.sharedFolders || []) h += `<div class="row"><span>📁</span><div class="grow name">${esc(f)}</div><button class="icon" data-act="folder-remove" data-path="${esc(f)}" title="Entfernen">✕</button></div>`;
+  h += `<button class="btn small" data-act="folder-add">Ordner hinzufügen…</button>`;
+  h += `<div class="sec">Geräte im Netzwerk</div>`;
+  if (!devices.length) h += `<div class="desc">Noch keine Geräte gefunden. Öffne FluxPlayer auf dem Handy (Tab „Geräte“) im selben WLAN. Klappt die automatische Suche nicht (Windows-Firewall: „Private Netzwerke“ erlauben), unten die IP des Handys eingeben.</div>`;
+  for (const d of devices) {
+    h += `<div class="row" style="cursor:default"><span class="dot ${d.online ? 'on' : ''}"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : d.platform === 'windows' ? 'Windows' : esc(d.platform)} · ${d.online ? 'online' : 'offline'} · ${d.paired ? 'gekoppelt' : 'nicht gekoppelt'}</div></div>` +
+      (d.paired ? `<button class="btn small" data-act="lan-browse" data-id="${esc(d.id)}" ${d.online ? '' : 'disabled'}>Videos</button><button class="icon" data-act="lan-forget" data-id="${esc(d.id)}" title="Kopplung entfernen">✕</button>`
+        : d.online ? `<button class="btn small primary" data-act="lan-pair-start" data-id="${esc(d.id)}">Koppeln</button>` : '') + `</div>`;
+    if (panelState.pairing === d.id && !d.paired) {
+      h += `<div class="remote"><div class="desc">Code eingeben, den FluxPlayer auf „${esc(d.name)}“ unter „Geräte“ anzeigt:</div><div class="url-row"><input id="pair-code" class="field" type="text" inputmode="numeric" maxlength="7" placeholder="123 456" autofocus><button class="btn primary" data-act="lan-pair" data-id="${esc(d.id)}">Koppeln</button></div></div>`;
+    }
+  }
+  h += `<div class="url-row" style="margin-top:10px"><input id="lan-ip" class="field" type="text" placeholder="Per IP hinzufügen, z. B. 192.168.1.23" spellcheck="false"><button class="btn" data-act="lan-add">OK</button></div>`;
+  if (me.clients.length) {
+    h += `<div class="sec">Dürfen auf diesen PC zugreifen</div>`;
+    for (const c of me.clients) h += `<div class="row" style="cursor:default"><span>${c.platform === 'android' ? '📱' : '💻'}</span><div class="grow name">${esc(c.name)}</div><button class="icon" data-act="lan-client-remove" data-id="${esc(c.id)}" title="Zugriff entfernen">✕</button></div>`;
+  }
+  return h;
+}
+
+function libraryHtml(id) {
+  let h = `<button class="btn small" data-act="lan-back">← Zurück</button> <b style="margin-left:8px">${esc(devName(id))}</b>` + msgHtml(panelState.msg);
+  const items = panelState.items;
+  if (!items) return h + '<div class="desc" style="margin-top:12px"><span class="spinner" style="display:inline-block;width:14px;height:14px;vertical-align:middle"></span> Lade Videos…</div>';
+  if (!items.length) return h + `<div class="desc" style="margin-top:12px">Keine Videos freigegeben. Auf dem Handy in FluxPlayer → Geräte „Videos dieses Handys freigeben“ einschalten (und Zugriff auf Videos erlauben).</div>`;
+  let folder = null;
+  for (const it of items) {
+    if (it.folder !== folder) { folder = it.folder; h += `<div class="sec">📁 ${esc(folder || 'Videos')}</div>`; }
+    h += `<div class="row" data-act="lan-play" data-dev="${esc(id)}" data-item="${esc(it.id)}"><span>🎞</span><div class="grow"><div class="name">${esc(it.title)}</div><div class="meta">${fmtSize(it.size)}</div></div><button class="icon" data-act="lan-play-there" data-dev="${esc(id)}" data-item="${esc(it.id)}" title="Auf ${esc(devName(id))} abspielen">⇪</button></div>`;
+  }
+  return h;
+}
+
+function castHtml() {
+  let h = msgHtml(panelState.msg);
+  if (remote) {
+    const r = remote;
+    const pos = r.drag !== undefined ? r.drag : r.position;
+    h += `<div class="remote"><b>Läuft auf ${esc(r.name)}</b><div>${esc(r.title)}</div><div class="desc">${r.state === 'playing' ? 'Wiedergabe' : r.state === 'paused' ? 'Pausiert' : 'Wird gestartet…'}${r.duration ? ` · ${fmtTime(pos / 1000)} / ${fmtTime(r.duration / 1000)}` : ''}</div>` +
+      (r.duration ? `<input id="remote-seek" type="range" min="0" max="${r.duration}" value="${pos}" style="width:100%">` : '') +
+      `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" data-act="remote" data-cmd="seek" data-pos="${Math.max(0, r.position - 10000)}">−10 s</button><button class="btn small primary" data-act="remote" data-cmd="toggle">${r.state === 'playing' ? 'Pause' : 'Abspielen'}</button><button class="btn small" data-act="remote" data-cmd="seek" data-pos="${r.position + 10000}">+10 s</button></div>` +
+      `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn small" data-act="remote-end" data-back="1">Hier weiterschauen</button><button class="btn small" data-act="remote-end" data-back="0">Dort beenden</button></div></div>`;
+    return h;
+  }
+  h += `<div class="desc">Das aktuelle Video läuft auf dem anderen Gerät ab der aktuellen Stelle weiter; dieser PC wird zur Fernbedienung. Lokale Dateien werden dafür im WLAN freigegeben.</div>`;
+  if (!current) h += `<div class="desc">Es läuft gerade kein Video.</div>`;
+  const usable = devices.filter((d) => d.online);
+  if (!usable.length) h += `<div class="desc">Keine Geräte gefunden – FluxPlayer auf dem Handy öffnen (Tab „Geräte“), gleiches WLAN.</div>`;
+  for (const d of usable) {
+    h += `<div class="row" style="cursor:default"><span class="dot on"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.paired ? 'gekoppelt' : 'erst koppeln (Netzwerk)'}</div></div>` +
+      (d.paired ? `<button class="btn small primary" data-act="cast" data-id="${esc(d.id)}" ${current ? '' : 'disabled'}>Senden</button>` : `<button class="btn small" data-act="panel" data-panel="network">Koppeln</button>`) + `</div>`;
+  }
+  return h;
+}
+
+// Fernbedienungs-Schieberegler: beim Loslassen springen
+document.addEventListener('change', (e) => { if (e.target.id === 'remote-seek') remoteControl('seek-drag'); });

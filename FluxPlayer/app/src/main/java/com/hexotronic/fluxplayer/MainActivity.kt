@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.hexotronic.fluxplayer.lan.LanManager.ensureStarted(this)
         setContent {
             FluxTheme {
                 HomeScreen(onOpenFile = { launchPicker() })

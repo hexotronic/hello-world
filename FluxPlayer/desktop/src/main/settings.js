@@ -1,0 +1,62 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULTS = {
+  frameGenMode: 'MOTION',
+  frameGenQuality: 'BALANCED',
+  slowMoBoost: true,
+  fpsCap: 0,
+  showStats: false,
+  audioSync: true,
+  upscalerEnabled: true,
+  upscalerAuto: true,
+  upscaler: 'EDGE',
+  upscaleFactor: 0,
+  sharpness: 0.3,
+  customUpscaler: null,
+  zoomUpscale: true,
+  renderScale: 100,
+  downscaleToDisplay: true,
+  aspect: 'FIT',
+  volume: 1,
+  muted: false,
+  resume: true,
+  positions: {},
+  recent: [],
+  deviceName: '',
+  lanEnabled: true,
+  sharedFolders: [],
+  seekStep: 10
+};
+
+/** Einstellungen als JSON-Datei im Benutzerordner. */
+class Settings {
+  constructor(file) {
+    this.file = file;
+    this.data = { ...DEFAULTS };
+    try {
+      if (fs.existsSync(file)) Object.assign(this.data, JSON.parse(fs.readFileSync(file, 'utf8')));
+    } catch (_) { /* beschädigt -> Standard */ }
+    this.timer = null;
+  }
+
+  get(key) { return key ? this.data[key] : { ...this.data }; }
+
+  set(patch) {
+    for (const [k, v] of Object.entries(patch || {})) if (k in DEFAULTS) this.data[k] = v;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush(), 300);
+    return this.get();
+  }
+
+  flush() {
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.data, null, 1));
+      fs.renameSync(this.file + '.tmp', this.file);
+    } catch (_) { /* nicht kritisch */ }
+  }
+}
+
+module.exports = { Settings, DEFAULTS };

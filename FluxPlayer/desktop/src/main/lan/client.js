@@ -1,0 +1,55 @@
+'use strict';
+const http = require('http');
+
+/** Kleine FluxLink-Gegenstelle: Anfragen an ein anderes Gerät (host, port, token). */
+function request(method, host, port, path, { token, body, timeout = 6000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const data = body !== undefined ? Buffer.from(JSON.stringify(body)) : null;
+    const headers = { Accept: 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (data) { headers['Content-Type'] = 'application/json'; headers['Content-Length'] = data.length; }
+    const req = http.request({ method, host, port, path, headers, timeout }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = text ? JSON.parse(text) : {}; } catch (_) { json = null; }
+        resolve({ status: res.statusCode, json, text });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('Zeitüberschreitung')));
+    req.on('error', (e) => reject(new Error(friendly(e))));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+function friendly(e) {
+  if (!e) return 'Fehler';
+  if (e.code === 'ECONNREFUSED') return 'Gerät nicht erreichbar (FluxPlayer dort geöffnet?)';
+  if (e.code === 'EHOSTUNREACH' || e.code === 'ENETUNREACH') return 'Gerät nicht im selben Netzwerk';
+  return e.message || String(e);
+}
+
+function expectOk(r) {
+  if (r.status >= 200 && r.status < 300 && r.json) return r.json;
+  const msg = (r.json && r.json.error) || `Fehler ${r.status}`;
+  const err = new Error(msg);
+  err.status = r.status;
+  throw err;
+}
+
+const client = {
+  async info(host, port) { return expectOk(await request('GET', host, port, '/api/info', { timeout: 3000 })); },
+  async pair(peer, code, me) {
+    return expectOk(await request('POST', peer.host, peer.port, '/api/pair', { body: { code, id: me.id, name: me.name, platform: me.platform } }));
+  },
+  async library(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/library', { token: peer.token, timeout: 15000 })).items || []; },
+  async status(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/status', { token: peer.token, timeout: 3000 })); },
+  async cast(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/cast', { token: peer.token, body: payload })); },
+  async control(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/control', { token: peer.token, body: payload })); },
+  mediaUrl(peer, id) { return `http://${peer.host}:${peer.port}/media/${encodeURIComponent(id)}?t=${encodeURIComponent(peer.token)}`; }
+};
+
+module.exports = { request, client };

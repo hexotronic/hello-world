@@ -1,0 +1,37 @@
+name: FluxPlayer Windows
+
+on:
+  push:
+    paths:
+      - "FluxPlayer/desktop/**"
+      - ".github/workflows/fluxplayer-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: FluxPlayer/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Abhängigkeiten
+        run: npm ci
+
+      - name: Tests (Netzwerk, Shader-Gleichheit)
+        run: node --test test/lan.test.js test/mpvhook.test.js
+
+      - name: Windows-Paket bauen
+        run: node build/package-win.js
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluxPlayer-windows
+          path: FluxPlayer/desktop/dist/*.zip
+          if-no-files-found: error
