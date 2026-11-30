@@ -37,7 +37,10 @@ async function startMirror(deviceId) {
   const [w, h] = encoderSize();
   const cfg = await pickEncoderConfig(w, h);
   const { key } = await flux.mirror.start(current ? current.title : 'FluxPlayer');
-  const m = { key, w, h, cfg, frames: 0, needKey: true, last: 0, clients: 0, targets: [], off: new OffscreenCanvas(w, h) };
+  const m = {
+    key, w, h, cfg, frames: 0, needKey: true, last: 0, clients: 0, targets: [], off: new OffscreenCanvas(w, h),
+    tick: 0, prevCall: 0, renderMs: 16.7, lastKey: 0, gov: new MirrorProtocol.BitrateGovernor(cfg.bitrate)
+  };
   m.ctx = m.off.getContext('2d', { alpha: false });
   m.encoder = new VideoEncoder({
     output: (chunk) => {
@@ -58,17 +61,28 @@ async function startMirror(deviceId) {
       m.sink.gain.value = 0;
       gainNode.connect(m.tap).connect(m.sink).connect(actx.destination);
       m.tap.port.onmessage = (e) => {
-        const f = e.data;
+        const f = e.data.pcm;
         const pcm = new Int16Array(f.length);
         for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)));
-        flux.mirror.audio(Math.round(performance.now() * 1000), new Uint8Array(pcm.buffer));
+        // Zeitstempel = wann dieser Ton aus dem Lautsprecher kommt (gleiche Uhr wie die Bilder) -> lippensynchron beim Empfänger
+        let heard = performance.now();
+        const o = actx.getOutputTimestamp ? actx.getOutputTimestamp() : null;
+        if (o && o.contextTime > 0 && o.performanceTime > 0) heard = o.performanceTime + (e.data.t - o.contextTime) * 1000;
+        flux.mirror.audio(Math.round(heard * 1000), new Uint8Array(pcm.buffer));
       };
       audio = { rate: actx.sampleRate, channels: 2, format: 's16le' };
     } catch (e) { console.warn('Ton-Abgriff nicht möglich', e); }
   }
   flux.mirror.config({ video: { codec: cfg.codec.startsWith('avc') ? 'avc' : 'vp8', width: w, height: h, fps: MIRROR_FPS }, audio, title: current ? current.title : 'FluxPlayer' });
   mirror = m;
-  if (deviceId) await inviteMirror(deviceId);
+  if (deviceId) {
+    try {
+      await inviteMirror(deviceId);
+    } catch (e) {
+      await stopMirror(); // ohne Empfänger nicht weiterkodieren
+      throw e;
+    }
+  }
   dirtyFrame();
   updateMirrorBadge();
   return m;
@@ -98,12 +112,19 @@ function dirtyFrame() { if (typeof window.markDirty === 'function') window.markD
 function mirrorCapture(now) {
   const m = mirror;
   if (!m || m.encoder.state !== 'configured') return;
-  if (now - m.last < 1000 / MIRROR_FPS - 1 && !m.needKey) return;
-  if (m.encoder.encodeQueueSize > 2) { m.needKey = m.needKey || false; return; } // Encoder überlastet -> Bild auslassen
+  // gleichmäßiger Takt: jedes N-te gezeichnete Bild (144 Hz -> jedes 3. = 48 fps) statt zeitbasiert
+  const dt = now - m.prevCall;
+  m.prevCall = now;
+  if (dt > 2 && dt < 100) m.renderMs = m.renderMs * 0.9 + dt * 0.1;
+  const stride = dt >= 100 ? 1 : MirrorProtocol.mirrorStride(1000 / m.renderMs, MIRROR_FPS);
+  if (++m.tick % stride !== 0 && !m.needKey) return;
+  if (m.encoder.encodeQueueSize > 2) return; // Encoder überlastet -> Bild auslassen
   m.last = now;
   m.ctx.drawImage(C, 0, 0, m.w, m.h);
   const frame = new VideoFrame(m.off, { timestamp: Math.round(now * 1000) });
-  const key = m.needKey || m.frames % (MIRROR_FPS * 2) === 0;
+  // Schlüsselbilder sind groß (Lastspitze im WLAN) -> nur alle 10 s oder auf Anfrage neuer/zurückgefallener Empfänger
+  const key = m.needKey || now - m.lastKey > 10000;
+  if (key) m.lastKey = now;
   m.needKey = false;
   m.encoder.encode(frame, { keyFrame: key });
   frame.close();
@@ -118,6 +139,16 @@ function updateMirrorBadge() {
 }
 
 flux.on('mirror:need-key', () => { if (mirror) { mirror.needKey = true; dirtyFrame(); } });
+// Stau beim Empfänger: Bitrate anpassen statt Bilder zu verwerfen
+flux.on('mirror:backlog', (bytes) => {
+  const m = mirror;
+  if (!m || m.encoder.state !== 'configured') return;
+  const rate = m.gov.update(bytes, performance.now());
+  if (rate) {
+    m.cfg = { ...m.cfg, bitrate: rate };
+    try { m.encoder.configure(m.cfg); m.needKey = true; } catch (_) { /* nächstes Mal */ }
+  }
+});
 flux.on('mirror:clients', (n) => {
   if (!mirror) return;
   mirror.clients = n;
@@ -131,7 +162,7 @@ async function openMirrorView(info) {
   const el = $('#mirror');
   const canvas = $('#mirror-canvas');
   const ctx2d = canvas.getContext('2d', { alpha: false });
-  const view = { abort: new AbortController(), decoder: null, decoded: 0, audioPackets: 0, from: info.from, title: info.title, ended: false };
+  const view = { abort: new AbortController(), decoder: null, decoded: 0, audioPackets: 0, from: info.from, title: info.title, ended: false, waitKey: true, keyRequests: 0 };
   mirrorView = view;
   if (!V.paused) V.pause();
   el.hidden = false;
@@ -141,6 +172,39 @@ async function openMirrorView(info) {
   let actxM = null;
   let nextTime = 0;
   let videoCfg = null;
+  // Ausgleichspuffer: Bilder nach Sender-Zeitstempel gleichmäßig anzeigen statt sofort (WLAN-Schwankungen)
+  const clock = new MirrorProtocol.PlayoutClock({ start: 70, min: 50, max: 250 });
+  view.clock = clock;
+  const queue = []; // {frame, due}
+  const show = () => {
+    if (mirrorView !== view) { for (const q of queue) q.frame.close(); queue.length = 0; return; }
+    const now = performance.now();
+    let pick = null;
+    while (queue.length && queue[0].due <= now) {
+      if (pick) pick.frame.close(); // älteres fälliges Bild überspringen
+      pick = queue.shift();
+    }
+    if (pick) {
+      const f = pick.frame;
+      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight; }
+      ctx2d.drawImage(f, 0, 0);
+      f.close();
+      view.decoded++;
+      if (view.decoded === 1) $('#mirror-state').textContent = '';
+    }
+    requestAnimationFrame(show);
+  };
+  requestAnimationFrame(show);
+  // Nach verworfenen Bildern sofort ein Schlüsselbild anfordern (sonst bis zum nächsten regulären warten)
+  let lastKeyReq = 0;
+  const requestKey = () => {
+    view.waitKey = true;
+    const now = performance.now();
+    if (now - lastKeyReq < 500) return;
+    lastKeyReq = now;
+    view.keyRequests++;
+    fetch(info.url + '/key', { method: 'POST', signal: view.abort.signal }).catch(() => {});
+  };
   const parser = new MirrorProtocol.MirrorParser();
   const handle = (p) => {
     if (p.type === 'C') {
@@ -153,19 +217,20 @@ async function openMirrorView(info) {
         if (!p.key || !videoCfg) return;
         view.decoder = new VideoDecoder({
           output: (frame) => {
-            if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) { canvas.width = frame.displayWidth; canvas.height = frame.displayHeight; }
-            ctx2d.drawImage(frame, 0, 0);
-            frame.close();
-            view.decoded++;
-            if (view.decoded === 1) $('#mirror-state').textContent = '';
+            const due = clock.time(frame.timestamp) ?? performance.now();
+            queue.push({ frame, due });
+            if (queue.length > 30) queue.shift().frame.close(); // Notbremse
           },
-          error: (e) => { $('#mirror-state').textContent = 'Fehler: ' + e.message; view.decoder = null; }
+          error: (e) => { $('#mirror-state').textContent = 'Fehler: ' + e.message; view.decoder = null; requestKey(); }
         });
         const codec = videoCfg.codec === 'avc' ? MirrorProtocol.avcCodecString(p.frame) : 'vp8';
         view.decoder.configure({ codec, optimizeForLatency: true, hardwareAcceleration: 'no-preference' });
       }
       // Rückstand? Dann bis zum nächsten Schlüsselbild nichts dekodieren (geringe Verzögerung)
-      if (view.decoder.decodeQueueSize > 6 && !p.key) return;
+      if (view.decoder.decodeQueueSize > 6 && !p.key) { requestKey(); return; }
+      if (view.waitKey && !p.key) return;
+      view.waitKey = false;
+      clock.arrive(p.ts, performance.now());
       view.decoder.decode(new EncodedVideoChunk({ type: p.key ? 'key' : 'delta', timestamp: p.ts, data: p.frame }));
     } else if (p.type === 'A' && audioCfg) {
       view.audioPackets++;
@@ -179,13 +244,19 @@ async function openMirrorView(info) {
         const out = buf.getChannelData(c);
         for (let i = 0; i < frames; i++) out[i] = s16[i * ch + c] / 32768;
       }
+      // Ton im selben Takt wie das Bild (gemeinsame Uhr) – lückenlos aneinander, bei Abweichung neu ausrichten
       const now = actxM.currentTime;
-      if (nextTime < now + 0.04 || nextTime > now + 0.35) nextTime = now + 0.08; // Puffer klein halten
+      const due = clock.time(p.ts) ?? clock.arrive(p.ts, performance.now());
+      let at = now + (due - performance.now()) / 1000;
+      const ahead = nextTime - now;
+      if (Math.abs(at - nextTime) < 0.04 || (at < nextTime && ahead < 0.3)) at = nextTime; // lückenlos, nie überlappend
+      else if (at < nextTime) return; // viel zu viel Ton vorgemerkt -> Stück auslassen
+      if (at < now + 0.01) at = now + 0.01;
       const src = actxM.createBufferSource();
       src.buffer = buf;
       src.connect(actxM.destination);
-      src.start(nextTime);
-      nextTime += buf.duration;
+      src.start(at);
+      nextTime = at + buf.duration;
     } else if (p.type === 'E') {
       view.ended = true;
       $('#mirror-state').textContent = 'Spiegelung beendet';
@@ -226,5 +297,5 @@ flux.on('lan:mirror', (info) => {
 
 window.mirrorState = () => ({
   sending: mirror ? { frames: mirror.frames, clients: mirror.clients, codec: mirror.cfg.codec, size: [mirror.w, mirror.h] } : null,
-  receiving: mirrorView ? { decoded: mirrorView.decoded, audio: mirrorView.audioPackets, ended: mirrorView.ended } : null
+  receiving: mirrorView ? { decoded: mirrorView.decoded, audio: mirrorView.audioPackets, ended: mirrorView.ended, bufferMs: mirrorView.clock ? Math.round(mirrorView.clock.delay) : null, keyRequests: mirrorView.keyRequests } : null
 });

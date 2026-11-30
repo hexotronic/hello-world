@@ -73,6 +73,80 @@ object MirrorProtocol {
     }
 }
 
+/** Jedes wievielte gerenderte Bild gesendet wird: gleichmäßiger Takt ≤ maxFps (144 Hz -> jedes 3. = 48 fps). */
+fun mirrorStride(displayHz: Double, maxFps: Int = 60): Int {
+    if (!(displayHz > 0)) return 1
+    return maxOf(1, kotlin.math.ceil(displayHz / (maxFps + 0.5)).toInt())
+}
+
+/**
+ * Ausgleichspuffer für den Empfang (wie PlayoutClock in mirror-protocol.js): bildet Sender-Zeitstempel (µs)
+ * auf die lokale Uhr (ms) ab. Startet mit [start] ms Puffer, wächst bei verspäteten Paketen (bis [max]) und
+ * schrumpft bei ruhigem Netz langsam wieder (bis [min]).
+ */
+class PlayoutClock(private val min: Double = 50.0, private val max: Double = 250.0, start: Double = 80.0) {
+    @Volatile var delay = start
+        private set
+    private var offset: Double? = null
+    private var calm = 0
+
+    /** Ankunft eines Pakets mit Zeitstempel [ts] (µs) zur lokalen Zeit [now] (ms); liefert die Anzeigezeit (ms). */
+    @Synchronized
+    fun arrive(ts: Long, now: Double): Double {
+        val base = now - ts / 1000.0
+        val off = offset ?: (base + delay).also { offset = it }
+        val due = ts / 1000.0 + off
+        val slack = due - now
+        if (slack < 5) {
+            val grow = minOf(max - delay, 5 - slack + 15)
+            if (grow > 0) {
+                delay += grow
+                offset = off + grow
+            }
+            calm = 0
+        } else if (slack > delay + 40) {
+            offset = base + delay // Uhr läuft auseinander (Sender pausiert o. Ä.): neu verankern
+            calm = 0
+        } else if (++calm > 300 && delay > min) {
+            delay -= 5
+            offset = off - 5
+            calm = 0
+        }
+        return ts / 1000.0 + offset!!
+    }
+
+    /** Anzeigezeit (ms) für [ts] oder null, solange noch kein Paket angekommen ist. */
+    @Synchronized
+    fun time(ts: Long): Double? = offset?.let { ts / 1000.0 + it }
+}
+
+/** Bitraten-Regler: bei Stau im Sendepuffer runter, bei ruhiger Leitung langsam wieder hoch (wie in Windows). */
+class BitrateGovernor(private val max: Int, private val min: Int = 2_000_000) {
+    var rate = max
+        private set
+    private var calmMs = 0L
+    private var lastChange = Long.MIN_VALUE / 2
+
+    /** [backlog] = größter ungesendeter Rückstand eines Empfängers (Bytes); liefert neue Bitrate oder null. */
+    fun update(backlog: Long, now: Long, dt: Long = 500): Int? {
+        if (now - lastChange < 1500) return null
+        if (backlog > 400_000 && rate > min) {
+            rate = maxOf(min, Math.round(rate * 0.7).toInt())
+            lastChange = now
+            calmMs = 0
+            return rate
+        }
+        if (backlog < 60_000) calmMs += dt else calmMs = 0
+        if (calmMs >= 6000 && rate < max) {
+            rate = minOf(max, Math.round(rate * 1.15).toInt())
+            lastChange = now
+            calmMs = 0
+            return rate
+        }
+        return null
+    }
+}
+
 /**
  * Verteilt einen Live-Spiegelstrom an mehrere Empfänger (je Empfänger eine Warteschlange).
  * [onNeedKey]: der Sender soll bald ein Schlüsselbild liefern.
@@ -92,6 +166,18 @@ class MirrorHub(private val onNeedKey: () -> Unit = {}) {
         private set
     val count: Int get() = clients.size
     var onClients: (Int) -> Unit = {}
+    @Volatile private var lastKeyRequest = 0L
+
+    /** Größter ungesendeter Rückstand eines Empfängers in Bytes (für die Bitraten-Anpassung). */
+    fun backlog(): Long = clients.maxOfOrNull { it.queued.get() } ?: 0L
+
+    /** Ein Empfänger bittet um ein Schlüsselbild (z. B. nach verworfenen Bildern); höchstens alle 300 ms. */
+    fun requestKey(now: Long = System.currentTimeMillis()): Boolean {
+        if (ended || now - lastKeyRequest < 300) return false
+        lastKeyRequest = now
+        onNeedKey()
+        return true
+    }
 
     /** Läuft im Verbindungs-Thread, bis die Spiegelung endet oder der Empfänger trennt. */
     fun serve(out: OutputStream) {
@@ -174,4 +260,14 @@ class MirrorHub(private val onNeedKey: () -> Unit = {}) {
     companion object {
         const val MAX_BACKLOG = 3L * 1024 * 1024
     }
+}
+
+/**
+ * Ton-Ausrichtung beim Empfang: [bufferedMs] = schon vorgemerkter Ton, [desiredMs] = in wie vielen ms das
+ * nächste Stück hörbar sein soll. Ergebnis > 0: so viele ms Stille davor; < 0: Stück auslassen; 0: einfach anhängen.
+ */
+fun audioAlign(bufferedMs: Double, desiredMs: Double): Double = when {
+    bufferedMs < desiredMs - 25 -> minOf(desiredMs - bufferedMs, 250.0)
+    bufferedMs > maxOf(desiredMs, 0.0) + 60 && bufferedMs > 80 -> -1.0
+    else -> 0.0
 }

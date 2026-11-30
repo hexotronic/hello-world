@@ -144,6 +144,7 @@ class MiniHttpServer(private val handler: (HttpRequest, HttpResponder) -> Unit) 
         c.use { sock ->
             try {
                 sock.soTimeout = 15000
+                sock.tcpNoDelay = true // kleine Pakete (Ton, Steuerung) sofort senden
                 val input = BufferedInputStream(sock.getInputStream())
                 val out = sock.getOutputStream()
                 val req = readRequest(input, sock.inetAddress?.hostAddress ?: "") ?: return

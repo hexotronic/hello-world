@@ -14,10 +14,12 @@ contextBridge.exposeInMainWorld('flux', {
     me: call('lan:me'), regenerateCode: call('lan:regenerateCode'), devices: call('lan:devices'), addManual: call('lan:addManual'),
     pair: call('lan:pair'), forget: call('lan:forget'), removeClient: call('lan:removeClient'), library: call('lan:library'),
     mediaUrl: call('lan:mediaUrl'), status: call('lan:status'), control: call('lan:control'), cast: call('lan:cast'),
+    check: call('lan:check'),
     replyStatus: (id, st) => ipcRenderer.send('lan:status-reply', id, st)
   },
   upscalers: { list: call('upscalers:list'), read: call('upscalers:read'), remove: call('upscalers:delete'), import: call('upscalers:import'), download: call('upscalers:download') },
   openExternal: call('shell:open'),
+  firewall: { status: call('firewall:status'), allow: call('firewall:allow') },
   mirror: {
     start: call('mirror:start'), invite: call('mirror:invite'), stop: call('mirror:stop'),
     config: (cfg) => ipcRenderer.send('mirror:config', cfg),
@@ -25,7 +27,7 @@ contextBridge.exposeInMainWorld('flux', {
     audio: (ts, data) => ipcRenderer.send('mirror:audio', ts, data)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'open-files', 'window:fullscreen'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'open-files', 'window:fullscreen'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

@@ -172,3 +172,40 @@ test('Gerätesuche: Abfrage, Antwort, Ablauf', async () => {
   } finally { a.stop(); b.stop(); }
   assert.match(addressFor('127.0.0.1'), /^\d+\.\d+\.\d+\.\d+$/);
 });
+
+test('Gegenseitiges Koppeln und Erreichbarkeits-Prüfung', async () => {
+  const mk = async (name) => {
+    const store = new PairingStore(null);
+    const srv = new FluxServer({ store, library: null, port: 0, host: '127.0.0.1', info: () => ({ name, platform: 'windows', version: '1.8.1' }) });
+    await srv.start();
+    return { store, srv, peer: { host: '127.0.0.1', port: srv.port } };
+  };
+  const pc = await mk('PC');
+  const phone = await mk('Handy');
+  try {
+    // PC koppelt sich mit dem Handy und gibt ihm gleich ein Token für sich selbst mit
+    const back = { token: pc.store.addClient(phone.store.deviceId, 'Handy', 'android'), port: pc.srv.port };
+    const r = await client.pair(phone.peer, phone.store.code, { id: pc.store.deviceId, name: 'PC', platform: 'windows' }, back);
+    assert.equal(r.name, 'Handy');
+    const stored = phone.store.peer(pc.store.deviceId);
+    assert.ok(stored, 'Handy kennt den PC jetzt als gekoppelt');
+    assert.equal(stored.token, back.token);
+    assert.equal(stored.port, pc.srv.port);
+    assert.equal(stored.host, '127.0.0.1');
+    // Handy kann den PC mit diesem Token benutzen
+    const st = await client.status({ host: stored.host, port: stored.port, token: stored.token });
+    assert.equal(st.state, 'idle');
+    // Erreichbarkeit: PC bittet das Handy, /api/info des PCs abzurufen
+    const phoneAsPeer = { ...phone.peer, token: r.token };
+    assert.deepEqual(await client.probe(phoneAsPeer, `http://127.0.0.1:${pc.srv.port}/api/info`), { ok: true });
+    const dead = await client.probe(phoneAsPeer, 'http://127.0.0.1:9/api/info');
+    assert.equal(dead.ok, false);
+    await assert.rejects(client.probe(phoneAsPeer, 'http://127.0.0.1:1/etc/passwd'), /Ungültige Adresse/);
+    await assert.rejects(client.probe({ ...phone.peer, token: 'falsch' }, `http://127.0.0.1:${pc.srv.port}/api/info`));
+    // ungültiges back-Token wird ignoriert
+    const p2 = await mk('X');
+    await client.pair(p2.peer, p2.store.code, { id: 'zz', name: 'Z', platform: '' }, { token: 'kein hex!', port: 5 });
+    assert.equal(p2.store.peer('zz'), null);
+    p2.srv.stop();
+  } finally { pc.srv.stop(); phone.srv.stop(); }
+});

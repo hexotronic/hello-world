@@ -93,6 +93,17 @@ class FluxServer(
                 pair(req, res)
                 return
             }
+            p.startsWith("/mirror/") && p.endsWith("/key") && req.method == "POST" -> {
+                // Empfänger hat Bilder verworfen und braucht ein neues Schlüsselbild (Schlüssel = Berechtigung)
+                val hub = mirrors[p.removePrefix("/mirror/").removeSuffix("/key")]
+                if (hub == null) {
+                    error(res, 404, "Spiegelung beendet.")
+                } else {
+                    hub.requestKey()
+                    res.json(200, JSONObject().put("ok", true).toString())
+                }
+                return
+            }
             p.startsWith("/mirror/") && req.method == "GET" -> {
                 val hub = mirrors[p.removePrefix("/mirror/")]
                 if (hub == null) {
@@ -140,6 +151,15 @@ class FluxServer(
                 val ok = callbacks.onCast(url, b.optString("title", ""), b.optLong("position", 0L), client)
                 res.json(if (ok) 200 else 503, JSONObject().put("ok", ok).toString())
             }
+            p == "/api/probe" && req.method == "POST" -> {
+                // Erreichbarkeit prüfen: dieses Gerät ruft /api/info der Gegenstelle ab
+                val url = body(req).optString("url", "")
+                if (!Regex("^http://[^/\\s]+/api/info$").matches(url)) {
+                    error(res, 400, "Ungültige Adresse.")
+                    return
+                }
+                res.json(200, probe(url).toString())
+            }
             p == "/api/mirror" && req.method == "POST" -> {
                 val b = body(req)
                 val url = b.optString("url", "")
@@ -185,9 +205,28 @@ class FluxServer(
         fails.remove(req.remote)
         val id = b.optString("id", "")
         val token = store.addClient(id, b.optString("name", "Gerät"), b.optString("platform", ""))
+        // gegenseitig koppeln: der Anfragende schickt ein Token für sich selbst mit
+        b.optJSONObject("back")?.let { back ->
+            val t = back.optString("token", "")
+            val port = back.optInt("port", 0)
+            if (id.isNotEmpty() && Regex("^[0-9a-fA-F]{16,128}$").matches(t) && port in 1..65535) {
+                store.setPeer(PairingStore.Paired(id, b.optString("name", "Gerät").take(80), b.optString("platform", ""), t, req.remote, port))
+            }
+        }
         store.clientForToken(token)?.let { callbacks.onPaired(it) }
         val i = info()
         res.json(200, JSONObject().put("token", token).put("id", store.deviceId).put("name", i.name).put("platform", i.platform).toString())
+    }
+
+    private fun probe(url: String): JSONObject = try {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 3000
+        c.readTimeout = 3000
+        val ok = c.responseCode == 200 && JSONObject(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }).optInt("flux") == LanProtocol.VERSION
+        c.disconnect()
+        JSONObject().put("ok", ok)
+    } catch (e: Exception) {
+        JSONObject().put("ok", false).put("error", e.javaClass.simpleName)
     }
 
     private fun body(req: HttpRequest): JSONObject = try {

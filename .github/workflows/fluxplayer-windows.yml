@@ -25,7 +25,7 @@ jobs:
         run: npm ci
 
       - name: Tests (Netzwerk, Shader-Gleichheit)
-        run: node --test test/lan.test.js test/mirror.test.js test/mpvhook.test.js
+        run: node --test test/lan.test.js test/mirror.test.js test/firewall.test.js test/mpvhook.test.js
 
       - name: Windows-Paket bauen
         run: node build/package-win.js

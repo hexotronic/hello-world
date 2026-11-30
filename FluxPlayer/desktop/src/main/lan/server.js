@@ -133,9 +133,21 @@ class FluxServer extends EventEmitter {
       }
       this.fails.delete(ip);
       const token = this.o.store.addClient(body.id, body.name, body.platform);
-      this.emit('paired', { id: body.id, name: body.name, platform: body.platform, ip });
+      // gegenseitig koppeln: der Anfragende schickt ein Token für sich selbst mit
+      const back = body.back;
+      if (back && typeof back.token === 'string' && /^[0-9a-f]{16,128}$/i.test(back.token) && Number(back.port) > 0 && Number(back.port) < 65536 && body.id) {
+        this.o.store.setPeer(String(body.id), { name: String(body.name || 'Gerät').slice(0, 80), platform: String(body.platform || ''), token: back.token, host: ip, port: Number(back.port) });
+      }
+      this.emit('paired', { id: body.id, name: body.name, platform: body.platform, ip, mutual: !!back });
       const i = this.o.info();
       return this._json(res, 200, { token, id: this.o.store.deviceId, name: i.name, platform: i.platform });
+    }
+    if (p.startsWith('/mirror/') && p.endsWith('/key') && req.method === 'POST') {
+      // Empfänger hat Bilder verworfen und braucht ein neues Schlüsselbild (Schlüssel = Berechtigung)
+      const hub = this.mirrors.get(p.slice(8, -4));
+      if (!hub) return this._json(res, 404, { error: 'Spiegelung beendet.' });
+      hub.requestKey();
+      return this._json(res, 200, { ok: true });
     }
     if (p.startsWith('/mirror/') && req.method === 'GET') {
       const hub = this.mirrors.get(p.slice(8));
@@ -166,6 +178,12 @@ class FluxServer extends EventEmitter {
       if (!body.url || !/^(https?|rtsps?|rtmps?):\/\//i.test(body.url)) return this._json(res, 400, { error: 'Ungültige Adresse.' });
       const ok = this.o.onCast ? await this.o.onCast({ url: String(body.url), title: String(body.title || ''), position: Number(body.position) || 0 }, client) : false;
       return this._json(res, ok === false ? 503 : 200, { ok: ok !== false });
+    }
+    if (p === '/api/probe' && req.method === 'POST') {
+      // Erreichbarkeit prüfen: Dieses Gerät ruft /api/info der Gegenstelle ab (z. B. blockiert die Windows-Firewall?)
+      const body = await this._body(req);
+      if (!/^http:\/\/[^/\s]+\/api\/info$/.test(String(body.url || ''))) return this._json(res, 400, { error: 'Ungültige Adresse.' });
+      return this._json(res, 200, await probeUrl(body.url));
     }
     if (p === '/api/mirror' && req.method === 'POST') {
       const body = await this._body(req);
@@ -252,4 +270,19 @@ class FluxServer extends EventEmitter {
   }
 }
 
-module.exports = { FluxServer };
+/** Ruft eine FluxLink-Info-Adresse ab (max. 3 s). */
+function probeUrl(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 3000 }, (r) => {
+      const chunks = [];
+      r.on('data', (c) => chunks.push(c));
+      r.on('end', () => {
+        try { resolve({ ok: r.statusCode === 200 && JSON.parse(Buffer.concat(chunks).toString('utf8')).flux === PROTOCOL }); } catch (_) { resolve({ ok: false, error: 'Keine FluxLink-Antwort' }); }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('Zeitüberschreitung')));
+    req.on('error', (e) => resolve({ ok: false, error: e.code || e.message }));
+  });
+}
+
+module.exports = { FluxServer, probeUrl };

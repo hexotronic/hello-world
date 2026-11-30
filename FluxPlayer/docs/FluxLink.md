@@ -22,7 +22,8 @@ Alle Antworten haben `Access-Control-Allow-Origin: *`. JSON in UTF-8.
 | Methode | Pfad | Zugriff | Zweck |
 |---|---|---|---|
 | GET | `/api/info` | offen | `{flux, id, name, platform, version, features}` |
-| POST | `/api/pair` | Code | `{code, id, name}` → `{token, id, name, platform}`; falscher Code → 403, nach 5 Fehlversuchen 30 s Sperre (429) |
+| POST | `/api/pair` | Code | `{code, id, name, platform, back?: {token, port}}` → `{token, id, name, platform}`; mit `back` ist die Kopplung gegenseitig; falscher Code → 403, nach 5 Fehlversuchen 30 s Sperre (429) |
+| POST | `/api/probe` | Token | `{url: "http://<ip>:<port>/api/info"}` → `{ok}` – ruft die Adresse ab (erreicht dieses Gerät die Gegenstelle?) |
 | GET | `/api/library` | Token | `{items:[{id, title, size, mime, folder, modified}]}` |
 | GET/HEAD | `/media/<id>` | Token | Datei mit Range-Unterstützung (206) |
 | GET/HEAD | `/cast/<key>` | Schlüssel | einzelne, für eine Übertragung freigegebene Datei (Range) |
@@ -31,6 +32,7 @@ Alle Antworten haben `Access-Control-Allow-Origin: *`. JSON in UTF-8.
 | GET | `/api/status` | Token | `{state: idle\|playing\|paused, title, position, duration, speed}` |
 | POST | `/api/mirror` | Token | `{url, title}` – dieses Gerät zeigt den Live-Stream unter `url` (Bildschirm-Spiegelung) |
 | GET | `/mirror/<key>` | Schlüssel | Live-Stream der Spiegelung (Binärformat, siehe unten) |
+| POST | `/mirror/<key>/key` | Schlüssel | Empfänger braucht ein Schlüsselbild (nach verworfenen Bildern); höchstens alle 300 ms wirksam |
 
 Token: Header `Authorization: Bearer <token>` oder Parameter `?t=<token>` (für Video-Adressen).
 
@@ -64,6 +66,13 @@ Paket: Typ (1 Byte) · Länge (uint32 BE) · Zeitstempel µs (uint64 BE) · Nutz
   'E'  Ende der Spiegelung
 ```
 
+Zeitstempel: Mikrosekunden einer beliebigen, aber für Bild **und** Ton gemeinsamen Uhr des Senders – jeweils
+der Zeitpunkt, zu dem das Bild beim Sender angezeigt bzw. der Ton hörbar wird (Ausgabe-Verzögerung schon
+eingerechnet). Empfänger bilden diese Uhr mit einem Ausgleichspuffer (50–250 ms, wächst bei verspäteten Paketen,
+schrumpft bei ruhigem Netz) auf ihre eigene ab und geben Bild und Ton zu diesen Zeiten aus.
+
 Neue Empfänger bekommen zuerst die letzte Konfiguration und ab dem nächsten Schlüsselbild Videodaten.
+Schlüsselbilder kommen regulär alle 10 s und zusätzlich auf Anfrage (neuer Empfänger, `/mirror/<key>/key`).
 Kommt ein Empfänger nicht hinterher, verwirft der Sender Videobilder bis zum nächsten Schlüsselbild
-(geringe Verzögerung statt wachsendem Rückstand).
+(geringe Verzögerung statt wachsendem Rückstand) und senkt die Bitrate; bei ruhiger Leitung steigt sie langsam
+wieder.

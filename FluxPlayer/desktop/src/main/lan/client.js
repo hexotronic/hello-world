@@ -42,8 +42,15 @@ function expectOk(r) {
 
 const client = {
   async info(host, port) { return expectOk(await request('GET', host, port, '/api/info', { timeout: 3000 })); },
-  async pair(peer, code, me) {
-    return expectOk(await request('POST', peer.host, peer.port, '/api/pair', { body: { code, id: me.id, name: me.name, platform: me.platform } }));
+  /** back = {token, port}: Token, mit dem die Gegenstelle uns erreicht (gegenseitiges Koppeln). */
+  async pair(peer, code, me, back) {
+    return expectOk(await request('POST', peer.host, peer.port, '/api/pair', { body: { code, id: me.id, name: me.name, platform: me.platform, ...(back ? { back } : {}) } }));
+  },
+  /** Bittet die Gegenstelle, url (unser /api/info) abzurufen: {ok, error}; null = Gegenstelle kennt das nicht (ältere Version). */
+  async probe(peer, url) {
+    const r = await request('POST', peer.host, peer.port, '/api/probe', { token: peer.token, body: { url }, timeout: 6000 });
+    if (r.status === 404) return null;
+    return expectOk(r);
   },
   async library(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/library', { token: peer.token, timeout: 15000 })).items || []; },
   async status(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/status', { token: peer.token, timeout: 3000 })); },

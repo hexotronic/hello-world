@@ -37,6 +37,16 @@ let hideTimer = null;
 let downloads = {};
 let catalogMsg = null;
 const zoom = { s: 1, x: 0, y: 0 };
+let isWin = false;
+let fwStatus = null; // Windows-Firewall: {state: ok|blocked|unknown, reason}
+
+async function refreshFirewall() {
+  if (!isWin) return null;
+  try { fwStatus = await flux.firewall.status(); } catch (_) { fwStatus = { state: 'unknown' }; }
+  renderStart();
+  if (panel === 'network') renderPanel();
+  return fwStatus;
+}
 
 // ------------------------------------------------------------------ Start
 (async function init() {
@@ -60,7 +70,9 @@ const zoom = { s: 1, x: 0, y: 0 };
   devices = await flux.lan.devices();
   renderStart();
   const info = await flux.app.info();
+  isWin = info.platform === 'win32';
   if (info.pending && info.pending.length) openPaths(info.pending);
+  if (S.lanEnabled) refreshFirewall();
   showControls();
 })();
 
@@ -571,14 +583,35 @@ async function onAction(e) {
       case 'lan-pair': {
         const code = ($('#pair-code') || {}).value || '';
         panelState.msg = null;
-        await flux.lan.pair(d.id, code.replace(/\D/g, ''));
+        const pr = await flux.lan.pair(d.id, code.replace(/\D/g, ''));
         panelState.pairing = null;
-        panelState.msg = '✓ Gekoppelt';
+        panelState.msg = pr && pr.reachable === false
+          ? '✗ Gekoppelt – aber das Gerät erreicht diesen PC nicht (Windows-Firewall). Unten „Windows-Firewall freigeben“ klicken.'
+          : pr && pr.reachable ? '✓ Gekoppelt – Verbindung in beide Richtungen in Ordnung' : '✓ Gekoppelt';
+        if (pr && pr.reachable === false) refreshFirewall();
         devices = await flux.lan.devices();
         renderPanel();
         break;
       }
       case 'lan-forget': await flux.lan.forget(d.id); devices = await flux.lan.devices(); renderPanel(); break;
+      case 'lan-check': {
+        const r = await flux.lan.check(d.id);
+        devices = await flux.lan.devices();
+        panelState.msg = !r ? 'Das Gerät hat eine ältere FluxPlayer-Version – bitte aktualisieren.'
+          : r.ok ? '✓ ' + devName(d.id) + ' erreicht diesen PC' : '✗ ' + devName(d.id) + ' erreicht diesen PC nicht (' + (r.error || 'blockiert') + ')';
+        renderPanel();
+        break;
+      }
+      case 'fw-allow': {
+        panelState.msg = 'Windows fragt gleich nach Administratorrechten …';
+        renderPanel();
+        const r = await flux.firewall.allow();
+        panelState.msg = r.ok ? '✓ Windows-Firewall: FluxPlayer ist jetzt in allen Netzwerken freigegeben' : '✗ ' + (r.reason || 'Nicht freigegeben');
+        await refreshFirewall();
+        devices = await flux.lan.devices();
+        renderPanel();
+        break;
+      }
       case 'lan-browse': panelState.browse = d.id; panelState.items = null; openPanel('network', { keep: true }); loadLibrary(d.id); break;
       case 'lan-back': panelState.browse = null; renderPanel(); break;
       case 'lan-play': playRemote(d.dev, d.item); break;
@@ -747,11 +780,13 @@ async function endRemote(takeBack) {
 function renderStart() {
   const rec = (S.recent || []).map((r, i) => `<div class="row" data-act="recent" data-i="${i}"><span>${r.kind === 'file' ? '🎞' : '🔗'}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="meta">${esc(r.src)}</div></div></div>`).join('');
   $('#recent').innerHTML = rec ? `<div class="list-title">Zuletzt geöffnet</div>${rec}` : '';
+  const fwWarn = isWin && S.lanEnabled && fwStatus && fwStatus.state === 'blocked'
+    ? `<div class="remote" style="margin-top:14px"><b style="color:var(--error)">Handy erreicht diesen PC nicht</b><div class="desc">${esc(fwStatus.reason || '')} Ohne Freigabe kann sich das Handy nicht koppeln und keine Live-Bilder/Videos von hier abholen.</div><button class="btn small primary" data-act="fw-allow">Windows-Firewall freigeben</button></div>` : '';
   const online = devices.filter((d) => d.online);
-  $('#start-devices').innerHTML = online.length ? `<div class="list-title">Geräte im Netzwerk</div>` + online.map((d) => `
+  $('#start-devices').innerHTML = fwWarn + (online.length ? `<div class="list-title">Geräte im Netzwerk</div>` + online.map((d) => `
     <div class="row" ${d.paired ? `data-act="lan-browse" data-id="${esc(d.id)}"` : `data-act="panel" data-panel="network" data-pair="${esc(d.id)}"`}>
       <span class="dot on"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : esc(d.platform)} · ${d.paired ? 'gekoppelt – Videos ansehen' : 'Klicken zum Koppeln'}</div></div>
-    </div>`).join('') : '';
+    </div>`).join('') : '');
 }
 
 // ------------------------------------------------------------------ Panels
@@ -897,6 +932,11 @@ async function networkHtml() {
   if (!S.lanEnabled) return h;
   h += `<div class="sec">Kopplungscode dieses PCs</div><div style="display:flex;align-items:center;gap:10px"><div class="code">${esc(me.code.slice(0, 3))} ${esc(me.code.slice(3))}</div><button class="btn small" data-act="lan-code">Neuer Code</button></div>`;
   h += `<div class="desc">Auf dem Handy in FluxPlayer → Geräte diesen PC antippen und den Code eingeben.${me.addresses.length ? ` Adresse für „Per IP hinzufügen“: <b>${me.addresses.map(esc).join(', ')}</b>${me.port && me.port !== 47821 ? ':' + me.port : ''}` : ''}</div>`;
+  if (me.vpn && me.vpn.length) {
+    h += `<div class="sec">VPN aktiv</div><div class="remote"><div style="color:var(--error)">VPN erkannt: ${me.vpn.map(esc).join(', ')}</div>` +
+      `<div class="desc">VPNs wie NordVPN sperren oft das lokale Netz – dann findet das Handy den PC nicht oder kann nichts abholen. Lokal streamen geht trotzdem: In NordVPN die Einstellung <b>„Unsichtbar im LAN“ ausschalten</b> bzw. <b>„LAN-Erkennung“ erlauben</b> (Name je nach Version), oder FluxPlayer im <b>Split-Tunneling</b> vom VPN ausnehmen. Läuft NordVPN auf dem Handy, dort ebenso. Alternative: NordVPN <b>Meshnet</b> auf beiden Geräten – dann am Handy den PC über seine Meshnet-IP „Per IP hinzufügen“ (geht sogar unterwegs).</div></div>`;
+  }
+  h += firewallHtml();
   h += `<div class="sec">Gerätename</div><input id="dev-name" class="field" style="width:100%" value="${esc(me.name)}">`;
   h += `<div class="sec">Freigegebene Ordner</div><div class="desc">Diese Ordner sehen gekoppelte Geräte (z. B. dein Handy) und können sie streamen.</div>`;
   for (const f of S.sharedFolders || []) h += `<div class="row"><span>📁</span><div class="grow name">${esc(f)}</div><button class="icon" data-act="folder-remove" data-path="${esc(f)}" title="Entfernen">✕</button></div>`;
@@ -904,7 +944,9 @@ async function networkHtml() {
   h += `<div class="sec">Geräte im Netzwerk</div>`;
   if (!devices.length) h += `<div class="desc">Noch keine Geräte gefunden. Öffne FluxPlayer auf dem Handy (Tab „Geräte“) im selben WLAN. Klappt die automatische Suche nicht (Windows-Firewall: „Private Netzwerke“ erlauben), unten die IP des Handys eingeben.</div>`;
   for (const d of devices) {
-    h += `<div class="row" style="cursor:default"><span class="dot ${d.online ? 'on' : ''}"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : d.platform === 'windows' ? 'Windows' : esc(d.platform)} · ${d.online ? 'online' : 'offline'} · ${d.paired ? 'gekoppelt' : 'nicht gekoppelt'}</div></div>` +
+    const reachTxt = d.paired && d.online ? (d.reachable === false ? ' · <span style="color:var(--error)">erreicht diesen PC nicht (Firewall)</span>' : d.reachable ? ' · beide Richtungen ✓' : '') : '';
+    h += `<div class="row" style="cursor:default"><span class="dot ${d.online ? 'on' : ''}"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : d.platform === 'windows' ? 'Windows' : esc(d.platform)} · ${d.online ? 'online' : 'offline'} · ${d.paired ? 'gekoppelt' : 'nicht gekoppelt'}${reachTxt}</div></div>` +
+      (d.paired && d.online ? `<button class="btn small" data-act="lan-check" data-id="${esc(d.id)}" title="Prüfen, ob das Gerät diesen PC erreicht">Prüfen</button>` : '') +
       (d.paired ? `<button class="btn small" data-act="lan-browse" data-id="${esc(d.id)}" ${d.online ? '' : 'disabled'}>Videos</button><button class="icon" data-act="lan-forget" data-id="${esc(d.id)}" title="Kopplung entfernen">✕</button>`
         : d.online ? `<button class="btn small primary" data-act="lan-pair-start" data-id="${esc(d.id)}">Koppeln</button>` : '') + `</div>`;
     if (panelState.pairing === d.id && !d.paired) {
@@ -917,6 +959,19 @@ async function networkHtml() {
     for (const c of me.clients) h += `<div class="row" style="cursor:default"><span>${c.platform === 'android' ? '📱' : '💻'}</span><div class="grow name">${esc(c.name)}</div><button class="icon" data-act="lan-client-remove" data-id="${esc(c.id)}" title="Zugriff entfernen">✕</button></div>`;
   }
   return h;
+}
+
+function firewallHtml() {
+  if (!isWin) return '';
+  if (!fwStatus) {
+    refreshFirewall();
+    return `<div class="sec">Windows-Firewall</div><div class="desc">Wird geprüft …</div>`;
+  }
+  if (fwStatus.state === 'ok') return `<div class="sec">Windows-Firewall</div><div class="desc">✓ FluxPlayer ist freigegeben – das Handy kann diesen PC erreichen.</div>`;
+  const why = fwStatus.state === 'blocked' ? esc(fwStatus.reason || 'Die Windows-Firewall blockiert FluxPlayer.') : 'Status unbekannt.';
+  return `<div class="sec">Windows-Firewall</div><div class="remote"><div style="color:${fwStatus.state === 'blocked' ? 'var(--error)' : 'var(--muted)'}">${why}</div>` +
+    `<div class="desc">Dann kann sich das Handy nicht mit diesem PC koppeln und kein Live-Bild bzw. keine Videos von hier abholen (der PC erreicht das Handy trotzdem). Ein Klick setzt die passende Regel – Windows fragt einmal nach Administratorrechten.</div>` +
+    `<button class="btn small primary" data-act="fw-allow">Windows-Firewall freigeben</button></div>`;
 }
 
 function libraryHtml(id) {

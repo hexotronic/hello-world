@@ -53,19 +53,32 @@ test('Server: Spiegelstrom an mehrere Empfänger, Start beim Schlüsselbild, /ap
     const b = readStream(srv.port, '/mirror/' + key);
     while (hub.count < 2) await new Promise((r) => setTimeout(r, 10));
     assert.ok(needKey >= 2, 'neue Empfänger fordern ein Schlüsselbild an');
+    // Empfänger fordert nach verworfenen Bildern ein Schlüsselbild an (gedrosselt)
+    const before = needKey;
+    const post = (path) => new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: srv.port, path, method: 'POST' }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      r.on('error', reject);
+      r.end();
+    });
+    assert.equal(await post('/mirror/' + key + '/key'), 200);
+    assert.equal(await post('/mirror/' + key + '/key'), 200);
+    assert.equal(needKey, before + 1, 'zweite Anfrage innerhalb von 300 ms gedrosselt');
+    assert.equal(await post('/mirror/falsch/key'), 404);
     hub.video(1000, false, new Uint8Array([9])); // vor dem Schlüsselbild -> verworfen
     hub.video(2000, true, new Uint8Array([1, 1]));
     hub.video(3000, false, new Uint8Array([2]));
     hub.audio(3000, new Uint8Array([7, 7]));
     await new Promise((r) => setTimeout(r, 50));
-    srv.endMirror(key);
+    hub.end();
     const [ra, rb] = await Promise.all([a, b]);
     for (const r of [ra, rb]) {
       assert.equal(r.status, 200);
       assert.equal(r.type, 'application/x-fluxmirror');
       assert.deepEqual(r.packets.map((p) => p.type + (p.type === 'V' ? p.ts : '')), ['C', 'V2000', 'V3000', 'A', 'E']);
     }
+    srv.endMirror(key);
     assert.equal((await readStream(srv.port, '/mirror/' + key)).status, 404, 'beendet');
+    assert.equal(await post('/mirror/' + key + '/key'), 404);
     // Empfänger bitten, einen Strom zu zeigen
     const { token } = await client.pair({ host: '127.0.0.1', port: srv.port }, store.code, { id: 'x', name: 'Handy' });
     await client.mirror({ host: '127.0.0.1', port: srv.port, token }, { url: 'http://10.0.0.5:47821/mirror/abc', title: 'Live' });
@@ -95,4 +108,41 @@ test('Verteiler: langsamer Empfänger wird bis zum nächsten Schlüsselbild übe
   assert.equal(written.length, n, 'Zwischenbilder weiter verworfen');
   hub.video(4, true, new Uint8Array(10));
   assert.equal(written.length, n + 1, 'ab Schlüsselbild wieder dabei');
+});
+
+test('Gleichmäßiger Sendetakt, Ausgleichspuffer, Bitraten-Regler', () => {
+  assert.equal(P.mirrorStride(60), 1);
+  assert.equal(P.mirrorStride(120), 2);
+  assert.equal(P.mirrorStride(144), 3); // 48 fps statt 2/3-Wechsel
+  assert.equal(P.mirrorStride(165), 3);
+  assert.equal(P.mirrorStride(90), 2);
+  assert.equal(P.mirrorStride(0), 1);
+
+  // Pakete alle 16,7 ms mit WLAN-Schwankung ±20 ms: alle Bilder werden gleichmäßig (Abstand 16,7 ms) angezeigt
+  const clock = new P.PlayoutClock({ start: 80 });
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const due = [];
+  let late = 0;
+  for (let i = 0; i < 600; i++) {
+    const ts = 1_000_000 + i * 16_667; // µs beim Sender
+    const arrival = 5000 + i * 16.667 + rnd() * 40; // ms beim Empfänger
+    const d = clock.arrive(ts, arrival);
+    if (d < arrival) late++;
+    due.push(d);
+  }
+  const gaps = due.slice(1).map((d, i) => d - due[i]);
+  const steady = gaps.slice(50).filter((g) => Math.abs(g - 16.667) > 0.01).length;
+  assert.ok(steady < 5, 'gleichmäßige Abstände nach der Einschwingphase (Ausreißer: ' + steady + ')');
+  assert.ok(late < 10, 'kaum verspätete Bilder: ' + late);
+  assert.ok(clock.delay >= 50 && clock.delay <= 250);
+
+  // Bitrate: Stau -> runter, ruhige Leitung -> langsam wieder hoch
+  const g = new P.BitrateGovernor(12_000_000);
+  assert.equal(g.update(1_000_000, 10_000), 8_400_000);
+  assert.equal(g.update(1_000_000, 10_500), null, 'nicht zu oft');
+  assert.equal(g.update(1_000_000, 12_000), 5_880_000);
+  let r = null;
+  for (let t = 13_000; t < 40_000 && !r; t += 500) r = g.update(0, t);
+  assert.ok(r > 5_880_000 && r <= 12_000_000);
 });

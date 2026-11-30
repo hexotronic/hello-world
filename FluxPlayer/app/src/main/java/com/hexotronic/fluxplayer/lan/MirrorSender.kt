@@ -35,6 +35,10 @@ class MirrorSender(
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "FluxLink-Spiegel").apply { isDaemon = true } }
     @Volatile var frames = 0
         private set
+    private val maxBitrate: Int
+    private val governor: BitrateGovernor
+    @Volatile var bitrate = 0
+        private set
     val clients: Int get() = hub.count
     var onClients: (Int) -> Unit = {}
 
@@ -46,12 +50,14 @@ class MirrorSender(
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, if (width * height > 1_500_000) 12_000_000 else 8_000_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, 60)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            // große Schlüsselbilder sind Lastspitzen im WLAN: nur alle 10 s (plus auf Anfrage neuer Empfänger)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
             setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
             // bei Standbild trotzdem regelmäßig Bilder ausgeben (spät verbundene Empfänger)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
             if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
         }
+        maxBitrate = format.getInteger(MediaFormat.KEY_BIT_RATE)
         codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -70,13 +76,19 @@ class MirrorSender(
         target = FrameGenRenderer.MirrorTarget(input, width, height, 60)
         renderer.mirrorTarget = target
         sendConfig(MirrorAudio.sampleRate)
-        MirrorAudio.sink = { rate, pcm ->
+        MirrorAudio.sink = { rate, ts, pcm ->
             if (rate != audioRate) sendConfig(rate)
-            hub.audio(System.nanoTime() / 1000, pcm)
+            hub.audio(ts, pcm)
         }
+        governor = BitrateGovernor(maxBitrate)
         Thread({ drain() }, "FluxLink-Encoder").apply { isDaemon = true }.start()
         // Standbild/Pause: weiter zeichnen lassen, damit Empfänger Bilder (und Schlüsselbilder) bekommen
-        timer.scheduleWithFixedDelay({ if (running) requestRender() }, 0, 500, TimeUnit.MILLISECONDS)
+        timer.scheduleWithFixedDelay({
+            if (running) {
+                requestRender()
+                adaptBitrate()
+            }
+        }, 0, 500, TimeUnit.MILLISECONDS)
     }
 
     private fun sendConfig(rate: Int) {
@@ -87,6 +99,16 @@ class MirrorSender(
                 .put("audio", JSONObject().put("rate", rate).put("channels", 2).put("format", "s16le"))
                 .put("title", title)
         )
+    }
+
+    /** Stau beim Empfänger: Bitrate senken statt Bilder zu verwerfen; bei ruhiger Leitung wieder anheben. */
+    private fun adaptBitrate() {
+        val rate = governor.update(hub.backlog(), android.os.SystemClock.elapsedRealtime()) ?: return
+        try {
+            codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, rate) })
+            bitrate = rate
+        } catch (_: Exception) {
+        }
     }
 
     private fun requestKeyFrame() {

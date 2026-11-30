@@ -215,10 +215,26 @@ class FluxRenderersFactory(context: Context) : NextRenderersFactory(context) {
             override fun getMediaDuration(playoutDuration: Long) = inner.getMediaDuration(playoutDuration)
             override fun getSkippedOutputFrameCount() = inner.skippedOutputFrameCount
         }
-        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+        val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
             .setAudioProcessorChain(chain)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()
+        // misst die Ausgabe-Verzögerung, damit Bild und Ton beim Spiegeln synchron beim Empfänger ankommen
+        val latency = com.hexotronic.fluxplayer.lan.MirrorAudio.latency
+        return object : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+            override fun getCurrentPositionUs(sourceEnded: Boolean): Long =
+                super.getCurrentPositionUs(sourceEnded).also { latency.position(it, System.nanoTime() / 1000) }
+
+            override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+                if (com.hexotronic.fluxplayer.lan.MirrorAudio.sink != null) latency.input(presentationTimeUs, System.nanoTime() / 1000, playbackParameters.speed)
+                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            }
+
+            override fun flush() {
+                latency.reset()
+                super.flush()
+            }
+        }
     }
 }

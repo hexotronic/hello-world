@@ -41,6 +41,7 @@ test('FluxPlayer-App Ende-zu-Ende', { timeout: 240000 }, async (t) => {
     // Video öffnen (wie „Öffnen mit“ / Ziehen ins Fenster)
     await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0].webContents.send('open-files', [file]), path.join(media, 'Kamerafahrt.webm'));
     await page.waitForFunction(() => !document.querySelector('#video').paused && document.querySelector('#video').currentTime > 0.8, null, { timeout: 30000 });
+    await page.evaluate(() => { document.querySelector('#video').loop = true; }); // 3-s-Testvideo
     await page.waitForFunction(() => R.stats.generatedPct > 0, null, { timeout: 15000 }).catch(() => {});
     const st = await page.evaluate(() => ({ stats: R.stats, title: document.querySelector('#title').textContent, src: document.querySelector('#video').src, info: R.upscaleInfo }));
     console.log('Wiedergabe', st);

@@ -116,9 +116,12 @@ Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
   mit Frame-Generierung, Upscaler und Zoom – wird live als H.264 (Hardware-Encoder; bis 1080p, 60 fps)
   mit Ton übertragen. Android zeichnet dafür jedes angezeigte Bild zusätzlich direkt in die Eingabefläche des
   Video-Encoders (gleicher GPU-Kontext) und greift den Ton nach der Tempo-Anpassung ab; Windows kodiert per
-  WebCodecs. Empfänger zeigen Bilder sofort an (geringe Verzögerung); kommt ein Empfänger nicht hinterher,
-  springt er zum nächsten Schlüsselbild statt Rückstand aufzubauen. Start: Player → „An Gerät senden“ →
-  „Bildschirm live spiegeln“
+  WebCodecs. Für **flüssige Übertragung**: gleichmäßiger Sendetakt (bei 120/144 Hz jedes 2./3. Bild statt
+  wechselnder Abstände), Schlüsselbilder nur alle 10 s bzw. auf Anfrage, Bitrate passt sich bei Stau automatisch
+  an, Empfänger gleichen WLAN-Schwankungen mit einem selbstregelnden Puffer (50–250 ms) aus und zeigen jedes
+  Bild zu seiner Zeit; Ton läuft über dieselbe Uhr (lippensynchron). Während der Spiegelung ist das
+  WLAN-Energiesparen des Handys aus. Kommt ein Empfänger nicht hinterher, springt er zum nächsten Schlüsselbild
+  und fordert sofort eines an. Start: Player → „An Gerät senden“ → „Bildschirm live spiegeln“
 
 **FluxPlayer für Windows** (`desktop/`, Electron + WebGL2)
 - Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),
@@ -182,6 +185,12 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - Windows: Formatunterstützung wie Chromium (H.264, VP9, AV1, HEVC mit Hardware; MKV meist, AC3/DTS-Ton nicht);
   langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Für exotische Formate das Video ans Handy senden.
 - FluxLink braucht beide Geräte im selben Netz; Gast-WLANs mit „Client-Isolation“ blockieren die Verbindung.
+- Erreicht das Handy den PC nicht (Koppeln vom Handy scheitert, Live-Bild „nicht erreichbar“), blockiert fast immer
+  die **Windows-Firewall** (WLAN als „Öffentliches Netzwerk“ eingestuft) oder ein **VPN**. Der PC zeigt das im
+  Netzwerk-Panel an: „Windows-Firewall freigeben“ setzt die Regel (eine Windows-Abfrage). Bei **NordVPN** u. ä.
+  „Unsichtbar im LAN“ ausschalten bzw. „LAN-Erkennung“ erlauben oder FluxPlayer im Split-Tunneling ausnehmen;
+  alternativ NordVPN Meshnet und das Gerät per Meshnet-IP hinzufügen. Vor dem Spiegeln/Senden prüft FluxPlayer
+  die Erreichbarkeit in beide Richtungen; Koppeln von einer Seite koppelt beide Seiten.
 - Heruntergeladene Upscaler: Compute-Shader (CuNNy, ArtCNN) und mpv-Shader mit //!PARAM, //!STORAGE oder
   1D/3D-Texturen laufen nicht. Die Katalog-Dateien kommen von den jeweiligen Projekten (eigene Lizenzen:
   MIT, LGPL-3.0, GPL-3.0) und werden nicht mit der App ausgeliefert.

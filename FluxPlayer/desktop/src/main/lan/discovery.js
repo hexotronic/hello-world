@@ -126,4 +126,12 @@ class Discovery extends EventEmitter {
   }
 }
 
-module.exports = { Discovery, broadcastAddresses, localAddresses, addressFor };
+/** Aktive VPN-Adapter (NordVPN „NordLynx“, OpenVPN/TAP, WireGuard …) – stören oft das lokale Netz. */
+function vpnAdapters(ifaces = os.networkInterfaces()) {
+  const re = /nordlynx|nordvpn|openvpn|wireguard|wintun|tap-?windows|^tap|^tun|proton|mullvad|expressvpn|surfshark|cyberghost|windscribe|vpn/i;
+  return Object.entries(ifaces)
+    .filter(([name, list]) => re.test(name) && (list || []).some((a) => a.family === 'IPv4' && !a.internal))
+    .map(([name]) => name);
+}
+
+module.exports = { Discovery, broadcastAddresses, localAddresses, addressFor, vpnAdapters };

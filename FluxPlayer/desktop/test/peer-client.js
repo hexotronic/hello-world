@@ -21,7 +21,7 @@ function get(port, p, headers = {}) {
   const info = await client.info('127.0.0.1', port);
   out.info = info;
   try { await client.pair({ host: '127.0.0.1', port }, '000000', { id: 'pc', name: 'Node-PC' }); out.wrongCode = 'accepted'; } catch (e) { out.wrongCode = e.message; }
-  const paired = await client.pair({ host: '127.0.0.1', port }, code, { id: 'pc-1', name: 'Node-PC', platform: 'windows' });
+  const paired = await client.pair({ host: '127.0.0.1', port }, code, { id: 'pc-1', name: 'Node-PC', platform: 'windows' }, { token: 'abcdef0123456789abcdef0123456789', port: 47999 });
   const peer = { host: '127.0.0.1', port, token: paired.token };
   out.pairedName = paired.name;
   out.items = await client.library(peer);
@@ -37,5 +37,7 @@ function get(port, p, headers = {}) {
   await client.cast(peer, { url: 'http://10.0.0.2:47821/cast/abc', title: 'Vom PC', position: 1234 });
   await client.control(peer, { action: 'pause' });
   out.status = await client.status(peer);
+  out.probeOk = await client.probe(peer, `http://127.0.0.1:${port}/api/info`);
+  out.probeDead = await client.probe(peer, 'http://127.0.0.1:9/api/info');
   console.log(JSON.stringify(out));
 })().catch((e) => { console.log(JSON.stringify({ error: e.message })); process.exit(1); });

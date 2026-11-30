@@ -16,7 +16,8 @@ class MirrorTap extends AudioWorkletProcessor {
         this.buf[this.n * 2] = l[i];
         this.buf[this.n * 2 + 1] = r[i];
         if (++this.n === this.frames) {
-          this.port.postMessage(this.buf.slice(0));
+          // t = Kontextzeit des ersten Samples (für den Zeitstempel: wann ist dieser Ton hörbar?)
+          this.port.postMessage({ pcm: this.buf.slice(0), t: currentTime + (i + 1 - this.frames) / sampleRate });
           this.n = 0;
         }
       }

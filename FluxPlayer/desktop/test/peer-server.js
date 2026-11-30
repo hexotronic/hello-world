@@ -40,7 +40,7 @@ const { Discovery } = require('../src/main/lan/discovery');
   console.log(JSON.stringify({ port: server.port, code: store.code, id: store.deviceId, fileSize: data.length, itemId: idFor(file), shareKey }));
   const rl = readline.createInterface({ input: process.stdin });
   rl.on('line', (l) => {
-    if (l.trim() === 'dump') console.log(JSON.stringify({ casts, controls, peers: disc ? disc.list() : [] }));
+    if (l.trim() === 'dump') console.log(JSON.stringify({ casts, controls, peers: disc ? disc.list() : [], paired: store.peers() }));
   });
   rl.on('close', () => { server.stop(); if (disc) disc.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0); });
 })();

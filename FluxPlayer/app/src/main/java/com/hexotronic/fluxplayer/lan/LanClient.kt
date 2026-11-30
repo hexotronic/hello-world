@@ -20,8 +20,21 @@ object LanClient {
     fun info(host: String, port: Int): JSONObject = request("GET", Target(host, port), "/api/info", null, 3000)
 
     /** Koppelt mit dem Code der Gegenstelle; liefert {token, id, name, platform}. */
-    fun pair(target: Target, code: String, me: Me): JSONObject =
-        request("POST", target, "/api/pair", JSONObject().put("code", code).put("id", me.id).put("name", me.name).put("platform", me.platform))
+    /** [back] = (Token, Port), mit dem die Gegenstelle uns erreicht (gegenseitiges Koppeln). */
+    fun pair(target: Target, code: String, me: Me, back: Pair<String, Int>? = null): JSONObject =
+        request(
+            "POST", target, "/api/pair",
+            JSONObject().put("code", code).put("id", me.id).put("name", me.name).put("platform", me.platform).apply {
+                if (back != null) put("back", JSONObject().put("token", back.first).put("port", back.second))
+            }
+        )
+
+    /** Bittet die Gegenstelle, [url] (unser /api/info) abzurufen; null = ältere Version ohne Prüfung. */
+    fun probe(target: Target, url: String): Boolean? = try {
+        request("POST", target, "/api/probe", JSONObject().put("url", url), 6000).optBoolean("ok", false)
+    } catch (e: LanException) {
+        if (e.status == 404) null else throw e
+    }
 
     fun library(target: Target): List<LanItem> {
         val arr = request("GET", target, "/api/library", null, 15000).optJSONArray("items") ?: return emptyList()

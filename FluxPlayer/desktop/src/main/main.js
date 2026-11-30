@@ -7,10 +7,11 @@ const path = require('path');
 const { Settings } = require('./settings');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
-const { Discovery, addressFor, localAddresses } = require('./lan/discovery');
+const { Discovery, addressFor, localAddresses, vpnAdapters } = require('./lan/discovery');
 const { FolderLibrary } = require('./lan/library');
 const { client } = require('./lan/client');
 const MpvHook = require('../renderer/player/mpvhook');
+const firewall = require('./firewall');
 
 const VERSION = require('../../package.json').version;
 // eigener Datenordner (Tests, portable Nutzung)
@@ -63,7 +64,11 @@ async function startLan() {
       win.webContents.send('lan:status-request', id);
     })
   });
-  server.on('paired', (c) => { if (win) win.webContents.send('lan:paired', c); });
+  server.on('paired', (c) => {
+    if (win) win.webContents.send('lan:paired', c);
+    sendDevices();
+    if (c.mutual && c.id) setTimeout(() => checkReach(String(c.id)).catch(() => {}), 300);
+  });
   try {
     await server.start();
   } catch (e) {
@@ -92,13 +97,38 @@ function devices() {
   for (const p of found) {
     const known = store.peer(p.id);
     if (known && (known.host !== p.host || known.port !== p.port)) store.setPeer(p.id, { host: p.host, port: p.port });
-    out.set(p.id, { id: p.id, name: p.name, platform: p.platform, host: p.host, port: p.port, online: true, paired: !!known });
+    const rc = reach.get(p.id);
+    out.set(p.id, { id: p.id, name: p.name, platform: p.platform, host: p.host, port: p.port, online: true, paired: !!known, reachable: rc ? rc.ok : null });
   }
   for (const p of paired) if (!out.has(p.id)) out.set(p.id, { id: p.id, name: p.name, platform: p.platform, host: p.host, port: p.port, online: false, paired: true });
   return [...out.values()].sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
 }
 
 function sendDevices() { if (win) win.webContents.send('lan:devices', devices()); }
+
+// Erreicht das andere Gerät diesen PC? (Windows-Firewall blockiert oft eingehende Verbindungen)
+const reach = new Map(); // Geräte-ID -> {ok, error, at}
+const FIREWALL_HINT = 'Das Gerät erreicht diesen PC nicht – vermutlich blockiert die Windows-Firewall. Im Netzwerk-Panel auf „Windows-Firewall freigeben“ klicken.';
+
+async function checkReach(id) {
+  if (!server) return null;
+  const t = peerTarget(id);
+  const url = `http://${addressFor(t.host)}:${server.port}/api/info`;
+  let r = null;
+  try { r = await client.probe(t, url); } catch (e) { r = e.status === 401 ? null : { ok: false, error: 'Gerät antwortet nicht' }; }
+  if (r) reach.set(id, { ok: !!r.ok, error: r.error || '', at: Date.now() });
+  sendDevices();
+  return r;
+}
+
+/** Vor Spiegeln/Senden lokaler Dateien: das andere Gerät muss diesen PC erreichen. */
+async function requireReach(id) {
+  const r = await checkReach(id);
+  if (r && r.ok === false) {
+    const vpn = vpnAdapters();
+    throw new Error(vpn.length ? `Das Gerät erreicht diesen PC nicht – das VPN (${vpn.join(', ')}) blockiert das lokale Netz. In NordVPN „Unsichtbar im LAN“ ausschalten bzw. „LAN-Erkennung“ erlauben (oder FluxPlayer im Split-Tunneling ausnehmen); sonst „Windows-Firewall freigeben“.` : FIREWALL_HINT);
+  }
+}
 
 function peerTarget(id) {
   const p = store.peer(id);
@@ -226,7 +256,7 @@ handle('files:url', async (file) => {
 // FluxLink
 handle('lan:me', () => ({
   id: store.deviceId, name: deviceName(), code: store.code, port: server ? server.port : 0, running: !!(server && discovery),
-  addresses: localAddresses().map((a) => a.address), clients: store.clients()
+  addresses: localAddresses().map((a) => a.address), clients: store.clients(), vpn: vpnAdapters()
 }));
 handle('lan:regenerateCode', () => store.regenerateCode());
 handle('lan:devices', () => { if (discovery) discovery.announce('query'); return devices(); });
@@ -241,12 +271,24 @@ handle('lan:addManual', async (input) => {
 handle('lan:pair', async (id, code) => {
   const d = devices().find((x) => x.id === id);
   if (!d) throw new Error('Gerät nicht gefunden.');
-  const r = await client.pair(d, code, { id: store.deviceId, name: deviceName(), platform: 'windows' });
-  store.setPeer(r.id || d.id, { name: r.name || d.name, platform: r.platform || d.platform, token: r.token, host: d.host, port: d.port });
+  // gegenseitig koppeln: das Handy bekommt gleich ein Token für diesen PC mit
+  const back = server ? { token: store.addClient(d.id, d.name, d.platform), port: server.port } : undefined;
+  const r = await client.pair(d, code, { id: store.deviceId, name: deviceName(), platform: 'windows' }, back);
+  const peerId = r.id || d.id;
+  store.setPeer(peerId, { name: r.name || d.name, platform: r.platform || d.platform, token: r.token, host: d.host, port: d.port });
   sendDevices();
-  return true;
+  const rc = await checkReach(peerId).catch(() => null);
+  return { reachable: rc ? rc.ok : null };
 });
-handle('lan:forget', (id) => { store.removePeer(id); sendDevices(); });
+handle('lan:forget', (id) => { store.removePeer(id); reach.delete(id); sendDevices(); });
+handle('lan:check', (id) => checkReach(id));
+handle('firewall:status', () => firewall.status());
+handle('firewall:allow', async () => {
+  const r = await firewall.allow();
+  // danach Erreichbarkeit neu prüfen
+  for (const d of devices()) if (d.online && d.paired) checkReach(d.id).catch(() => {});
+  return r;
+});
 handle('lan:removeClient', (id) => { store.removeClient(id); return store.clients(); });
 handle('lan:library', (id) => withPeer(id, (t) => client.library(t)));
 handle('lan:mediaUrl', (id, itemId) => client.mediaUrl(peerTarget(id), itemId));
@@ -257,6 +299,7 @@ handle('lan:cast', async (id, payload) => {
   let url = payload.url;
   if (payload.path) {
     if (!server) throw new Error('FluxLink ist ausgeschaltet.');
+    await requireReach(id);
     url = server.shareUrl(server.shareFile(payload.path, payload.title), addressFor(t.host));
   }
   return withPeer(id, (tt) => client.cast(tt, { url, title: payload.title || '', position: Math.round(payload.position || 0) }));
@@ -265,20 +308,23 @@ handle('lan:cast', async (id, payload) => {
 let mirrorSession = null;
 handle('mirror:start', (title) => {
   if (!server) throw new Error('FluxLink ist ausgeschaltet.');
-  if (mirrorSession) server.endMirror(mirrorSession.key);
+  if (mirrorSession) { clearInterval(mirrorSession.timer); server.endMirror(mirrorSession.key); }
   const { key, hub } = server.createMirror();
   hub.on('need-key', () => { if (win) win.webContents.send('mirror:need-key'); });
   hub.on('clients', (n) => { if (win) win.webContents.send('mirror:clients', n); });
-  mirrorSession = { key, hub, title: title || 'FluxPlayer' };
+  const timer = setInterval(() => { if (win && mirrorSession) win.webContents.send('mirror:backlog', hub.backlog()); }, 500);
+  mirrorSession = { key, hub, title: title || 'FluxPlayer', timer };
   return { key };
 });
 handle('mirror:invite', async (id) => {
   if (!mirrorSession) throw new Error('Keine Spiegelung aktiv.');
+  await requireReach(id);
   const t = peerTarget(id);
   const url = server.mirrorUrl(mirrorSession.key, addressFor(t.host));
   return withPeer(id, (tt) => client.mirror(tt, { url, title: mirrorSession.title }));
 });
 handle('mirror:stop', () => {
+  if (mirrorSession) clearInterval(mirrorSession.timer);
   if (mirrorSession && server) server.endMirror(mirrorSession.key);
   mirrorSession = null;
 });

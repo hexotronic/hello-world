@@ -187,6 +187,7 @@ object LanManager {
     private fun <T> withPeer(id: String, block: (LanClient.Target) -> T): T = try {
         block(target(id))
     } catch (e: LanClient.LanException) {
+        if (e.status == 0) throw hintFor(store.peer(id)?.platform ?: "", e)
         if (e.status == 401) {
             store.removePeer(id)
             main.post { rebuildDevices() }
@@ -206,8 +207,36 @@ object LanManager {
         return LanDevice(peer.id, peer.name, peer.platform, host, port, true, store.peer(peer.id) != null)
     }
 
+    /** Läuft auf diesem Handy ein VPN (z. B. NordVPN)? Das sperrt oft das lokale Netz. */
+    fun vpnActive(): Boolean = try {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+    } catch (_: Exception) {
+        false
+    }
+
+    const val VPN_HINT = "VPN aktiv: NordVPN & Co. sperren oft das lokale Netz. In der VPN-App „LAN-Erkennung“ bzw. " +
+        "„Im lokalen Netzwerk sichtbar“ erlauben oder FluxPlayer im Split-Tunneling ausnehmen (am PC ebenso: „Unsichtbar im LAN“ aus)."
+
+    /** Hinweis, wenn ein Windows-PC nicht erreichbar ist (fast immer die Windows-Firewall). */
+    private fun hintFor(platform: String, e: LanClient.LanException): LanClient.LanException =
+        if (e.status == 0 && vpnActive()) {
+            LanClient.LanException("Gerät nicht erreichbar. $VPN_HINT")
+        } else if (e.status == 0 && platform == "windows") {
+            LanClient.LanException(
+                "PC nicht erreichbar – vermutlich blockiert die Windows-Firewall. Am PC in FluxPlayer unter „Netzwerk“ auf " +
+                    "„Windows-Firewall freigeben“ klicken. (Koppeln vom PC aus geht auch – dann sind beide Seiten gekoppelt.)"
+            )
+        } else e
+
     fun pair(device: LanDevice, pin: String) {
-        val r = LanClient.pair(LanClient.Target(device.host, device.port), pin.trim(), LanClient.Me(store.deviceId, prefs.deviceName, "android"))
+        // gegenseitig koppeln: die Gegenstelle bekommt gleich ein Token für dieses Handy
+        val back = server?.let { s -> store.addClient(device.id, device.name, device.platform) to s.port }
+        val r = try {
+            LanClient.pair(LanClient.Target(device.host, device.port), pin.trim(), LanClient.Me(store.deviceId, prefs.deviceName, "android"), back)
+        } catch (e: LanClient.LanException) {
+            throw hintFor(device.platform, e)
+        }
         val id = r.optString("id", device.id).ifEmpty { device.id }
         store.setPeer(PairingStore.Paired(id, r.optString("name", device.name), r.optString("platform", device.platform), r.getString("token"), device.host, device.port))
         main.post { rebuildDevices() }
@@ -231,6 +260,7 @@ object LanManager {
         private set
     var mirrorClients by mutableStateOf(0)
         private set
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
 
     /** Startet die Spiegelung (blockierend) und lädt [deviceId] dazu ein. */
     fun startMirror(renderer: com.hexotronic.fluxplayer.render.FrameGenRenderer, requestRender: () -> Unit, width: Int, height: Int, title: String, deviceId: String) {
@@ -238,6 +268,8 @@ object LanManager {
         mirror ?: MirrorSender(s, renderer, requestRender, width, height, title).also { m ->
             mirror = m
             m.onClients = { n -> main.post { mirrorClients = n } }
+            wifiLock?.release()
+            wifiLock = lowLatencyWifiLock(app, "FluxPlayer:Spiegeln")
         }
         try {
             inviteMirror(deviceId)
@@ -247,8 +279,21 @@ object LanManager {
         }
     }
 
+    /** Erreicht das andere Gerät dieses Handy? (nötig für Spiegeln und Senden lokaler Dateien) */
+    private fun requireReach(deviceId: String) {
+        val s = server ?: return
+        val t = target(deviceId)
+        val ok = try {
+            LanClient.probe(t, "http://${Discovery.addressFor(t.host)}:${s.port}/api/info")
+        } catch (_: LanClient.LanException) {
+            null
+        }
+        if (ok == false) throw LanClient.LanException("Das Gerät erreicht dieses Handy nicht (WLAN mit Geräte-Isolation oder VPN aktiv?).")
+    }
+
     fun inviteMirror(deviceId: String) {
         val m = mirror ?: throw LanClient.LanException("Keine Spiegelung aktiv.")
+        requireReach(deviceId)
         val t = target(deviceId)
         withPeer(deviceId) { LanClient.mirror(it, m.url(t.host), "") }
         val name = store.peer(deviceId)?.name ?: "Gerät"
@@ -258,6 +303,11 @@ object LanManager {
     fun stopMirror() {
         val m = mirror ?: return
         mirror = null
+        try {
+            wifiLock?.release()
+        } catch (_: Exception) {
+        }
+        wifiLock = null
         m.stop()
         main.post {
             mirrorTargets = emptyList()
@@ -281,6 +331,7 @@ object LanManager {
         val t = target(id)
         val url = if (uri.startsWith("content:") || uri.startsWith("file:") || uri.startsWith("/")) {
             val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
+            requireReach(id)
             val file = localFile(Uri.parse(if (uri.startsWith("/")) "file://$uri" else uri), title)
                 ?: throw LanClient.LanException("Datei kann nicht freigegeben werden.")
             s.shareUrl(s.share(file), Discovery.addressFor(t.host))

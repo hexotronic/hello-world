@@ -1419,6 +1419,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var mirrorFor: MirrorTarget? = null
     private var mirrorEgl: android.opengl.EGLSurface? = null
     private var lastMirrorNs = 0L
+    private var mirrorTick = 0
     private var lastDrawn: Triple<Selection, Slot, Boolean>? = null
 
     /** Zeichnet das gerade angezeigte Bild (inkl. Zwischenbild, Upscaler, Zoom) zusätzlich in den Encoder. */
@@ -1452,7 +1453,12 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         val last = lastDrawn
         if (sel == null || last == null || last.first !== sel) return
-        if (now - lastMirrorNs < 1_000_000_000L / t.maxFps - 1_000_000L) return
+        // gleichmäßiger Takt: jedes N-te angezeigte Bild (120 Hz -> jedes 2. = 60 fps) statt zeitbasiert,
+        // sonst wechseln sich bei 90/120/144 Hz kurze und lange Abstände ab (Ruckeln beim Empfänger)
+        val idle = now - lastMirrorNs > 100_000_000L // Standbild/Pause: jedes Bild nehmen
+        val stride = if (idle) 1 else com.hexotronic.fluxplayer.lan.mirrorStride(1e9 / currentVsyncNs(), t.maxFps)
+        if (++mirrorTick % stride != 0 && !idle) return
+        mirrorTick = 0
         lastMirrorNs = now
         val drawS = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
         val readS = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)

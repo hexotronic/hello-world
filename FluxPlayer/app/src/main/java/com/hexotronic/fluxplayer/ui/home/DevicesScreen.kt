@@ -153,6 +153,12 @@ fun DevicesScreen() {
                     }
                 }
             }
+            if (enabled && LanManager.isReady && remember { LanManager.vpnActive() }) {
+                Spacer(Modifier.height(12.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Text(LanManager.VPN_HINT, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
             if (enabled) {
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -81,6 +81,70 @@
     return 'avc1.42E01F';
   }
 
-  const api = { MAGIC, VERSION, header, packet, configPacket, videoPacket, MirrorParser, avcCodecString };
+  /** Jedes wievielte gerenderte Bild gesendet wird: gleichmäßiger Takt ≤ maxFps (144 Hz -> jedes 3. = 48 fps). */
+  function mirrorStride(displayHz, maxFps = 60) {
+    if (!(displayHz > 0)) return 1;
+    return Math.max(1, Math.ceil(displayHz / (maxFps + 0.5)));
+  }
+
+  /**
+   * Ausgleichspuffer für den Empfang: bildet Sender-Zeitstempel (µs) auf die lokale Uhr (ms) ab.
+   * Startet mit `start` ms Puffer, wird bei verspäteten Bildern größer (bis `max`) und bei ruhigem Netz
+   * langsam wieder kleiner (bis `min`).
+   */
+  class PlayoutClock {
+    constructor(opts = {}) {
+      this.min = opts.min ?? 50;
+      this.max = opts.max ?? 250;
+      this.delay = opts.start ?? 80;
+      this.offset = null; // lokale Zeit = ts/1000 + offset
+      this.calm = 0;
+    }
+    /** Ankunft eines Pakets mit Zeitstempel ts (µs) zur lokalen Zeit now (ms). Liefert die Anzeigezeit. */
+    arrive(ts, now) {
+      const base = now - ts / 1000; // für dieses Paket: Ankunft ohne Puffer
+      if (this.offset === null) this.offset = base + this.delay;
+      const due = ts / 1000 + this.offset;
+      const slack = due - now; // so viel Zeit bleibt bis zur Anzeige
+      if (slack < 5) {
+        // zu spät: Puffer vergrößern (Sprung auf die tatsächliche Verspätung + Reserve)
+        const grow = Math.min(this.max - this.delay, 5 - slack + 15);
+        if (grow > 0) { this.delay += grow; this.offset += grow; }
+        this.calm = 0;
+      } else if (slack > this.delay + 40) {
+        // Uhr läuft auseinander (z. B. Sender pausiert): neu verankern
+        this.offset = base + this.delay;
+        this.calm = 0;
+      } else if (++this.calm > 300 && this.delay > this.min) {
+        // ~5 s ruhig: Puffer um 5 ms verkleinern
+        this.delay -= 5; this.offset -= 5; this.calm = 0;
+      }
+      return ts / 1000 + this.offset;
+    }
+    time(ts) { return this.offset === null ? null : ts / 1000 + this.offset; }
+  }
+
+  /** Bitraten-Regler: bei Stau im Sendepuffer runter, bei ruhiger Leitung langsam wieder hoch. */
+  class BitrateGovernor {
+    constructor(max, min = 2_000_000) { this.max = max; this.min = min; this.rate = max; this.calmMs = 0; this.lastChange = 0; }
+    /** backlog = größter ungesendeter Rückstand eines Empfängers (Bytes); liefert neue Bitrate oder null. */
+    update(backlog, now, dt = 500) {
+      if (now - this.lastChange < 1500) return null;
+      if (backlog > 400_000 && this.rate > this.min) {
+        this.rate = Math.max(this.min, Math.round(this.rate * 0.7));
+        this.lastChange = now; this.calmMs = 0;
+        return this.rate;
+      }
+      if (backlog < 60_000) this.calmMs += dt; else this.calmMs = 0;
+      if (this.calmMs >= 6000 && this.rate < this.max) {
+        this.rate = Math.min(this.max, Math.round(this.rate * 1.15));
+        this.lastChange = now; this.calmMs = 0;
+        return this.rate;
+      }
+      return null;
+    }
+  }
+
+  const api = { MAGIC, VERSION, header, packet, configPacket, videoPacket, MirrorParser, avcCodecString, mirrorStride, PlayoutClock, BitrateGovernor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirrorProtocol = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -19,6 +19,21 @@ class MirrorHub extends EventEmitter {
 
   get count() { return this.clients.size; }
 
+  /** Größter ungesendeter Rückstand eines Empfängers in Bytes (für die Bitraten-Anpassung). */
+  backlog() {
+    let m = 0;
+    for (const c of this.clients) m = Math.max(m, c.res.writableLength || 0);
+    return m;
+  }
+
+  /** Ein Empfänger bittet um ein Schlüsselbild (z. B. nach verworfenen Bildern); höchstens alle 300 ms. */
+  requestKey(now = Date.now()) {
+    if (this.ended || now - (this._lastKeyReq || 0) < 300) return false;
+    this._lastKeyReq = now;
+    this.emit('need-key');
+    return true;
+  }
+
   attach(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/x-fluxmirror', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', 'X-Accel-Buffering': 'no' });
     if (res.socket) res.socket.setNoDelay(true);

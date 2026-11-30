@@ -192,6 +192,19 @@ class LanTest {
             val until = System.currentTimeMillis() + 3000
             while (hub.count < 1 && System.currentTimeMillis() < until) Thread.sleep(10)
             assertTrue(needKey >= 1)
+            // Empfänger fordert nach verworfenen Bildern ein Schlüsselbild an (gedrosselt)
+            fun postKey(k: String): Int = (URL("http://127.0.0.1:${server.port}/mirror/$k/key").openConnection() as HttpURLConnection).run {
+                requestMethod = "POST"
+                doOutput = true
+                outputStream.close()
+                responseCode.also { disconnect() }
+            }
+            val before = needKey
+            assertEquals(200, postKey(key))
+            assertEquals(200, postKey(key))
+            assertEquals("zweite Anfrage innerhalb von 300 ms gedrosselt", before + 1, needKey)
+            assertEquals(404, postKey("falsch"))
+            assertTrue(hub.backlog() >= 0)
             hub.video(1, false, byteArrayOf(9)) // vor Schlüsselbild -> verworfen
             hub.video(5_000_000_123L, true, byteArrayOf(1, 2, 3))
             hub.audio(5_000_000_200L, byteArrayOf(4, 5))
@@ -305,7 +318,7 @@ class LanTest {
             val info = LanClient.info("127.0.0.1", port)
             assertEquals("Node-PC", info.getString("name"))
             assertEquals("windows", info.getString("platform"))
-            val paired = LanClient.pair(LanClient.Target("127.0.0.1", port), hello.getString("code"), LanClient.Me("pixel-1", "Pixel", "android"))
+            val paired = LanClient.pair(LanClient.Target("127.0.0.1", port), hello.getString("code"), LanClient.Me("pixel-1", "Pixel", "android"), "0123456789abcdef0123456789abcdef" to 4444)
             val t = LanClient.Target("127.0.0.1", port, paired.getString("token"))
             val item = LanClient.library(t).single()
             assertEquals("Testfilm", item.title)
@@ -333,6 +346,13 @@ class LanTest {
             assertEquals("toggle", dump.getJSONArray("controls").getJSONObject(0).getString("action"))
             val nodePeers = dump.getJSONArray("peers")
             assertTrue("Node sieht das Android-Gerät", (0 until nodePeers.length()).any { nodePeers.getJSONObject(it).getString("name") == "Pixel" })
+            val pairedOnPc = dump.getJSONArray("paired")
+            val me = (0 until pairedOnPc.length()).map { pairedOnPc.getJSONObject(it) }.first { it.getString("id") == "pixel-1" }
+            assertEquals("0123456789abcdef0123456789abcdef", me.getString("token"))
+            assertEquals(4444, me.getInt("port"))
+            // Erreichbarkeit: der „PC“ (Node) ruft auf Bitte die Info-Adresse ab
+            assertEquals(true, LanClient.probe(t, "http://127.0.0.1:$port/api/info"))
+            assertEquals(false, LanClient.probe(t, "http://127.0.0.1:9/api/info"))
         } finally {
             proc.outputStream.close()
             proc.waitFor(5, TimeUnit.SECONDS)
@@ -367,6 +387,13 @@ class LanTest {
             assertEquals("http://10.0.0.2:47821/cast/abc", rec.casts.single().first)
             assertEquals("pause", rec.controls.single().first)
             assertNotNull(store.clients().firstOrNull { it.name == "Node-PC" && it.platform == "windows" })
+            // gegenseitig gekoppelt: das Handy kennt jetzt den PC mit dessen Token
+            val pc = store.peer("pc-1")!!
+            assertEquals("abcdef0123456789abcdef0123456789", pc.token)
+            assertEquals(47999, pc.port)
+            assertEquals("Node-PC", pc.name)
+            assertTrue(r.getJSONObject("probeOk").getBoolean("ok"))
+            assertTrue(!r.getJSONObject("probeDead").getBoolean("ok"))
         } finally {
             server.stop()
         }
