@@ -95,29 +95,23 @@ std::string piece(const llama_vocab * vocab, llama_token token) {
     return std::string(buf, static_cast<size_t>(n));
 }
 
-} // namespace
+// Builds with a graphics-card backend (the Windows "gpu" library, LAUSCHER_GPU_DEFAULT=1) put all
+// layers on the card unless the app says otherwise; phones always compute on the CPU.
+#ifndef LAUSCHER_GPU_DEFAULT
+#define LAUSCHER_GPU_DEFAULT 0
+#endif
+std::atomic<int> g_gpu_layers{LAUSCHER_GPU_DEFAULT ? 999 : 0};
 
-extern "C" {
-
-JNIEXPORT jlong JNICALL
-Java_io_github_hexotronic_lauscher_llm_LlamaNative_nativeLoad(
-        JNIEnv * env, jclass, jstring path, jint n_ctx, jint n_threads) {
+void ensure_backend() {
     static bool backend_ready = false;
     if (!backend_ready) {
         llama_log_set(log_callback, nullptr);
         llama_backend_init();
         backend_ready = true;
     }
-    const std::string model_path = to_string(env, path);
+}
 
-    llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = 0;
-    llama_model * model = llama_model_load_from_file(model_path.c_str(), mparams);
-    if (model == nullptr) {
-        LOGW("could not load model %s", model_path.c_str());
-        return 0;
-    }
-
+llama_context * new_context(llama_model * model, int n_ctx, int n_threads) {
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(n_ctx);
     cparams.n_batch = 512;
@@ -125,7 +119,35 @@ Java_io_github_hexotronic_lauscher_llm_LlamaNative_nativeLoad(
     cparams.n_threads = n_threads;
     cparams.n_threads_batch = n_threads;
     cparams.no_perf = true;
-    llama_context * ctx = llama_init_from_model(model, cparams);
+    return llama_init_from_model(model, cparams);
+}
+
+} // namespace
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL
+Java_io_github_hexotronic_lauscher_llm_LlamaNative_nativeLoad(
+        JNIEnv * env, jclass, jstring path, jint n_ctx, jint n_threads) {
+    ensure_backend();
+    const std::string model_path = to_string(env, path);
+
+    llama_model_params mparams = llama_model_default_params();
+    mparams.n_gpu_layers = g_gpu_layers.load();
+    llama_model * model = llama_model_load_from_file(model_path.c_str(), mparams);
+    llama_context * ctx = model != nullptr ? new_context(model, n_ctx, n_threads) : nullptr;
+    if (ctx == nullptr && mparams.n_gpu_layers > 0) {
+        // Not enough memory on the graphics card (or a driver problem): the CPU can always do it.
+        LOGW("could not use the graphics card for %s, loading it for the CPU", model_path.c_str());
+        if (model != nullptr) llama_model_free(model);
+        mparams.n_gpu_layers = 0;
+        model = llama_model_load_from_file(model_path.c_str(), mparams);
+        ctx = model != nullptr ? new_context(model, n_ctx, n_threads) : nullptr;
+    }
+    if (model == nullptr) {
+        LOGW("could not load model %s", model_path.c_str());
+        return 0;
+    }
     if (ctx == nullptr) {
         LOGW("could not create context");
         llama_model_free(model);
@@ -303,6 +325,34 @@ Java_io_github_hexotronic_lauscher_llm_LlamaNative_nativeGenerate(
         }
     }
     llama_sampler_free(chain);
+    return to_bytes(env, out);
+}
+
+/** Layers to put on the graphics card for models loaded from now on (0 = CPU only). */
+JNIEXPORT void JNICALL
+Java_io_github_hexotronic_lauscher_llm_LlamaNative_nativeSetGpuLayers(JNIEnv *, jclass, jint layers) {
+    g_gpu_layers.store(layers < 0 ? 0 : layers);
+}
+
+/** The graphics cards this build can use, one per line ("name|description|total MB"); empty without. */
+JNIEXPORT jbyteArray JNICALL
+Java_io_github_hexotronic_lauscher_llm_LlamaNative_nativeGpuInfo(JNIEnv * env, jclass) {
+    ensure_backend();
+    std::string out;
+    for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        const enum ggml_backend_dev_type type = ggml_backend_dev_type(dev);
+        if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
+        size_t free_mem = 0;
+        size_t total_mem = 0;
+        ggml_backend_dev_memory(dev, &free_mem, &total_mem);
+        out += ggml_backend_dev_name(dev);
+        out += '|';
+        out += ggml_backend_dev_description(dev);
+        out += '|';
+        out += std::to_string(total_mem / (1024 * 1024));
+        out += '\n';
+    }
     return to_bytes(env, out);
 }
 

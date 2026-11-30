@@ -3,6 +3,7 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <atomic>
 #include <string>
 
 #include "whisper.h"
@@ -31,6 +32,13 @@ jbyteArray to_bytes(JNIEnv * env, const std::string & s) {
     return arr;
 }
 
+// Builds with a graphics-card backend (the Windows "gpu" library, LAUSCHER_GPU_DEFAULT=1) use it
+// unless the app says otherwise; phones always compute on the CPU.
+#ifndef LAUSCHER_GPU_DEFAULT
+#define LAUSCHER_GPU_DEFAULT 0
+#endif
+std::atomic<bool> g_use_gpu{LAUSCHER_GPU_DEFAULT != 0};
+
 } // namespace
 
 extern "C" {
@@ -40,11 +48,23 @@ Java_io_github_hexotronic_lauscher_whisper_WhisperNative_nativeInit(JNIEnv * env
     whisper_log_set(log_callback, nullptr);
     const char * p = env->GetStringUTFChars(path, nullptr);
     whisper_context_params cparams = whisper_context_default_params();
-    cparams.use_gpu = false;
+    cparams.use_gpu = g_use_gpu.load();
     cparams.flash_attn = true;
     whisper_context * ctx = whisper_init_from_file_with_params(p, cparams);
+    if (ctx == nullptr && cparams.use_gpu) {
+        // Not enough memory on the graphics card (or a driver problem): the CPU can always do it.
+        LOGW("could not use the graphics card, loading the model for the CPU");
+        cparams.use_gpu = false;
+        ctx = whisper_init_from_file_with_params(p, cparams);
+    }
     env->ReleaseStringUTFChars(path, p);
     return reinterpret_cast<jlong>(ctx);
+}
+
+/** Whether models loaded from now on use the graphics card (if this build has one). */
+JNIEXPORT void JNICALL
+Java_io_github_hexotronic_lauscher_whisper_WhisperNative_nativeSetGpu(JNIEnv *, jclass, jboolean on) {
+    g_use_gpu.store(on == JNI_TRUE);
 }
 
 /**

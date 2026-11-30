@@ -21,11 +21,15 @@ jobs:
   native:
     name: KI-Bibliothek ${{ matrix.lib }} (${{ matrix.variant }})
     runs-on: windows-latest
-    timeout-minutes: 60
+    # The Vulkan build compiles a few hundred shaders.
+    timeout-minutes: 90
     strategy:
       matrix:
         lib: [llm, whisper]
-        variant: [standard, fast]
+        # standard: any x64 CPU · fast: AVX2/FMA · gpu: fast plus the graphics card through Vulkan
+        variant: [standard, fast, gpu]
+    env:
+      VULKAN_VERSION: 1.4.357.0
     steps:
       - uses: actions/checkout@v4
 
@@ -41,13 +45,24 @@ jobs:
           path: out
           key: win-${{ matrix.lib }}-${{ matrix.variant }}-${{ hashFiles('hoerbuch-player/desktop/native/**', format('hoerbuch-player/{0}/src/main/cpp/*.cpp', matrix.lib)) }}
 
+      # Vulkan headers, loader library and the shader compiler for ggml's Vulkan backend.
+      - name: Install Vulkan SDK
+        if: matrix.variant == 'gpu' && steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          curl.exe -o $env:RUNNER_TEMP/VulkanSDK-Installer.exe -L "https://sdk.lunarg.com/sdk/download/${env:VULKAN_VERSION}/windows/vulkansdk-windows-X64-${env:VULKAN_VERSION}.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\${env:VULKAN_VERSION}"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\${env:VULKAN_VERSION}\bin"
+
       - name: Build with MSVC
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          FAST=OFF
-          [ "${{ matrix.variant }}" = fast ] && FAST=ON
-          cmake -S hoerbuch-player/desktop/native/${{ matrix.lib }} -B build -A x64 -DLAUSCHER_FAST=$FAST
+          FLAGS=""
+          [ "${{ matrix.variant }}" = fast ] && FLAGS="-DLAUSCHER_FAST=ON"
+          [ "${{ matrix.variant }}" = gpu ] && FLAGS="-DLAUSCHER_GPU=ON"
+          cmake -S hoerbuch-player/desktop/native/${{ matrix.lib }} -B build -A x64 $FLAGS
           cmake --build build --config Release --parallel 4
           mkdir -p out
           cp build/Release/*.dll out/

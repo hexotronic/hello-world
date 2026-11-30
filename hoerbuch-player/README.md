@@ -48,9 +48,14 @@ Was am PC anders ist:
 - **Abspielen und Umwandeln** erledigt das mitgelieferte FFmpeg (LGPL-Build mit LAME): alle
   Formate (MP3, M4B/AAC, Opus, FLAC, WMA …), Tempo ohne Tonhöhenänderung, MP3-Umwandlung.
   Das Klangstudio, die Hintergrundmusik und „Stille überspringen“ laufen wie am Handy.
-- **Lokale KI:** llama.cpp und whisper.cpp in denselben Versionen wie am Handy, als Windows-DLL
-  einmal mit AVX2/FMA (die meisten PCs seit 2013, wird automatisch gewählt) und einmal
-  portabel. Ein PC ist meist deutlich schneller als ein Handy, auch größere Modelle laufen flüssig.
+- **Lokale KI auf der Grafikkarte:** llama.cpp und whisper.cpp in denselben Versionen wie am Handy,
+  am PC zusätzlich mit Vulkan: Spracherkennung, Szenen-Analyse und „Frag das Buch“ laufen auf der
+  Grafikkarte (NVIDIA, AMD oder Intel, es reicht der normale Grafiktreiber) und sind damit meist um ein
+  Vielfaches schneller als auf dem Prozessor. Unter *Hintergrundmusik → KI* steht, welche Karte genutzt
+  wird, mit Schalter „Grafikkarte nutzen“. Reicht der Grafikspeicher für ein Modell nicht, rechnet
+  dieses Modell auf dem Prozessor. Ohne Vulkan, mit `LAUSCHER_GPU=0` oder nach einem Absturz des
+  Grafiktreibers nimmt Lauscher eine Fassung nur für den Prozessor: mit AVX2/FMA (die meisten PCs
+  seit 2013) oder portabel; die Wahl ist automatisch.
 - **Sprachsteuerung** nutzt das Standard-Mikrofon von Windows; gesprochene Antworten („Wo bin
   ich?“) kommen von der deutschen Windows-Stimme. „Lauter/Leiser“ ändert die Lautstärke des Buchs.
 - **Herunterladen** speichert nach `Musik\Hörbücher\Lauscher` (oder einen gewählten Ordner).

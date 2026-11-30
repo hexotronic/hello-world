@@ -33,6 +33,7 @@ val androidOnly = listOf(
     "voice/VoiceControl.kt",
     "voice/VoiceControlService.kt",
     "widget/PlayerWidget.kt",
+    "analysis/Accelerator.kt",
 ).map { "io/github/hexotronic/lauscher/$it" }
 
 // Texts of the shared screens that speak of the phone, as they read on a PC.

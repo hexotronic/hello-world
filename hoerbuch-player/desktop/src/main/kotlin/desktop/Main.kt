@@ -150,6 +150,11 @@ private fun startup(app: LauscherApp, vm: MainViewModel, options: Options) {
     app.downloads.resumeInterrupted()
     app.voice.appVisible = true
     app.voice.ensureRunning()
+    // Which graphics card the AI can use (loads the AI libraries in the background).
+    Thread({ io.github.hexotronic.lauscher.analysis.Accelerator.probe() }, "LauscherGpuCheck").apply {
+        isDaemon = true
+        start()
+    }
     // Analyses other devices put into the cloud file (Google Drive folder) since the last time.
     app.appScope.launch { app.cloud.syncIfDue() }
 }

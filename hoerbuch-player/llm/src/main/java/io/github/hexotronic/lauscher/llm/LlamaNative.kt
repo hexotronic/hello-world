@@ -3,7 +3,8 @@ package io.github.hexotronic.lauscher.llm
 import java.io.Closeable
 
 /**
- * A local large language model (any GGUF file) running on the phone's CPU via llama.cpp.
+ * A local large language model (any GGUF file) running via llama.cpp: on the phone's CPU, on a
+ * PC also on the graphics card.
  * Not thread-safe: use one instance from one thread at a time.
  */
 class LlamaNative private constructor(private var handle: Long) : Closeable {
@@ -47,6 +48,23 @@ class LlamaNative private constructor(private var handle: Long) : Closeable {
 
         fun defaultThreads(): Int = NativeCpu.performanceCores
 
+        /**
+         * The graphics cards the library can compute on ("NVIDIA GeForce RTX 3060 (12 GB)"), empty
+         * on phones and in builds without a graphics-card backend.
+         */
+        fun gpus(): List<String> = runCatching { String(nativeGpuInfo(), Charsets.UTF_8) }.getOrDefault("")
+            .lines().filter { it.isNotBlank() }.map { line ->
+                val parts = line.split('|')
+                val name = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: parts[0]
+                val mb = parts.getOrNull(2)?.toLongOrNull() ?: 0
+                if (mb > 0) "$name (${(mb + 512) / 1024} GB)" else name
+            }
+
+        /** Puts models loaded from now on onto the graphics card (true) or the CPU only (false). */
+        fun useGpu(on: Boolean) {
+            runCatching { nativeSetGpuLayers(if (on) 999 else 0) }
+        }
+
         @JvmStatic private external fun nativeLoad(path: String, nCtx: Int, nThreads: Int): Long
         @JvmStatic private external fun nativeChatPrompt(handle: Long, system: ByteArray, user: ByteArray): ByteArray
         @JvmStatic private external fun nativeCountTokens(handle: Long, text: ByteArray): Int
@@ -60,6 +78,8 @@ class LlamaNative private constructor(private var handle: Long) : Closeable {
             seed: Int,
         ): ByteArray
         @JvmStatic private external fun nativeCancel(handle: Long)
+        @JvmStatic private external fun nativeSetGpuLayers(layers: Int)
+        @JvmStatic private external fun nativeGpuInfo(): ByteArray
         @JvmStatic private external fun nativeFree(handle: Long)
     }
 }

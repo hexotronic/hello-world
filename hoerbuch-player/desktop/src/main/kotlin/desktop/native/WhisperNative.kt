@@ -53,6 +53,11 @@ class WhisperNative private constructor(private var handle: Long) : Closeable {
 
         fun defaultThreads(): Int = NativeCpu.performanceCores
 
+        /** Models loaded from now on use the graphics card (true) or the CPU only (false). */
+        fun useGpu(on: Boolean) {
+            runCatching { nativeSetGpu(on) }
+        }
+
         @JvmStatic private external fun nativeInit(path: String): Long
         @JvmStatic private external fun nativeTranscribe(
             handle: Long,
@@ -64,5 +69,6 @@ class WhisperNative private constructor(private var handle: Long) : Closeable {
             beam: Int,
         ): ByteArray
         @JvmStatic private external fun nativeFree(handle: Long)
+        @JvmStatic private external fun nativeSetGpu(on: Boolean)
     }
 }

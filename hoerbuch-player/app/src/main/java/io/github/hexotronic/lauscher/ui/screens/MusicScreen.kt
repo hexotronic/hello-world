@@ -304,6 +304,7 @@ fun MusicScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                    GpuSwitch()
                     ModelSection(vm, ModelKind.SPEECH, s.whisperModel, download, changes)
                     ModelSection(vm, ModelKind.LANGUAGE, s.llmModel, download, changes)
                 }
@@ -761,3 +762,17 @@ const val MUSIC_TAB_MUSIC = 1
 const val MUSIC_TAB_AI = 2
 const val MUSIC_TAB_DATA = 3
 private val MUSIC_TABS = listOf("Jetzt", "Musik", "KI", "Daten")
+
+/** The graphics card for the local AI – only Lauscher for Windows has one to offer. */
+@Composable
+private fun GpuSwitch() {
+    val gpu by io.github.hexotronic.lauscher.analysis.Accelerator.gpu.collectAsStateWithLifecycle()
+    val on by io.github.hexotronic.lauscher.analysis.Accelerator.enabled.collectAsStateWithLifecycle()
+    val card = gpu ?: return
+    SwitchRow(
+        "Grafikkarte nutzen",
+        "$card – Spracherkennung, Szenen und „Frag das Buch“ laufen dort meist um ein Vielfaches schneller. " +
+            "Gilt für das nächste geladene Modell.",
+        on,
+    ) { io.github.hexotronic.lauscher.analysis.Accelerator.setEnabled(it) }
+}

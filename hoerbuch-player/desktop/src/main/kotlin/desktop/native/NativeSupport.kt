@@ -23,8 +23,58 @@ object NativeSupport {
         }.getOrDefault(false)
     }
 
-    /** Loads "<name>_fast" when possible, otherwise "<name>". Returns the variant label. */
+    private val probeMarker: File get() = File(DesktopPaths.home, "gpu-check.running")
+    private val blockedMarker: File get() = File(DesktopPaths.home, "gpu-off-after-crash")
+
+    /**
+     * The last start crashed while the graphics driver was asked for its cards (a broken driver):
+     * the card stays off until the listener switches it on again ([resetGpuCrash]).
+     */
+    val gpuBlocked: Boolean by lazy {
+        if (probeMarker.isFile) {
+            Log.w(TAG, "Der Grafiktreiber ist beim letzten Start abgestürzt – die KI rechnet auf dem Prozessor")
+            runCatching { blockedMarker.writeText("${System.currentTimeMillis()}") }
+            probeMarker.delete()
+        }
+        blockedMarker.isFile
+    }
+
+    /**
+     * Graphics cards are used through Vulkan, whose loader (vulkan-1.dll) every current graphics
+     * driver installs. Off when LAUSCHER_GPU=0 is set or after a driver crash.
+     */
+    val gpuAllowed: Boolean by lazy {
+        val vulkan = !DesktopPaths.isWindows || File(System.getenv("SystemRoot") ?: "C:\\Windows", "System32\\vulkan-1.dll").isFile
+        vulkan && !gpuBlocked && System.getenv("LAUSCHER_GPU") != "0"
+    }
+
+    fun gpuProbeStarted() {
+        if (gpuAllowed) runCatching { probeMarker.writeText("${System.currentTimeMillis()}") }
+    }
+
+    fun gpuProbeFinished() {
+        probeMarker.delete()
+    }
+
+    /** Lets the next start try the graphics card again (after a driver update). */
+    fun resetGpuCrash() {
+        blockedMarker.delete()
+    }
+
+    /** Loads "<name>_gpu" or "<name>_fast" when possible, otherwise "<name>". Returns the variant label. */
     fun load(name: String): String {
+        if (supportsFast && gpuAllowed) {
+            val gpu = DesktopPaths.library(name + "_gpu")
+            if (gpu != null) {
+                try {
+                    System.load(gpu.absolutePath)
+                    Log.i(TAG, "${gpu.name} geladen (AVX2 + Grafikkarte über Vulkan)")
+                    return "schnell, Grafikkarte"
+                } catch (e: UnsatisfiedLinkError) {
+                    Log.w(TAG, "${gpu.name} nicht ladbar (kein Vulkan?)", e)
+                }
+            }
+        }
         if (supportsFast) {
             val fast = DesktopPaths.library(name + "_fast")
             if (fast != null) {

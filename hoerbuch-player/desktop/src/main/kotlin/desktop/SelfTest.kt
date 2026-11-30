@@ -125,6 +125,11 @@ object SelfTest {
         }
         step("Sprachmodell-Bibliothek (llama.cpp)") { "geladen, Fassung ${LlamaNative.variant}, ${LlamaNative.defaultThreads()} Kerne" }
         step("Spracherkennung (whisper.cpp)") { "geladen, Fassung ${WhisperNative.variant}" }
+        step("Grafikkarte") {
+            io.github.hexotronic.lauscher.analysis.Accelerator.probe()
+            val cards = LlamaNative.gpus()
+            if (cards.isEmpty()) "keine nutzbare gefunden (die KI rechnet auf dem Prozessor)" else cards.joinToString()
+        }
         step("Bildschirme") { screenshots(app, dir, demoId) }
 
         File(dir, "report.txt").writeText(report.toString())
