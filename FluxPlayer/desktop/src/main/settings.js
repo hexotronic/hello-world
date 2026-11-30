@@ -28,6 +28,7 @@ const DEFAULTS = {
   lanEnabled: true,
   sharedFolders: [],
   seekStep: 10,
+  remoteTrusted: [], // Geräte {id, name}, die diesen PC ohne Nachfrage fernsteuern dürfen
   stream: {} // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
 };
 

@@ -650,6 +650,7 @@ async function onAction(e) {
       case 'screen-stop': await flux.screen.stop(); screenShare = null; panelState.msg = 'Teilen beendet'; renderPanel(); break;
       case 'remote-connect': await remoteConnect(d.id); break;
       case 'remote-nav': if (mirrorView && mirrorView.nav) mirrorView.nav(d.a); break;
+      case 'remote-untrust': await flux.remote.untrust(d.id); renderPanel(); break;
       default:
     }
   } catch (err) {
@@ -971,6 +972,10 @@ async function networkHtml() {
     h += `<div class="sec">Dürfen auf diesen PC zugreifen</div>`;
     for (const c of me.clients) h += `<div class="row" style="cursor:default"><span>${c.platform === 'android' ? '📱' : '💻'}</span><div class="grow name">${esc(c.name)}</div><button class="icon" data-act="lan-client-remove" data-id="${esc(c.id)}" title="Zugriff entfernen">✕</button></div>`;
   }
+  const trusted = await flux.remote.trusted();
+  h += `<div class="sec">Fernsteuerung ohne Nachfrage</div>`;
+  if (!trusted.length) h += `<div class="desc">Keine Geräte. Fragt ein Gerät nach Fernsteuerung, kann im Dialog „künftig ohne Nachfrage erlauben“ angekreuzt werden – dann geht es vom Handy aus direkt, ohne am PC zu klicken.</div>`;
+  for (const t of trusted) h += `<div class="row" style="cursor:default"><span>🖱</span><div class="grow name">${esc(t.name)}</div><button class="icon" data-act="remote-untrust" data-id="${esc(t.id)}" title="Wieder nachfragen">✕</button></div>`;
   return h;
 }
 

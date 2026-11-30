@@ -178,10 +178,17 @@ function screenState() {
   return s ? { ...s, stats: capture ? capture.stats : null } : null;
 }
 
-/** Nutzer am PC fragen (bis 60 s), bevor ein anderes Gerät diesen PC sehen und steuern darf. */
-async function askRemoteConsent(name) {
+/**
+ * Nutzer am PC fragen (bis 60 s), bevor ein anderes Gerät diesen PC sehen und steuern darf.
+ * Geräte, für die „künftig ohne Nachfrage“ angekreuzt wurde, dürfen direkt (Liste im Netzwerk-Panel).
+ * Liefert true, false oder 'timeout'.
+ */
+async function askRemoteConsent(from) {
   const forced = process.env.FLUX_TEST_REMOTE_CONSENT; // nur für automatische Tests
-  if (forced) return forced === 'allow';
+  const trusted = settings.get('remoteTrusted') || [];
+  if (from.id && trusted.some((t) => t.id === from.id)) return true;
+  if (forced) return forced === 'allow' ? true : forced === 'timeout' ? 'timeout' : false;
+  const name = from.name || 'Ein Gerät';
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.flashFrame(true); }
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 60000);
@@ -190,11 +197,17 @@ async function askRemoteConsent(name) {
       type: 'question', buttons: ['Ablehnen', 'Erlauben'], defaultId: 0, cancelId: 0, noLink: true, title: 'FluxPlayer – Fernsteuerung',
       message: `„${name}“ möchte diesen PC sehen und mit Maus und Tastatur steuern.`,
       detail: 'Nur erlauben, wenn du das selbst angefordert hast. Geteilt wird der ganze Hauptbildschirm (auch andere Programme). Beenden jederzeit über die Leiste oben am Bildschirm.',
+      checkboxLabel: `„${name}“ künftig ohne Nachfrage erlauben (z. B. vom Sofa aus steuern)`,
+      checkboxChecked: false,
       signal: abort.signal
     });
+    if (abort.signal.aborted) return 'timeout';
+    if (r.response === 1 && r.checkboxChecked && from.id) {
+      settings.set({ remoteTrusted: [...trusted.filter((t) => t.id !== from.id), { id: from.id, name }] });
+    }
     return r.response === 1;
   } catch (_) {
-    return false;
+    return abort.signal.aborted ? 'timeout' : false;
   } finally {
     clearTimeout(timer);
     if (win) win.flashFrame(false);
@@ -492,6 +505,8 @@ ipcMain.on('remote:input', (_e, url, events) => {
   const list = events.slice(0, 200).map(RP.normalizeEvent).filter(Boolean);
   if (list.length) ch.send(list);
 });
+handle('remote:trusted', () => settings.get('remoteTrusted') || []);
+handle('remote:untrust', (id) => { settings.set({ remoteTrusted: (settings.get('remoteTrusted') || []).filter((t) => t.id !== id) }); return settings.get('remoteTrusted'); });
 handle('remote:close', (url) => { const ch = inputs.get(url); if (ch) ch.close(); inputs.delete(url); });
 
 // Upscaler (heruntergeladene/eigene mpv-Shader)

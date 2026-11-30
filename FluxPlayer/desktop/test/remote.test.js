@@ -112,7 +112,7 @@ test('Fernsteuerung über das Netz: Zustimmung, Bild, Eingabekanal, Ende', async
   const host = new ScreenHost({
     server: srv,
     name: () => 'PC',
-    consent: async (name) => { log.push('frage ' + name); return answer; },
+    consent: async (from) => { log.push('frage ' + from.name); return answer; },
     capture: fakeCapture(log),
     injector: () => { const r = new W.RecordingInjector(); injectors.push(r); return r; },
     indicator: ({ from, control }) => { log.push(`hinweis ${from} ${control}`); return { close: () => log.push('hinweis-zu') }; }
@@ -122,9 +122,11 @@ test('Fernsteuerung über das Netz: Zustimmung, Bild, Eingabekanal, Ende', async
   try {
     const { token } = await client.pair({ host: '127.0.0.1', port: srv.port }, store.code, { id: 'h', name: 'Handy' });
     const peer = { host: '127.0.0.1', port: srv.port, token };
-    // abgelehnt
+    // abgelehnt / keine Antwort
     answer = false;
     await assert.rejects(client.remote(peer), /abgelehnt/);
+    answer = 'timeout';
+    await assert.rejects(client.remote(peer), (e) => e.status === 408 && /niemand geantwortet/.test(e.message));
     assert.equal(host.active, false);
     // erlaubt
     answer = true;
@@ -133,7 +135,7 @@ test('Fernsteuerung über das Netz: Zustimmung, Bild, Eingabekanal, Ende', async
     assert.match(r.input, /\/remote\/[0-9a-f]{32}\/input$/);
     assert.equal(r.platform, 'windows');
     assert.equal(r.control, true);
-    assert.deepEqual(log.slice(0, 4), ['frage Handy', 'frage Handy', 'capture', 'hinweis Handy true']);
+    assert.deepEqual(log.slice(0, 5), ['frage Handy', 'frage Handy', 'frage Handy', 'capture', 'hinweis Handy true']);
     // zweite Anfrage während einer Sitzung
     await assert.rejects(client.remote(peer), /schon geteilt/);
     // Bild kommt an

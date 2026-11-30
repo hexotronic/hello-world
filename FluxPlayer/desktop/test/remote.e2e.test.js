@@ -41,7 +41,7 @@ async function waitScreen(page, pred, timeout = 15000) {
 
 test('Fernsteuerung PC → PC und Bildschirm teilen', { timeout: 300000 }, async (t) => {
   if (!ELECTRON || !_electron || !fs.existsSync(ELECTRON)) return t.skip('FLUX_ELECTRON nicht gesetzt');
-  const A = await launch('gesteuert', { FLUX_TEST_REMOTE_CONSENT: 'allow' });
+  const A = await launch('gesteuert', { FLUX_TEST_REMOTE_CONSENT: 'deny' });
   const B = await launch('steuernd');
   try {
     const bMe = await B.page.evaluate(() => flux.lan.me());
@@ -53,6 +53,15 @@ test('Fernsteuerung PC → PC und Bildschirm teilen', { timeout: 300000 }, async
     // gegenseitig gekoppelt: B kennt A
     await B.page.waitForFunction(async () => (await flux.lan.devices()).some((d) => d.paired), null, { timeout: 10000 });
     const aId = await B.page.evaluate(async () => (await flux.lan.devices()).find((d) => d.paired).id);
+
+    // 0) A lehnt ab -> klare Meldung bei B
+    await B.page.evaluate((id) => { openPanel('cast'); return remoteConnect(id); }, aId);
+    assert.match(await B.page.textContent('#panel-body'), /✗ .*abgelehnt/);
+    // A erlaubt B künftig ohne Nachfrage (wie Häkchen im Dialog)
+    await A.page.evaluate((id) => flux.settings.set({ remoteTrusted: [{ id, name: 'Steuer-PC' }] }), bId);
+    await A.page.evaluate(() => openPanel('network'));
+    await A.page.waitForFunction(() => /Fernsteuerung ohne Nachfrage[\s\S]*Steuer-PC/.test(document.querySelector('#panel-body').textContent), null, { timeout: 5000 });
+    await A.page.evaluate(() => closePanel());
 
     // 1) B steuert A fern
     await B.page.evaluate((id) => { openPanel('cast'); return remoteConnect(id); }, aId);

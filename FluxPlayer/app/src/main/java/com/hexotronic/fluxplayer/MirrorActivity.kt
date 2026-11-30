@@ -93,6 +93,8 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Volatile private var stats = RecvStats()
     private var videoW = 16
     private var videoH = 9
+    /** Echte Videogröße bekannt (aus der Konfiguration des Streams). */
+    private var haveSize = false
     private lateinit var infoBox: View
     private lateinit var infoTable: TableLayout
     private val handler = Handler(Looper.getMainLooper())
@@ -184,6 +186,10 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
             root.setOnClickListener { bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         }
         setContentView(root)
+        // Fenstergröße ändert sich (erstes Layout, Drehen, geteilter Bildschirm): Bildfläche neu einpassen
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (haveSize && (r - l != or - ol || b - t != ob - ot)) root.post { fitSurface(videoW, videoH) }
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, root).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -200,7 +206,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         st = Prefs(this).streamSettings
         val (_, min, max) = st.clockOptions()
         clockRef?.setLimits(min, max)
-        fitSurface(videoW, videoH)
+        if (haveSize) fitSurface(videoW, videoH) // nur mit echter Videogröße (sonst Fläche 1×0 -> kein Empfang)
     }
 
     private fun toggleInfo() {
@@ -352,14 +358,22 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     /** Seitenverhältnis des Videos beibehalten (SurfaceView mittig einpassen). */
     private fun fitSurface(w: Int, h: Int) = runOnUiThread {
+        if (w <= 0 || h <= 0) return@runOnUiThread
         videoW = w
         videoH = h
+        haveSize = true
         val root = surfaceView.parent as View
-        val vw = root.width.coerceAtLeast(1)
-        val vh = root.height.coerceAtLeast(1)
+        // Fenster noch nicht ausgemessen: Fläche bildschirmfüllend lassen, nach dem Layout anpassen (Layout-Beobachter).
+        // Nie auf 0 Pixel schrumpfen – sonst legt Android keine Zeichenfläche an und der Empfang startet nie.
+        if (root.width <= 1 || root.height <= 1) return@runOnUiThread
+        val vw = root.width
+        val vh = root.height
         // Einpassen (ganzes Bild) oder Füllen (Ränder abgeschnitten); beim Fernsteuern immer ganzes Bild
         val k = if (st.fit == "cover" && remote == null) maxOf(vw.toFloat() / w, vh.toFloat() / h) else minOf(vw.toFloat() / w, vh.toFloat() / h)
-        surfaceView.layoutParams = FrameLayout.LayoutParams((w * k).toInt(), (h * k).toInt(), Gravity.CENTER)
+        val lw = (w * k).toInt().coerceAtLeast(2)
+        val lh = (h * k).toInt().coerceAtLeast(2)
+        val lp = surfaceView.layoutParams
+        if (lp.width != lw || lp.height != lh) surfaceView.layoutParams = FrameLayout.LayoutParams(lw, lh, Gravity.CENTER)
     }
 
     private enum class Outcome { ENDED, GONE, UNREACHABLE, DROPPED }

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('flux', {
   screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state') },
   remote: {
     connect: call('remote:connect'), open: call('remote:open'), close: call('remote:close'),
+    trusted: call('remote:trusted'), untrust: call('remote:untrust'),
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {

@@ -87,7 +87,8 @@ per Bildschirmaufnahme, Android: MediaProjection). Der Stream hat dasselbe Forma
 - **Teilen (selbst angestoßen):** Das teilende Gerät startet die Aufnahme und schickt `/api/mirror` mit `kind: "screen"`
   und – nur wenn „Steuerung erlauben“ gewählt ist – `input: "http://<ip>:<port>/remote/<key>/input"`.
 - **Fernsteuern (angefragt):** Das steuernde Gerät ruft `/api/remote` auf. Das geteilte Gerät fragt seinen Nutzer
-  (Dialog bzw. Benachrichtigung) und antwortet erst danach. Android braucht zusätzlich die Freigabe der
+  (Dialog bzw. Benachrichtigung) und antwortet erst danach. Windows kann einzelne gekoppelte Geräte „ohne Nachfrage“
+  zulassen; Android fragt immer (die Freigabe der Bildschirmaufnahme verlangt das System jedes Mal). Android braucht zusätzlich die Freigabe der
   Bildschirmaufnahme und für Eingaben die Bedienungshilfe „FluxPlayer Fernsteuerung“ (sonst `control: false`).
 - Während geteilt wird, zeigt das geteilte Gerät das ständig an (Windows: Leiste oben am Bildschirm mit „Beenden“,
   Android: Benachrichtigung mit „Beenden“). Ohne Zuschauer endet die Sitzung nach 4 s (bzw. 30 s ohne ersten Zuschauer).

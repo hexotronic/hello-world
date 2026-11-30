@@ -124,7 +124,8 @@ Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
   und fordert sofort eines an. Start: Player → „An Gerät senden“ → „Bildschirm live spiegeln“
 - **Ganzen Bildschirm teilen & Fernsteuern** (PC ↔ Handy, PC ↔ PC, Handy ↔ Handy): den kompletten Bildschirm –
   auch andere Programme/Apps, Desktop, Spiele – live zeigen (PC mit Ton) und auf Wunsch steuern lassen.
-  *Fernsteuern* fragt vorher auf dem anderen Gerät nach. Vom Handy aus: Touch als Maus (Modus *Direkt*: Tippen =
+  *Fernsteuern* fragt vorher auf dem anderen Gerät nach; am PC lässt sich ein Gerät „künftig ohne Nachfrage“
+  erlauben (Liste im Netzwerk-Panel), dann geht es z. B. vom Sofa aus direkt. Vom Handy aus: Touch als Maus (Modus *Direkt*: Tippen =
   Klick, Ziehen = Ziehen, lange drücken = Rechtsklick; Modus *Touchpad*: Zeiger relativ bewegen, Doppeltippen + Ziehen),
   zwei Finger = Mausrad, zwei Finger tippen = Rechtsklick, Knopf „⌨ Tastatur“ mit Sondertasten-Leiste (Esc, Tab,
   Strg, Alt, Win, Pfeile, F1–F12), externe Tastatur und Maus direkt. Vom PC aus: Maus, Mausrad und Tastatur wie am

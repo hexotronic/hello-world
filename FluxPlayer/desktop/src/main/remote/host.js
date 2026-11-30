@@ -12,7 +12,7 @@ const err = (status, message) => Object.assign(new Error(message), { status });
  *  server      FluxServer (createMirror/endMirror/mirrorUrl)
  *  capture     async ({hub, title}) -> {width, height, rect, stop()}  – nimmt den Bildschirm auf und füttert den Hub
  *  injector    () -> {start(), send(cmds), stop(), available}
- *  consent     async (fromName) -> boolean                           – Nutzer am geteilten Gerät fragen
+ *  consent     async ({id, name}) -> true | false | 'timeout'        – Nutzer am geteilten Gerät fragen
  *  indicator   ({from, control, stop}) -> {close()}                  – sichtbarer Hinweis „wird geteilt/gesteuert“
  *  name        () -> Gerätename
  */
@@ -31,8 +31,9 @@ class ScreenHost extends EventEmitter {
     if (this.session || this.pending) throw err(409, 'Dieser PC wird gerade schon geteilt.');
     this.pending = true;
     try {
-      const ok = await this.o.consent(from.name || 'Ein Gerät');
-      if (!ok) throw err(403, 'Die Fernsteuerung wurde am PC abgelehnt.');
+      const ok = await this.o.consent({ id: from.id, name: from.name || 'Ein Gerät' });
+      if (ok === 'timeout') throw err(408, 'Am PC hat niemand geantwortet (60 s). Tipp: Beim Erlauben „künftig ohne Nachfrage“ ankreuzen, dann geht es danach direkt vom Handy aus.');
+      if (ok !== true) throw err(403, 'Die Fernsteuerung wurde am PC abgelehnt.');
       const s = await this.start({ from: from.name || 'Gerät', control: true, waitForViewer: true });
       return { key: s.key, control: s.control, title: s.title, note: s.control ? '' : 'Eingaben sind auf diesem PC nicht möglich.' };
     } finally {
