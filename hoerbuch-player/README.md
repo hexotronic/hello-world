@@ -34,7 +34,8 @@ Dieselbe App mit allen Funktionen gibt es auch für Windows 10/11 (64 Bit):
    `Lauscher-Windows.msi` herunterladen und öffnen. Installiert wird ins eigene Benutzerprofil,
    ohne Administratorrechte; Startmenü-Eintrag und Desktop-Verknüpfung inklusive.
    Ohne Installation: `Lauscher-Windows.zip` entpacken und `Lauscher\Lauscher.exe` starten.
-   Beide sind etwa 230 MB groß, weil FFmpeg, die KI-Bibliotheken und eine Java-Laufzeit dabei sind.
+   Beide sind etwa 255 MB groß, weil FFmpeg, die KI-Bibliotheken (auch für die Grafikkarte) und eine
+   Java-Laufzeit dabei sind.
 2. Windows SmartScreen meldet beim ersten Start eine „unbekannte App“ (der Build ist nicht
    signiert): **Weitere Informationen → Trotzdem ausführen**.
 3. **Ordner hinzufügen** und den Hörbuch-Ordner wählen – fertig. Einzelne Dateien öffnet
