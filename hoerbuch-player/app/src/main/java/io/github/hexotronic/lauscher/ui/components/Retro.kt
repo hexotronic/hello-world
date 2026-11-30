@@ -363,7 +363,7 @@ fun RetroNavRail(title: String, tabs: List<RetroTab>, places: List<RetroTab>, mo
     val colors = MaterialTheme.colorScheme
     Row(modifier.fillMaxHeight()) {
         Column(
-            Modifier.width(184.dp).fillMaxHeight().background(colors.surfaceContainer).padding(horizontal = 12.dp, vertical = 16.dp),
+            Modifier.width(220.dp).fillMaxHeight().background(colors.surfaceContainer).padding(horizontal = 12.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title.uppercase(), fontFamily = PixelFont, fontSize = 18.sp, color = colors.primary, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
