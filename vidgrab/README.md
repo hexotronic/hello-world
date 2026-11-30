@@ -1,8 +1,9 @@
-# VidGrab – Videos extern abspielen (Firefox für Android)
+# VidGrab – Videos extern abspielen (Firefox & Chromium, Android & Desktop)
 
 Firefox-Add-on, das Video-Dateien und Streams auf Webseiten findet und sie mit einem Fingertipp in
 **VLC**, MX Player, mpv, Just Player, Kodi oder einer beliebigen anderen App öffnet.
-Läuft auch in Firefox für den Desktop (dort mit „Link kopieren“ und „M3U für VLC“).
+Läuft in **Firefox** (Android & Desktop) und in **Chromium-Browsern** (Chrome, Edge, Brave, Vivaldi … sowie
+Android-Browser mit Erweiterungen). Auf dem Desktop gibt es „Link kopieren“ und „M3U für VLC“.
 
 ## Funktionen
 
@@ -108,6 +109,27 @@ npm run start:android -- --android-device <GERÄTE-ID>   # Geräte-ID: adb devic
 
 Das Add-on ist dann bis zum Beenden von Firefox geladen.
 
+## Installation in Chromium (Chrome, Edge, Brave, Vivaldi …)
+
+`npm run build` erzeugt zusätzlich `dist/vidgrab-chromium-<version>.zip` (Manifest V3) und den entpackten
+Ordner `dist/chromium/`.
+
+**Desktop:** ZIP entpacken → `chrome://extensions` (Edge: `edge://extensions`) → **Entwicklermodus** an →
+**„Entpackte Erweiterung laden“** → den entpackten Ordner wählen.
+
+**Android:** Chrome selbst kann keine Erweiterungen. Chromium-Browser mit Erweiterungen (z. B. Quetta,
+Microsoft Edge, Yandex, Vivaldi) installieren sie meist nur aus dem **Chrome Web Store**; ob ein Browser
+eine ZIP aus einer Datei lädt, ist je nach Browser verschieden. Zuverlässig wird es erst mit einer
+Veröffentlichung im Chrome Web Store (einmalige Entwicklergebühr).
+
+Unterschiede zur Firefox-Variante:
+
+- Chromium startet Apps nur aus einem echten Fingertipp heraus. Deshalb gibt es dort die Startmethode
+  „Über die aktuelle Seite“ nicht – „Direkt aus dem Popup“ wird automatisch verwendet. Der Knopf am Video
+  funktioniert überall, auch in eingebetteten Playern.
+- Das Hintergrundskript läuft als Service Worker. Die Fundliste wird in `storage.session` gesichert und
+  übersteht so, dass Chromium den Worker nach kurzer Zeit beendet.
+
 ## Grenzen
 
 - **DRM** (Netflix, Prime Video, Disney+, viele Mediatheken mit Widevine): nicht extern abspielbar.
@@ -126,7 +148,8 @@ Bitte nur Inhalte abspielen, für die du die Rechte hast.
 npm install       # web-ext
 npm test          # Unit-Tests (Node, ohne Browser)
 npm run lint      # Mozilla-Prüfung des Add-ons
-npm run build     # erzeugt dist/vidgrab-<version>.xpi und .zip (unsigniert, gleicher Inhalt)
+npm run build     # Firefox: dist/vidgrab-<version>.xpi + .zip; Chromium: dist/vidgrab-chromium-<version>.zip
+npm run build:chromium   # nur die Chromium-Variante
 npm run icons     # PNG-Symbole aus icons/icon.svg rendern (benötigt Playwright)
 ```
 
@@ -134,7 +157,9 @@ Aufbau:
 
 | Datei | Aufgabe |
 | --- | --- |
-| `extension/manifest.json` | Manifest V2, Android-kompatibel (`gecko_android`) |
+| `extension/manifest.json` | Firefox: Manifest V2, Android-kompatibel (`gecko_android`) |
+| `extension/manifest.chromium.json` | Chromium: Manifest V3 (Service Worker `src/sw.js`) |
+| `extension/src/common/compat.js` | Brücke `browser.*`/`chrome.*`, Nachrichten mit Antwort in beiden Browsern |
 | `extension/src/background.js` | beobachtet Netzwerkantworten, hält die Liste pro Tab, analysiert m3u8/mpd |
 | `extension/src/content.js` | sucht Videos im DOM, startet den Intent im Tab |
 | `extension/src/common/media.js` | reine Hilfsfunktionen (Erkennung, Parser, Intent, M3U) – auch für Tests |

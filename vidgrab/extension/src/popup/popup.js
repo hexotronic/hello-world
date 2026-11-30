@@ -15,6 +15,7 @@ const state = {
 };
 
 const OWN_PAGE = browser.runtime.getURL('');
+const IS_CHROMIUM = window.VidGrabCompat.isChromium;
 // Über den „⋯“-Knopf am Video wird diese Seite als normaler Tab geöffnet.
 const OPENED_AS_TAB = new URLSearchParams(location.search).has('tabId');
 
@@ -115,7 +116,8 @@ async function openLaunchPage(intent, mediaUrl) {
 async function play(mediaUrl, kind, pkg) {
   const intent = V.buildIntentUrl(mediaUrl, { pkg, mime: V.intentMime(kind), title: mediaTitle() });
   if (!intent) return;
-  const method = state.settings.launchMethod;
+  // Chromium startet Apps nur aus einem echten Fingertipp heraus -> „über die Seite“ geht dort nicht.
+  const method = IS_CHROMIUM && state.settings.launchMethod === 'tab' ? 'popup' : state.settings.launchMethod;
 
   if (method === 'popup') {
     // Direkte Navigation aus dem Klick heraus (echte Nutzergeste)
@@ -172,8 +174,12 @@ async function rescan() {
     await browser.tabs.sendMessage(state.tab.id, { type: 'vidgrab-rescan' });
   } catch (e) {
     try {
-      await browser.tabs.executeScript(state.tab.id, { file: '/src/common/media.js', allFrames: true });
-      await browser.tabs.executeScript(state.tab.id, { file: '/src/content.js', allFrames: true });
+      const files = ['/src/common/compat.js', '/src/common/media.js', '/src/content.js'];
+      if (browser.scripting && browser.scripting.executeScript) {
+        await browser.scripting.executeScript({ target: { tabId: state.tab.id, allFrames: true }, files });
+      } else {
+        for (const file of files) await browser.tabs.executeScript(state.tab.id, { file, allFrames: true });
+      }
     } catch (err) {
       toast('Diese Seite darf nicht durchsucht werden');
     }

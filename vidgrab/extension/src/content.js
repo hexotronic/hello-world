@@ -11,6 +11,7 @@
   window.__vidgrabLoaded = true;
 
   const V = globalThis.VidGrab;
+  const isChromium = globalThis.VidGrabCompat.isChromium;
   const isTop = window === window.top;
   const isAndroid = /Android/i.test(navigator.userAgent);
   const reported = new Set();
@@ -229,11 +230,12 @@
         title = title || res.pageTitle || '';
       }
 
-      if (isTop) {
+      if (isTop || isChromium) {
+        // Chromium startet Apps nur mit echtem Fingertipp – also direkt hier, auch im iframe.
         const intent = V.buildIntentUrl(url, { pkg, mime: V.intentMime(c.kind), title });
         if (intent) window.location.href = intent;
       } else {
-        // In iframes übernimmt der Haupt-Frame das Öffnen.
+        // Firefox: In iframes übernimmt der Haupt-Frame das Öffnen.
         const ok = await browser.runtime.sendMessage({ type: 'open-in-top', url, kind: c.kind }).catch(() => false);
         if (!ok) flash(entry, 'Konnte die App nicht starten.');
       }
@@ -341,7 +343,7 @@
   collect();
   setTimeout(collect, 2500);
 
-  browser.runtime.onMessage.addListener((msg) => {
+  globalThis.VidGrabCompat.addMessageListener((msg) => {
     if (!msg) return undefined;
     if (msg.type === 'vidgrab-rescan') {
       reported.clear();

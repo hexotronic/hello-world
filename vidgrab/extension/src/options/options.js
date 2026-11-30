@@ -23,6 +23,12 @@
   maxHeight.value = String(s.maxHeight);
   if (maxHeight.value !== String(s.maxHeight)) maxHeight.value = String(V.DEFAULT_SETTINGS.maxHeight);
   for (const r of form.querySelectorAll('input[name="launchMethod"]')) r.checked = r.value === s.launchMethod;
+  if (window.VidGrabCompat.isChromium) {
+    // Chromium startet Apps nur aus einem Fingertipp heraus – die Methode „über die Seite“ entfällt.
+    const tabRadio = form.querySelector('input[name="launchMethod"][value="tab"]');
+    tabRadio.closest('label').hidden = true;
+    if (tabRadio.checked) form.querySelector('input[name="launchMethod"][value="popup"]').checked = true;
+  }
   form.showOverlay.checked = s.showOverlay !== false;
   form.showAudio.checked = !!s.showAudio;
   form.showVariants.checked = !!s.showVariants;

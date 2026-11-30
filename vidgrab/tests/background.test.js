@@ -58,6 +58,7 @@ globalThis.fetch = async (url) => {
   fetched.push(url);
   return { ok: true, status: 200, url, text: async () => MASTER };
 };
+require(path.join(__dirname, '../extension/src/common/compat.js'));
 require(path.join(__dirname, '../extension/src/common/media.js'));
 require(path.join(__dirname, '../extension/src/background.js'));
 
@@ -75,9 +76,16 @@ function response(tabId, url, headers, extra) {
   }, extra));
 }
 
+/** Nachricht wie der Browser zustellen (Antwort über sendResponse, wie in Chromium). */
+function send(msg, sender) {
+  return new Promise((resolve) => {
+    const [async] = browserMock.runtime.onMessage.fire(msg, sender || {}, resolve);
+    if (async !== true) resolve(undefined);
+  });
+}
+
 async function getMedia(tabId) {
-  const [res] = browserMock.runtime.onMessage.fire({ type: 'get-media', tabId }, {});
-  return res;
+  return send({ type: 'get-media', tabId });
 }
 
 test('erkennt MP4 mit Größe aus Content-Range und ignoriert Segmente', async () => {
@@ -121,7 +129,7 @@ test('analysiert HLS-Master und blendet Varianten aus', async () => {
 
 test('führt DOM-Funde mit Netzwerkdaten zusammen', async () => {
   wr.onBeforeRequest.fire({ tabId: 3, url: 'https://seite.test/a', type: 'main_frame' });
-  browserMock.runtime.onMessage.fire(
+  send(
     { type: 'dom-media', pageTitle: 'Mein Film', items: [{ url: 'https://cdn.test/v.webm#t=3', tag: 'video' }, { url: 'blob:https://x/1', tag: 'video' }] },
     { tab: { id: 3 }, frameId: 0, url: 'https://seite.test/a' }
   );
@@ -167,11 +175,11 @@ test('Knopf am Video: best-media und Start über den Haupt-Frame', async () => {
   await tick();
 
   const sender = { tab: { id: 5, title: 'Folge 1' }, frameId: 3, url: 'https://player.test/embed' };
-  const [best] = browserMock.runtime.onMessage.fire({ type: 'best-media' }, sender);
-  assert.equal((await best).item.url, 'https://cdn.test/folge1.mp4');
+  const best = await send({ type: 'best-media' }, sender);
+  assert.equal(best.item.url, 'https://cdn.test/folge1.mp4');
 
-  const [opened] = browserMock.runtime.onMessage.fire({ type: 'open-in-top', url: 'https://cdn.test/folge1.mp4', kind: 'video' }, sender);
-  assert.equal(await opened, true);
+  const opened = await send({ type: 'open-in-top', url: 'https://cdn.test/folge1.mp4', kind: 'video' }, sender);
+  assert.equal(opened, true);
   assert.equal(tabMessages.length, 1);
   assert.equal(tabMessages[0].tabId, 5);
   assert.deepEqual(tabMessages[0].opts, { frameId: 0 });

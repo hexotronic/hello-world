@@ -1,14 +1,15 @@
 {
   "name": "vidgrab",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
-  "description": "Firefox-Add-on (Android & Desktop): Video-Dateien und Streams finden und in VLC & Co. abspielen",
+  "description": "Browser-Add-on (Firefox & Chromium, Android & Desktop): Video-Dateien und Streams finden und in VLC & Co. abspielen",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "lint": "web-ext lint --source-dir extension",
-    "build": "web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest --filename vidgrab-{version}.xpi && web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest --filename vidgrab-{version}.zip",
+    "lint": "web-ext lint --source-dir extension --ignore-files manifest.chromium.json src/sw.js",
+    "build": "web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest --ignore-files manifest.chromium.json src/sw.js --filename vidgrab-{version}.xpi && web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest --ignore-files manifest.chromium.json src/sw.js --filename vidgrab-{version}.zip && node scripts/build-chromium.js",
     "start:android": "web-ext run --source-dir extension -t firefox-android --firefox-apk org.mozilla.firefox",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "build:chromium": "node scripts/build-chromium.js"
   },
   "devDependencies": {
     "web-ext": "^8.3.0"
