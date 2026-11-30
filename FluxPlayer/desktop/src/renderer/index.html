@@ -23,6 +23,7 @@
         <div class="start-actions">
           <button class="btn primary" data-act="open-files">Datei öffnen…</button>
           <button class="btn" data-act="panel" data-panel="network">Netzwerk &amp; Handy</button>
+          <button class="btn" data-act="panel" data-panel="cast">Bildschirm teilen &amp; Fernsteuern</button>
         </div>
         <form id="url-form" class="url-row">
           <input id="url-input" type="text" placeholder="Video- oder Stream-Adresse (https://…/video.mp4, .m3u8)" spellcheck="false">
@@ -70,7 +71,7 @@
 
     <section id="mirror" hidden>
       <canvas id="mirror-canvas" width="16" height="9"></canvas>
-      <div class="mirror-bar"><span class="live-dot">●</span> <span id="mirror-title"></span><span id="mirror-state"></span><div class="spacer"></div><button class="btn small" data-act="mirror-info" title="Stream-Info (Taste I)">ⓘ Info</button><button class="btn small" data-act="panel" data-panel="stream" title="Übertragungs-Einstellungen">⚙ Einstellungen</button><button class="btn small" data-act="mirror-close">Beenden</button></div>
+      <div class="mirror-bar"><span class="live-dot">●</span> <span id="mirror-title"></span><span id="mirror-state"></span><div class="spacer"></div><span id="mirror-nav"></span><button class="btn small" data-act="mirror-info" title="Stream-Info (Taste I)">ⓘ Info</button><button class="btn small" data-act="panel" data-panel="stream" title="Übertragungs-Einstellungen">⚙ Einstellungen</button><button class="btn small" data-act="mirror-close">Beenden</button></div>
       <div id="mirror-info" class="kv-box floating" hidden></div>
     </section>
 
@@ -87,7 +88,9 @@
   <script src="player/mpvhook.js"></script>
   <script src="player/flux-renderer.js"></script>
   <script src="player/mirror-protocol.js"></script>
+  <script src="player/remote-protocol.js"></script>
   <script src="app.js"></script>
   <script src="mirror.js"></script>
+  <script src="remote.js"></script>
 </body>
 </html>

@@ -122,6 +122,14 @@ Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
   Bild zu seiner Zeit; Ton läuft über dieselbe Uhr (lippensynchron). Während der Spiegelung ist das
   WLAN-Energiesparen des Handys aus. Kommt ein Empfänger nicht hinterher, springt er zum nächsten Schlüsselbild
   und fordert sofort eines an. Start: Player → „An Gerät senden“ → „Bildschirm live spiegeln“
+- **Ganzen Bildschirm teilen & Fernsteuern** (PC ↔ Handy, PC ↔ PC, Handy ↔ Handy): den kompletten Bildschirm –
+  auch andere Programme/Apps, Desktop, Spiele – live zeigen (PC mit Ton) und auf Wunsch steuern lassen.
+  *Fernsteuern* fragt vorher auf dem anderen Gerät nach. Vom Handy aus: Touch als Maus (Modus *Direkt*: Tippen =
+  Klick, Ziehen = Ziehen, lange drücken = Rechtsklick; Modus *Touchpad*: Zeiger relativ bewegen, Doppeltippen + Ziehen),
+  zwei Finger = Mausrad, zwei Finger tippen = Rechtsklick, Knopf „⌨ Tastatur“ mit Sondertasten-Leiste (Esc, Tab,
+  Strg, Alt, Win, Pfeile, F1–F12), externe Tastatur und Maus direkt. Vom PC aus: Maus, Mausrad und Tastatur wie am
+  eigenen Rechner, bei Handys zusätzlich Zurück/Home/Apps. Android braucht zum Gesteuert-Werden einmalig die
+  Bedienungshilfe „FluxPlayer Fernsteuerung“. Windows: Leiste oben am Bildschirm zeigt das Teilen an („Beenden“)
 - **Übertragungs-Einstellungen** (beide Apps, gleiche Werte): Profile *Geringe Latenz*, *Ausgewogen*, *Flüssig*,
   *Beste Qualität* und jeder Wert einzeln – Senden: Bildrate (15–120 fps), Auflösung (480p–4K/Original),
   Bitrate (automatisch oder 1–80 Mbit/s), automatische Anpassung, Schlüsselbild-Abstand (1–30 s), Codec,
@@ -201,6 +209,11 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
   „Unsichtbar im LAN“ ausschalten bzw. „LAN-Erkennung“ erlauben oder FluxPlayer im Split-Tunneling ausnehmen;
   alternativ NordVPN Meshnet und das Gerät per Meshnet-IP hinzufügen. Vor dem Spiegeln/Senden prüft FluxPlayer
   die Erreichbarkeit in beide Richtungen; Koppeln von einer Seite koppelt beide Seiten.
+- Fernsteuerung Windows: Eingaben erreichen keine Fenster, die als Administrator laufen (UAC-Abfragen, manche
+  Spiele/Tools), Strg+Alt+Entf geht grundsätzlich nicht; geteilt wird der Hauptbildschirm. Android: ohne die
+  Bedienungshilfe nur Ansehen; Gesten werden beim Loslassen ausgeführt (Ziehen ohne Live-Vorschau); vom Handy
+  geteilt wird ohne Ton. Bei Android 13+ muss für die Bedienungshilfe ggf. in den App-Infos (⋮) „Eingeschränkte
+  Einstellungen zulassen“ gewählt werden (bei Installation außerhalb des Play Store).
 - Heruntergeladene Upscaler: Compute-Shader (CuNNy, ArtCNN) und mpv-Shader mit //!PARAM, //!STORAGE oder
   1D/3D-Texturen laufen nicht. Die Katalog-Dateien kommen von den jeweiligen Projekten (eigene Lizenzen:
   MIT, LGPL-3.0, GPL-3.0) und werden nicht mit der App ausgeliefert.

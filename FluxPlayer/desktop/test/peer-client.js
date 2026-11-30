@@ -39,5 +39,13 @@ function get(port, p, headers = {}) {
   out.status = await client.status(peer);
   out.probeOk = await client.probe(peer, `http://127.0.0.1:${port}/api/info`);
   out.probeDead = await client.probe(peer, 'http://127.0.0.1:9/api/info');
+  // Fernsteuerung des Handys: Anfrage + Eingabekanal (chunked)
+  out.remote = await client.remote(peer);
+  const inp = client.openInput(out.remote.input);
+  inp.send([{ t: 'move', x: 0.5, y: 0.25 }, { t: 'down', b: 0 }, { t: 'up', b: 0 }]);
+  inp.send([{ t: 'text', s: 'Grüße' }, { t: 'nav', a: 'home' }, { t: 'böse' }]);
+  await new Promise((r) => setTimeout(r, 300));
+  inp.close();
+  await new Promise((r) => setTimeout(r, 200));
   console.log(JSON.stringify(out));
 })().catch((e) => { console.log(JSON.stringify({ error: e.message })); process.exit(1); });

@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,6 +93,7 @@ fun DevicesScreen() {
     var manual by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var allowControl by remember { mutableStateOf(false) }
     var clients by remember { mutableStateOf(if (LanManager.isReady) LanManager.store.clients() else emptyList()) }
     val devices = LanManager.devices
 
@@ -180,6 +183,7 @@ fun DevicesScreen() {
             }
         }
         if (enabled) {
+            item { ScreenShareCard(allowControl) { allowControl = it } }
             items(devices, key = { it.id }) { d ->
                 DeviceRow(
                     d,
@@ -187,7 +191,31 @@ fun DevicesScreen() {
                         message = null
                         if (d.paired) browsing = d else if (d.online) pairing = d else message = "${d.name} ist gerade nicht erreichbar."
                     },
-                    onForget = { LanManager.forget(d.id) }
+                    onForget = { LanManager.forget(d.id) },
+                    onShare = {
+                        message = null
+                        if (allowControl && !com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)) {
+                            message = "Für „Steuerung erlauben“ erst die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten (oben)."
+                        } else {
+                            context.startActivity(com.hexotronic.fluxplayer.RemoteConsentActivity.share(context, d.id, d.name, allowControl))
+                        }
+                    },
+                    onRemote = {
+                        message = "Warte auf Bestätigung auf ${d.name} … (bis 60 s)"
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { runCatching { LanManager.requestRemote(d.id) } }
+                            r.onSuccess { j ->
+                                val control = j.optBoolean("control", false) && !j.isNull("input")
+                                message = if (control) "✓ ${d.name} wird ferngesteuert" else "✓ Bildschirm von ${d.name} (nur ansehen) ${j.optString("note")}"
+                                context.startActivity(
+                                    com.hexotronic.fluxplayer.MirrorActivity.intent(
+                                        context, j.getString("url"), j.optString("title"), d.name,
+                                        if (control) j.getString("input") else null, "screen", j.optString("platform")
+                                    )
+                                )
+                            }.onFailure { message = it.message ?: "Fernsteuerung nicht möglich" }
+                        }
+                    }
                 )
                 HorizontalDivider()
             }
@@ -268,8 +296,73 @@ fun DevicesScreen() {
     }
 }
 
+/** Ganzen Handy-Bildschirm teilen: Status, „Steuerung erlauben“, Bedienungshilfe. */
 @Composable
-private fun DeviceRow(d: LanDevice, onOpen: () -> Unit, onForget: () -> Unit) {
+private fun ScreenShareCard(allowControl: Boolean, onAllowControl: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val share = com.hexotronic.fluxplayer.lan.ScreenShare.state
+    var accessibility by remember { mutableStateOf(com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)) }
+    // nach Rückkehr aus den Einstellungen neu prüfen
+    LaunchedEffect(Unit) {
+        while (true) {
+            accessibility = com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)
+            kotlinx.coroutines.delay(1500)
+        }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Bildschirm teilen & Fernsteuern", style = MaterialTheme.typography.titleSmall, color = Accent)
+            if (share != null) {
+                Text(
+                    "● Bildschirm wird geteilt" + (if (share.from.isNotBlank()) " mit ${share.from}" else "") +
+                        " · ${share.viewers} Zuschauer · " + if (share.control) "Steuerung erlaubt" else "nur ansehen",
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Button(onClick = { com.hexotronic.fluxplayer.lan.ScreenShare.stop(context) }, modifier = Modifier.padding(top = 6.dp)) { Text("Teilen beenden") }
+            } else {
+                Text(
+                    "„Teilen“ zeigt den ganzen Handy-Bildschirm (auch andere Apps) live auf dem Gerät. „Fernsteuern“ zeigt dessen " +
+                        "Bildschirm hier – Touch wird zur Maus, dazu Bildschirm- oder externe Tastatur.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Row(Modifier.fillMaxWidth().clickable { onAllowControl(!allowControl) }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Beim Teilen Steuerung erlauben")
+                        Text("Das Gerät darf tippen, wischen und schreiben", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = allowControl, onCheckedChange = onAllowControl)
+                }
+            }
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Bedienungshilfe „FluxPlayer Fernsteuerung“: " + if (accessibility) "an" else "aus (nötig, damit andere dieses Handy steuern können)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (accessibility) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { com.hexotronic.fluxplayer.lan.FluxAccessibilityService.openSettings(context) }) { Text(if (accessibility) "Einstellungen" else "Einschalten") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(d: LanDevice, onOpen: () -> Unit, onForget: () -> Unit, onShare: () -> Unit = {}, onRemote: () -> Unit = {}) {
+    Column {
+        DeviceRowMain(d, onOpen, onForget)
+        if (d.paired && d.online) {
+            Row(Modifier.padding(start = 42.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onShare) { Text("Bildschirm teilen") }
+                OutlinedButton(onClick = onRemote) { Text("Fernsteuern") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRowMain(d: LanDevice, onOpen: () -> Unit, onForget: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (d.platform == "android") Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer,

@@ -25,8 +25,18 @@ class FluxServer(
         fun status(): JSONObject
         fun onPaired(client: PairingStore.Client) {}
         /** Live-Spiegelung eines anderen Geräts anzeigen; false = gerade nicht möglich. */
-        fun onMirror(url: String, title: String, from: PairingStore.Client): Boolean = false
+        fun onMirror(invite: MirrorInvite, from: PairingStore.Client): Boolean = false
+        /**
+         * Gegenstelle möchte diesen Bildschirm sehen und steuern. Blockiert, bis der Nutzer zugestimmt hat
+         * (bis 60 s); bei Ablehnung [RemoteRefused].
+         */
+        fun onRemote(from: PairingStore.Client): RemoteGrant = throw RemoteRefused(501, "Fernsteuerung wird von diesem Gerät nicht unterstützt.")
     }
+
+    /** Einladung, einen Live-Stream zu zeigen; mit [input] ist Steuerung erlaubt (geteilter Bildschirm). */
+    data class MirrorInvite(val url: String, val title: String, val input: String? = null, val kind: String = "mirror", val platform: String = "")
+    data class RemoteGrant(val key: String, val control: Boolean, val title: String = "", val note: String = "")
+    class RemoteRefused(val status: Int, message: String) : Exception(message)
 
     private val http = MiniHttpServer(::handle)
     private val shares = ConcurrentHashMap<String, LanFile>()
@@ -85,12 +95,43 @@ class FluxServer(
                     200,
                     JSONObject().put("flux", LanProtocol.VERSION).put("id", store.deviceId).put("name", i.name)
                         .put("platform", i.platform).put("version", i.version)
-                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror"))).toString()
+                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror", "screen", "remote"))).toString()
                 )
                 return
             }
             p == "/api/pair" && req.method == "POST" -> {
                 pair(req, res)
+                return
+            }
+            REMOTE_INPUT.matches(p) && req.method == "POST" -> {
+                // Eingaben (Maus/Tastatur/Touch) für einen geteilten Bildschirm: NDJSON, lang laufend (chunked)
+                val hub = mirrors[p.removePrefix("/remote/").removeSuffix("/input")]
+                val sink = hub?.onInput
+                if (hub == null || sink == null) {
+                    error(res, 404, "Keine Fernsteuerung aktiv.")
+                    return
+                }
+                var n = 0
+                try {
+                    val reader = (req.stream ?: req.body.inputStream()).bufferedReader(Charsets.UTF_8)
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.length > 64 * 1024) break
+                        for (ev in RemoteProtocol.eventsFromLine(line)) {
+                            n++
+                            try {
+                                (hub.onInput ?: break)(ev)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Gegenstelle hat getrennt
+                }
+                try {
+                    res.json(200, JSONObject().put("ok", true).put("events", n).toString())
+                } catch (_: Exception) {
+                }
                 return
             }
             p.startsWith("/mirror/") && p.endsWith("/key") && req.method == "POST" -> {
@@ -167,8 +208,29 @@ class FluxServer(
                     error(res, 400, "Ungültige Adresse.")
                     return
                 }
-                val ok = callbacks.onMirror(url, b.optString("title", ""), client)
+                val input = b.optString("input", "").takeIf { it.isNotEmpty() }
+                if (input != null && !INPUT_URL.matches(input)) {
+                    error(res, 400, "Ungültige Adresse.")
+                    return
+                }
+                val invite = MirrorInvite(url, b.optString("title", ""), input, if (b.optString("kind") == "screen") "screen" else "mirror", b.optString("platform", "").take(20))
+                val ok = callbacks.onMirror(invite, client)
                 res.json(if (ok) 200 else 503, JSONObject().put("ok", ok).toString())
+            }
+            p == "/api/remote" && req.method == "POST" -> {
+                // Gegenstelle möchte diesen Bildschirm sehen und steuern: hier fragt das Gerät seinen Nutzer
+                val g = try {
+                    callbacks.onRemote(client)
+                } catch (e: RemoteRefused) {
+                    error(res, e.status, e.message ?: "Abgelehnt")
+                    return
+                }
+                val host = req.local.ifBlank { "127.0.0.1" }.let { if (it.contains(':')) "[$it]" else it }
+                val base = "http://$host:$port"
+                res.json(200, JSONObject()
+                    .put("url", "$base/mirror/${g.key}")
+                    .put("input", if (g.control) "$base/remote/${g.key}/input" else JSONObject.NULL)
+                    .put("platform", info().platform).put("title", g.title).put("control", g.control).put("note", g.note).toString())
             }
             p == "/api/control" && req.method == "POST" -> {
                 val b = body(req)
@@ -269,6 +331,8 @@ class FluxServer(
 
     companion object {
         val ACTIONS = setOf("play", "pause", "toggle", "seek", "stop", "volume")
+        val REMOTE_INPUT = Regex("^/remote/[0-9a-f]{32}/input$")
+        val INPUT_URL = Regex("^http://[^/\\s]+/remote/[0-9a-f]{32}/input$")
         const val MAX_FAILS = 5
         const val LOCK_MS = 30_000L
     }

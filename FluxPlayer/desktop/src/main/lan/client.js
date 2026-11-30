@@ -56,6 +56,32 @@ const client = {
   async status(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/status', { token: peer.token, timeout: 3000 })); },
   async cast(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/cast', { token: peer.token, body: payload })); },
   async mirror(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/mirror', { token: peer.token, body: payload })); },
+  /** Bittet die Gegenstelle um Fernsteuerung; wartet, bis dort jemand zustimmt (bis 75 s). */
+  async remote(peer) { return expectOk(await request('POST', peer.host, peer.port, '/api/remote', { token: peer.token, body: {}, timeout: 75000 })); },
+  /**
+   * Eingabekanal zu einer Fernsteuer-Sitzung: eine lang laufende POST-Anfrage, je Zeile ein Ereignis-Array (NDJSON).
+   * Bricht die Verbindung ab, wird beim nächsten Senden neu verbunden.
+   */
+  openInput(url) {
+    const u = new URL(url);
+    let req = null;
+    let closed = false;
+    const open = () => {
+      req = http.request({ method: 'POST', host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port, path: u.pathname, headers: { 'Content-Type': 'application/x-ndjson', 'Transfer-Encoding': 'chunked' } });
+      req.on('socket', (s) => s.setNoDelay(true));
+      req.on('response', (r) => r.resume());
+      req.on('error', () => { req = null; });
+      req.flushHeaders();
+    };
+    return {
+      send(events) {
+        if (closed || !events || !events.length) return;
+        if (!req || req.destroyed) open();
+        req.write(JSON.stringify(events) + '\n');
+      },
+      close() { closed = true; if (req) { try { req.end(); } catch (_) { /* schon zu */ } } req = null; }
+    };
+  },
   async control(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/control', { token: peer.token, body: payload })); },
   mediaUrl(peer, id) { return `http://${peer.host}:${peer.port}/media/${encodeURIComponent(id)}?t=${encodeURIComponent(peer.token)}`; }
 };

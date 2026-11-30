@@ -30,7 +30,9 @@ Alle Antworten haben `Access-Control-Allow-Origin: *`. JSON in UTF-8.
 | POST | `/api/cast` | Token | `{url, title, position}` – dieses Gerät spielt die Adresse ab (Position in ms) |
 | POST | `/api/control` | Token | `{action: play\|pause\|toggle\|seek\|stop\|volume, position?, value?}` |
 | GET | `/api/status` | Token | `{state: idle\|playing\|paused, title, position, duration, speed}` |
-| POST | `/api/mirror` | Token | `{url, title}` – dieses Gerät zeigt den Live-Stream unter `url` (Bildschirm-Spiegelung) |
+| POST | `/api/mirror` | Token | `{url, title, kind?: "mirror"\|"screen", input?, platform?}` – dieses Gerät zeigt den Live-Stream unter `url`; mit `input` (Eingabekanal) darf es das Gerät steuern |
+| POST | `/api/remote` | Token | Fernsteuerung anfragen: das Gerät fragt seinen Nutzer (bis 60 s) und teilt dann seinen ganzen Bildschirm → `{url, input \| null, platform, title, control, note}`; abgelehnt 403, keine Antwort 408, schon geteilt 409 |
+| POST | `/remote/<key>/input` | Schlüssel | Eingabekanal (lang laufend, `Transfer-Encoding: chunked`, NDJSON) – siehe „Fernsteuerung“ |
 | GET | `/mirror/<key>` | Schlüssel | Live-Stream der Spiegelung (Binärformat, siehe unten) |
 | POST | `/mirror/<key>/key` | Schlüssel | Empfänger braucht ein Schlüsselbild (nach verworfenen Bildern); höchstens alle 300 ms wirksam |
 
@@ -76,3 +78,37 @@ Schlüsselbilder kommen regulär alle 10 s und zusätzlich auf Anfrage (neuer Em
 Kommt ein Empfänger nicht hinterher, verwirft der Sender Videobilder bis zum nächsten Schlüsselbild
 (geringe Verzögerung statt wachsendem Rückstand) und senkt die Bitrate; bei ruhiger Leitung steigt sie langsam
 wieder.
+
+## Ganzen Bildschirm teilen und fernsteuern
+
+Neben der Spiegelung des Player-Bilds kann ein Gerät seinen **ganzen Bildschirm** teilen (Windows: Hauptbildschirm
+per Bildschirmaufnahme, Android: MediaProjection). Der Stream hat dasselbe Format wie die Spiegelung (`/mirror/<key>`).
+
+- **Teilen (selbst angestoßen):** Das teilende Gerät startet die Aufnahme und schickt `/api/mirror` mit `kind: "screen"`
+  und – nur wenn „Steuerung erlauben“ gewählt ist – `input: "http://<ip>:<port>/remote/<key>/input"`.
+- **Fernsteuern (angefragt):** Das steuernde Gerät ruft `/api/remote` auf. Das geteilte Gerät fragt seinen Nutzer
+  (Dialog bzw. Benachrichtigung) und antwortet erst danach. Android braucht zusätzlich die Freigabe der
+  Bildschirmaufnahme und für Eingaben die Bedienungshilfe „FluxPlayer Fernsteuerung“ (sonst `control: false`).
+- Während geteilt wird, zeigt das geteilte Gerät das ständig an (Windows: Leiste oben am Bildschirm mit „Beenden“,
+  Android: Benachrichtigung mit „Beenden“). Ohne Zuschauer endet die Sitzung nach 4 s (bzw. 30 s ohne ersten Zuschauer).
+
+### Eingabekanal
+
+Eine POST-Anfrage mit `Transfer-Encoding: chunked`, die offen bleibt. Jede Zeile ist ein JSON-Ereignis oder ein Array
+davon. Unbekannte oder ungültige Ereignisse werden ignoriert. Koordinaten beziehen sich auf den geteilten Bildschirm
+(0..1).
+
+```
+{"t":"move","x":0.5,"y":0.5}              Mauszeiger (absolut)
+{"t":"rel","dx":0.01,"dy":-0.02}           relativ (Touchpad), Anteil der Bildschirmgröße
+{"t":"down","b":0,"x":…,"y":…}            Maustaste drücken (0 links, 1 Mitte, 2 rechts), Position optional
+{"t":"up","b":0}                           Maustaste loslassen
+{"t":"wheel","dx":0,"dy":1.5}              Mausrad in Rastungen (positiv = nach unten/rechts)
+{"t":"key","key":"Control","down":true}    Taste (Namen wie KeyboardEvent.key; einzelne Zeichen klein)
+{"t":"text","s":"Grüße"}                   Text (Unicode, unabhängig vom Tastaturlayout)
+{"t":"nav","a":"back"}                     Android: back, home, recents, notifications
+```
+
+Windows speist Maus und Tastatur über `SendInput` ein (nicht in Fenster, die als Administrator laufen; kein
+Strg+Alt+Entf). Android setzt Mausklicks in Tippen/langes Drücken um, Ziehen in Wischen, Mausrad in Wischgesten,
+Rechtsklick/Esc in „Zurück“ und Text über die Bedienungshilfe ins fokussierte Eingabefeld.

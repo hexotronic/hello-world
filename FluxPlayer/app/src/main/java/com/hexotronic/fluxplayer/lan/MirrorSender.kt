@@ -55,7 +55,7 @@ class MirrorSender(
         var made: Pair<MediaCodec, IntArray>? = null
         for (res in listOf(settings.resolution, 1080, 720).distinct()) {
             val size = StreamSettings.encodeSize(surfaceWidth, surfaceHeight, res, 16)
-            made = configureEncoder(size[0], size[1])?.let { it to size }
+            made = configureAvcEncoder(size[0], size[1], settings)?.let { it to size }
             if (made != null) break
         }
         val (c, size) = made ?: throw IllegalStateException("Der Video-Encoder dieses Handys lässt sich nicht starten.")
@@ -88,44 +88,6 @@ class MirrorSender(
                 adaptBitrate()
             }
         }, 0, 500, TimeUnit.MILLISECONDS)
-    }
-
-    /** Encoder für w×h anlegen; erst mit Echtzeit-Optionen, sonst ohne (manche Encoder lehnen sie ab). */
-    private fun configureEncoder(w: Int, h: Int): MediaCodec? {
-        val c = try {
-            MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        } catch (_: Exception) {
-            return null
-        }
-        for (extras in listOf(true, false)) {
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, settings.targetBitrate(w, h))
-                setInteger(MediaFormat.KEY_FRAME_RATE, settings.fps)
-                // große Schlüsselbilder sind Lastspitzen im WLAN: nur im eingestellten Abstand (plus auf Anfrage)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, settings.keyframeSec)
-                if (extras) {
-                    if (settings.encoderMode == "realtime") {
-                        setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
-                        if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
-                    }
-                    // bei Standbild trotzdem regelmäßig Bilder ausgeben (spät verbundene Empfänger)
-                    setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
-                    if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
-                }
-            }
-            try {
-                c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                return c
-            } catch (_: Exception) {
-                try {
-                    c.reset()
-                } catch (_: Exception) {
-                }
-            }
-        }
-        c.release()
-        return null
     }
 
     private fun sendConfig(rate: Int) {
@@ -243,4 +205,42 @@ class MirrorSender(
             Log.w("FluxLink", "Encoder-Freigabe", e)
         }
     }
+}
+
+/** H.264-Encoder (Eingabe per Surface) für w×h anlegen; erst mit Echtzeit-Optionen, sonst ohne (manche Encoder lehnen sie ab). */
+fun configureAvcEncoder(w: Int, h: Int, settings: StreamSettings): MediaCodec? {
+    val c = try {
+        MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    } catch (_: Exception) {
+        return null
+    }
+    for (extras in listOf(true, false)) {
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, settings.targetBitrate(w, h))
+            setInteger(MediaFormat.KEY_FRAME_RATE, settings.fps)
+            // große Schlüsselbilder sind Lastspitzen im WLAN: nur im eingestellten Abstand (plus auf Anfrage)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, settings.keyframeSec)
+            if (extras) {
+                if (settings.encoderMode == "realtime") {
+                    setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
+                    if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
+                }
+                // bei Standbild trotzdem regelmäßig Bilder ausgeben (spät verbundene Empfänger)
+                setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
+                if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
+            }
+        }
+        try {
+            c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            return c
+        } catch (_: Exception) {
+            try {
+                c.reset()
+            } catch (_: Exception) {
+            }
+        }
+    }
+    c.release()
+    return null
 }

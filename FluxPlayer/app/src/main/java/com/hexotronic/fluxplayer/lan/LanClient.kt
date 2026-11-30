@@ -49,8 +49,15 @@ object LanClient {
     fun cast(target: Target, url: String, title: String, positionMs: Long): JSONObject =
         request("POST", target, "/api/cast", JSONObject().put("url", url).put("title", title).put("position", positionMs))
 
-    fun mirror(target: Target, url: String, title: String): JSONObject =
-        request("POST", target, "/api/mirror", JSONObject().put("url", url).put("title", title))
+    fun mirror(target: Target, url: String, title: String, input: String? = null, kind: String = "mirror", platform: String = ""): JSONObject =
+        request("POST", target, "/api/mirror", JSONObject().put("url", url).put("title", title).apply {
+            if (input != null) put("input", input)
+            if (kind != "mirror") put("kind", kind)
+            if (platform.isNotEmpty()) put("platform", platform)
+        })
+
+    /** Bittet die Gegenstelle um Fernsteuerung; wartet, bis dort jemand zustimmt (bis 75 s). */
+    fun remote(target: Target): JSONObject = request("POST", target, "/api/remote", JSONObject(), 75_000)
 
     fun control(target: Target, action: String, positionMs: Long = 0, value: Double? = null): JSONObject =
         request("POST", target, "/api/control", JSONObject().put("action", action).put("position", positionMs).apply { if (value != null) put("value", value) })

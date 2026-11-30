@@ -26,8 +26,13 @@ contextBridge.exposeInMainWorld('flux', {
     video: (ts, key, data) => ipcRenderer.send('mirror:video', ts, key, data),
     audio: (ts, data) => ipcRenderer.send('mirror:audio', ts, data)
   },
+  screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state') },
+  remote: {
+    connect: call('remote:connect'), open: call('remote:open'), close: call('remote:close'),
+    input: (url, events) => ipcRenderer.send('remote:input', url, events)
+  },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'open-files', 'window:fullscreen'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

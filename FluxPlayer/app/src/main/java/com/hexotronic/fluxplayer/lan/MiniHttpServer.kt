@@ -21,7 +21,11 @@ class HttpRequest(
     val query: Map<String, String>,
     val headers: Map<String, String>,
     val body: ByteArray,
-    val remote: String
+    val remote: String,
+    /** Körper als Datenstrom (nur bei Transfer-Encoding: chunked, z. B. Eingabekanal der Fernsteuerung). */
+    val stream: InputStream? = null,
+    /** Eigene Adresse, über die die Anfrage kam (für Adressen in Antworten). */
+    val local: String = ""
 )
 
 /** Schreibt genau eine Antwort (Verbindung wird danach geschlossen). */
@@ -147,7 +151,8 @@ class MiniHttpServer(private val handler: (HttpRequest, HttpResponder) -> Unit) 
                 sock.tcpNoDelay = true // kleine Pakete (Ton, Steuerung) sofort senden
                 val input = BufferedInputStream(sock.getInputStream())
                 val out = sock.getOutputStream()
-                val req = readRequest(input, sock.inetAddress?.hostAddress ?: "") ?: return
+                val req = readRequest(input, sock.inetAddress?.hostAddress ?: "", sock.localAddress?.hostAddress ?: "") ?: return
+                if (req.stream != null) sock.soTimeout = 120_000 // lang laufender Eingabekanal
                 val responder = HttpResponder(out, req.method == "HEAD")
                 try {
                     handler(req, responder)
@@ -160,7 +165,7 @@ class MiniHttpServer(private val handler: (HttpRequest, HttpResponder) -> Unit) 
         }
     }
 
-    private fun readRequest(input: InputStream, remote: String): HttpRequest? {
+    private fun readRequest(input: InputStream, remote: String, local: String): HttpRequest? {
         val headerBytes = ByteArrayOutputStream()
         var matched = 0
         while (matched < 4) {
@@ -183,7 +188,8 @@ class MiniHttpServer(private val handler: (HttpRequest, HttpResponder) -> Unit) 
             val i = l.indexOf(':')
             if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
         }
-        val length = headers["content-length"]?.toIntOrNull() ?: 0
+        val chunked = headers["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true
+        val length = if (chunked) 0 else headers["content-length"]?.toIntOrNull() ?: 0
         if (length > MAX_BODY) return null
         val body = ByteArray(length.coerceAtLeast(0))
         var read = 0
@@ -198,7 +204,7 @@ class MiniHttpServer(private val handler: (HttpRequest, HttpResponder) -> Unit) 
         target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.forEach {
             query[URLDecoder.decode(it.substringBefore('='), "UTF-8")] = URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
         }
-        return HttpRequest(parts[0].uppercase(), path, query, headers, body, remote)
+        return HttpRequest(parts[0].uppercase(), path, query, headers, body, remote, if (chunked) ChunkedInputStream(input) else null, local)
     }
 
     companion object {

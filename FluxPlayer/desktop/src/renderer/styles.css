@@ -121,3 +121,8 @@ table.kv td:last-child { text-align: right; word-break: break-all; }
 table.kv td.warn { color: #ffb74d; }
 .sec.big { font-size: 15px; color: var(--text, #fff); margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px; }
 .btn.on { outline: 1px solid var(--accent, #7c4dff); }
+
+/* Fernsteuerung: Leiste über dem Bild statt darauf (oberer Bildrand bleibt bedienbar) */
+#mirror.remote .mirror-bar { background: #111115; height: 46px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+#mirror.remote #mirror-canvas { top: 46px; height: calc(100% - 46px); cursor: crosshair; outline: none; }
+#mirror-nav { display: inline-flex; gap: 4px; }

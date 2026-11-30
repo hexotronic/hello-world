@@ -53,6 +53,8 @@ object LanManager {
     lateinit var store: PairingStore
         private set
     private var server: FluxServer? = null
+    internal val activeServer: FluxServer? get() = server
+    internal val appContext: Context get() = app
     private var discovery: Discovery? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private val main = Handler(Looper.getMainLooper())
@@ -364,10 +366,12 @@ object LanManager {
             return true
         }
 
-        override fun onMirror(url: String, title: String, from: PairingStore.Client): Boolean {
-            main.post { showMirror(url, title, from.name) }
+        override fun onMirror(invite: FluxServer.MirrorInvite, from: PairingStore.Client): Boolean {
+            main.post { showMirror(invite, from.name) }
             return true
         }
+
+        override fun onRemote(from: PairingStore.Client): FluxServer.RemoteGrant = ScreenShare.request(app, from.name)
 
         override fun onControl(action: String, positionMs: Long, value: Double, from: PairingStore.Client) {
             val h = controlHandler ?: return
@@ -401,10 +405,33 @@ object LanManager {
         openOrNotify(PlayerActivity.urlIntent(app, url, title, positionMs), "Video von $from", title.ifBlank { "Tippen zum Abspielen" })
 
     /** Live-Spiegelung eines anderen Geräts anzeigen. */
-    private fun showMirror(url: String, title: String, from: String) =
-        openOrNotify(com.hexotronic.fluxplayer.MirrorActivity.intent(app, url, title, from), "Live-Bild von $from", "Tippen zum Anzeigen")
+    private fun showMirror(m: FluxServer.MirrorInvite, from: String) =
+        openOrNotify(
+            com.hexotronic.fluxplayer.MirrorActivity.intent(app, m.url, m.title, from, m.input, m.kind, m.platform),
+            if (m.kind == "screen") "Bildschirm von $from" else "Live-Bild von $from", "Tippen zum Anzeigen"
+        )
 
-    private fun openOrNotify(intent: Intent, notifTitle: String, notifText: String) {
+    /** Fehlermeldung kurz anzeigen (aus Hintergrund-Abläufen). */
+    internal fun reportError(message: String) {
+        main.post { android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    /** Eigenen geteilten Bildschirm an ein Gerät schicken (mit Eingabe-Adresse, wenn Steuerung erlaubt ist). */
+    internal fun inviteScreen(deviceId: String, s: ScreenSender) {
+        requireReach(deviceId)
+        val t = target(deviceId)
+        withPeer(deviceId) { LanClient.mirror(it, s.url(t.host), s.title, if (s.control) s.inputUrl(t.host) else null, "screen", "android") }
+    }
+
+    /**
+     * Anderes Gerät fernsteuern (blockiert, bis dort zugestimmt wurde, bis 75 s).
+     * Liefert {url, input, platform, title, control, note}.
+     */
+    fun requestRemote(deviceId: String): JSONObject = withPeer(deviceId) { LanClient.remote(it) }
+
+    fun deviceName(id: String): String = store.peer(id)?.name ?: "Gerät"
+
+    internal fun openOrNotify(intent: Intent, notifTitle: String, notifText: String) {
         val act = resumed
         if (act != null) {
             act.startActivity(intent)

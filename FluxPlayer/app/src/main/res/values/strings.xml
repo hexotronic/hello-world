@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FluxPlayer</string>
+    <string name="accessibility_label">FluxPlayer Fernsteuerung</string>
+    <string name="accessibility_summary">Erlaubt einem gekoppelten Gerät, dieses Handy während einer geteilten Sitzung zu bedienen</string>
+    <string name="accessibility_description">Nur während du den Bildschirm über FluxLink teilst und die Steuerung erlaubt hast: Klicks, Wischen, Zurück/Home und Texteingaben des gekoppelten Geräts (z. B. FluxPlayer für Windows) werden hier ausgeführt. Ohne aktive Sitzung tut der Dienst nichts und liest keine Inhalte.</string>
 </resources>

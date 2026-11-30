@@ -20,6 +20,7 @@ const { Discovery } = require('../src/main/lan/discovery');
   const store = new PairingStore(path.join(dir, 'pairing.json'));
   const casts = [];
   const controls = [];
+  const inputs = [];
   const server = new FluxServer({
     store, port: 0, host: '127.0.0.1', library: new FolderLibrary(() => [dir]),
     info: () => ({ name: 'Node-PC', platform: 'windows', version: '1.7.0' }),
@@ -27,6 +28,12 @@ const { Discovery } = require('../src/main/lan/discovery');
     onControl: async (p) => { controls.push(p); },
     getStatus: async () => ({ state: 'paused', title: 'Testfilm', position: 4200, duration: 60000, speed: 1 })
   });
+  // Fernsteuerung: sofort zustimmen, Eingaben sammeln
+  server.o.onRemote = async () => {
+    const { key, hub } = server.createMirror();
+    hub.onInput = (ev) => inputs.push(ev);
+    return { key, control: true, title: 'Bildschirm von Node-PC' };
+  };
   await server.start();
   let disc = null;
   if (args['disc-listen']) {
@@ -40,7 +47,7 @@ const { Discovery } = require('../src/main/lan/discovery');
   console.log(JSON.stringify({ port: server.port, code: store.code, id: store.deviceId, fileSize: data.length, itemId: idFor(file), shareKey }));
   const rl = readline.createInterface({ input: process.stdin });
   rl.on('line', (l) => {
-    if (l.trim() === 'dump') console.log(JSON.stringify({ casts, controls, peers: disc ? disc.list() : [], paired: store.peers() }));
+    if (l.trim() === 'dump') console.log(JSON.stringify({ casts, controls, peers: disc ? disc.list() : [], paired: store.peers(), inputs }));
   });
   rl.on('close', () => { server.stop(); if (disc) disc.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0); });
 })();

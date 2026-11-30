@@ -11,6 +11,8 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -63,9 +65,15 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         private const val DECODE_LEAD_MS = 45.0
         private const val UNREACHABLE_TEXT = "Gerät nicht erreichbar – an einem Windows-PC dort unter „Netzwerk“ auf „Windows-Firewall freigeben“ klicken"
 
-        fun intent(context: Context, url: String, title: String, from: String): Intent =
+        private const val EXTRA_INPUT = "mirror.input"
+        private const val EXTRA_KIND = "mirror.kind"
+        private const val EXTRA_PLATFORM = "mirror.platform"
+
+        /** input = Eingabekanal (geteilter Bildschirm mit erlaubter Steuerung), kind = "mirror" | "screen". */
+        fun intent(context: Context, url: String, title: String, from: String, input: String? = null, kind: String = "mirror", platform: String = ""): Intent =
             Intent(context, MirrorActivity::class.java)
                 .putExtra(EXTRA_URL, url).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_FROM, from)
+                .putExtra(EXTRA_INPUT, input).putExtra(EXTRA_KIND, kind).putExtra(EXTRA_PLATFORM, platform)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
@@ -80,6 +88,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     /** Übertragungs-Einstellungen (Empfangen); werden in onResume neu gelesen und live angewendet. */
     @Volatile private var st = StreamSettings()
+    private var remote: RemoteViewer? = null
     @Volatile private var clockRef: PlayoutClock? = null
     @Volatile private var stats = RecvStats()
     private var videoW = 16
@@ -142,11 +151,16 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
             text = "Einstellungen"
             setOnClickListener { startActivity(Intent(this@MirrorActivity, StreamSettingsActivity::class.java)) }
         }
+        label.maxLines = 1
+        label.ellipsize = android.text.TextUtils.TruncateAt.END
         (bar as LinearLayout).addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         (bar as LinearLayout).addView(state)
-        (bar as LinearLayout).addView(infoBtn)
-        (bar as LinearLayout).addView(settingsBtn)
-        (bar as LinearLayout).addView(stop)
+        // Knöpfe scrollbar (Hochformat: Fernsteuer-Knöpfe passen sonst nicht)
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(infoBtn)
+        buttons.addView(settingsBtn)
+        buttons.addView(stop)
+        (bar as LinearLayout).addView(android.widget.HorizontalScrollView(this).apply { addView(buttons) })
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         // Info-Fenster: Live-Werte der Übertragung
         infoTable = TableLayout(this).apply { setColumnStretchable(1, true); setColumnShrinkable(1, true) }
@@ -162,7 +176,13 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
             marginEnd = (12 * dp).toInt()
             bottomMargin = (12 * dp).toInt()
         })
-        root.setOnClickListener { bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        val input = intent.getStringExtra(EXTRA_INPUT)
+        if (input != null) {
+            // Fernsteuerung: Touch/Tastatur/Maus gehen an das Gerät, Leiste bleibt sichtbar
+            remote = RemoteViewer(this, root, surfaceView, buttons, input, intent.getStringExtra(EXTRA_PLATFORM).orEmpty())
+        } else {
+            root.setOnClickListener { bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        }
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, root).apply {
@@ -244,6 +264,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
                 InfoRow("Schlüsselbild angefordert", (s.keys?.count ?: 0).toString(), (s.keys?.count ?: 0) > 0),
                 InfoRow("Decoder neu gestartet", s.resets.toString(), s.resets > 0)
             )),
+            *(remote?.let { r -> arrayOf(InfoGroup("Fernsteuerung", listOf(InfoRow("Gesendete Eingaben", r.sentEvents.toString()), InfoRow("Eingabekanal", if (r.sender.connected) "verbunden" else "wartet")))) } ?: emptyArray()),
             InfoGroup("Ton", listOf(
                 InfoRow("Format", if (s.audioRate > 0) "${s.audioRate / 1000.0} kHz, 2 Kanäle" else "kein Ton"),
                 InfoRow("Pakete", "${s.audio.rate(now).roundToInt()} /s"),
@@ -254,7 +275,17 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         )
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = remote?.onKey(event) == true || super.dispatchKeyEvent(event)
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean = remote?.onGeneric(event) == true || super.onGenericMotionEvent(event)
+
     override fun onNewIntent(intent: Intent) {
+        if ((intent.getStringExtra(EXTRA_INPUT) != null) != (remote != null)) {
+            // Wechsel zwischen Ansehen und Fernsteuern: neu aufbauen
+            setIntent(intent)
+            recreate()
+            return
+        }
         super.onNewIntent(intent)
         setIntent(intent)
         showInfo(intent)
@@ -263,7 +294,12 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun showInfo(i: Intent) {
         val title = i.getStringExtra(EXTRA_TITLE).orEmpty()
-        label.text = "● Live von ${i.getStringExtra(EXTRA_FROM) ?: "Gerät"}" + if (title.isNotBlank()) " – $title" else ""
+        val from = i.getStringExtra(EXTRA_FROM) ?: "Gerät"
+        label.text = when {
+            i.getStringExtra(EXTRA_INPUT) != null -> "● Fernsteuerung: $from"
+            i.getStringExtra(EXTRA_KIND) == "screen" -> "● Bildschirm von $from"
+            else -> "● Live von $from" + if (title.isNotBlank()) " – $title" else ""
+        }
         state.text = "Verbinde…"
     }
 
@@ -280,6 +316,8 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        remote?.close()
+        remote = null
         handler.removeCallbacks(infoTick)
         stopWorker()
         try {
@@ -319,8 +357,8 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         val root = surfaceView.parent as View
         val vw = root.width.coerceAtLeast(1)
         val vh = root.height.coerceAtLeast(1)
-        // Einpassen (ganzes Bild) oder Füllen (Ränder abgeschnitten)
-        val k = if (st.fit == "cover") maxOf(vw.toFloat() / w, vh.toFloat() / h) else minOf(vw.toFloat() / w, vh.toFloat() / h)
+        // Einpassen (ganzes Bild) oder Füllen (Ränder abgeschnitten); beim Fernsteuern immer ganzes Bild
+        val k = if (st.fit == "cover" && remote == null) maxOf(vw.toFloat() / w, vh.toFloat() / h) else minOf(vw.toFloat() / w, vh.toFloat() / h)
         surfaceView.layoutParams = FrameLayout.LayoutParams((w * k).toInt(), (h * k).toInt(), Gravity.CENTER)
     }
 

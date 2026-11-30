@@ -17,6 +17,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import com.hexotronic.fluxplayer.lan.InputSender
+import com.hexotronic.fluxplayer.lan.RemoteEvent
+import com.hexotronic.fluxplayer.lan.RemoteProtocol
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -43,6 +46,15 @@ class LanTest {
     }
 
     private class Recorder : FluxServer.Callbacks {
+        lateinit var server: FluxServer
+        var allowRemote = true
+        val inputs = java.util.concurrent.CopyOnWriteArrayList<com.hexotronic.fluxplayer.lan.RemoteEvent>()
+        override fun onRemote(from: PairingStore.Client): FluxServer.RemoteGrant {
+            if (!allowRemote) throw FluxServer.RemoteRefused(403, "Die Fernsteuerung wurde am Handy abgelehnt.")
+            val (key, hub) = server.createMirror {}
+            hub.onInput = { inputs += it }
+            return FluxServer.RemoteGrant(key, true, "Bildschirm von Pixel")
+        }
         val casts = ArrayList<Triple<String, String, Long>>()
         val controls = ArrayList<Pair<String, Long>>()
         override fun onCast(url: String, title: String, positionMs: Long, from: PairingStore.Client): Boolean {
@@ -58,6 +70,7 @@ class LanTest {
     private fun startServer(rec: Recorder, dir: File): Pair<FluxServer, PairingStore> {
         val store = PairingStore(File(dir, "pairing.json"))
         val server = FluxServer(store, { FluxServer.Info("Pixel", "android", "1.7.0") }, TestLibrary(), rec)
+        rec.server = server
         server.start(InetAddress.getByName("127.0.0.1"), 0..0)
         return server to store
     }
@@ -70,6 +83,40 @@ class LanTest {
         val headers = c.headerFields.filterKeys { it != null }.mapKeys { it.key.lowercase() }.mapValues { it.value.joinToString(",") }
         c.disconnect()
         return Triple(code, headers, body)
+    }
+
+    @Test
+    fun remoteKotlin() {
+        val rec = Recorder()
+        val (server, store) = startServer(rec, Files.createTempDirectory("rk").toFile())
+        try {
+            val paired = LanClient.pair(LanClient.Target("127.0.0.1", server.port), store.code, LanClient.Me("pc", "PC", "windows"))
+            val t = LanClient.Target("127.0.0.1", server.port, paired.getString("token"))
+            rec.allowRemote = false
+            val refused = runCatching { LanClient.remote(t) }.exceptionOrNull()
+            assertTrue(refused?.message.orEmpty().contains("abgelehnt"))
+            rec.allowRemote = true
+            val r = LanClient.remote(t)
+            assertTrue(r.getBoolean("control"))
+            assertTrue(r.getString("url").matches(Regex("^http://127\\.0\\.0\\.1:\\d+/mirror/[0-9a-f]{32}$")))
+            val s = InputSender(r.getString("input"))
+            val evs = listOf(RemoteEvent.Move(0.1, 0.9), RemoteEvent.Button(true, 2, 0.1, 0.9), RemoteEvent.Button(false, 2), RemoteEvent.Text("😀 ok"), RemoteEvent.Rel(0.01, -0.02))
+            for (e in evs) s.send(e)
+            val until = System.currentTimeMillis() + 5000
+            while (rec.inputs.size < evs.size && System.currentTimeMillis() < until) Thread.sleep(20)
+            assertEquals(evs, rec.inputs.toList())
+            s.close()
+            // falscher Schlüssel
+            val c = URL("http://127.0.0.1:${server.port}/remote/${"0".repeat(32)}/input").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.outputStream.use { it.write("[{\"t\":\"move\",\"x\":0,\"y\":0}]\n".toByteArray()) }
+            assertEquals(404, c.responseCode)
+            // Einladung mit Eingabe-Adresse wird geprüft
+            assertTrue(runCatching { LanClient.mirror(t, "http://1.2.3.4/mirror/x", "T", "file:///etc/passwd", "screen", "windows") }.isFailure)
+        } finally {
+            server.stop()
+        }
     }
 
     @Test
@@ -332,14 +379,29 @@ class LanTest {
             LanClient.cast(t, "http://192.168.0.7:47821/cast/xyz", "Vom Handy", 3300)
             LanClient.control(t, "toggle")
             assertEquals("paused", LanClient.status(t).getString("state"))
+            // Handy steuert den PC: Anfrage + Eingabekanal (chunked) zum Node-Server
+            val remote = LanClient.remote(t)
+            assertEquals("windows", remote.getString("platform"))
+            val sender = InputSender(remote.getString("input"))
+            sender.send(listOf(RemoteEvent.Move(0.25, 0.75), RemoteEvent.Button(true, 0)))
+            sender.send(listOf(RemoteEvent.Button(false, 0), RemoteEvent.Text("Grüße €"), RemoteEvent.Key("Control", true), RemoteEvent.Wheel(0.0, 1.5)))
+            val untilSent = System.currentTimeMillis() + 5000
+            while (sender.sent < 6 && System.currentTimeMillis() < untilSent) Thread.sleep(20)
+            Thread.sleep(300)
             // Gerätesuche Kotlin <-> Node
             val until = System.currentTimeMillis() + 4000
             while (disc.list().none { it.name == "Node-PC" } && System.currentTimeMillis() < until) Thread.sleep(50)
             val pc = disc.list().first { it.name == "Node-PC" }
             assertEquals(port, pc.port)
+            sender.close()
             proc.outputStream.write("dump\n".toByteArray())
             proc.outputStream.flush()
             val dump = JSONObject(out.readLine())
+            val inputs = dump.getJSONArray("inputs")
+            assertEquals(
+                listOf(RemoteEvent.Move(0.25, 0.75), RemoteEvent.Button(true, 0), RemoteEvent.Button(false, 0), RemoteEvent.Text("Grüße €"), RemoteEvent.Key("Control", true), RemoteEvent.Wheel(0.0, 1.5)),
+                (0 until inputs.length()).mapNotNull { RemoteProtocol.normalize(inputs.getJSONObject(it)) }
+            )
             val cast = dump.getJSONArray("casts").getJSONObject(0)
             assertEquals("http://192.168.0.7:47821/cast/xyz", cast.getString("url"))
             assertEquals(3300, cast.getLong("position"))
@@ -386,6 +448,14 @@ class LanTest {
             assertEquals("playing", r.getJSONObject("status").getString("state"))
             assertEquals("http://10.0.0.2:47821/cast/abc", rec.casts.single().first)
             assertEquals("pause", rec.controls.single().first)
+            // Windows steuert das Handy: Anfrage + Eingaben über den Kotlin-Server
+            val remote = r.getJSONObject("remote")
+            assertEquals("android", remote.getString("platform"))
+            assertTrue(remote.getString("input").matches(Regex("^http://127\\.0\\.0\\.1:\\d+/remote/[0-9a-f]{32}/input$")))
+            assertEquals(
+                listOf(RemoteEvent.Move(0.5, 0.25), RemoteEvent.Button(true, 0), RemoteEvent.Button(false, 0), RemoteEvent.Text("Grüße"), RemoteEvent.Nav("home")),
+                rec.inputs.toList()
+            )
             assertNotNull(store.clients().firstOrNull { it.name == "Node-PC" && it.platform == "windows" })
             // gegenseitig gekoppelt: das Handy kennt jetzt den PC mit dessen Token
             val pc = store.peer("pc-1")!!

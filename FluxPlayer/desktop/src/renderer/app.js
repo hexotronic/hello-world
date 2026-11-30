@@ -646,6 +646,10 @@ async function onAction(e) {
       case 'mirror-info': toggleMirrorInfo(); break;
       case 'mirror-send-info': panelState.sendInfo = !panelState.sendInfo; renderPanel(); break;
       case 'stream-preset': case 'stream-set': streamAction(d.act, d); break;
+      case 'screen-share': await screenShareTo(d.id); break;
+      case 'screen-stop': await flux.screen.stop(); screenShare = null; panelState.msg = 'Teilen beendet'; renderPanel(); break;
+      case 'remote-connect': await remoteConnect(d.id); break;
+      case 'remote-nav': if (mirrorView && mirrorView.nav) mirrorView.nav(d.a); break;
       default:
     }
   } catch (err) {
@@ -1026,6 +1030,7 @@ function castHtml() {
     return h;
   }
   h += mirrorSectionHtml();
+  h += screenSectionHtml();
   h += `<div class="sec">Video senden</div><div class="desc">Das aktuelle Video läuft auf dem anderen Gerät ab der aktuellen Stelle weiter; dieser PC wird zur Fernbedienung. Lokale Dateien werden dafür im WLAN freigegeben.</div>`;
   if (!current) h += `<div class="desc">Es läuft gerade kein Video.</div>`;
   const usable = devices.filter((d) => d.online);

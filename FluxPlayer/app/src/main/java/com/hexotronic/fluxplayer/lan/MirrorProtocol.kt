@@ -176,6 +176,8 @@ class MirrorHub(private val onNeedKey: () -> Unit = {}) {
         private set
     val count: Int get() = clients.size
     var onClients: (Int) -> Unit = {}
+    /** Eingaben der Empfänger (nur bei geteiltem Bildschirm mit erlaubter Steuerung). */
+    @Volatile var onInput: ((RemoteEvent) -> Unit)? = null
     @Volatile private var lastKeyRequest = 0L
 
     /** Größter ungesendeter Rückstand eines Empfängers in Bytes (für die Bitraten-Anpassung). */

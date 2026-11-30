@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'">
+  <title>FluxPlayer – Bildschirm wird geteilt</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1d1d22; color: #f2f2f5; font: 14px "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none; }
+    .bar { display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 8px 0 14px; box-sizing: border-box; border: 2px solid #ff7a3d; border-radius: 10px; -webkit-app-region: drag; }
+    .dot { color: #ff3d3d; animation: blink 1.4s infinite; }
+    @keyframes blink { 50% { opacity: .35; } }
+    .t { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button { -webkit-app-region: no-drag; background: #ff7a3d; color: #000; border: 0; border-radius: 7px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="bar"><span class="dot">●</span><span class="t" id="t"></span><button id="stop">Beenden</button></div>
+  <script src="indicator.js"></script>
+</body>
+</html>

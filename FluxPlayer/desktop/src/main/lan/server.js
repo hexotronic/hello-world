@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { PROTOCOL, HTTP_PORT, HTTP_PORT_MAX, mimeFor } = require('./protocol');
 const { MirrorHub } = require('./mirror-hub');
+const RP = require('../../renderer/player/remote-protocol');
 
 const MAX_BODY = 64 * 1024;
 const MAX_FAILS = 5;
@@ -117,7 +118,7 @@ class FluxServer extends EventEmitter {
       const i = this.o.info();
       return this._json(res, 200, {
         flux: PROTOCOL, id: this.o.store.deviceId, name: i.name, platform: i.platform, version: i.version,
-        features: ['library', 'cast', 'control', 'mirror']
+        features: ['library', 'cast', 'control', 'mirror', 'screen', 'remote']
       });
     }
     if (p === '/api/pair' && req.method === 'POST') {
@@ -141,6 +142,23 @@ class FluxServer extends EventEmitter {
       this.emit('paired', { id: body.id, name: body.name, platform: body.platform, ip, mutual: !!back });
       const i = this.o.info();
       return this._json(res, 200, { token, id: this.o.store.deviceId, name: i.name, platform: i.platform });
+    }
+    const inp = /^\/remote\/([0-9a-f]{32})\/input$/.exec(p);
+    if (inp && req.method === 'POST') {
+      // Eingaben (Maus/Tastatur/Touch) für eine geteilte Bildschirm-Sitzung: NDJSON, beliebig lang (chunked)
+      const hub = this.mirrors.get(inp[1]);
+      if (!hub || typeof hub.onInput !== 'function') return this._json(res, 404, { error: 'Keine Fernsteuerung aktiv.' });
+      if (req.socket) req.socket.setNoDelay(true);
+      const lines = new RP.LineSplitter();
+      let n = 0;
+      req.on('data', (c) => {
+        let list;
+        try { list = lines.push(c); } catch (_) { req.destroy(); return; }
+        for (const line of list) for (const ev of RP.eventsFromLine(line)) { n++; try { hub.onInput(ev); } catch (_) { /* Einspeisen fehlgeschlagen */ } }
+      });
+      req.on('end', () => { if (!res.headersSent) this._json(res, 200, { ok: true, events: n }); });
+      req.on('error', () => {});
+      return;
     }
     if (p.startsWith('/mirror/') && p.endsWith('/key') && req.method === 'POST') {
       // Empfänger hat Bilder verworfen und braucht ein neues Schlüsselbild (Schlüssel = Berechtigung)
@@ -188,8 +206,25 @@ class FluxServer extends EventEmitter {
     if (p === '/api/mirror' && req.method === 'POST') {
       const body = await this._body(req);
       if (!body.url || !/^https?:\/\//i.test(body.url)) return this._json(res, 400, { error: 'Ungültige Adresse.' });
-      const ok = this.o.onMirror ? await this.o.onMirror({ url: String(body.url), title: String(body.title || '') }, client) : false;
+      if (body.input !== undefined && !/^http:\/\/[^/\s]+\/remote\/[0-9a-f]{32}\/input$/.test(String(body.input))) return this._json(res, 400, { error: 'Ungültige Adresse.' });
+      const payload = { url: String(body.url), title: String(body.title || '') };
+      if (body.input) payload.input = String(body.input); // geteilter Bildschirm mit erlaubter Steuerung
+      if (body.kind === 'screen') payload.kind = 'screen';
+      if (body.platform) payload.platform = String(body.platform).slice(0, 20);
+      const ok = this.o.onMirror ? await this.o.onMirror(payload, client) : false;
       return this._json(res, ok === false ? 503 : 200, { ok: ok !== false });
+    }
+    if (p === '/api/remote' && req.method === 'POST') {
+      // Gegenstelle möchte diesen Bildschirm sehen und steuern: hier fragt das Gerät seinen Nutzer (bis 60 s)
+      if (!this.o.onRemote) return this._json(res, 501, { error: 'Fernsteuerung wird von diesem Gerät nicht unterstützt.' });
+      let r;
+      try { r = await this.o.onRemote(client, ip); } catch (e) { return this._json(res, e.status || 500, { error: e.message || String(e) }); }
+      const host = (req.socket.localAddress || '127.0.0.1').replace(/^::ffff:/, '');
+      const base = `http://${host.includes(':') ? '[' + host + ']' : host}:${this.port}`;
+      return this._json(res, 200, {
+        url: `${base}/mirror/${r.key}`, input: r.control === false ? null : `${base}/remote/${r.key}/input`,
+        platform: this.o.info().platform, title: r.title || '', control: r.control !== false, note: r.note || ''
+      });
     }
     if (p === '/api/control' && req.method === 'POST') {
       const body = await this._body(req);

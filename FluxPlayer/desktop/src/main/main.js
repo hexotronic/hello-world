@@ -1,6 +1,6 @@
 'use strict';
 // FluxPlayer für Windows – Hauptprozess (Fenster, Einstellungen, FluxLink, Dateien, Downloads)
-const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker, desktopCapturer, screen } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,6 +12,9 @@ const { FolderLibrary } = require('./lan/library');
 const { client } = require('./lan/client');
 const MpvHook = require('../renderer/player/mpvhook');
 const firewall = require('./firewall');
+const { ScreenHost } = require('./remote/host');
+const { WinInjector, RecordingInjector } = require('./remote/inject-win');
+const RP = require('../renderer/player/remote-protocol');
 
 const VERSION = require('../../package.json').version;
 // eigener Datenordner (Tests, portable Nutzung)
@@ -49,6 +52,7 @@ async function startLan() {
       return true;
     },
     onControl: async (p) => { if (win) win.webContents.send('lan:control', p); },
+    onRemote: (from) => screenHost.request(from),
     onMirror: async (p, from) => {
       if (!win) return false;
       win.webContents.send('lan:mirror', { ...p, from: from.name });
@@ -64,6 +68,7 @@ async function startLan() {
       win.webContents.send('lan:status-request', id);
     })
   });
+  screenHost = createScreenHost();
   server.on('paired', (c) => {
     if (win) win.webContents.send('lan:paired', c);
     sendDevices();
@@ -83,6 +88,8 @@ async function startLan() {
 }
 
 function stopLan() {
+  if (screenHost) screenHost.stop('FluxLink aus');
+  screenHost = null;
   if (discovery) discovery.stop();
   if (server) server.stop();
   discovery = null;
@@ -145,6 +152,121 @@ async function withPeer(id, fn) {
   }
 }
 
+// ------------------------------------------------------------------ Ganzer Bildschirm teilen / Fernsteuerung
+let screenHost = null;
+let capture = null; // laufende Bildschirm-Aufnahme {win, hub, stats, resolve, reject}
+const inputs = new Map(); // Eingabekanäle zu fremden Bildschirmen (URL -> Kanal)
+
+function createScreenHost() {
+  const h = new ScreenHost({
+    server,
+    name: deviceName,
+    consent: askRemoteConsent,
+    capture: startCapture,
+    injector: () => (process.platform === 'win32' ? new WinInjector() : new RecordingInjector()),
+    indicator: showIndicator
+  });
+  const push = () => { if (win) win.webContents.send('screen:state', screenState()); };
+  h.on('started', push);
+  h.on('stopped', push);
+  h.on('clients', push);
+  return h;
+}
+
+function screenState() {
+  const s = screenHost ? screenHost.state() : null;
+  return s ? { ...s, stats: capture ? capture.stats : null } : null;
+}
+
+/** Nutzer am PC fragen (bis 60 s), bevor ein anderes Gerät diesen PC sehen und steuern darf. */
+async function askRemoteConsent(name) {
+  const forced = process.env.FLUX_TEST_REMOTE_CONSENT; // nur für automatische Tests
+  if (forced) return forced === 'allow';
+  if (win) { if (win.isMinimized()) win.restore(); win.show(); win.flashFrame(true); }
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 60000);
+  try {
+    const r = await dialog.showMessageBox(win && win.isVisible() ? win : undefined, {
+      type: 'question', buttons: ['Ablehnen', 'Erlauben'], defaultId: 0, cancelId: 0, noLink: true, title: 'FluxPlayer – Fernsteuerung',
+      message: `„${name}“ möchte diesen PC sehen und mit Maus und Tastatur steuern.`,
+      detail: 'Nur erlauben, wenn du das selbst angefordert hast. Geteilt wird der ganze Hauptbildschirm (auch andere Programme). Beenden jederzeit über die Leiste oben am Bildschirm.',
+      signal: abort.signal
+    });
+    return r.response === 1;
+  } catch (_) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    if (win) win.flashFrame(false);
+  }
+}
+
+/** Hauptbildschirm in einem unsichtbaren Fenster aufnehmen und in den Hub kodieren. */
+async function startCapture({ hub, title }) {
+  const display = screen.getPrimaryDisplay();
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+  const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
+  if (!source) throw new Error('Kein Bildschirm gefunden.');
+  const ses = session.fromPartition('flux-capture');
+  ses.setDisplayMediaRequestHandler((_req, cb) => cb(process.platform === 'win32' ? { video: source, audio: 'loopback' } : { video: source }));
+  const cw = new BrowserWindow({
+    show: false, width: 320, height: 200, skipTaskbar: true,
+    webPreferences: { preload: path.join(__dirname, 'capture-preload.js'), partition: 'flux-capture', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  });
+  const c = { win: cw, hub, stats: null };
+  capture = c;
+  const ready = new Promise((resolve, reject) => { c.resolve = resolve; c.reject = reject; });
+  const needKey = () => { if (!cw.isDestroyed()) cw.webContents.send('capture:need-key'); };
+  hub.on('need-key', needKey);
+  const backlog = setInterval(() => { if (!cw.isDestroyed()) cw.webContents.send('capture:backlog', hub.backlog()); }, 500);
+  const timeout = setTimeout(() => c.reject(new Error('Zeitüberschreitung beim Start der Aufnahme')), 20000);
+  const stop = async () => {
+    clearInterval(backlog);
+    clearTimeout(timeout);
+    hub.removeListener('need-key', needKey);
+    if (capture === c) capture = null;
+    if (!cw.isDestroyed()) cw.destroy();
+  };
+  cw.loadFile(path.join(__dirname, '../renderer/capture.html'), { query: { st: JSON.stringify(settings.get('stream') || {}), audio: '1', title } });
+  let info;
+  try { info = await ready; } catch (e) { await stop(); throw e; }
+  clearTimeout(timeout);
+  const b = display.bounds;
+  const rect = process.platform === 'win32' ? screen.dipToScreenRect(null, b) : { x: Math.round(b.x * display.scaleFactor), y: Math.round(b.y * display.scaleFactor), width: Math.round(b.width * display.scaleFactor), height: Math.round(b.height * display.scaleFactor) };
+  return { width: info.width, height: info.height, rect, stop };
+}
+
+const fromCapture = (e) => capture && !capture.win.isDestroyed() && e.sender === capture.win.webContents;
+ipcMain.on('capture:ready', (e, info) => { if (fromCapture(e)) capture.resolve(info); });
+ipcMain.on('capture:error', (e, msg) => {
+  if (!fromCapture(e)) return;
+  capture.reject(new Error(msg));
+  if (screenHost && screenHost.active) {
+    screenHost.stop('Aufnahme beendet');
+    if (win) win.webContents.send('lan:error', 'Bildschirm teilen: ' + msg);
+  }
+});
+ipcMain.on('capture:config', (e, cfg) => { if (fromCapture(e)) capture.hub.setConfig(cfg); });
+ipcMain.on('capture:video', (e, ts, key, data) => { if (fromCapture(e)) capture.hub.video(ts, key, data); });
+ipcMain.on('capture:audio', (e, ts, data) => { if (fromCapture(e)) capture.hub.audio(ts, data); });
+ipcMain.on('capture:stats', (e, s) => { if (fromCapture(e)) capture.stats = s; });
+ipcMain.on('screen:stop-click', () => { if (screenHost) screenHost.stop('beendet'); });
+
+/** Immer sichtbare Leiste oben am Bildschirm, solange geteilt/gesteuert wird – mit „Beenden“. */
+function showIndicator({ from, control }) {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const w = 460;
+  const iw = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2), y: wa.y + 8, width: w, height: 46, frame: false, resizable: false, minimizable: false, maximizable: false,
+    alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#1d1d22', title: 'FluxPlayer – Bildschirm wird geteilt',
+    webPreferences: { preload: path.join(__dirname, 'capture-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  iw.setAlwaysOnTop(true, 'screen-saver');
+  iw.loadFile(path.join(__dirname, '../renderer/indicator.html'), { query: { from: from || '', control: control ? '1' : '0' } });
+  iw.once('ready-to-show', () => iw.showInactive());
+  return { close: () => { if (!iw.isDestroyed()) iw.destroy(); } };
+}
+
 // ------------------------------------------------------------------ Fenster
 function createWindow() {
   win = new BrowserWindow({
@@ -187,7 +309,7 @@ app.whenReady().then(async () => {
   createWindow();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
 
 // ------------------------------------------------------------------ IPC
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args));
@@ -332,6 +454,45 @@ ipcMain.on('mirror:config', (_e, cfg) => { if (mirrorSession) mirrorSession.hub.
 ipcMain.on('mirror:video', (_e, ts, key, data) => { if (mirrorSession) mirrorSession.hub.video(ts, key, data); });
 ipcMain.on('mirror:audio', (_e, ts, data) => { if (mirrorSession) mirrorSession.hub.audio(ts, data); });
 ipcMain.on('lan:status-reply', (_e, id, st) => { const w = statusWaiters.get(id); if (w) { statusWaiters.delete(id); w(st); } });
+
+// Ganzen Bildschirm mit einem Gerät teilen (selbst angestoßen; control = Steuerung durch das Gerät erlauben)
+handle('screen:share', async (id, control) => {
+  if (!screenHost || !server) throw new Error('FluxLink ist ausgeschaltet.');
+  await requireReach(id); // das Gerät muss diesen PC erreichen, um das Bild abzuholen
+  const name = (store.peer(id) || {}).name || 'Gerät';
+  const fresh = !screenHost.active;
+  const s = fresh ? await screenHost.start({ control: !!control, from: name }) : screenHost.session;
+  const t = peerTarget(id);
+  const host = addressFor(t.host);
+  const payload = { url: server.mirrorUrl(s.key, host), title: s.title, kind: 'screen', platform: 'windows' };
+  if (s.control) payload.input = `http://${host}:${server.port}/remote/${s.key}/input`;
+  try {
+    await withPeer(id, (tt) => client.mirror(tt, payload));
+  } catch (e) {
+    if (fresh) await screenHost.stop('Gerät nicht erreichbar');
+    throw e;
+  }
+  return screenState();
+});
+handle('screen:stop', async () => { if (screenHost) await screenHost.stop('beendet'); return null; });
+handle('screen:state', () => screenState());
+// Fremden Bildschirm fernsteuern: dort zustimmen lassen, dann Live-Bild + Eingabekanal
+handle('remote:connect', async (id) => {
+  const r = await withPeer(id, (t) => client.remote(t));
+  return { ...r, from: (store.peer(id) || {}).name || 'Gerät', kind: 'screen' };
+});
+handle('remote:open', (url) => {
+  if (!/^http:\/\/[^/\s]+\/remote\/[0-9a-f]{32}\/input$/.test(String(url))) throw new Error('Ungültige Adresse.');
+  if (!inputs.has(url)) inputs.set(url, client.openInput(url));
+  return true;
+});
+ipcMain.on('remote:input', (_e, url, events) => {
+  const ch = inputs.get(url);
+  if (!ch || !Array.isArray(events)) return;
+  const list = events.slice(0, 200).map(RP.normalizeEvent).filter(Boolean);
+  if (list.length) ch.send(list);
+});
+handle('remote:close', (url) => { const ch = inputs.get(url); if (ch) ch.close(); inputs.delete(url); });
 
 // Upscaler (heruntergeladene/eigene mpv-Shader)
 handle('upscalers:list', () => {

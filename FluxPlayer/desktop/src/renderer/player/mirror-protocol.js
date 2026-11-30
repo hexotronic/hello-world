@@ -233,6 +233,38 @@
     return { start: Math.min(s.bufferMax, Math.max(s.bufferMin, s.bufferMs)), min: s.bufferMin, max: s.bufferMax };
   }
 
+  /** H.264-Level passend zu Bildgröße und fps (4.2 reicht bis 1080p60, darüber 5.x). */
+  function avcLevel(w, h, fps) {
+    const mbs = Math.ceil(w / 16) * Math.ceil(h / 16);
+    const levels = [[0x2a, 8704, 522240], [0x32, 22080, 589824], [0x33, 36864, 983040], [0x34, 36864, 2073600]];
+    for (const [lv, fs, mbps] of levels) if (mbs <= fs && mbs * fps <= mbps) return lv;
+    return 0x34;
+  }
+
+  /** Passende WebCodecs-Encoder-Konfiguration (nur in der Oberfläche); probiert kleinere Größen, wenn nötig. */
+    async function pickEncoderConfig(srcW, srcH, st) {
+    const sizes = [];
+    for (const r of [st.resolution, 1080, 720, 480]) {
+      const sz = encodeSize(srcW, srcH, r, 2);
+      if (!sizes.some((s) => s[0] === sz[0] && s[1] === sz[1]) && (!sizes.length || sz[0] * sz[1] < sizes[0][0] * sizes[0][1])) sizes.push(sz);
+    }
+    for (const [w, h] of sizes) {
+      const base = { width: w, height: h, bitrate: targetBitrate(st, w, h, st.fps), framerate: st.fps, latencyMode: st.encoderMode === 'quality' ? 'quality' : 'realtime' };
+      const lv = avcLevel(w, h, st.fps).toString(16).toUpperCase();
+      const avc = [
+        { ...base, codec: 'avc1.6400' + lv, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware' },
+        { ...base, codec: 'avc1.6400' + lv, avc: { format: 'annexb' } },
+        { ...base, codec: 'avc1.42E0' + lv, avc: { format: 'annexb' } }
+      ];
+      const vp8 = [{ ...base, codec: 'vp8' }];
+      const tries = st.codec === 'vp8' ? vp8 : st.codec === 'h264' ? avc : [...avc, ...vp8];
+      for (const cfg of tries) {
+        try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (_) { /* nächste */ }
+      }
+    }
+    throw new Error(st.codec === 'vp8' ? 'VP8 wird hier nicht unterstützt – Codec auf „Automatisch“ stellen.' : 'Diese Grafikkarte/Windows-Version kann kein Live-Video kodieren.');
+  }
+
   /** Zählt Ereignisse der letzten Sekunde (fps, Bytes/s) für die Info-Anzeige. */
   class RateMeter {
     constructor(windowMs = 1000) { this.w = windowMs; this.ev = []; this.total = 0; }
@@ -244,7 +276,7 @@
   const api = {
     MAGIC, VERSION, header, packet, configPacket, videoPacket, MirrorParser, avcCodecString, mirrorStride, PlayoutClock, BitrateGovernor,
     STREAM_DEFAULTS, STREAM_PRESETS, STREAM_CHOICES, streamSettings, presetOf, applyStreamPreset, setStreamValue, autoBitrate, targetBitrate,
-    encodeSize, clockOptions, RateMeter
+    encodeSize, clockOptions, RateMeter, avcLevel, pickEncoderConfig
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirrorProtocol = api;
 })(typeof self !== 'undefined' ? self : this);

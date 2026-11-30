@@ -11,37 +11,6 @@ let mirrorView = null; // aktive Empfangs-Ansicht
 function streamS() { return MP.streamSettings(S.stream); }
 
 // ------------------------------------------------------------------ Senden
-/** H.264-Level passend zu Bildgröße und fps (4.2 reicht bis 1080p60, darüber 5.x). */
-function avcLevel(w, h, fps) {
-  const mbs = Math.ceil(w / 16) * Math.ceil(h / 16);
-  const levels = [[0x2a, 8704, 522240], [0x32, 22080, 589824], [0x33, 36864, 983040], [0x34, 36864, 2073600]];
-  for (const [lv, fs, mbps] of levels) if (mbs <= fs && mbs * fps <= mbps) return lv;
-  return 0x34;
-}
-
-async function pickEncoderConfig(srcW, srcH, st) {
-  const sizes = [];
-  for (const r of [st.resolution, 1080, 720, 480]) {
-    const sz = MP.encodeSize(srcW, srcH, r, 2);
-    if (!sizes.some((s) => s[0] === sz[0] && s[1] === sz[1]) && (!sizes.length || sz[0] * sz[1] < sizes[0][0] * sizes[0][1])) sizes.push(sz);
-  }
-  for (const [w, h] of sizes) {
-    const base = { width: w, height: h, bitrate: MP.targetBitrate(st, w, h, st.fps), framerate: st.fps, latencyMode: st.encoderMode === 'quality' ? 'quality' : 'realtime' };
-    const lv = avcLevel(w, h, st.fps).toString(16).toUpperCase();
-    const avc = [
-      { ...base, codec: 'avc1.6400' + lv, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware' },
-      { ...base, codec: 'avc1.6400' + lv, avc: { format: 'annexb' } },
-      { ...base, codec: 'avc1.42E0' + lv, avc: { format: 'annexb' } }
-    ];
-    const vp8 = [{ ...base, codec: 'vp8' }];
-    const tries = st.codec === 'vp8' ? vp8 : st.codec === 'h264' ? avc : [...avc, ...vp8];
-    for (const cfg of tries) {
-      try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (_) { /* nächste */ }
-    }
-  }
-  throw new Error(st.codec === 'vp8' ? 'VP8 wird hier nicht unterstützt – Codec auf „Automatisch“ stellen.' : 'Diese Grafikkarte/Windows-Version kann kein Live-Video kodieren.');
-}
-
 async function startTap(m) {
   if (!actx || !gainNode) return;
   try {
@@ -91,7 +60,7 @@ async function startMirror(deviceId) {
   if (mirror) await stopMirror();
   ensureAudio();
   const st = streamS();
-  const cfg = await pickEncoderConfig(C.width, C.height, st);
+  const cfg = await MP.pickEncoderConfig(C.width, C.height, st);
   const { key } = await flux.mirror.start(current ? current.title : 'FluxPlayer');
   const m = {
     key, st, frames: 0, needKey: true, last: 0, clients: 0, targets: [], tick: 0, prevCall: 0, renderMs: 16.7, lastKey: 0, audio: null,
@@ -138,7 +107,7 @@ async function applyMirrorSettings() {
   const enc = ['fps', 'resolution', 'bitrate', 'codec', 'encoderMode'].some((k) => old[k] !== st[k]);
   if (enc) {
     let cfg;
-    try { cfg = await pickEncoderConfig(C.width, C.height, st); } catch (e) { feedback(e.message, 4000); m.st = old; return; }
+    try { cfg = await MP.pickEncoderConfig(C.width, C.height, st); } catch (e) { feedback(e.message, 4000); m.st = old; return; }
     if (mirror !== m) return;
     setEncoderSize(m, cfg);
     try { m.encoder.configure(cfg); } catch (e) { feedback('Spiegelung: ' + e.message, 4000); }
@@ -235,8 +204,12 @@ async function openMirrorView(info) {
   mirrorView = view;
   if (!V.paused) V.pause();
   el.hidden = false;
-  canvas.style.objectFit = st.fit === 'cover' ? 'cover' : 'contain';
-  $('#mirror-title').textContent = `Live von ${info.from}${info.title ? ' – ' + info.title : ''}`;
+  view.remote = !!info.input;
+  view.platform = info.platform;
+  if (info.input && typeof attachRemoteInput === 'function') view.detach = attachRemoteInput(view, info);
+  if (!view.remote) canvas.style.objectFit = st.fit === 'cover' ? 'cover' : 'contain';
+  const label = () => (info.kind === 'screen' ? (view.remote ? '🖱 Fernsteuerung: ' : 'Bildschirm von ') + info.from : `Live von ${info.from}`);
+  $('#mirror-title').textContent = label() + (info.title && info.kind !== 'screen' ? ' – ' + info.title : '');
   const setState = (t) => { view.state = t; $('#mirror-state').textContent = t; };
   setState('Verbinde…');
   let actxM = null;
@@ -267,7 +240,7 @@ async function openMirrorView(info) {
       f.close();
       view.decoded++;
       view.stats.shown.add(now);
-      if (view.decoded === 1) setState('');
+      if (view.decoded === 1) setState(info.kind === 'screen' && !view.remote && info.platform ? 'nur ansehen' : '');
     }
     requestAnimationFrame(show);
   };
@@ -287,7 +260,7 @@ async function openMirrorView(info) {
     if (p.type === 'C') {
       view.cfg = p.config.video;
       view.audioCfg = p.config.audio;
-      if (p.config.title) $('#mirror-title').textContent = `Live von ${info.from} – ${p.config.title}`;
+      if (p.config.title && info.kind !== 'screen') $('#mirror-title').textContent = `${label()} – ${p.config.title}`;
       if (view.decoder) { try { view.decoder.close(); } catch (_) { /* egal */ } view.decoder = null; }
       view.waitKey = true;
     } else if (p.type === 'V') {
@@ -373,13 +346,14 @@ function applyViewSettings() {
   v.st = streamS();
   const o = MP.clockOptions(v.st);
   v.clock.setLimits(o.min, o.max);
-  $('#mirror-canvas').style.objectFit = v.st.fit === 'cover' ? 'cover' : 'contain';
+  if (!v.remote) $('#mirror-canvas').style.objectFit = v.st.fit === 'cover' ? 'cover' : 'contain';
 }
 
 function closeMirrorView(silent) {
   const v = mirrorView;
   mirrorView = null;
   if (v) {
+    try { if (v.detach) v.detach(); } catch (_) { /* egal */ }
     try { v.abort.abort(); } catch (_) { /* egal */ }
     try { if (v.decoder) v.decoder.close(); } catch (_) { /* egal */ }
     try { if (v.actx) v.actx.close(); } catch (_) { /* egal */ }
@@ -401,7 +375,7 @@ const codecName = (c) => (!c ? '–' : c.startsWith('avc') ? 'H.264 (' + c + ')'
 const PRESET_NAMES = { latency: 'Geringe Latenz', balanced: 'Ausgewogen', smooth: 'Flüssig', quality: 'Beste Qualität', custom: 'Eigene' };
 
 function kvTable(groups) {
-  return groups.map(([title, rows]) => `<div class="kv-sec">${esc(title)}</div><table class="kv">${rows.filter(Boolean).map(([k, v, warn]) => `<tr><td>${esc(k)}</td><td class="${warn ? 'warn' : ''}">${esc(String(v))}</td></tr>`).join('')}</table>`).join('');
+  return groups.filter(Boolean).map(([title, rows]) => `<div class="kv-sec">${esc(title)}</div><table class="kv">${rows.filter(Boolean).map(([k, v, warn]) => `<tr><td>${esc(k)}</td><td class="${warn ? 'warn' : ''}">${esc(String(v))}</td></tr>`).join('')}</table>`).join('');
 }
 
 /** Live-Werte der empfangenen Übertragung. */
@@ -442,6 +416,7 @@ function receiveInfo(v) {
       ['Schlüsselbild angefordert', v.keyRequests, v.keyRequests > 0],
       ['Decoder neu gestartet', s.resets, s.resets > 0]
     ]],
+    v.remote ? ['Fernsteuerung', [['Gesendete Eingaben', v.inputEvents || 0], ['Gerät', v.platform === 'android' ? 'Android' : 'PC']]] : null,
     ['Ton', [
       ['Format', v.audioCfg ? `${(v.audioCfg.rate / 1000).toFixed(1)} kHz, ${v.audioCfg.channels} Kanäle` : 'kein Ton'],
       ['Pakete', s.audio.rate(now).toFixed(0) + ' /s'],
