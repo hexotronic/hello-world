@@ -530,6 +530,31 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
     }
 }
 
+/** Bildschirm live spiegeln: das fertige Bild (mit Frame-Generierung/Upscaler) als Live-Video an ein Gerät. */
+@Composable
+private fun MirrorSection(ui: PlayerUiState, actions: PlayerActions, devices: List<com.hexotronic.fluxplayer.lan.LanDevice>) {
+    val lm = com.hexotronic.fluxplayer.lan.LanManager
+    Text("Bildschirm live spiegeln", style = MaterialTheme.typography.labelLarge, color = Accent, modifier = Modifier.padding(bottom = 4.dp))
+    Text(
+        "Zeigt das fertige Bild dieses Handys – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (bis 1080p/60, mit Ton).",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val active = lm.mirrorTargets
+    if (active.isNotEmpty()) {
+        Text("● Spiegelt an ${active.joinToString()} · ${lm.mirrorClients} verbunden", color = Accent, modifier = Modifier.padding(top = 8.dp))
+    }
+    for (d in devices.filter { it.online && it.paired && it.name !in active }) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(d.name, modifier = Modifier.weight(1f))
+            OutlinedButton(enabled = !ui.castBusy, onClick = { actions.startMirror(d.id) }) { Text(if (active.isEmpty()) "Spiegeln" else "Auch dort") }
+        }
+    }
+    if (active.isNotEmpty()) {
+        Button(onClick = { actions.stopMirror() }, modifier = Modifier.padding(top = 4.dp)) { Text("Spiegelung beenden") }
+    }
+}
+
 /** Video an ein gekoppeltes Gerät senden (FluxLink) und dort fernsteuern. */
 @Composable
 private fun CastDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
@@ -567,6 +592,8 @@ private fun CastDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
             }
         } else {
             val devices = com.hexotronic.fluxplayer.lan.LanManager.devices
+            MirrorSection(ui, actions, devices)
+            Text("Video senden", style = MaterialTheme.typography.labelLarge, color = Accent, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
             Text(
                 "Das Video läuft dann auf dem anderen Gerät weiter (ab der aktuellen Stelle); hier wird es zur Fernbedienung. " +
                     "Videos vom Handy werden dafür kurz im WLAN freigegeben.",

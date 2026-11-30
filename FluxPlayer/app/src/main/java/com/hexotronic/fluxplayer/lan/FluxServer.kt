@@ -24,10 +24,13 @@ class FluxServer(
         /** {state, title, position, duration, speed} */
         fun status(): JSONObject
         fun onPaired(client: PairingStore.Client) {}
+        /** Live-Spiegelung eines anderen Geräts anzeigen; false = gerade nicht möglich. */
+        fun onMirror(url: String, title: String, from: PairingStore.Client): Boolean = false
     }
 
     private val http = MiniHttpServer(::handle)
     private val shares = ConcurrentHashMap<String, LanFile>()
+    private val mirrors = ConcurrentHashMap<String, MirrorHub>()
     private val fails = ConcurrentHashMap<String, LongArray>() // IP -> [Fehlversuche, gesperrt bis]
     private val random = SecureRandom()
     val port: Int get() = http.port
@@ -45,6 +48,20 @@ class FluxServer(
     }
 
     fun shareUrl(key: String, host: String) = "http://$host:$port/cast/$key"
+
+    /** Neue Live-Spiegelung; Empfänger öffnen /mirror/<key>. */
+    fun createMirror(onNeedKey: () -> Unit): Pair<String, MirrorHub> {
+        val key = ByteArray(16).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val hub = MirrorHub(onNeedKey)
+        mirrors[key] = hub
+        return key to hub
+    }
+
+    fun endMirror(key: String) {
+        mirrors.remove(key)?.end()
+    }
+
+    fun mirrorUrl(key: String, host: String) = "http://$host:$port/mirror/$key"
 
     private fun handle(req: HttpRequest, res: HttpResponder) {
         if (req.method == "OPTIONS") {
@@ -68,12 +85,21 @@ class FluxServer(
                     200,
                     JSONObject().put("flux", LanProtocol.VERSION).put("id", store.deviceId).put("name", i.name)
                         .put("platform", i.platform).put("version", i.version)
-                        .put("features", JSONArray(listOf("library", "cast", "control"))).toString()
+                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror"))).toString()
                 )
                 return
             }
             p == "/api/pair" && req.method == "POST" -> {
                 pair(req, res)
+                return
+            }
+            p.startsWith("/mirror/") && req.method == "GET" -> {
+                val hub = mirrors[p.removePrefix("/mirror/")]
+                if (hub == null) {
+                    error(res, 404, "Spiegelung beendet.")
+                } else {
+                    res.open(200, mapOf("Content-Type" to "application/x-fluxmirror", "Cache-Control" to "no-store")) { out -> hub.serve(out) }
+                }
                 return
             }
             p.startsWith("/cast/") && get -> {
@@ -112,6 +138,16 @@ class FluxServer(
                     return
                 }
                 val ok = callbacks.onCast(url, b.optString("title", ""), b.optLong("position", 0L), client)
+                res.json(if (ok) 200 else 503, JSONObject().put("ok", ok).toString())
+            }
+            p == "/api/mirror" && req.method == "POST" -> {
+                val b = body(req)
+                val url = b.optString("url", "")
+                if (!Regex("^https?://.+", RegexOption.IGNORE_CASE).matches(url)) {
+                    error(res, 400, "Ungültige Adresse.")
+                    return
+                }
+                val ok = callbacks.onMirror(url, b.optString("title", ""), client)
                 res.json(if (ok) 200 else 503, JSONObject().put("ok", ok).toString())
             }
             p == "/api/control" && req.method == "POST" -> {

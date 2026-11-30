@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { PROTOCOL, HTTP_PORT, HTTP_PORT_MAX, mimeFor } = require('./protocol');
+const { MirrorHub } = require('./mirror-hub');
 
 const MAX_BODY = 64 * 1024;
 const MAX_FAILS = 5;
@@ -19,6 +20,7 @@ class FluxServer extends EventEmitter {
     super();
     this.o = options;
     this.shares = new Map(); // Schlüssel -> {path, title, size}
+    this.mirrors = new Map(); // Schlüssel -> MirrorHub (Live-Spiegelung)
     this.fails = new Map(); // IP -> {n, until}
     this.server = null;
     this.port = 0;
@@ -76,6 +78,24 @@ class FluxServer extends EventEmitter {
     return `http://${host}:${this.port}/cast/${key}`;
   }
 
+  /** Neue Live-Spiegelung: Empfänger öffnen /mirror/<key>. */
+  createMirror() {
+    const key = crypto.randomBytes(16).toString('hex');
+    const hub = new MirrorHub();
+    this.mirrors.set(key, hub);
+    return { key, hub };
+  }
+
+  endMirror(key) {
+    const hub = this.mirrors.get(key);
+    if (hub) hub.end();
+    this.mirrors.delete(key);
+  }
+
+  mirrorUrl(key, host) {
+    return `http://${host}:${this.port}/mirror/${key}`;
+  }
+
   // ------------------------------------------------------------------ Anfragen
 
   async _handle(req, res) {
@@ -97,7 +117,7 @@ class FluxServer extends EventEmitter {
       const i = this.o.info();
       return this._json(res, 200, {
         flux: PROTOCOL, id: this.o.store.deviceId, name: i.name, platform: i.platform, version: i.version,
-        features: ['library', 'cast', 'control']
+        features: ['library', 'cast', 'control', 'mirror']
       });
     }
     if (p === '/api/pair' && req.method === 'POST') {
@@ -116,6 +136,11 @@ class FluxServer extends EventEmitter {
       this.emit('paired', { id: body.id, name: body.name, platform: body.platform, ip });
       const i = this.o.info();
       return this._json(res, 200, { token, id: this.o.store.deviceId, name: i.name, platform: i.platform });
+    }
+    if (p.startsWith('/mirror/') && req.method === 'GET') {
+      const hub = this.mirrors.get(p.slice(8));
+      if (!hub) return this._json(res, 404, { error: 'Spiegelung beendet.' });
+      return hub.attach(req, res);
     }
     if (p.startsWith('/cast/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const share = this.shares.get(p.slice(6));
@@ -140,6 +165,12 @@ class FluxServer extends EventEmitter {
       const body = await this._body(req);
       if (!body.url || !/^(https?|rtsps?|rtmps?):\/\//i.test(body.url)) return this._json(res, 400, { error: 'Ungültige Adresse.' });
       const ok = this.o.onCast ? await this.o.onCast({ url: String(body.url), title: String(body.title || ''), position: Number(body.position) || 0 }, client) : false;
+      return this._json(res, ok === false ? 503 : 200, { ok: ok !== false });
+    }
+    if (p === '/api/mirror' && req.method === 'POST') {
+      const body = await this._body(req);
+      if (!body.url || !/^https?:\/\//i.test(body.url)) return this._json(res, 400, { error: 'Ungültige Adresse.' });
+      const ok = this.o.onMirror ? await this.o.onMirror({ url: String(body.url), title: String(body.title || '') }, client) : false;
       return this._json(res, ok === false ? 503 : 200, { ok: ok !== false });
     }
     if (p === '/api/control' && req.method === 'POST') {

@@ -126,7 +126,8 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
 
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 0, 0, 0)
+        // „aufnahmefähig“ (EGL_RECORDABLE_ANDROID), damit die Live-Spiegelung direkt in den Hardware-Encoder zeichnen kann
+        setEGLConfigChooser(RecordableConfigChooser())
         preserveEGLContextOnPause = true
         renderer.renderRequester = { requestRender() }
         setRenderer(renderer)
@@ -143,6 +144,37 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
             null
         }
         return EdgeGuard.zones((edgeMarginDp * density).roundToInt(), (32 * density).roundToInt(), gesture)
+    }
+
+    /** RGB888, ES 3, bevorzugt mit EGL_RECORDABLE_ANDROID; sonst wie bisher. */
+    private class RecordableConfigChooser : EGLConfigChooser {
+        override fun chooseConfig(egl: javax.microedition.khronos.egl.EGL10, display: javax.microedition.khronos.egl.EGLDisplay): javax.microedition.khronos.egl.EGLConfig {
+            val es3 = 0x40 // EGL_OPENGL_ES3_BIT_KHR
+            val recordable = 0x3142 // EGL_RECORDABLE_ANDROID
+            fun choose(withRecordable: Boolean): javax.microedition.khronos.egl.EGLConfig? {
+                val attrs = mutableListOf(
+                    javax.microedition.khronos.egl.EGL10.EGL_RED_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_GREEN_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_BLUE_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_RENDERABLE_TYPE, es3
+                )
+                if (withRecordable) { attrs += recordable; attrs += 1 }
+                attrs += javax.microedition.khronos.egl.EGL10.EGL_NONE
+                val configs = arrayOfNulls<javax.microedition.khronos.egl.EGLConfig>(16)
+                val n = IntArray(1)
+                if (!egl.eglChooseConfig(display, attrs.toIntArray(), configs, configs.size, n) || n[0] == 0) return null
+                // ohne Alpha/Tiefe bevorzugen (wie vorher 8,8,8,0,0,0)
+                val v = IntArray(1)
+                return configs.take(n[0]).filterNotNull().minByOrNull { c ->
+                    var score = 0
+                    if (egl.eglGetConfigAttrib(display, c, javax.microedition.khronos.egl.EGL10.EGL_ALPHA_SIZE, v)) score += v[0]
+                    if (egl.eglGetConfigAttrib(display, c, javax.microedition.khronos.egl.EGL10.EGL_DEPTH_SIZE, v)) score += v[0]
+                    if (egl.eglGetConfigAttrib(display, c, javax.microedition.khronos.egl.EGL10.EGL_STENCIL_SIZE, v)) score += v[0]
+                    score
+                }
+            }
+            return choose(true) ?: choose(false) ?: throw IllegalArgumentException("Keine passende EGL-Konfiguration")
+        }
     }
 
     fun setContinuous(continuous: Boolean) {

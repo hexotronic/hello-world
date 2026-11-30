@@ -1,0 +1,98 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('http');
+const { FluxServer } = require('../src/main/lan/server');
+const { PairingStore } = require('../src/main/lan/pairing');
+const { client } = require('../src/main/lan/client');
+const P = require('../src/renderer/player/mirror-protocol');
+
+test('Paketformat: bauen und stückweise lesen', () => {
+  const frame = new Uint8Array([0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xac, 0, 0, 0, 1, 0x68, 0xee, 0, 0, 1, 0x65, 1, 2, 3]);
+  const stream = [P.header(), P.configPacket({ video: { codec: 'avc', width: 1920, height: 1080, fps: 60 }, audio: { rate: 48000, channels: 2, format: 's16le' } }, 0),
+    P.videoPacket(5_000_123_456, true, frame), P.packet('A', 5_000_200_000, new Uint8Array([1, 2, 3, 4])), P.packet('E', 0)];
+  const all = new Uint8Array(stream.reduce((n, b) => n + b.length, 0));
+  let o = 0;
+  for (const b of stream) { all.set(b, o); o += b.length; }
+  const parser = new P.MirrorParser();
+  const got = [];
+  for (let i = 0; i < all.length; i += 7) got.push(...parser.push(all.subarray(i, i + 7))); // in kleinen Stücken
+  assert.deepEqual(got.map((p) => p.type), ['C', 'V', 'A', 'E']);
+  assert.equal(got[0].config.video.width, 1920);
+  assert.equal(got[1].key, true);
+  assert.equal(got[1].ts, 5_000_123_456, '64-Bit-Zeitstempel');
+  assert.deepEqual([...got[1].frame], [...frame]);
+  assert.deepEqual([...got[2].data], [1, 2, 3, 4]);
+  assert.equal(P.avcCodecString(frame), 'avc1.640028');
+  assert.throws(() => new P.MirrorParser().push(new Uint8Array([1, 2, 3, 4, 5])), /Kein FluxLink/);
+});
+
+function readStream(port, path, onPackets) {
+  return new Promise((resolve, reject) => {
+    const parser = new P.MirrorParser();
+    const packets = [];
+    const req = http.get({ host: '127.0.0.1', port, path }, (res) => {
+      res.on('data', (c) => { if (res.statusCode !== 200) return; const ps = parser.push(c); packets.push(...ps); if (onPackets) onPackets(packets, req); });
+      res.on('end', () => resolve({ status: res.statusCode, packets, type: res.headers['content-type'] }));
+    });
+    req.on('error', reject);
+  });
+}
+
+test('Server: Spiegelstrom an mehrere Empfänger, Start beim Schlüsselbild, /api/mirror', async () => {
+  const store = new PairingStore(null);
+  const mirrored = [];
+  const srv = new FluxServer({ store, library: null, port: 0, host: '127.0.0.1', info: () => ({ name: 'PC', platform: 'windows', version: '1' }), onMirror: async (p) => { mirrored.push(p); return true; } });
+  await srv.start();
+  try {
+    const { key, hub } = srv.createMirror();
+    let needKey = 0;
+    hub.on('need-key', () => needKey++);
+    hub.setConfig({ video: { codec: 'avc', width: 64, height: 64, fps: 30 }, audio: null, title: 'Test' });
+    const a = readStream(srv.port, '/mirror/' + key);
+    const b = readStream(srv.port, '/mirror/' + key);
+    while (hub.count < 2) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(needKey >= 2, 'neue Empfänger fordern ein Schlüsselbild an');
+    hub.video(1000, false, new Uint8Array([9])); // vor dem Schlüsselbild -> verworfen
+    hub.video(2000, true, new Uint8Array([1, 1]));
+    hub.video(3000, false, new Uint8Array([2]));
+    hub.audio(3000, new Uint8Array([7, 7]));
+    await new Promise((r) => setTimeout(r, 50));
+    srv.endMirror(key);
+    const [ra, rb] = await Promise.all([a, b]);
+    for (const r of [ra, rb]) {
+      assert.equal(r.status, 200);
+      assert.equal(r.type, 'application/x-fluxmirror');
+      assert.deepEqual(r.packets.map((p) => p.type + (p.type === 'V' ? p.ts : '')), ['C', 'V2000', 'V3000', 'A', 'E']);
+    }
+    assert.equal((await readStream(srv.port, '/mirror/' + key)).status, 404, 'beendet');
+    // Empfänger bitten, einen Strom zu zeigen
+    const { token } = await client.pair({ host: '127.0.0.1', port: srv.port }, store.code, { id: 'x', name: 'Handy' });
+    await client.mirror({ host: '127.0.0.1', port: srv.port, token }, { url: 'http://10.0.0.5:47821/mirror/abc', title: 'Live' });
+    assert.deepEqual(mirrored, [{ url: 'http://10.0.0.5:47821/mirror/abc', title: 'Live' }]);
+    await assert.rejects(client.mirror({ host: '127.0.0.1', port: srv.port, token }, { url: 'file:///etc/passwd' }), /Ungültige Adresse/);
+    const info = await client.info('127.0.0.1', srv.port);
+    assert.ok(info.features.includes('mirror'));
+  } finally { srv.stop(); }
+});
+
+test('Verteiler: langsamer Empfänger wird bis zum nächsten Schlüsselbild übersprungen', () => {
+  const { MirrorHub, MAX_BACKLOG } = require('../src/main/lan/mirror-hub');
+  const hub = new MirrorHub();
+  const written = [];
+  const fake = { writableLength: 0, write: (b) => written.push(b.length), writeHead() {}, on() {}, end() {}, socket: null };
+  hub.attach({ on() {} }, fake);
+  let need = 0;
+  hub.on('need-key', () => need++);
+  hub.video(1, true, new Uint8Array(10));
+  const n = written.length;
+  fake.writableLength = MAX_BACKLOG + 1;
+  hub.video(2, false, new Uint8Array(10));
+  assert.equal(written.length, n, 'nicht geschrieben');
+  assert.equal(need, 1, 'Schlüsselbild angefordert');
+  fake.writableLength = 0;
+  hub.video(3, false, new Uint8Array(10));
+  assert.equal(written.length, n, 'Zwischenbilder weiter verworfen');
+  hub.video(4, true, new Uint8Array(10));
+  assert.equal(written.length, n + 1, 'ab Schlüsselbild wieder dabei');
+});

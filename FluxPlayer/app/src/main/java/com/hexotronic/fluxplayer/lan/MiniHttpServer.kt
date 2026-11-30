@@ -54,6 +54,14 @@ class HttpResponder(private val out: OutputStream, private val head: Boolean) {
         out.flush()
     }
 
+    /** Antwort ohne Länge (Live-Strom): Kopf schreiben, dann [body] in den Strom schreiben lassen. */
+    fun open(code: Int, headers: Map<String, String>, body: (OutputStream) -> Unit) {
+        writeHead(code, headers)
+        out.flush()
+        if (!head) body(out)
+        out.flush()
+    }
+
     private fun writeHead(code: Int, headers: Map<String, String>) {
         sent = true
         val sb = StringBuilder("HTTP/1.1 $code ${reason(code)}\r\n")

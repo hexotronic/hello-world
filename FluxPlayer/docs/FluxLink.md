@@ -29,6 +29,8 @@ Alle Antworten haben `Access-Control-Allow-Origin: *`. JSON in UTF-8.
 | POST | `/api/cast` | Token | `{url, title, position}` – dieses Gerät spielt die Adresse ab (Position in ms) |
 | POST | `/api/control` | Token | `{action: play\|pause\|toggle\|seek\|stop\|volume, position?, value?}` |
 | GET | `/api/status` | Token | `{state: idle\|playing\|paused, title, position, duration, speed}` |
+| POST | `/api/mirror` | Token | `{url, title}` – dieses Gerät zeigt den Live-Stream unter `url` (Bildschirm-Spiegelung) |
+| GET | `/mirror/<key>` | Schlüssel | Live-Stream der Spiegelung (Binärformat, siehe unten) |
 
 Token: Header `Authorization: Bearer <token>` oder Parameter `?t=<token>` (für Video-Adressen).
 
@@ -43,3 +45,25 @@ Server-Gerät wieder entfernen; ein neuer Code macht alte Codes ungültig (Token
 - Internet-Adresse: wird unverändert per `/api/cast` geschickt.
 - Lokale Datei: der Sender gibt sie unter `/cast/<zufälliger Schlüssel>` frei und schickt diese Adresse.
 - Danach steuert der Sender per `/api/control` und liest `/api/status` (Fernbedienung).
+
+## Bildschirm live spiegeln
+
+Das sendende Gerät kodiert sein **fertig gerendertes Bild** (inklusive Frame-Generierung, Upscaler, Zoom)
+live als Video und gibt es unter `/mirror/<key>` frei; danach bittet es das Zielgerät per `/api/mirror`, den
+Stream zu öffnen. Mehrere Empfänger sind möglich.
+
+Stream (HTTP-Antwort ohne Länge, `Content-Type: application/x-fluxmirror`):
+
+```
+"FLXM" 0x01                          Kopf: Kennung + Version
+Paket: Typ (1 Byte) · Länge (uint32 BE) · Zeitstempel µs (uint64 BE) · Nutzdaten
+  'C'  Konfiguration (JSON): {"video":{"codec":"avc"|"vp8","width","height","fps"},
+       "audio":{"rate","channels","format":"s16le"} | null, "title"}
+  'V'  Videobild: 1 Byte Flags (1 = Schlüsselbild) + Bilddaten (H.264 Annex-B bzw. VP8-Rohbild)
+  'A'  Ton: PCM s16le, verschachtelt
+  'E'  Ende der Spiegelung
+```
+
+Neue Empfänger bekommen zuerst die letzte Konfiguration und ab dem nächsten Schlüsselbild Videodaten.
+Kommt ein Empfänger nicht hinterher, verwirft der Sender Videobilder bis zum nächsten Schlüsselbild
+(geringe Verzögerung statt wachsendem Rückstand).

@@ -18,8 +18,14 @@ contextBridge.exposeInMainWorld('flux', {
   },
   upscalers: { list: call('upscalers:list'), read: call('upscalers:read'), remove: call('upscalers:delete'), import: call('upscalers:import'), download: call('upscalers:download') },
   openExternal: call('shell:open'),
+  mirror: {
+    start: call('mirror:start'), invite: call('mirror:invite'), stop: call('mirror:stop'),
+    config: (cfg) => ipcRenderer.send('mirror:config', cfg),
+    video: (ts, key, data) => ipcRenderer.send('mirror:video', ts, key, data),
+    audio: (ts, data) => ipcRenderer.send('mirror:audio', ts, data)
+  },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'open-files', 'window:fullscreen'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'open-files', 'window:fullscreen'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

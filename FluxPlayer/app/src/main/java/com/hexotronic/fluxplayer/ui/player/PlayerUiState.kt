@@ -161,6 +161,8 @@ interface PlayerActions {
     fun pairAndCast(deviceId: String, code: String)
     fun remoteControl(action: String, positionMs: Long = 0)
     fun endRemote(takeBack: Boolean)
+    fun startMirror(deviceId: String)
+    fun stopMirror()
 
     fun setAspect(mode: AspectMode)
     fun setZoomPercent(percent: Int)

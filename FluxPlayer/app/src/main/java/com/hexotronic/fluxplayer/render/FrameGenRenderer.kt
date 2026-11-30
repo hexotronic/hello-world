@@ -383,6 +383,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             if (sel?.b != null && sel.t > 0.02f && sel.t < 0.98f) finishJobFor(sel.b)
             runJobs(passBudget())
             if (sel != null) draw(sel) else clearScreen()
+            drawMirror(sel, now)
             handleSnapshot()
         } catch (e: Exception) {
             Log.e(TAG, "Renderfehler", e)
@@ -397,6 +398,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         progCopy = 0; progDisplay = 0; progCoarse = 0; progRefine = 0; progMedian = 0; progUpscale = 0; progBoundary = 0
         progCut = 0
         progBlit = 0
+        mirrorEgl = null // gehört zum alten Kontext; wird beim nächsten Bild neu angelegt
+        mirrorFor = null
         srcTex = 0; srcFbo = 0; srcW = 0; srcH = 0; srcValid = false
         ai = null; aiFor = null; aiFailed = false; floatTargets = null
         glGen++
@@ -1389,6 +1392,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val t = sel.t
         val generated = b != null && t > 0.02f && t < 0.98f
         val shown = if (b != null && t >= 0.98f) b else a
+        lastDrawn = Triple(sel, shown, generated)
         lastUpscaleFactor = frameW.toFloat() / max(1, srcW)
         clearScreen()
         displayPass(sel, shown, generated, screenRect())
@@ -1400,6 +1404,88 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         statsDraws++
         if (generated) statsGenerated++
+    }
+
+    // ------------------------------------------------------------------ Live-Spiegelung
+
+    /** Ziel der Live-Spiegelung: Eingabefläche des Hardware-Encoders. */
+    class MirrorTarget(val surface: android.view.Surface, val width: Int, val height: Int, val maxFps: Int = 60) {
+        /** Wird gesetzt, sobald der GL-Thread die Fläche nicht mehr benutzt. */
+        val released = java.util.concurrent.CountDownLatch(1)
+        @Volatile var frames = 0
+    }
+
+    @Volatile var mirrorTarget: MirrorTarget? = null
+    private var mirrorFor: MirrorTarget? = null
+    private var mirrorEgl: android.opengl.EGLSurface? = null
+    private var lastMirrorNs = 0L
+    private var lastDrawn: Triple<Selection, Slot, Boolean>? = null
+
+    /** Zeichnet das gerade angezeigte Bild (inkl. Zwischenbild, Upscaler, Zoom) zusätzlich in den Encoder. */
+    private fun drawMirror(sel: Selection?, now: Long) {
+        val t = mirrorTarget
+        if (t !== mirrorFor) releaseMirrorSurface()
+        if (t == null) return
+        val display = EGL14.eglGetCurrentDisplay()
+        val ctx = EGL14.eglGetCurrentContext()
+        if (mirrorEgl == null) {
+            mirrorFor = t
+            mirrorEgl = try {
+                val id = IntArray(1)
+                EGL14.eglQueryContext(display, ctx, EGL14.EGL_CONFIG_ID, id, 0)
+                val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+                val n = IntArray(1)
+                EGL14.eglChooseConfig(display, intArrayOf(EGL14.EGL_CONFIG_ID, id[0], EGL14.EGL_NONE), 0, configs, 0, 1, n, 0)
+                EGL14.eglCreateWindowSurface(display, configs[0], t.surface, intArrayOf(EGL14.EGL_NONE), 0)
+                    ?.takeIf { it != EGL14.EGL_NO_SURFACE }
+            } catch (e: Exception) {
+                Log.w(TAG, "Spiegel-Fläche konnte nicht angelegt werden", e)
+                null
+            }
+            if (mirrorEgl == null) {
+                listener?.onRendererError("Live-Spiegelung: Der Grafiktreiber kann nicht in den Video-Encoder zeichnen.")
+                mirrorTarget = null
+                t.released.countDown()
+                mirrorFor = null
+                return
+            }
+        }
+        val last = lastDrawn
+        if (sel == null || last == null || last.first !== sel) return
+        if (now - lastMirrorNs < 1_000_000_000L / t.maxFps - 1_000_000L) return
+        lastMirrorNs = now
+        val drawS = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
+        val readS = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)
+        val surface = mirrorEgl ?: return
+        if (!EGL14.eglMakeCurrent(display, surface, surface, ctx)) return
+        try {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, t.width, t.height)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            val r = screenRect()
+            val sx = t.width.toFloat() / surfW
+            val sy = t.height.toFloat() / surfH
+            displayPass(last.first, last.second, last.third, floatArrayOf(r[0] * sx, r[1] * sy, r[2] * sx, r[3] * sy))
+            android.opengl.EGLExt.eglPresentationTimeANDROID(display, surface, now)
+            EGL14.eglSwapBuffers(display, surface)
+            t.frames++
+        } finally {
+            EGL14.eglMakeCurrent(display, drawS, readS, ctx)
+        }
+    }
+
+    private fun releaseMirrorSurface() {
+        val s = mirrorEgl
+        if (s != null) {
+            try {
+                EGL14.eglDestroySurface(EGL14.eglGetCurrentDisplay(), s)
+            } catch (_: Exception) {
+            }
+        }
+        mirrorEgl = null
+        mirrorFor?.released?.countDown()
+        mirrorFor = null
     }
 
     private fun upscalePass(src: Int, w: Int, h: Int, kernel: Int, sharp: Float, srcRect: FloatArray? = null) {

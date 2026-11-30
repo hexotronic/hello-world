@@ -82,7 +82,7 @@ object PlayerHolder {
 
         val dm = DecoderManager(modeFor(prefs.decoder), DecoderMode.AUTO)
         decoderManager = dm
-        val renderers = NextRenderersFactory(app)
+        val renderers = FluxRenderersFactory(app)
             .setDecoderManager(dm)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -197,4 +197,28 @@ class FluxMediaSourceFactory(
     override fun createMediaSource(mediaItem: MediaItem): MediaSource =
         if (PlayerHolder.usesFfmpeg(mediaItem)) ffmpeg.createMediaSource(mediaItem)
         else default.createMediaSource(mediaItem)
+}
+
+/**
+ * Renderer-Factory mit Ton-Abgriff für die Live-Spiegelung: Der Abgriff sitzt hinter der Tempo-Anpassung,
+ * damit der gespiegelte Ton auch bei 2× oder Zeitlupe zum Bild passt.
+ */
+@OptIn(UnstableApi::class)
+class FluxRenderersFactory(context: Context) : NextRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? {
+        val inner = androidx.media3.exoplayer.audio.DefaultAudioSink.DefaultAudioProcessorChain()
+        val chain = object : androidx.media3.common.audio.AudioProcessorChain {
+            override fun getAudioProcessors(): Array<androidx.media3.common.audio.AudioProcessor> =
+                inner.audioProcessors + com.hexotronic.fluxplayer.lan.MirrorAudio.tee
+            override fun applyPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) = inner.applyPlaybackParameters(playbackParameters)
+            override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean) = inner.applySkipSilenceEnabled(skipSilenceEnabled)
+            override fun getMediaDuration(playoutDuration: Long) = inner.getMediaDuration(playoutDuration)
+            override fun getSkippedOutputFrameCount() = inner.skippedOutputFrameCount
+        }
+        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+            .setAudioProcessorChain(chain)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .build()
+    }
 }

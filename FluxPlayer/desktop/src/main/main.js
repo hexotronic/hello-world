@@ -48,6 +48,13 @@ async function startLan() {
       return true;
     },
     onControl: async (p) => { if (win) win.webContents.send('lan:control', p); },
+    onMirror: async (p, from) => {
+      if (!win) return false;
+      win.webContents.send('lan:mirror', { ...p, from: from.name });
+      if (win.isMinimized()) win.restore();
+      win.show(); win.focus();
+      return true;
+    },
     getStatus: () => new Promise((resolve) => {
       if (!win) return resolve({ state: 'idle' });
       const id = ++statusSeq;
@@ -254,6 +261,30 @@ handle('lan:cast', async (id, payload) => {
   }
   return withPeer(id, (tt) => client.cast(tt, { url, title: payload.title || '', position: Math.round(payload.position || 0) }));
 });
+// Bildschirm live spiegeln (Sender): Oberfläche kodiert, Hauptprozess verteilt an die Empfänger
+let mirrorSession = null;
+handle('mirror:start', (title) => {
+  if (!server) throw new Error('FluxLink ist ausgeschaltet.');
+  if (mirrorSession) server.endMirror(mirrorSession.key);
+  const { key, hub } = server.createMirror();
+  hub.on('need-key', () => { if (win) win.webContents.send('mirror:need-key'); });
+  hub.on('clients', (n) => { if (win) win.webContents.send('mirror:clients', n); });
+  mirrorSession = { key, hub, title: title || 'FluxPlayer' };
+  return { key };
+});
+handle('mirror:invite', async (id) => {
+  if (!mirrorSession) throw new Error('Keine Spiegelung aktiv.');
+  const t = peerTarget(id);
+  const url = server.mirrorUrl(mirrorSession.key, addressFor(t.host));
+  return withPeer(id, (tt) => client.mirror(tt, { url, title: mirrorSession.title }));
+});
+handle('mirror:stop', () => {
+  if (mirrorSession && server) server.endMirror(mirrorSession.key);
+  mirrorSession = null;
+});
+ipcMain.on('mirror:config', (_e, cfg) => { if (mirrorSession) mirrorSession.hub.setConfig(cfg); });
+ipcMain.on('mirror:video', (_e, ts, key, data) => { if (mirrorSession) mirrorSession.hub.video(ts, key, data); });
+ipcMain.on('mirror:audio', (_e, ts, data) => { if (mirrorSession) mirrorSession.hub.audio(ts, data); });
 ipcMain.on('lan:status-reply', (_e, id, st) => { const w = statusWaiters.get(id); if (w) { statusWaiters.delete(id); w(st); } });
 
 // Upscaler (heruntergeladene/eigene mpv-Shader)

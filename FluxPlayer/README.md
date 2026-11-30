@@ -112,6 +112,13 @@ Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
   lokale Dateien werden dafür kurz freigegeben; das sendende Gerät wird zur **Fernbedienung**
   (Pause, Springen, ±10 s, „Hier weiterschauen“)
 - Empfang im Hintergrund (Android): Benachrichtigung „Video von …“ zum Antippen
+- **Bildschirm live spiegeln** (beide Richtungen, auch an mehrere Geräte): Das **fertig gerenderte Bild** –
+  mit Frame-Generierung, Upscaler und Zoom – wird live als H.264 (Hardware-Encoder; bis 1080p, 60 fps)
+  mit Ton übertragen. Android zeichnet dafür jedes angezeigte Bild zusätzlich direkt in die Eingabefläche des
+  Video-Encoders (gleicher GPU-Kontext) und greift den Ton nach der Tempo-Anpassung ab; Windows kodiert per
+  WebCodecs. Empfänger zeigen Bilder sofort an (geringe Verzögerung); kommt ein Empfänger nicht hinterher,
+  springt er zum nächsten Schlüsselbild statt Rückstand aufzubauen. Start: Player → „An Gerät senden“ →
+  „Bildschirm live spiegeln“
 
 **FluxPlayer für Windows** (`desktop/`, Electron + WebGL2)
 - Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),
@@ -164,7 +171,8 @@ npm run package:win              # -> dist/FluxPlayer-<Version>-win-x64.zip
 
 `./gradlew testDebugUnitTest` aktualisiert vorher die exportierten Shader (`desktop/src/generated`).
 Der Workflow `.github/workflows/fluxplayer-windows.yml` baut das ZIP (Artefakt „FluxPlayer-windows“).
-Ende-zu-Ende-Test der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/e2e.test.js`.
+Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/e2e.test.js test/mirror.e2e.test.js`
+(der zweite startet zwei Instanzen und spiegelt live von einer zur anderen).
 
 ## Grenzen
 

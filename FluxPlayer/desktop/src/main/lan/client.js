@@ -48,6 +48,7 @@ const client = {
   async library(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/library', { token: peer.token, timeout: 15000 })).items || []; },
   async status(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/status', { token: peer.token, timeout: 3000 })); },
   async cast(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/cast', { token: peer.token, body: payload })); },
+  async mirror(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/mirror', { token: peer.token, body: payload })); },
   async control(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/control', { token: peer.token, body: payload })); },
   mediaUrl(peer, id) { return `http://${peer.host}:${peer.port}/media/${encodeURIComponent(id)}?t=${encodeURIComponent(peer.token)}`; }
 };

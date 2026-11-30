@@ -8,6 +8,7 @@ import com.hexotronic.fluxplayer.lan.LanItem
 import com.hexotronic.fluxplayer.lan.LanLibrary
 import com.hexotronic.fluxplayer.lan.LanPeer
 import com.hexotronic.fluxplayer.lan.LanProtocol
+import com.hexotronic.fluxplayer.lan.MirrorProtocol
 import com.hexotronic.fluxplayer.lan.PairingStore
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -175,7 +176,111 @@ class LanTest {
         }
     }
 
+    @Test
+    fun mirrorStreamKotlin() {
+        val rec = Recorder()
+        val (server, _) = startServer(rec, Files.createTempDirectory("mk").toFile())
+        try {
+            var needKey = 0
+            val (key, hub) = server.createMirror { needKey++ }
+            hub.setConfig(JSONObject().put("video", JSONObject().put("codec", "avc").put("width", 64).put("height", 64)).put("title", "T"))
+            val conn = URL(server.mirrorUrl(key, "127.0.0.1")).openConnection() as HttpURLConnection
+            assertEquals(200, conn.responseCode)
+            assertEquals("application/x-fluxmirror", conn.getHeaderField("Content-Type"))
+            val reader = com.hexotronic.fluxplayer.lan.MirrorProtocol.Reader(conn.inputStream)
+            assertEquals('C', reader.next()!!.type)
+            val until = System.currentTimeMillis() + 3000
+            while (hub.count < 1 && System.currentTimeMillis() < until) Thread.sleep(10)
+            assertTrue(needKey >= 1)
+            hub.video(1, false, byteArrayOf(9)) // vor Schlüsselbild -> verworfen
+            hub.video(5_000_000_123L, true, byteArrayOf(1, 2, 3))
+            hub.audio(5_000_000_200L, byteArrayOf(4, 5))
+            server.endMirror(key)
+            val v = reader.next()!!
+            assertEquals('V', v.type)
+            assertTrue(v.key)
+            assertEquals(5_000_000_123L, v.ts)
+            assertArrayEquals(byteArrayOf(1, 2, 3), v.frame)
+            assertEquals('A', reader.next()!!.type)
+            assertEquals('E', reader.next()!!.type)
+            conn.disconnect()
+            assertEquals(404, (URL(server.mirrorUrl(key, "127.0.0.1")).openConnection() as HttpURLConnection).responseCode)
+        } finally {
+            server.stop()
+        }
+    }
+
     // ------------------------------------------------------------------ gegen die Windows-Version (Node)
+
+    @Test
+    fun windowsReadsAndroidMirror() {
+        val dir = desktopDir()
+        assumeTrue("Node/Desktop-Quellen nicht vorhanden", dir != null && nodeAvailable())
+        val (server, _) = startServer(Recorder(), Files.createTempDirectory("wm").toFile())
+        try {
+            val (key, hub) = server.createMirror {}
+            hub.setConfig(JSONObject().put("video", JSONObject().put("codec", "avc").put("width", 1920).put("height", 864).put("fps", 60))
+                .put("audio", JSONObject().put("rate", 44100).put("channels", 2).put("format", "s16le")).put("title", "Vom Handy"))
+            val proc = ProcessBuilder("node", "test/mirror-peer.js", "read", server.mirrorUrl(key, "127.0.0.1")).directory(dir).redirectErrorStream(true).start()
+            val until = System.currentTimeMillis() + 10_000
+            while (hub.count < 1 && System.currentTimeMillis() < until) Thread.sleep(20)
+            assertEquals(1, hub.count)
+            hub.video(2_000_000, true, byteArrayOf(0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0, 0, 0, 1, 0x65))
+            hub.video(2_016_666, false, byteArrayOf(0, 0, 0, 1, 0x41))
+            hub.audio(2_000_000, ByteArray(4096) { (it % 7).toByte() })
+            server.endMirror(key)
+            val text = proc.inputStream.bufferedReader().readText()
+            assertTrue(proc.waitFor(20, TimeUnit.SECONDS))
+            val r = JSONObject(text.trim().lines().last())
+            assertEquals(200, r.getInt("status"))
+            val ps = r.getJSONArray("packets")
+            assertEquals(listOf("C", "V", "V", "A", "E"), (0 until ps.length()).map { ps.getJSONObject(it).getString("type") })
+            assertEquals(1920, ps.getJSONObject(0).getJSONObject("config").getJSONObject("video").getInt("width"))
+            assertTrue(ps.getJSONObject(1).getBoolean("key"))
+            assertEquals(2_000_000, ps.getJSONObject(1).getLong("ts"))
+            assertEquals(13, ps.getJSONObject(1).getInt("len"))
+            assertEquals(false, ps.getJSONObject(2).getBoolean("key"))
+            assertEquals(4096, ps.getJSONObject(3).getInt("len"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun androidReadsWindowsMirror() {
+        val dir = desktopDir()
+        assumeTrue("Node/Desktop-Quellen nicht vorhanden", dir != null && nodeAvailable())
+        val proc = ProcessBuilder("node", "test/mirror-peer.js", "serve").directory(dir).redirectErrorStream(true).start()
+        try {
+            val out = BufferedReader(InputStreamReader(proc.inputStream))
+            val hello = JSONObject(out.readLine())
+            val conn = URL("http://127.0.0.1:${hello.getInt("port")}/mirror/${hello.getString("key")}").openConnection() as HttpURLConnection
+            val reader = com.hexotronic.fluxplayer.lan.MirrorProtocol.Reader(conn.inputStream)
+            assertEquals(1, JSONObject(out.readLine()).getInt("clients"))
+            proc.outputStream.write("go\n".toByteArray())
+            proc.outputStream.flush()
+            val types = ArrayList<Char>()
+            var cfg: JSONObject? = null
+            var key: MirrorProtocol.Packet? = null
+            while (true) {
+                val p = reader.next() ?: break
+                types += p.type
+                if (p.type == 'C') cfg = p.config
+                if (p.type == 'V' && key == null) key = p
+                if (p.type == 'E') break
+            }
+            assertEquals(listOf('C', 'V', 'V', 'A', 'E'), types)
+            assertEquals("Vom PC", cfg!!.getString("title"))
+            assertEquals(48000, cfg.getJSONObject("audio").getInt("rate"))
+            assertTrue(key!!.key)
+            assertEquals(1_000_000L, key.ts)
+            assertEquals(0x67, key.frame[4].toInt())
+        } finally {
+            proc.outputStream.close()
+            proc.waitFor(5, TimeUnit.SECONDS)
+            proc.destroy()
+        }
+    }
 
     private fun desktopDir(): File? = listOf(File("../desktop"), File("desktop")).firstOrNull { File(it, "src/main/lan/server.js").exists() }
 

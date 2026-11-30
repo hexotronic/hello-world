@@ -101,3 +101,10 @@ input[type=range] { accent-color: var(--accent); height: 18px; cursor: pointer; 
 .cat-item .meta { color: var(--accent); font-size: 12px; }
 progress { width: 100%; accent-color: var(--accent); }
 .remote { background: var(--surface2); border-radius: 14px; padding: 12px; margin-top: 8px; }
+
+#mirror { position: absolute; inset: 0; background: #000; z-index: 8; }
+#mirror-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mirror-bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
+#mirror-state { color: var(--muted); margin-left: 10px; }
+.live-dot, .chip.live { color: #ff4d4d; }
+.chip.live { border-color: #ff4d4d; font-weight: 600; }

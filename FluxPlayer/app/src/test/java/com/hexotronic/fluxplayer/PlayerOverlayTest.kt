@@ -86,6 +86,8 @@ class PlayerOverlayTest {
         override fun pairAndCast(deviceId: String, code: String) {}
         override fun remoteControl(action: String, positionMs: Long) {}
         override fun endRemote(takeBack: Boolean) {}
+        override fun startMirror(deviceId: String) {}
+        override fun stopMirror() {}
         override fun setAspect(mode: AspectMode) {}
         override fun setZoomPercent(percent: Int) {}
         override fun resetZoom() {}

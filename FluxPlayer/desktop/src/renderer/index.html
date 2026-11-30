@@ -37,7 +37,8 @@
     <header id="top" class="bar">
       <div id="title"></div>
       <div class="spacer"></div>
-      <button class="icon" data-act="panel" data-panel="cast" title="An Gerät senden">⇪ <span class="lbl">Senden</span></button>
+      <button id="live-badge" class="chip live" data-act="panel" data-panel="cast" hidden>● LIVE</button>
+      <button class="icon" data-act="panel" data-panel="cast" title="An Gerät senden / Spiegeln">⇪ <span class="lbl">Senden</span></button>
       <button class="icon" data-act="panel" data-panel="network" title="Netzwerk (FluxLink)">⌁ <span class="lbl">Netzwerk</span></button>
       <button class="icon" data-act="toggle-stats" title="Statistik">ⓘ</button>
       <button class="icon" data-act="open-files" title="Datei öffnen">📂</button>
@@ -67,6 +68,11 @@
       </div>
     </footer>
 
+    <section id="mirror" hidden>
+      <canvas id="mirror-canvas" width="16" height="9"></canvas>
+      <div class="mirror-bar"><span class="live-dot">●</span> <span id="mirror-title"></span><span id="mirror-state"></span><div class="spacer"></div><button class="btn small" data-act="mirror-close">Beenden</button></div>
+    </section>
+
     <aside id="panel" hidden>
       <div class="panel-head"><h2 id="panel-title"></h2><button class="icon" data-act="close-panel" title="Schließen (Esc)">✕</button></div>
       <div id="panel-body"></div>
@@ -79,6 +85,8 @@
   <script src="vendor/hls.min.js"></script>
   <script src="player/mpvhook.js"></script>
   <script src="player/flux-renderer.js"></script>
+  <script src="player/mirror-protocol.js"></script>
   <script src="app.js"></script>
+  <script src="mirror.js"></script>
 </body>
 </html>

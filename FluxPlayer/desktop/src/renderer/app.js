@@ -199,14 +199,20 @@ function frame(now) {
   requestAnimationFrame(frame);
   const playing = !V.paused && !V.ended && V.readyState >= 2;
   if (!R) return updateUi();
-  if (!playing && !dirty) return;
+  if (!playing && !dirty) {
+    // Spiegelung: auch bei Pause zwei Bilder pro Sekunde (spät verbundene Empfänger, Standbild bleibt aktuell)
+    if (typeof mirror !== 'undefined' && mirror && now - mirror.last > 500) dirty = true; else return;
+  }
   if (S.fpsCap > 0 && playing && now - lastRender < 1000 / S.fpsCap - 2) return;
   lastRender = now;
   dirty = false;
   R.render(V.currentTime, playing, V.playbackRate, now);
+  if (typeof mirrorCapture === 'function') mirrorCapture(now);
   updateAudio(playing);
   updateUi();
 }
+
+window.markDirty = () => { dirty = true; };
 
 let uiTick = 0;
 function updateUi() {
@@ -599,6 +605,10 @@ async function onAction(e) {
       case 'remote': await remoteControl(d.cmd, d.pos !== undefined ? +d.pos : undefined); break;
       case 'remote-end': await endRemote(d.back === '1'); break;
       case 'close-media': closeMedia(); closePanel(); break;
+      case 'mirror-start': panelState.msg = null; await startMirror(d.id); renderPanel(); break;
+      case 'mirror-invite': await inviteMirror(d.id); renderPanel(); break;
+      case 'mirror-stop': await stopMirror(); panelState.msg = 'Spiegelung beendet'; renderPanel(); break;
+      case 'mirror-close': closeMirrorView(); break;
       default:
     }
   } catch (err) {
@@ -922,6 +932,21 @@ function libraryHtml(id) {
   return h;
 }
 
+function mirrorSectionHtml() {
+  let h = `<div class="sec">Bildschirm live spiegeln</div><div class="desc">Zeigt das fertige Bild dieses PCs – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (bis 1080p, 60 fps, mit Ton). Ideal, wenn das Handy das Video selbst nicht so flüssig/scharf darstellen kann.</div>`;
+  const online = devices.filter((d) => d.online && d.paired);
+  if (mirror) {
+    h += `<div class="remote"><b>● Spiegelung läuft</b><div class="desc">${mirror.clients} Empfänger · ${mirror.w}×${mirror.h} · ${esc(mirror.cfg.codec.startsWith('avc') ? 'H.264' : 'VP8')}</div>` +
+      online.filter((d) => !mirror.targets.includes(d.id)).map((d) => `<button class="btn small" data-act="mirror-invite" data-id="${esc(d.id)}">Auch an ${esc(d.name)}</button> `).join('') +
+      `<div style="margin-top:8px"><button class="btn small primary" data-act="mirror-stop">Spiegelung beenden</button></div></div>`;
+  } else if (!online.length) {
+    h += `<div class="desc">Erst ein Gerät koppeln (Netzwerk).</div>`;
+  } else {
+    for (const d of online) h += `<div class="row" style="cursor:default"><span class="dot on"></span><div class="grow name">${esc(d.name)}</div><button class="btn small primary" data-act="mirror-start" data-id="${esc(d.id)}">Spiegeln</button></div>`;
+  }
+  return h;
+}
+
 function castHtml() {
   let h = msgHtml(panelState.msg);
   if (remote) {
@@ -933,7 +958,8 @@ function castHtml() {
       `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn small" data-act="remote-end" data-back="1">Hier weiterschauen</button><button class="btn small" data-act="remote-end" data-back="0">Dort beenden</button></div></div>`;
     return h;
   }
-  h += `<div class="desc">Das aktuelle Video läuft auf dem anderen Gerät ab der aktuellen Stelle weiter; dieser PC wird zur Fernbedienung. Lokale Dateien werden dafür im WLAN freigegeben.</div>`;
+  h += mirrorSectionHtml();
+  h += `<div class="sec">Video senden</div><div class="desc">Das aktuelle Video läuft auf dem anderen Gerät ab der aktuellen Stelle weiter; dieser PC wird zur Fernbedienung. Lokale Dateien werden dafür im WLAN freigegeben.</div>`;
   if (!current) h += `<div class="desc">Es läuft gerade kein Video.</div>`;
   const usable = devices.filter((d) => d.online);
   if (!usable.length) h += `<div class="desc">Keine Geräte gefunden – FluxPlayer auf dem Handy öffnen (Tab „Geräte“), gleiches WLAN.</div>`;

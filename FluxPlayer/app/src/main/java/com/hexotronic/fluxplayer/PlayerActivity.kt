@@ -327,6 +327,10 @@ class PlayerActivity : ComponentActivity(),
     }
 
     override fun onDestroy() {
+        // Spiegelung hängt am Renderer dieser Activity
+        if (!isChangingConfigurations && com.hexotronic.fluxplayer.lan.LanManager.mirror != null) {
+            Thread { com.hexotronic.fluxplayer.lan.LanManager.stopMirror() }.start()
+        }
         if (com.hexotronic.fluxplayer.lan.LanManager.controlHandler === lanControl) com.hexotronic.fluxplayer.lan.LanManager.controlHandler = null
         if (com.hexotronic.fluxplayer.lan.LanManager.statusProvider === lanStatus) com.hexotronic.fluxplayer.lan.LanManager.statusProvider = null
         saveHistory()
@@ -1707,6 +1711,30 @@ class PlayerActivity : ComponentActivity(),
                 }
                 delay(1000)
             }
+        }
+    }
+
+    override fun startMirror(deviceId: String) {
+        val w = glView.width
+        val h = glView.height
+        val title = ui.title
+        ui.castBusy = true
+        ui.castMessage = null
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.hexotronic.fluxplayer.lan.LanManager.startMirror(glView.renderer, { glView.requestRender() }, w, h, title, deviceId)
+                }
+            }
+            ui.castBusy = false
+            ui.castMessage = r.fold({ "✓ Live-Spiegelung läuft" }, { it.message ?: "Spiegeln fehlgeschlagen" })
+        }
+    }
+
+    override fun stopMirror() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { com.hexotronic.fluxplayer.lan.LanManager.stopMirror() }
+            ui.castMessage = "Spiegelung beendet"
         }
     }
 

@@ -222,6 +222,49 @@ object LanManager {
 
     fun library(id: String): List<LanItem> = withPeer(id) { LanClient.library(it) }
 
+    // ------------------------------------------------------------------ Bildschirm live spiegeln (Sender)
+
+    @Volatile var mirror: MirrorSender? = null
+        private set
+    /** Namen der Geräte, an die gerade gespiegelt wird (Compose-Zustand). */
+    var mirrorTargets by mutableStateOf<List<String>>(emptyList())
+        private set
+    var mirrorClients by mutableStateOf(0)
+        private set
+
+    /** Startet die Spiegelung (blockierend) und lädt [deviceId] dazu ein. */
+    fun startMirror(renderer: com.hexotronic.fluxplayer.render.FrameGenRenderer, requestRender: () -> Unit, width: Int, height: Int, title: String, deviceId: String) {
+        val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
+        mirror ?: MirrorSender(s, renderer, requestRender, width, height, title).also { m ->
+            mirror = m
+            m.onClients = { n -> main.post { mirrorClients = n } }
+        }
+        try {
+            inviteMirror(deviceId)
+        } catch (e: Exception) {
+            if (mirrorTargets.isEmpty()) stopMirror()
+            throw e
+        }
+    }
+
+    fun inviteMirror(deviceId: String) {
+        val m = mirror ?: throw LanClient.LanException("Keine Spiegelung aktiv.")
+        val t = target(deviceId)
+        withPeer(deviceId) { LanClient.mirror(it, m.url(t.host), "") }
+        val name = store.peer(deviceId)?.name ?: "Gerät"
+        main.post { if (name !in mirrorTargets) mirrorTargets = mirrorTargets + name }
+    }
+
+    fun stopMirror() {
+        val m = mirror ?: return
+        mirror = null
+        m.stop()
+        main.post {
+            mirrorTargets = emptyList()
+            mirrorClients = 0
+        }
+    }
+
     fun mediaUrl(id: String, itemId: String): String = LanClient.mediaUrl(target(id), itemId)
 
     fun status(id: String): JSONObject = withPeer(id) { LanClient.status(it) }
@@ -267,6 +310,11 @@ object LanManager {
             return true
         }
 
+        override fun onMirror(url: String, title: String, from: PairingStore.Client): Boolean {
+            main.post { showMirror(url, title, from.name) }
+            return true
+        }
+
         override fun onControl(action: String, positionMs: Long, value: Double, from: PairingStore.Client) {
             val h = controlHandler ?: return
             main.post { h(action, positionMs, value) }
@@ -295,8 +343,14 @@ object LanManager {
     }
 
     /** Video vom anderen Gerät: im Vordergrund direkt abspielen, sonst Benachrichtigung. */
-    private fun playIncoming(url: String, title: String, positionMs: Long, from: String) {
-        val intent = PlayerActivity.urlIntent(app, url, title, positionMs)
+    private fun playIncoming(url: String, title: String, positionMs: Long, from: String) =
+        openOrNotify(PlayerActivity.urlIntent(app, url, title, positionMs), "Video von $from", title.ifBlank { "Tippen zum Abspielen" })
+
+    /** Live-Spiegelung eines anderen Geräts anzeigen. */
+    private fun showMirror(url: String, title: String, from: String) =
+        openOrNotify(com.hexotronic.fluxplayer.MirrorActivity.intent(app, url, title, from), "Live-Bild von $from", "Tippen zum Anzeigen")
+
+    private fun openOrNotify(intent: Intent, notifTitle: String, notifText: String) {
         val act = resumed
         if (act != null) {
             act.startActivity(intent)
@@ -309,8 +363,8 @@ object LanManager {
         val pi = PendingIntent.getActivity(app, 7, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Video von $from")
-            .setContentText(title.ifBlank { "Tippen zum Abspielen" })
+            .setContentTitle(notifTitle)
+            .setContentText(notifText)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
