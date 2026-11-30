@@ -122,6 +122,16 @@ Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
   Bild zu seiner Zeit; Ton läuft über dieselbe Uhr (lippensynchron). Während der Spiegelung ist das
   WLAN-Energiesparen des Handys aus. Kommt ein Empfänger nicht hinterher, springt er zum nächsten Schlüsselbild
   und fordert sofort eines an. Start: Player → „An Gerät senden“ → „Bildschirm live spiegeln“
+- **Übertragungs-Einstellungen** (beide Apps, gleiche Werte): Profile *Geringe Latenz*, *Ausgewogen*, *Flüssig*,
+  *Beste Qualität* und jeder Wert einzeln – Senden: Bildrate (15–120 fps), Auflösung (480p–4K/Original),
+  Bitrate (automatisch oder 1–80 Mbit/s), automatische Anpassung, Schlüsselbild-Abstand (1–30 s), Codec,
+  Encoder Echtzeit/Qualität, Ton; Empfangen: Puffer automatisch (Start/Min/Max) oder fest (0–1000 ms),
+  verspätete Bilder überspringen oder alle zeigen, Ton-Versatz (±500 ms), Ton an/aus, Einpassen/Füllen.
+  Windows: Menü → „Übertragung“ bzw. ⚙ in der Live-Ansicht (Senden-Werte wirken sofort); Android: Einstellungen
+  → „Live-Spiegelung“ bzw. „Einstellungen“ in der Live-Ansicht
+- **Stream-Info**: Knopf „Info“ in der Live-Ansicht (Windows auch Taste I) zeigt live empfangene/angezeigte fps,
+  Datenrate, Puffer, Schlüsselbilder, übersprungene/verspätete/verworfene Bilder, Ton; beim Sender „ⓘ Info“
+  im Senden-Dialog mit Encoder-fps, Ziel-/tatsächlicher Bitrate, Empfängern und Stau im Netz
 
 **FluxPlayer für Windows** (`desktop/`, Electron + WebGL2)
 - Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),

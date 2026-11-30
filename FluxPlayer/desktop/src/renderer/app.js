@@ -466,6 +466,7 @@ function setSpeed(s) {
 function onKey(e) {
   if (e.target.matches('input[type=text], input[type=number], input:not([type])')) { if (e.key === 'Escape') e.target.blur(); return; }
   const step = (S.seekStep || 10) * (e.shiftKey ? 6 : 1);
+  if (mirrorView && (e.key === 'i' || e.key === 'I')) { toggleMirrorInfo(); return; }
   switch (e.key) {
     case ' ': case 'k': case 'K': e.preventDefault(); togglePlay(); break;
     case 'ArrowLeft': V.currentTime = Math.max(0, V.currentTime - step); feedback('−' + step + ' s', 600); break;
@@ -642,6 +643,9 @@ async function onAction(e) {
       case 'mirror-invite': await inviteMirror(d.id); renderPanel(); break;
       case 'mirror-stop': await stopMirror(); panelState.msg = 'Spiegelung beendet'; renderPanel(); break;
       case 'mirror-close': closeMirrorView(); break;
+      case 'mirror-info': toggleMirrorInfo(); break;
+      case 'mirror-send-info': panelState.sendInfo = !panelState.sendInfo; renderPanel(); break;
+      case 'stream-preset': case 'stream-set': streamAction(d.act, d); break;
       default:
     }
   } catch (err) {
@@ -661,11 +665,14 @@ function onChange(e) {
   const el = e.target;
   if (el.dataset.setBool) setS({ [el.dataset.setBool]: el.checked });
   if (el.dataset.setBool === 'lanEnabled') setTimeout(renderPanel, 400);
+  if (el.dataset.streamBool) streamAction('stream-bool', { key: el.dataset.streamBool, value: el.checked });
+  if (el.dataset.streamNum) streamAction('stream-commit', {});
   if (el.id === 'dev-name') setS({ deviceName: el.value.trim().slice(0, 40) });
 }
 
 function onInput(e) {
   const el = e.target;
+  if (el.dataset.streamNum) streamInput(el);
   if (el.dataset.setNum) {
     setS({ [el.dataset.setNum]: +el.value });
     const lbl = document.getElementById(el.dataset.setNum + '-lbl');
@@ -790,7 +797,7 @@ function renderStart() {
 }
 
 // ------------------------------------------------------------------ Panels
-const TITLES = { menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden' };
+const TITLES = { menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden', stream: 'Übertragung (Live-Spiegelung)' };
 
 function openPanel(name, d = {}) {
   if (!d.keep) panelState = { browse: name === 'network' ? panelState.browse : null };
@@ -822,6 +829,7 @@ async function renderPanel() {
     case 'speed': h = speedHtml(); break;
     case 'network': h = await networkHtml(); break;
     case 'cast': h = castHtml(); break;
+    case 'stream': h = streamHtml(); break;
     default:
   }
   if (!panel) return;
@@ -838,6 +846,7 @@ function menuHtml() {
     item('speed', 'Geschwindigkeit', speedLabel(V.playbackRate || 1)) +
     item('cast', 'An Gerät senden', remote ? 'Läuft auf ' + remote.name : 'Handy, anderer PC') +
     item('network', 'Netzwerk (FluxLink)', '') +
+    item('stream', 'Übertragung (Live-Spiegelung)', PRESET_NAMES[streamS().preset] || '') +
     `<div class="menu-item" data-act="load-subs"><span>Untertitel laden (.srt/.vtt)…</span><span class="v">${cues.length ? cues.length + ' Zeilen' : ''}</span></div>` +
     (cues.length ? `<div class="menu-item" data-act="clear-subs"><span>Untertitel entfernen</span></div>` : '') +
     `<div class="menu-item" data-act="snapshot"><span>Schnappschuss speichern</span><span class="v">S</span></div>` +
@@ -988,12 +997,15 @@ function libraryHtml(id) {
 }
 
 function mirrorSectionHtml() {
-  let h = `<div class="sec">Bildschirm live spiegeln</div><div class="desc">Zeigt das fertige Bild dieses PCs – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (bis 1080p, 60 fps, mit Ton). Ideal, wenn das Handy das Video selbst nicht so flüssig/scharf darstellen kann.</div>`;
+  const st = streamS();
+  let h = `<div class="sec">Bildschirm live spiegeln</div><div class="desc">Zeigt das fertige Bild dieses PCs – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (mit Ton). Ideal, wenn das Handy das Video selbst nicht so flüssig/scharf darstellen kann.</div>`;
+  h += `<div class="row" data-act="panel" data-panel="stream"><span>⚙</span><div class="grow"><div class="name">Übertragung: ${esc(PRESET_NAMES[st.preset])}</div><div class="meta">${st.fps} fps · ${st.resolution ? (st.resolution === 2160 ? '4K' : st.resolution + 'p') : 'Original'} · ${st.bitrate ? st.bitrate + ' Mbit/s' : 'Bitrate automatisch'} · Puffer ${st.bufferMode === 'fixed' ? st.bufferMs + ' ms' : st.bufferMin + '–' + st.bufferMax + ' ms'}</div></div><span class="v">›</span></div>`;
   const online = devices.filter((d) => d.online && d.paired);
   if (mirror) {
     h += `<div class="remote"><b>● Spiegelung läuft</b><div class="desc">${mirror.clients} Empfänger · ${mirror.w}×${mirror.h} · ${esc(mirror.cfg.codec.startsWith('avc') ? 'H.264' : 'VP8')}</div>` +
       online.filter((d) => !mirror.targets.includes(d.id)).map((d) => `<button class="btn small" data-act="mirror-invite" data-id="${esc(d.id)}">Auch an ${esc(d.name)}</button> `).join('') +
-      `<div style="margin-top:8px"><button class="btn small primary" data-act="mirror-stop">Spiegelung beenden</button></div></div>`;
+      `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn small primary" data-act="mirror-stop">Spiegelung beenden</button><button class="btn small ${panelState.sendInfo ? 'on' : ''}" data-act="mirror-send-info">ⓘ Info</button></div>` +
+      (panelState.sendInfo ? `<div id="mirror-send-info" class="kv-box">${kvTable(sendInfo(mirror))}</div>` : '') + `</div>`;
   } else if (!online.length) {
     h += `<div class="desc">Erst ein Gerät koppeln (Netzwerk).</div>`;
   } else {

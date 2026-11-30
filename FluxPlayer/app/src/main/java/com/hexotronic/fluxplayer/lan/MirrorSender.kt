@@ -21,7 +21,8 @@ class MirrorSender(
     private val requestRender: () -> Unit,
     surfaceWidth: Int,
     surfaceHeight: Int,
-    private val title: String
+    private val title: String,
+    val settings: StreamSettings = StreamSettings()
 ) {
     val key: String
     private val hub: MirrorHub
@@ -42,45 +43,43 @@ class MirrorSender(
     val clients: Int get() = hub.count
     var onClients: (Int) -> Unit = {}
 
+    // Messwerte für die Info-Anzeige
+    private val started = android.os.SystemClock.elapsedRealtime()
+    private val encMeter = RateMeter()
+    private val byteMeter = RateMeter()
+    @Volatile private var keyframes = 0
+    @Volatile private var backlog = 0L
+
     init {
-        val size = mirrorEncodeSize(surfaceWidth, surfaceHeight)
+        // gewünschte Auflösung; kann der Encoder sie nicht, 1080p bzw. 720p
+        var made: Pair<MediaCodec, IntArray>? = null
+        for (res in listOf(settings.resolution, 1080, 720).distinct()) {
+            val size = StreamSettings.encodeSize(surfaceWidth, surfaceHeight, res, 16)
+            made = configureEncoder(size[0], size[1])?.let { it to size }
+            if (made != null) break
+        }
+        val (c, size) = made ?: throw IllegalStateException("Der Video-Encoder dieses Handys lässt sich nicht starten.")
+        codec = c
         width = size[0]
         height = size[1]
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, if (width * height > 1_500_000) 12_000_000 else 8_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 60)
-            // große Schlüsselbilder sind Lastspitzen im WLAN: nur alle 10 s (plus auf Anfrage neuer Empfänger)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
-            setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
-            // bei Standbild trotzdem regelmäßig Bilder ausgeben (spät verbundene Empfänger)
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
-            if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
-        }
-        maxBitrate = format.getInteger(MediaFormat.KEY_BIT_RATE)
-        codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        try {
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        } catch (e: Exception) {
-            // manche Encoder mögen die Zusatzoptionen nicht -> schlicht versuchen
-            format.removeKey(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER)
-            format.removeKey(MediaFormat.KEY_PRIORITY)
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        }
+        maxBitrate = settings.targetBitrate(width, height)
+        bitrate = maxBitrate
         val input = codec.createInputSurface()
         codec.start()
         val (k, h) = server.createMirror { requestKeyFrame() }
         key = k
         hub = h
         hub.onClients = { n -> onClients(n) }
-        target = FrameGenRenderer.MirrorTarget(input, width, height, 60)
+        target = FrameGenRenderer.MirrorTarget(input, width, height, settings.fps)
         renderer.mirrorTarget = target
-        sendConfig(MirrorAudio.sampleRate)
-        MirrorAudio.sink = { rate, ts, pcm ->
-            if (rate != audioRate) sendConfig(rate)
-            hub.audio(ts, pcm)
+        sendConfig(if (settings.sendAudio) MirrorAudio.sampleRate else 0)
+        if (settings.sendAudio) {
+            MirrorAudio.sink = { rate, ts, pcm ->
+                if (rate != audioRate) sendConfig(rate)
+                hub.audio(ts, pcm)
+            }
         }
-        governor = BitrateGovernor(maxBitrate)
+        governor = BitrateGovernor(maxBitrate, minOf(2_000_000, maxBitrate))
         Thread({ drain() }, "FluxLink-Encoder").apply { isDaemon = true }.start()
         // Standbild/Pause: weiter zeichnen lassen, damit Empfänger Bilder (und Schlüsselbilder) bekommen
         timer.scheduleWithFixedDelay({
@@ -91,19 +90,82 @@ class MirrorSender(
         }, 0, 500, TimeUnit.MILLISECONDS)
     }
 
+    /** Encoder für w×h anlegen; erst mit Echtzeit-Optionen, sonst ohne (manche Encoder lehnen sie ab). */
+    private fun configureEncoder(w: Int, h: Int): MediaCodec? {
+        val c = try {
+            MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        } catch (_: Exception) {
+            return null
+        }
+        for (extras in listOf(true, false)) {
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, settings.targetBitrate(w, h))
+                setInteger(MediaFormat.KEY_FRAME_RATE, settings.fps)
+                // große Schlüsselbilder sind Lastspitzen im WLAN: nur im eingestellten Abstand (plus auf Anfrage)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, settings.keyframeSec)
+                if (extras) {
+                    if (settings.encoderMode == "realtime") {
+                        setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
+                        if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
+                    }
+                    // bei Standbild trotzdem regelmäßig Bilder ausgeben (spät verbundene Empfänger)
+                    setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
+                    if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
+                }
+            }
+            try {
+                c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                return c
+            } catch (_: Exception) {
+                try {
+                    c.reset()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        c.release()
+        return null
+    }
+
     private fun sendConfig(rate: Int) {
         audioRate = rate
         hub.setConfig(
             JSONObject()
-                .put("video", JSONObject().put("codec", "avc").put("width", width).put("height", height).put("fps", 60))
-                .put("audio", JSONObject().put("rate", rate).put("channels", 2).put("format", "s16le"))
+                .put("video", JSONObject().put("codec", "avc").put("width", width).put("height", height).put("fps", settings.fps).put("bitrate", maxBitrate))
+                .put("audio", if (rate > 0) JSONObject().put("rate", rate).put("channels", 2).put("format", "s16le") else JSONObject.NULL)
                 .put("title", title)
+        )
+    }
+
+    /** Live-Werte für die Info-Anzeige beim Sender. */
+    fun info(): List<InfoGroup> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val enc = encMeter.rate(now)
+        return listOf(
+            InfoGroup(
+                "Senden", listOf(
+                    InfoRow("Profil", StreamSettings.PRESET_NAMES[settings.preset] ?: settings.preset),
+                    InfoRow("Empfänger", clients.toString()),
+                    InfoRow("Dauer", InfoFormat.duration(now - started)),
+                    InfoRow("Codec", "H.264 (Hardware), " + if (settings.encoderMode == "quality") "Qualität" else "Echtzeit"),
+                    InfoRow("Auflösung", "$width×$height"),
+                    InfoRow("Bildrate", "${InfoFormat.fps(enc)} / ${settings.fps}", enc > 0 && enc < settings.fps * 0.7),
+                    InfoRow("Bitrate Ziel", InfoFormat.rate(bitrate.toDouble()) + if (settings.adaptive) " (automatisch)" else ""),
+                    InfoRow("Bitrate tatsächlich", InfoFormat.rate(byteMeter.rate(now) * 8)),
+                    InfoRow("Schlüsselbilder", "$keyframes (alle ${settings.keyframeSec} s + auf Anfrage)"),
+                    InfoRow("Stau im Netz", "${backlog / 1024} KB", backlog > 400_000),
+                    InfoRow("Ton", if (settings.sendAudio) "${audioRate / 1000.0} kHz" else "aus")
+                )
+            )
         )
     }
 
     /** Stau beim Empfänger: Bitrate senken statt Bilder zu verwerfen; bei ruhiger Leitung wieder anheben. */
     private fun adaptBitrate() {
-        val rate = governor.update(hub.backlog(), android.os.SystemClock.elapsedRealtime()) ?: return
+        backlog = hub.backlog()
+        if (!settings.adaptive) return
+        val rate = governor.update(backlog, android.os.SystemClock.elapsedRealtime()) ?: return
         try {
             codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, rate) })
             bitrate = rate
@@ -143,6 +205,10 @@ class MirrorSender(
                         val frame = if (keyFrame && c != null && !AnnexB.startsWithSps(data)) c + data else data
                         hub.video(info.presentationTimeUs, keyFrame, frame)
                         frames++
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        encMeter.add(now)
+                        byteMeter.add(now, frame.size.toLong())
+                        if (keyFrame) keyframes++
                     }
                 }
             } finally {

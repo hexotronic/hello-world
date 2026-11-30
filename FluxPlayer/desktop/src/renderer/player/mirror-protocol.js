@@ -122,6 +122,14 @@
       return ts / 1000 + this.offset;
     }
     time(ts) { return this.offset === null ? null : ts / 1000 + this.offset; }
+    /** Grenzen ändern (Einstellungen); der aktuelle Puffer wird in den neuen Bereich geschoben. */
+    setLimits(min, max) {
+      this.min = min;
+      this.max = Math.max(min, max);
+      const d = Math.min(this.max, Math.max(this.min, this.delay));
+      if (this.offset !== null) this.offset += d - this.delay;
+      this.delay = d;
+    }
   }
 
   /** Bitraten-Regler: bei Stau im Sendepuffer runter, bei ruhiger Leitung langsam wieder hoch. */
@@ -145,6 +153,98 @@
     }
   }
 
-  const api = { MAGIC, VERSION, header, packet, configPacket, videoPacket, MirrorParser, avcCodecString, mirrorStride, PlayoutClock, BitrateGovernor };
+  // ---------------------------------------------------------------- Übertragungs-Einstellungen
+  // Gleiche Namen, Profile und Grenzen wie in der Android-App (lan/StreamSettings.kt).
+  const STREAM_DEFAULTS = {
+    preset: 'balanced',
+    // Senden
+    fps: 60, resolution: 1080, bitrate: 0, adaptive: true, keyframeSec: 10, codec: 'auto', encoderMode: 'realtime', sendAudio: true,
+    // Empfangen
+    bufferMode: 'auto', bufferMs: 70, bufferMin: 50, bufferMax: 250, audioOffsetMs: 0, playAudio: true, dropLate: true, fit: 'contain'
+  };
+  const STREAM_PRESETS = {
+    latency: { fps: 60, resolution: 720, bitrate: 0, adaptive: true, keyframeSec: 4, encoderMode: 'realtime', bufferMode: 'auto', bufferMs: 30, bufferMin: 15, bufferMax: 120, dropLate: true },
+    balanced: { fps: 60, resolution: 1080, bitrate: 0, adaptive: true, keyframeSec: 10, encoderMode: 'realtime', bufferMode: 'auto', bufferMs: 70, bufferMin: 50, bufferMax: 250, dropLate: true },
+    smooth: { fps: 60, resolution: 1080, bitrate: 0, adaptive: true, keyframeSec: 10, encoderMode: 'realtime', bufferMode: 'auto', bufferMs: 150, bufferMin: 120, bufferMax: 500, dropLate: false },
+    quality: { fps: 60, resolution: 0, bitrate: 0, adaptive: true, keyframeSec: 10, encoderMode: 'quality', bufferMode: 'auto', bufferMs: 150, bufferMin: 100, bufferMax: 400, dropLate: true }
+  };
+  const STREAM_CHOICES = {
+    fps: [15, 24, 30, 48, 60, 90, 120],
+    resolution: [480, 720, 1080, 1440, 2160, 0], // kürzere Bildseite; 0 = Original (bis 4K)
+    codec: ['auto', 'h264', 'vp8'],
+    encoderMode: ['realtime', 'quality'],
+    bufferMode: ['auto', 'fixed'],
+    fit: ['contain', 'cover']
+  };
+  const RANGES = { fps: [10, 120], bitrate: [0, 100], keyframeSec: [1, 30], bufferMs: [0, 1000], bufferMin: [0, 1000], bufferMax: [20, 2000], audioOffsetMs: [-500, 500] };
+
+  const clampN = (v, [a, b], d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(b, Math.max(a, Math.round(n))) : d; };
+
+  /** Gespeicherte Werte prüfen und mit Standardwerten auffüllen. */
+  function streamSettings(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const s = { ...STREAM_DEFAULTS };
+    for (const k of Object.keys(RANGES)) if (k in r) s[k] = clampN(r[k], RANGES[k], STREAM_DEFAULTS[k]);
+    if ('resolution' in r && STREAM_CHOICES.resolution.includes(Number(r.resolution))) s.resolution = Number(r.resolution);
+    for (const k of ['codec', 'encoderMode', 'bufferMode', 'fit']) if (STREAM_CHOICES[k].includes(r[k])) s[k] = r[k];
+    for (const k of ['adaptive', 'sendAudio', 'playAudio', 'dropLate']) if (typeof r[k] === 'boolean') s[k] = r[k];
+    if (s.bufferMin > s.bufferMax) s.bufferMin = s.bufferMax;
+    s.preset = presetOf(s);
+    return s;
+  }
+
+  /** Name des Profils, dem die Werte entsprechen, sonst 'custom'. */
+  function presetOf(s) {
+    for (const [name, p] of Object.entries(STREAM_PRESETS)) if (Object.keys(p).every((k) => s[k] === p[k])) return name;
+    return 'custom';
+  }
+
+  function applyStreamPreset(s, name) {
+    const p = STREAM_PRESETS[name];
+    return p ? streamSettings({ ...s, ...p }) : streamSettings(s);
+  }
+
+  function setStreamValue(s, key, value) { return streamSettings({ ...s, [key]: value }); }
+
+  /** Bitrate nach Bildgröße und fps (ca. 0,12 Bit pro Pixel), „Qualität“ 1,6-fach. */
+  function autoBitrate(w, h, fps, mode) {
+    const q = mode === 'quality';
+    return Math.round(Math.min(q ? 80e6 : 50e6, Math.max(2e6, w * h * fps * 0.12 * (q ? 1.6 : 1))));
+  }
+
+  function targetBitrate(s, w, h, fps) { return s.bitrate > 0 ? s.bitrate * 1e6 : autoBitrate(w, h, fps, s.encoderMode); }
+
+  /**
+   * Kodiergröße: kürzere Seite ≤ resolution (0 = bis 2160), längere ≤ resolution·16/9 und ≤ 4096,
+   * nie größer als die Quelle; Vielfache von align (Android-Encoder: 16).
+   */
+  function encodeSize(w, h, resolution, align = 2) {
+    const res = resolution > 0 ? resolution : 2160;
+    const short = Math.min(w, h);
+    const long = Math.max(w, h);
+    const k = Math.min(1, res / short, (res * 16) / 9 / long, 4096 / long);
+    const fit = (v) => Math.max(align * 8, Math.floor((v * k) / align) * align);
+    return [fit(w), fit(h)];
+  }
+
+  /** Einstellungen für den Ausgleichspuffer: fest = min = max = Start. */
+  function clockOptions(s) {
+    if (s.bufferMode === 'fixed') return { start: s.bufferMs, min: s.bufferMs, max: s.bufferMs };
+    return { start: Math.min(s.bufferMax, Math.max(s.bufferMin, s.bufferMs)), min: s.bufferMin, max: s.bufferMax };
+  }
+
+  /** Zählt Ereignisse der letzten Sekunde (fps, Bytes/s) für die Info-Anzeige. */
+  class RateMeter {
+    constructor(windowMs = 1000) { this.w = windowMs; this.ev = []; this.total = 0; }
+    add(now, amount = 1) { this.ev.push([now, amount]); this.total += amount; this._trim(now); }
+    rate(now) { this._trim(now); return (this.ev.reduce((n, e) => n + e[1], 0) * 1000) / this.w; }
+    _trim(now) { while (this.ev.length && now - this.ev[0][0] > this.w) this.ev.shift(); }
+  }
+
+  const api = {
+    MAGIC, VERSION, header, packet, configPacket, videoPacket, MirrorParser, avcCodecString, mirrorStride, PlayoutClock, BitrateGovernor,
+    STREAM_DEFAULTS, STREAM_PRESETS, STREAM_CHOICES, streamSettings, presetOf, applyStreamPreset, setStreamValue, autoBitrate, targetBitrate,
+    encodeSize, clockOptions, RateMeter
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirrorProtocol = api;
 })(typeof self !== 'undefined' ? self : this);

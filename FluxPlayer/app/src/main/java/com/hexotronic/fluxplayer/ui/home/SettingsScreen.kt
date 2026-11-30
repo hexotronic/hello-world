@@ -289,6 +289,19 @@ fun SettingsScreen() {
             TextButton(onClick = { ua = Prefs.DEFAULT_USER_AGENT; p.userAgent = "" }) { Text("Standard wiederherstellen") }
         }
 
+        Section("Live-Spiegelung")
+        Column(Modifier.fillMaxWidth().clickable { com.hexotronic.fluxplayer.StreamSettingsActivity.open(context) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            val st = p.streamSettings
+            Text("Übertragung")
+            Text(
+                "${com.hexotronic.fluxplayer.lan.StreamSettings.PRESET_NAMES[st.preset]} · ${st.fps} fps · " +
+                    (if (st.resolution == 0) "Original" else "${st.resolution}p") + " · Puffer " +
+                    (if (st.bufferMode == "fixed") "${st.bufferMs} ms" else "${st.bufferMin}–${st.bufferMax} ms"),
+                style = MaterialTheme.typography.bodySmall,
+                color = Accent
+            )
+        }
+
         Section("Über")
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text("FluxPlayer ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)

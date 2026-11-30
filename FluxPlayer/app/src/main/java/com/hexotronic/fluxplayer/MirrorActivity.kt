@@ -27,6 +27,17 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.hexotronic.fluxplayer.lan.AnnexB
 import com.hexotronic.fluxplayer.lan.MirrorProtocol
 import com.hexotronic.fluxplayer.lan.PlayoutClock
+import com.hexotronic.fluxplayer.lan.InfoFormat
+import com.hexotronic.fluxplayer.lan.InfoGroup
+import com.hexotronic.fluxplayer.lan.InfoRow
+import com.hexotronic.fluxplayer.lan.RateMeter
+import com.hexotronic.fluxplayer.lan.StreamSettings
+import com.hexotronic.fluxplayer.data.Prefs
+import android.os.Handler
+import android.os.Looper
+import android.widget.TableLayout
+import android.widget.TableRow
+import kotlin.math.roundToInt
 import com.hexotronic.fluxplayer.lan.audioAlign
 import com.hexotronic.fluxplayer.lan.lowLatencyWifiLock
 import android.os.SystemClock
@@ -67,6 +78,46 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var worker: Thread? = null
     private var conn: HttpURLConnection? = null
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    /** Übertragungs-Einstellungen (Empfangen); werden in onResume neu gelesen und live angewendet. */
+    @Volatile private var st = StreamSettings()
+    @Volatile private var clockRef: PlayoutClock? = null
+    @Volatile private var stats = RecvStats()
+    private var videoW = 16
+    private var videoH = 9
+    private lateinit var infoBox: View
+    private lateinit var infoTable: TableLayout
+    private val handler = Handler(Looper.getMainLooper())
+    private val infoTick = object : Runnable {
+        override fun run() {
+            if (infoBox.visibility == View.VISIBLE) renderInfo()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    /** Messwerte des Empfangs für das Info-Fenster. */
+    private class RecvStats {
+        val rx = RateMeter()
+        val shown = RateMeter()
+        val bytes = RateMeter()
+        val audio = RateMeter()
+        @Volatile var keyframes = 0
+        @Volatile var lastKey = 0L
+        @Volatile var skipped = 0
+        @Volatile var late = 0
+        @Volatile var discarded = 0
+        @Volatile var resets = 0
+        @Volatile var audioDropped = 0
+        @Volatile var codec = ""
+        @Volatile var width = 0
+        @Volatile var height = 0
+        @Volatile var fps = 0
+        @Volatile var bitrate = 0
+        @Volatile var audioRate = 0
+        @Volatile var queue = 0
+        @Volatile var connectedAt = 0L
+        @Volatile var state = "Verbinde…"
+        var keys: KeyRequester? = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,10 +137,31 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         label = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f }
         state = TextView(this).apply { setTextColor(0xFFB0B0B8.toInt()); textSize = 13f; setPadding((12 * dp).toInt(), 0, 0, 0) }
         val stop = Button(this).apply { text = "Beenden"; setOnClickListener { finish() } }
+        val infoBtn = Button(this).apply { text = "Info"; setOnClickListener { toggleInfo() } }
+        val settingsBtn = Button(this).apply {
+            text = "Einstellungen"
+            setOnClickListener { startActivity(Intent(this@MirrorActivity, StreamSettingsActivity::class.java)) }
+        }
         (bar as LinearLayout).addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         (bar as LinearLayout).addView(state)
+        (bar as LinearLayout).addView(infoBtn)
+        (bar as LinearLayout).addView(settingsBtn)
         (bar as LinearLayout).addView(stop)
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        // Info-Fenster: Live-Werte der Übertragung
+        infoTable = TableLayout(this).apply { setColumnStretchable(1, true); setColumnShrinkable(1, true) }
+        infoBox = android.widget.ScrollView(this).apply {
+            setBackgroundColor(0xE6121216.toInt())
+            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+            addView(infoTable)
+            visibility = View.GONE
+            setOnClickListener { }
+        }
+        root.addView(infoBox, FrameLayout.LayoutParams((320 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            topMargin = (64 * dp).toInt()
+            marginEnd = (12 * dp).toInt()
+            bottomMargin = (12 * dp).toInt()
+        })
         root.setOnClickListener { bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -98,6 +170,88 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         showInfo(intent)
+        st = Prefs(this).streamSettings
+        handler.post(infoTick)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Einstellungen können sich geändert haben (Einstellungen-Knopf): sofort übernehmen
+        st = Prefs(this).streamSettings
+        val (_, min, max) = st.clockOptions()
+        clockRef?.setLimits(min, max)
+        fitSurface(videoW, videoH)
+    }
+
+    private fun toggleInfo() {
+        infoBox.visibility = if (infoBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        if (infoBox.visibility == View.VISIBLE) renderInfo()
+    }
+
+    private fun renderInfo() {
+        val dp = resources.displayMetrics.density
+        infoTable.removeAllViews()
+        for (g in receiveInfo()) {
+            infoTable.addView(TextView(this).apply {
+                text = g.title.uppercase()
+                textSize = 11f
+                setTextColor(0xFFA4A4AE.toInt())
+                setPadding(0, (8 * dp).toInt(), 0, (2 * dp).toInt())
+            })
+            for (r in g.rows) {
+                infoTable.addView(TableRow(this).apply {
+                    addView(TextView(this@MirrorActivity).apply { text = r.label; textSize = 13f; setTextColor(0xFFA4A4AE.toInt()); setPadding(0, 0, (12 * dp).toInt(), 0) })
+                    addView(TextView(this@MirrorActivity).apply { text = r.value; textSize = 13f; gravity = Gravity.END; setTextColor(if (r.warn) 0xFFFFB74D.toInt() else Color.WHITE) })
+                })
+            }
+        }
+    }
+
+    /** Live-Werte der empfangenen Übertragung (gleiche Gruppen wie in FluxPlayer für Windows). */
+    private fun receiveInfo(): List<InfoGroup> {
+        val s = stats
+        val now = SystemClock.elapsedRealtime()
+        val rx = s.rx.rate(now)
+        val shown = s.shown.rate(now)
+        val clock = clockRef
+        return listOf(
+            InfoGroup("Verbindung", listOf(
+                InfoRow("Von", intent.getStringExtra(EXTRA_FROM) ?: "Gerät"),
+                InfoRow("Status", s.state.ifBlank { "Verbunden" }),
+                InfoRow("Dauer", if (s.connectedAt > 0) InfoFormat.duration(now - s.connectedAt) else "–"),
+                InfoRow("Adresse", (intent.getStringExtra(EXTRA_URL) ?: "").substringBefore("/mirror/"))
+            )),
+            InfoGroup("Video", listOf(
+                InfoRow("Codec", if (s.codec == "vp8") "VP8" else if (s.codec.isNotEmpty()) "H.264" else "–"),
+                InfoRow("Auflösung", if (s.width > 0) "${s.width}×${s.height}" else "–"),
+                InfoRow("Sender-fps (Ziel)", if (s.fps > 0) s.fps.toString() else "–"),
+                InfoRow("Empfangen", InfoFormat.fps(rx), s.fps > 0 && rx < s.fps * 0.8),
+                InfoRow("Angezeigt", InfoFormat.fps(shown), s.fps > 0 && shown < s.fps * 0.8),
+                InfoRow("Datenrate", InfoFormat.rate(s.bytes.rate(now) * 8)),
+                InfoRow("Ziel-Bitrate (Sender)", if (s.bitrate > 0) InfoFormat.rate(s.bitrate.toDouble()) else "–"),
+                InfoRow("Schlüsselbilder", "${s.keyframes}" + if (s.lastKey > 0) " (zuletzt vor ${(now - s.lastKey) / 1000} s)" else "")
+            )),
+            InfoGroup("Puffer", listOf(
+                InfoRow("Modus", if (st.bufferMode == "fixed") "Fest ${st.bufferMs} ms" else "Automatisch ${st.bufferMin}–${st.bufferMax} ms"),
+                InfoRow("Aktuell", clock?.let { "${it.delay.roundToInt()} ms" } ?: "–"),
+                InfoRow("Wartende Bilder", s.queue.toString()),
+                InfoRow("Verspätete Bilder", if (st.dropLate) "überspringen" else "trotzdem zeigen")
+            )),
+            InfoGroup("Aussetzer", listOf(
+                InfoRow("Übersprungen (veraltet)", s.skipped.toString(), s.skipped > 0),
+                InfoRow("Verspätet angezeigt", s.late.toString(), s.late > 0),
+                InfoRow("Verworfen (Rückstand)", s.discarded.toString(), s.discarded > 0),
+                InfoRow("Schlüsselbild angefordert", (s.keys?.count ?: 0).toString(), (s.keys?.count ?: 0) > 0),
+                InfoRow("Decoder neu gestartet", s.resets.toString(), s.resets > 0)
+            )),
+            InfoGroup("Ton", listOf(
+                InfoRow("Format", if (s.audioRate > 0) "${s.audioRate / 1000.0} kHz, 2 Kanäle" else "kein Ton"),
+                InfoRow("Pakete", "${s.audio.rate(now).roundToInt()} /s"),
+                InfoRow("Wiedergabe", if (st.playAudio) "an" else "aus"),
+                InfoRow("Ton-Versatz", (if (st.audioOffsetMs > 0) "+" else "") + "${st.audioOffsetMs} ms"),
+                InfoRow("Ausgelassen", s.audioDropped.toString(), s.audioDropped > 0)
+            ))
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -126,6 +280,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(infoTick)
         stopWorker()
         try {
             wifiLock?.release()
@@ -152,14 +307,20 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         worker = null
     }
 
-    private fun ui(text: String) = runOnUiThread { state.text = text }
+    private fun ui(text: String) {
+        stats.state = text
+        runOnUiThread { state.text = text }
+    }
 
     /** Seitenverhältnis des Videos beibehalten (SurfaceView mittig einpassen). */
     private fun fitSurface(w: Int, h: Int) = runOnUiThread {
+        videoW = w
+        videoH = h
         val root = surfaceView.parent as View
         val vw = root.width.coerceAtLeast(1)
         val vh = root.height.coerceAtLeast(1)
-        val k = minOf(vw.toFloat() / w, vh.toFloat() / h)
+        // Einpassen (ganzes Bild) oder Füllen (Ränder abgeschnitten)
+        val k = if (st.fit == "cover") maxOf(vw.toFloat() / w, vh.toFloat() / h) else minOf(vw.toFloat() / w, vh.toFloat() / h)
         surfaceView.layoutParams = FrameLayout.LayoutParams((w * k).toInt(), (h * k).toInt(), Gravity.CENTER)
     }
 
@@ -229,10 +390,14 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         var written = 0L
         var waitKey = true
         // Ausgleichspuffer: Bilder und Ton nach Sender-Zeitstempel gleichmäßig ausgeben statt sofort (WLAN-Schwankungen)
-        val clock = PlayoutClock(start = 70.0)
+        val (start, min, max) = st.clockOptions()
+        val clock = PlayoutClock(min, max, start)
+        clockRef = clock
         val queue = LinkedBlockingDeque<Item>()
         val alive = AtomicBoolean(true)
         val keys = KeyRequester(url)
+        val s = RecvStats().also { it.keys = keys }
+        stats = s
         val presenter = Thread({ present(queue, surface, clock, alive, keys) }, "FluxLink-Spiegel-Anzeige").apply { start() }
         try {
             val c = URL(url).openConnection() as HttpURLConnection
@@ -253,8 +418,12 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
                 return Outcome.GONE
             }
             val reader = MirrorProtocol.Reader(c.inputStream)
+            s.connectedAt = SystemClock.elapsedRealtime()
+            ui("")
             while (running) {
                 val p = reader.next() ?: break
+                s.bytes.add(SystemClock.elapsedRealtime(), p.data.size + 13L)
+                s.queue = queue.size
                 when (p.type) {
                     'C' -> {
                         val cfg = p.config ?: continue
@@ -262,22 +431,37 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val w = v?.optInt("width", 1280) ?: 1280
                         val h = v?.optInt("height", 720) ?: 720
                         fitSurface(w, h)
-                        queue.put(Item.Config(v?.optString("codec", "avc") ?: "avc", w, h))
+                        s.codec = v?.optString("codec", "avc") ?: "avc"
+                        s.width = w
+                        s.height = h
+                        s.fps = v?.optInt("fps", 0) ?: 0
+                        s.bitrate = v?.optInt("bitrate", 0) ?: 0
+                        queue.put(Item.Config(s.codec, w, h))
                         waitKey = true
                         val a = cfg.optJSONObject("audio")
                         val newRate = a?.optInt("rate", 0) ?: 0
+                        s.audioRate = newRate
                         if (newRate != rate) {
                             audio?.let { t -> try { t.stop(); t.release() } catch (_: Exception) {} }
                             audio = null
                             written = 0
                             rate = newRate
-                            if (rate > 0) audio = createAudio(rate)
                         }
                     }
                     'V' -> {
-                        if (waitKey && !p.key) continue
+                        val now = SystemClock.elapsedRealtime()
+                        s.rx.add(now)
+                        if (p.key) {
+                            s.keyframes++
+                            s.lastKey = now
+                        }
+                        if (waitKey && !p.key) {
+                            s.discarded++
+                            continue
+                        }
                         if (queue.size > 45) {
                             // Anzeige kommt nicht hinterher: Rückstand verwerfen und ab dem nächsten Schlüsselbild weiter
+                            s.discarded += queue.count { it is Item.Video }
                             queue.removeIf { it is Item.Video }
                             keys.request()
                             if (!p.key) {
@@ -290,7 +474,9 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
                         queue.put(Item.Video(p.ts, p.key, p.frame))
                     }
                     'A' -> {
-                        val t = audio ?: continue
+                        s.audio.add(SystemClock.elapsedRealtime())
+                        if (!st.playAudio || rate <= 0) continue
+                        val t = audio ?: createAudio(rate)?.also { audio = it; written = 0 } ?: continue
                         written += playAudio(t, rate, written, p, clock)
                     }
                     'E' -> {
@@ -310,6 +496,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         } finally {
             alive.set(false)
             presenter.join(1500)
+            if (clockRef === clock) clockRef = null
             audio?.let { t -> try { t.stop(); t.release() } catch (_: Exception) {} }
         }
     }
@@ -322,10 +509,13 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         var added = 0L
         val head = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
         if (head > 0) { // erst ausrichten, wenn der AudioTrack wirklich spielt
-            val due = clock.time(p.ts) ?: clock.arrive(p.ts, nowMs())
+            val due = (clock.time(p.ts) ?: clock.arrive(p.ts, nowMs())) + st.audioOffsetMs
             val buffered = (written - head) * 1000.0 / rate
             val action = audioAlign(buffered, due - nowMs())
-            if (action < 0) return 0
+            if (action < 0) {
+                stats.audioDropped++
+                return 0
+            }
             if (action > 0) {
                 val silence = ByteArray((action * rate / 1000).toInt() * 4)
                 val n = t.write(silence, 0, silence.size, AudioTrack.WRITE_NON_BLOCKING)
@@ -349,16 +539,37 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         var h = 720
         var waitKey = true
         var frames = 0
+        var lastShown = 0.0
         val info = MediaCodec.BufferInfo()
+        val s = stats
 
         fun drain(d: MediaCodec) {
             while (true) {
                 val out = d.dequeueOutputBuffer(info, 0)
                 if (out >= 0) {
                     val now = nowMs()
-                    val due = clock.time(info.presentationTimeUs) ?: now
-                    if (due <= now + 2 || due > now + 1000) d.releaseOutputBuffer(out, true)
-                    else d.releaseOutputBuffer(out, (due * 1_000_000).toLong())
+                    var due = clock.time(info.presentationTimeUs) ?: now
+                    if (st.dropLate) {
+                        // veraltet und kurz zuvor schon ein Bild gezeigt -> auslassen (Verzögerung bleibt klein)
+                        if (due < now - 50 && now - lastShown < 100) {
+                            d.releaseOutputBuffer(out, false)
+                            s.skipped++
+                            continue
+                        }
+                    } else {
+                        // jedes Bild zeigen: verspätete im Abstand eines Bildes nachholen
+                        val gap = 1000.0 / (if (s.fps > 0) s.fps else 60) * 0.9
+                        due = maxOf(due, lastShown + gap)
+                    }
+                    if (due < now - 34) s.late++
+                    if (due <= now + 2 || due > now + 1000) {
+                        d.releaseOutputBuffer(out, true)
+                        lastShown = now
+                    } else {
+                        d.releaseOutputBuffer(out, (due * 1_000_000).toLong())
+                        lastShown = due
+                    }
+                    s.shown.add(SystemClock.elapsedRealtime())
                     if (++frames == 1) ui("")
                 } else if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val f = d.outputFormat
@@ -439,6 +650,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
                     }
                 } catch (e: IllegalStateException) {
                     // Decoder-Fehler: neu anlegen und beim nächsten Schlüsselbild weitermachen
+                    s.resets++
                     reset()
                     keys.request()
                     ui("Video-Decoder neu gestartet")

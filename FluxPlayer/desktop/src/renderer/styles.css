@@ -108,3 +108,16 @@ progress { width: 100%; accent-color: var(--accent); }
 #mirror-state { color: var(--muted); margin-left: 10px; }
 .live-dot, .chip.live { color: #ff4d4d; }
 .chip.live { border-color: #ff4d4d; font-weight: 600; }
+
+/* Stream-Info und Übertragungs-Einstellungen */
+.kv-box { margin-top: 10px; }
+.kv-box.floating { position: absolute; top: 52px; right: 14px; width: min(380px, calc(100vw - 28px)); max-height: calc(100% - 70px); overflow-y: auto; background: rgba(18, 18, 22, .92); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; z-index: 9; user-select: text; }
+.kv-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.kv-sec { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 3px; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.kv td { padding: 2px 0; vertical-align: top; }
+table.kv td:first-child { color: var(--muted); padding-right: 12px; white-space: nowrap; }
+table.kv td:last-child { text-align: right; word-break: break-all; }
+table.kv td.warn { color: #ffb74d; }
+.sec.big { font-size: 15px; color: var(--text, #fff); margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px; }
+.btn.on { outline: 1px solid var(--accent, #7c4dff); }

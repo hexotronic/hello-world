@@ -146,3 +146,42 @@ test('Gleichmäßiger Sendetakt, Ausgleichspuffer, Bitraten-Regler', () => {
   for (let t = 13_000; t < 40_000 && !r; t += 500) r = g.update(0, t);
   assert.ok(r > 5_880_000 && r <= 12_000_000);
 });
+
+test('Übertragungs-Einstellungen: Grenzen, Profile, Größe, Bitrate, Puffer', () => {
+  const d = P.streamSettings(undefined);
+  assert.equal(d.preset, 'balanced');
+  const s = P.streamSettings({ fps: 7, bitrate: -3, keyframeSec: 99.6, audioOffsetMs: -900, bufferMin: 900, bufferMax: 100, codec: 'x', fit: 'cover', dropLate: 'ja', resolution: 999 });
+  assert.equal(s.fps, 10);
+  assert.equal(s.bitrate, 0);
+  assert.equal(s.keyframeSec, 30);
+  assert.equal(s.audioOffsetMs, -500);
+  assert.equal(s.bufferMin, 100, 'Minimum nie über Maximum');
+  assert.equal(s.codec, 'auto');
+  assert.equal(s.fit, 'cover');
+  assert.equal(s.dropLate, true);
+  assert.equal(s.resolution, 1080);
+  assert.equal(s.preset, 'custom');
+  for (const name of Object.keys(P.STREAM_PRESETS)) assert.equal(P.applyStreamPreset(s, name).preset, name);
+  assert.equal(P.applyStreamPreset(s, 'latency').fit, 'cover', 'Profil ändert nur seine eigenen Werte');
+  assert.equal(P.setStreamValue(d, 'fps', 30).preset, 'custom');
+  assert.deepEqual(P.encodeSize(1080, 2400, 1080, 16), [864, 1920]);
+  assert.deepEqual(P.encodeSize(1280, 720, 1080, 2), [1280, 720], 'nie größer als die Quelle');
+  assert.deepEqual(P.encodeSize(3840, 2160, 720, 2), [1280, 720]);
+  assert.equal(P.targetBitrate({ ...d, bitrate: 25 }, 1920, 1080, 60), 25e6);
+  assert.equal(P.targetBitrate(d, 1920, 1080, 60), 14929920);
+  assert.deepEqual(P.clockOptions({ ...d, bufferMode: 'fixed', bufferMs: 300 }), { start: 300, min: 300, max: 300 });
+  assert.deepEqual(P.clockOptions({ ...d, bufferMs: 10 }), { start: 50, min: 50, max: 250 });
+  // Puffer-Grenzen live ändern
+  const c = new P.PlayoutClock({ start: 80 });
+  c.arrive(1_000_000, 5000);
+  c.setLimits(200, 200);
+  assert.equal(c.delay, 200);
+  assert.equal(c.time(1_000_000), 5000 + 200);
+  // fester Puffer wächst nicht bei verspäteten Paketen
+  c.arrive(1_100_000, 5400);
+  assert.equal(c.delay, 200);
+  // Messung pro Sekunde
+  const m = new P.RateMeter();
+  for (let t = 0; t < 2000; t += 20) m.add(t, 100);
+  assert.equal(m.rate(2000), 5000);
+});

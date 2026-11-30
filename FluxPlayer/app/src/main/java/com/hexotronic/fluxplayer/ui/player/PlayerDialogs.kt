@@ -536,13 +536,41 @@ private fun MirrorSection(ui: PlayerUiState, actions: PlayerActions, devices: Li
     val lm = com.hexotronic.fluxplayer.lan.LanManager
     Text("Bildschirm live spiegeln", style = MaterialTheme.typography.labelLarge, color = Accent, modifier = Modifier.padding(bottom = 4.dp))
     Text(
-        "Zeigt das fertige Bild dieses Handys – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (bis 1080p/60, mit Ton).",
+        "Zeigt das fertige Bild dieses Handys – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (mit Ton).",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val st = remember { com.hexotronic.fluxplayer.data.Prefs(context).streamSettings }
+    TextButton(onClick = { com.hexotronic.fluxplayer.StreamSettingsActivity.open(context) }) {
+        Text(
+            "⚙ Übertragung: ${com.hexotronic.fluxplayer.lan.StreamSettings.PRESET_NAMES[st.preset]} · ${st.fps} fps · " +
+                (if (st.resolution == 0) "Original" else "${st.resolution}p")
+        )
+    }
     val active = lm.mirrorTargets
     if (active.isNotEmpty()) {
         Text("● Spiegelt an ${active.joinToString()} · ${lm.mirrorClients} verbunden", color = Accent, modifier = Modifier.padding(top = 8.dp))
+        // Info: Live-Werte der eigenen Spiegelung
+        var showInfo by remember { mutableStateOf(false) }
+        var info by remember { mutableStateOf(lm.mirrorInfo()) }
+        if (showInfo) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    info = lm.mirrorInfo()
+                    kotlinx.coroutines.delay(500)
+                }
+            }
+        }
+        TextButton(onClick = { showInfo = !showInfo }) { Text(if (showInfo) "ⓘ Info ausblenden" else "ⓘ Info") }
+        if (showInfo) {
+            for (g in info.orEmpty()) for (r in g.rows) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                    Text(r.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Text(r.value, style = MaterialTheme.typography.bodySmall, color = if (r.warn) androidx.compose.ui.graphics.Color(0xFFFFB74D) else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
     }
     for (d in devices.filter { it.online && it.paired && it.name !in active }) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

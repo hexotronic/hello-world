@@ -84,7 +84,7 @@ fun mirrorStride(displayHz: Double, maxFps: Int = 60): Int {
  * auf die lokale Uhr (ms) ab. Startet mit [start] ms Puffer, wächst bei verspäteten Paketen (bis [max]) und
  * schrumpft bei ruhigem Netz langsam wieder (bis [min]).
  */
-class PlayoutClock(private val min: Double = 50.0, private val max: Double = 250.0, start: Double = 80.0) {
+class PlayoutClock(private var min: Double = 50.0, private var max: Double = 250.0, start: Double = 80.0) {
     @Volatile var delay = start
         private set
     private var offset: Double? = null
@@ -118,6 +118,16 @@ class PlayoutClock(private val min: Double = 50.0, private val max: Double = 250
     /** Anzeigezeit (ms) für [ts] oder null, solange noch kein Paket angekommen ist. */
     @Synchronized
     fun time(ts: Long): Double? = offset?.let { ts / 1000.0 + it }
+
+    /** Grenzen ändern (Einstellungen); der aktuelle Puffer wird in den neuen Bereich geschoben. */
+    @Synchronized
+    fun setLimits(newMin: Double, newMax: Double) {
+        min = newMin
+        max = maxOf(newMin, newMax)
+        val d = delay.coerceIn(min, max)
+        offset = offset?.let { it + d - delay }
+        delay = d
+    }
 }
 
 /** Bitraten-Regler: bei Stau im Sendepuffer runter, bei ruhiger Leitung langsam wieder hoch (wie in Windows). */

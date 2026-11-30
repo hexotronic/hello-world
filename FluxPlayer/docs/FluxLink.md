@@ -59,7 +59,7 @@ Stream (HTTP-Antwort ohne Länge, `Content-Type: application/x-fluxmirror`):
 ```
 "FLXM" 0x01                          Kopf: Kennung + Version
 Paket: Typ (1 Byte) · Länge (uint32 BE) · Zeitstempel µs (uint64 BE) · Nutzdaten
-  'C'  Konfiguration (JSON): {"video":{"codec":"avc"|"vp8","width","height","fps"},
+  'C'  Konfiguration (JSON): {"video":{"codec":"avc"|"vp8","width","height","fps","bitrate"?},
        "audio":{"rate","channels","format":"s16le"} | null, "title"}
   'V'  Videobild: 1 Byte Flags (1 = Schlüsselbild) + Bilddaten (H.264 Annex-B bzw. VP8-Rohbild)
   'A'  Ton: PCM s16le, verschachtelt

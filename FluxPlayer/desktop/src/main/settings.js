@@ -27,7 +27,8 @@ const DEFAULTS = {
   deviceName: '',
   lanEnabled: true,
   sharedFolders: [],
-  seekStep: 10
+  seekStep: 10,
+  stream: {} // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
 };
 
 /** Einstellungen als JSON-Datei im Benutzerordner. */

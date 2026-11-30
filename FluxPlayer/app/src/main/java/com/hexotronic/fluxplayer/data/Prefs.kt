@@ -76,6 +76,10 @@ class Prefs(context: Context) {
     var showStats: Boolean
         get() = sp.getBoolean("show_stats", false)
         set(v) = putBool("show_stats", v)
+    /** Übertragungs-Einstellungen der Live-Spiegelung (gleiche Werte wie in FluxPlayer für Windows). */
+    var streamSettings: com.hexotronic.fluxplayer.lan.StreamSettings
+        get() = com.hexotronic.fluxplayer.lan.StreamSettings.parse(sp.getString("stream_settings", null))
+        set(v) = sp.edit().putString("stream_settings", v.toJson().toString()).apply()
 
     // Wiedergabe
     var resumePlayback: Boolean

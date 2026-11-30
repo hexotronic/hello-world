@@ -265,7 +265,7 @@ object LanManager {
     /** Startet die Spiegelung (blockierend) und lädt [deviceId] dazu ein. */
     fun startMirror(renderer: com.hexotronic.fluxplayer.render.FrameGenRenderer, requestRender: () -> Unit, width: Int, height: Int, title: String, deviceId: String) {
         val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
-        mirror ?: MirrorSender(s, renderer, requestRender, width, height, title).also { m ->
+        mirror ?: MirrorSender(s, renderer, requestRender, width, height, title, com.hexotronic.fluxplayer.data.Prefs(app).streamSettings).also { m ->
             mirror = m
             m.onClients = { n -> main.post { mirrorClients = n } }
             wifiLock?.release()
@@ -299,6 +299,9 @@ object LanManager {
         val name = store.peer(deviceId)?.name ?: "Gerät"
         main.post { if (name !in mirrorTargets) mirrorTargets = mirrorTargets + name }
     }
+
+    /** Live-Werte der eigenen Spiegelung (für die Info-Anzeige), null = keine aktiv. */
+    fun mirrorInfo(): List<InfoGroup>? = mirror?.info()
 
     fun stopMirror() {
         val m = mirror ?: return

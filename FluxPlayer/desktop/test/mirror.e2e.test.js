@@ -76,6 +76,35 @@ test('Live-Spiegelung PC → PC (mit Ton)', { timeout: 300000 }, async (t) => {
     });
     assert.ok(lum > 30, 'Live-Bild hat Inhalt (Helligkeit ' + lum.toFixed(0) + ')');
     await B.page.screenshot({ path: path.join(os.tmpdir(), 'flux-mirror-receiver.png') });
+
+    // Info-Fenster beim Empfänger (Knopf „Info“)
+    await B.page.click('.mirror-bar [data-act="mirror-info"]');
+    await B.page.waitForFunction(() => /Angezeigt/.test(document.querySelector('#mirror-info').textContent), null, { timeout: 5000 });
+    const infoText = await B.page.textContent('#mirror-info');
+    assert.match(infoText, /Empfangen\s*[\d.]+ fps/);
+    assert.match(infoText, /Puffer/);
+    await B.page.screenshot({ path: path.join(os.tmpdir(), 'flux-mirror-info.png') });
+    // Info beim Sender
+    await A.page.evaluate(() => { openPanel('cast'); panelState.sendInfo = true; renderPanel(); });
+    await A.page.waitForFunction(() => document.querySelector('#mirror-send-info') && /Bitrate tatsächlich/.test(document.querySelector('#mirror-send-info').textContent), null, { timeout: 5000 });
+    // Einstellungen: Sender auf 30 fps / 720p (live), Empfänger auf festen Puffer 200 ms
+    await A.page.evaluate(() => { openPanel('stream'); });
+    await A.page.click('#panel-body [data-act="stream-set"][data-key="fps"][data-value="30"]');
+    await A.page.click('#panel-body [data-act="stream-set"][data-key="resolution"][data-value="720"]');
+    await A.page.waitForFunction(() => mirrorState().sending.fps === 30 && mirrorState().sending.size[1] <= 720, null, { timeout: 5000 });
+    assert.equal(await A.page.evaluate(() => streamS().preset), 'custom');
+    await A.page.screenshot({ path: path.join(os.tmpdir(), 'flux-stream-settings.png') });
+    await B.page.evaluate(() => { openPanel('stream'); });
+    await B.page.click(`#panel-body [data-act="stream-set"][data-key="bufferMode"][data-value='"fixed"']`);
+    await B.page.waitForFunction(() => mirrorState().receiving.bufferMs === 70, null, { timeout: 5000 }); // Startwert wird fest
+    await B.page.evaluate(() => { const el = document.querySelector('[data-stream-num="bufferMs"]'); el.value = 200; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await B.page.waitForFunction(() => mirrorState().receiving.bufferMs === 200, null, { timeout: 5000 });
+    // nach der Umstellung kommen weiter Bilder (neuer Encoder, neue Konfiguration beim Empfänger)
+    const before = await B.page.evaluate(() => mirrorState().receiving.decoded);
+    await B.page.waitForFunction((n) => mirrorState().receiving.decoded >= n + 5, before, { timeout: 30000 });
+    // Profil-Knopf setzt alles zurück
+    await A.page.click('#panel-body [data-act="stream-preset"][data-value="balanced"]');
+    assert.equal(await A.page.evaluate(() => streamS().preset), 'balanced');
     // Beenden: B schließt die Ansicht
     await A.page.evaluate(() => stopMirror());
     await B.page.waitForSelector('#mirror', { state: 'hidden', timeout: 10000 });
