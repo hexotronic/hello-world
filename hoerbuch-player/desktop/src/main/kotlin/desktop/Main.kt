@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
@@ -23,7 +22,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
-import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hexotronic.lauscher.LauscherApp
 import io.github.hexotronic.lauscher.playback.PlaybackHub
@@ -91,12 +92,21 @@ fun main(args: Array<String>) {
 
     application {
         val vm = remember { MainViewModel(app) }
-        val windowState = rememberWindowState(size = DpSize(1120.dp, 800.dp), position = WindowPosition.PlatformDefault)
+        val windowState = remember {
+            val saved = WindowStyle.saved()
+            WindowState(
+                placement = if (saved?.maximized == true) WindowPlacement.Maximized else WindowPlacement.Floating,
+                position = saved?.takeIf { it.x >= 0 && it.y >= 0 }?.let { WindowPosition(it.x.dp, it.y.dp) } ?: WindowPosition.PlatformDefault,
+                size = DpSize((saved?.width ?: 1240).dp, (saved?.height ?: 820).dp),
+            )
+        }
+        val frame = remember { java.util.concurrent.atomic.AtomicReference<java.awt.Frame?>(null) }
         val icon = remember { icon() }
         val np by DesktopIntegration.nowPlaying.collectAsState()
         val title = np.book?.let { "${it.title} – Lauscher" } ?: "Lauscher"
 
         fun quit() {
+            frame.get()?.let { WindowStyle.save(it) }
             shutdown(app)
             exitApplication()
         }
@@ -126,11 +136,19 @@ fun main(args: Array<String>) {
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = Dimension(420, 560)
+                frame.set(window)
                 FileDialogs.window = window
                 startup(app, vm, options)
             }
             val settings by vm.settings.collectAsStateWithLifecycle()
             LauscherTheme(settings.theme, settings.dynamicColor) {
+                // The Windows title bar in the colours of the design.
+                val colors = androidx.compose.material3.MaterialTheme.colorScheme
+                val ink = io.github.hexotronic.lauscher.ui.theme.LocalRetro.current.ink
+                LaunchedEffect(colors.surfaceContainer, colors.onSurface, ink) {
+                    val dark = colors.surface.luminance() < 0.4f
+                    WindowStyle.apply(window, colors.surfaceContainer, colors.onSurface, ink, dark)
+                }
                 LauscherRoot(vm)
             }
         }
@@ -159,26 +177,34 @@ private fun startup(app: LauscherApp, vm: MainViewModel, options: Options) {
     app.appScope.launch { app.cloud.syncIfDue() }
 }
 
-/** Keys the screens did not use: space = play/pause, arrows = back/forward, Escape = back. */
+/**
+ * Keys the screens did not use. Space and the arrow keys control playback only on the player
+ * screen and never while text is being typed (Compose hands a typed space to the window as
+ * well); the media keys and Escape (back) work everywhere.
+ */
 private fun handleKey(event: KeyEvent, vm: MainViewModel): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val core = PlaybackHub.core.value
+    val typing = (event.nativeKeyEvent as? java.awt.event.KeyEvent)?.component?.inputMethodRequests != null
+    val onPlayer = vm.current == Screen.Player && !vm.chatOpen.value && !typing
     return when (event.key) {
-        Key.Spacebar, Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
+        Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
             vm.togglePlayPause()
             true
         }
-        Key.DirectionLeft, Key.MediaRewind -> core?.rewind()?.let { true } ?: false
-        Key.DirectionRight, Key.MediaFastForward -> core?.forward()?.let { true } ?: false
-        Key.MediaNext, Key.PageDown -> core?.onNextButton()?.let { true } ?: false
-        Key.MediaPrevious, Key.PageUp -> core?.onPreviousButton()?.let { true } ?: false
-        Key.Escape, Key.Back -> BackDispatcher.dispatch()
-        Key.F -> if (event.isCtrlPressed) {
-            vm.navigate(Screen.Library)
+        Key.MediaNext -> core?.onNextButton()?.let { true } ?: false
+        Key.MediaPrevious -> core?.onPreviousButton()?.let { true } ?: false
+        Key.Spacebar -> if (onPlayer) {
+            vm.togglePlayPause()
             true
         } else {
             false
         }
+        Key.DirectionLeft -> if (onPlayer) core?.rewind()?.let { true } ?: false else false
+        Key.DirectionRight -> if (onPlayer) core?.forward()?.let { true } ?: false else false
+        Key.PageDown -> if (onPlayer) core?.onNextButton()?.let { true } ?: false else false
+        Key.PageUp -> if (onPlayer) core?.onPreviousButton()?.let { true } ?: false else false
+        Key.Escape, Key.Back -> !typing && BackDispatcher.dispatch()
         else -> false
     }
 }

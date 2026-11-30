@@ -1,5 +1,15 @@
 package io.github.hexotronic.lauscher.ui
 
+import androidx.compose.ui.unit.Dp
+import io.github.hexotronic.lauscher.ui.components.RetroNavRail
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,7 +77,7 @@ fun LauscherRoot(vm: MainViewModel) {
     BackHandler(enabled = vm.backStack.size > 1) { vm.back() }
 
     when (screen) {
-        Screen.Player -> FullScreen(snackbar) { PlayerScreen(vm) }
+        Screen.Player -> FullScreen(snackbar, maxWidth = 1600.dp) { PlayerScreen(vm) }
         Screen.SoundStudio -> FullScreen(snackbar) { SoundStudioScreen(vm) }
         Screen.Music -> FullScreen(snackbar) { MusicScreen(vm) }
         Screen.MusicLibrary -> FullScreen(snackbar) { MusicLibraryScreen(vm) }
@@ -90,15 +100,63 @@ fun LauscherRoot(vm: MainViewModel) {
 }
 
 @Composable
-private fun FullScreen(snackbar: SnackbarHostState, content: @Composable () -> Unit) {
-    // Screens draw edge to edge; their top app bars handle the status bar inset.
+private fun FullScreen(snackbar: SnackbarHostState, maxWidth: Dp = 1040.dp, content: @Composable () -> Unit) {
+    // Screens draw edge to edge; their top app bars handle the status bar inset. On a wide
+    // window they stay a readable column in the middle.
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { _ ->
-        Box(Modifier.fillMaxSize()) { content() }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = maxWidth).fillMaxSize().background(MaterialTheme.colorScheme.surface)) { content() }
+        }
+    }
+}
+
+/** From this window width on the tabs move to a rail on the left (PC, tablet across). */
+private val WIDE_WINDOW = 840.dp
+
+@Composable
+private fun TabScaffold(vm: MainViewModel, snackbar: SnackbarHostState, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= WIDE_WINDOW) RailScaffold(vm, snackbar, content) else BottomBarScaffold(vm, snackbar, content)
     }
 }
 
 @Composable
-private fun TabScaffold(vm: MainViewModel, snackbar: SnackbarHostState, content: @Composable () -> Unit) {
+private fun RailScaffold(vm: MainViewModel, snackbar: SnackbarHostState, content: @Composable () -> Unit) {
+    val screen = vm.current
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { _ ->
+        Row(Modifier.fillMaxSize()) {
+            RetroNavRail(
+                title = "Lauscher",
+                tabs = listOf(
+                    RetroTab("Bücher", Icons.AutoMirrored.Filled.LibraryBooks, screen == Screen.Library || screen is Screen.BookDetail) {
+                        vm.navigate(Screen.Library)
+                    },
+                    RetroTab("Statistik", Icons.Filled.BarChart, screen == Screen.Stats) { vm.navigate(Screen.Stats) },
+                    RetroTab("Optionen", Icons.Filled.Settings, screen == Screen.Settings) { vm.navigate(Screen.Settings) },
+                ),
+                places = listOf(
+                    RetroTab("Wiedergabe", Icons.Filled.PlayArrow, false) { vm.navigate(Screen.Player) },
+                    RetroTab("Hintergrundmusik", Icons.Filled.MusicNote, false) { vm.navigate(Screen.Music) },
+                    RetroTab("Klangstudio", Icons.Filled.GraphicEq, false) { vm.navigate(Screen.SoundStudio) },
+                    RetroTab("Herunterladen", Icons.Filled.Download, false) { vm.navigate(Screen.Downloads) },
+                    RetroTab("Musikbibliothek", Icons.Filled.LibraryMusic, false) { vm.navigate(Screen.MusicLibrary) },
+                    RetroTab("KI-Protokoll", Icons.Filled.Psychology, false) { vm.navigate(Screen.AiLog) },
+                ),
+            )
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                // Long lists read better in a column than across a whole monitor.
+                val narrow = screen == Screen.Settings || screen == Screen.Stats || screen is Screen.BookDetail
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Box(if (narrow) Modifier.widthIn(max = 860.dp).fillMaxSize() else Modifier.fillMaxSize()) { content() }
+                }
+                MiniPlayer(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBarScaffold(vm: MainViewModel, snackbar: SnackbarHostState, content: @Composable () -> Unit) {
     val screen = vm.current
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -139,7 +197,7 @@ private fun MiniPlayer(vm: MainViewModel) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { if (loaded) vm.navigate(Screen.Player) else vm.playBook(book.id) }
+                .clickable { if (loaded) vm.navigate(Screen.Player) else vm.openBook(book.id) }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

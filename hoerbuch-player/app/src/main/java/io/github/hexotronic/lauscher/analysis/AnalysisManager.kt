@@ -3,6 +3,7 @@ package io.github.hexotronic.lauscher.analysis
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import io.github.hexotronic.lauscher.Platform
 import io.github.hexotronic.lauscher.analysis.core.AiLogText
 import io.github.hexotronic.lauscher.analysis.core.AiStep
 import io.github.hexotronic.lauscher.analysis.core.Anchor
@@ -87,6 +88,87 @@ class AnalysisManager(
     val status: StateFlow<AnalysisStatus> = _status.asStateFlow()
     private var job: Job? = null
     private var currentLlm: LlamaNative? = null
+
+    /**
+     * The models stay loaded for a while after use ([Platform.modelKeepAliveMs]): the look-ahead
+     * analysis starts every few minutes while listening, and the recap and "Frag das Buch" use the
+     * same language model – loading it each time costs seconds to minutes (on a graphics card the
+     * weights have to be copied over first). Only touched on the [native] thread.
+     */
+    private var pooledLlm: LlamaNative? = null
+    private var pooledLlmPath: String? = null
+    private var pooledWhisper: WhisperNative? = null
+    private var pooledWhisperPath: String? = null
+    private var releaseJob: Job? = null
+
+    /** Runs that hold a pooled model right now; the models are only freed when none does. */
+    private var modelUsers = 0
+
+    /** The language model in [path], loaded or reused. Call on [native]. */
+    private fun languageModel(path: String, bookId: Long? = null): LlamaNative? {
+        releaseJob?.cancel()
+        pooledLlm?.takeIf { pooledLlmPath == path }?.let { return it }
+        pooledLlm?.close()
+        pooledLlm = null
+        val started = System.nanoTime()
+        val llm = LlamaNative.load(path, CONTEXT) ?: return null
+        pooledLlm = llm
+        pooledLlmPath = path
+        log.add(AiStep.INFO, "Sprachmodell geladen in ${"%.1f".format((System.nanoTime() - started) / 1e9)} s (${LlamaNative.variant})", null, bookId)
+        return llm
+    }
+
+    /** The speech recognition model in [path], loaded or reused. Call on [native]. */
+    private fun speechModel(path: String, bookId: Long? = null): WhisperNative? {
+        releaseJob?.cancel()
+        pooledWhisper?.takeIf { pooledWhisperPath == path }?.let { return it }
+        pooledWhisper?.close()
+        pooledWhisper = null
+        val started = System.nanoTime()
+        val whisper = WhisperNative.load(path) ?: return null
+        pooledWhisper = whisper
+        pooledWhisperPath = path
+        log.add(AiStep.INFO, "Spracherkennung geladen in ${"%.1f".format((System.nanoTime() - started) / 1e9)} s (${WhisperNative.variant})", null, bookId)
+        return whisper
+    }
+
+    /** Frees the models after [Platform.modelKeepAliveMs] unless they are used again before. */
+    private fun releaseLater() {
+        releaseJob?.cancel()
+        releaseJob = scope.launch(native) {
+            kotlinx.coroutines.delay(Platform.modelKeepAliveMs)
+            if (modelUsers == 0) closeModels()
+        }
+    }
+
+    /** Runs [block] on [native] while it may use the pooled models; afterwards they are freed later. */
+    private suspend fun <T> withModels(block: suspend () -> T): T = withContext(native) {
+        modelUsers++
+        try {
+            block()
+        } finally {
+            modelUsers--
+            releaseLater()
+        }
+    }
+
+    private fun closeModels() {
+        pooledLlm?.close()
+        pooledLlm = null
+        pooledLlmPath = null
+        pooledWhisper?.close()
+        pooledWhisper = null
+        pooledWhisperPath = null
+    }
+
+    /** Frees the models now (before a model file is deleted or replaced). */
+    suspend fun releaseModels() {
+        val running = job
+        stop()
+        running?.join()
+        releaseJob?.cancel()
+        withContext(native) { closeModels() }
+    }
     private val speedChecks = HashMap<Long, SpeedCheck>()
     private val _lastSpeedCheck = MutableStateFlow<SpeedCheck?>(null)
     val lastSpeedCheck: StateFlow<SpeedCheck?> = _lastSpeedCheck.asStateFlow()
@@ -108,7 +190,7 @@ class AnalysisManager(
         if (isRunning) return
         job = scope.launch(native) {
             try {
-                runAnalysis(bookId, fromMs, untilMs, automatic)
+                withModels { runAnalysis(bookId, fromMs, untilMs, automatic) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -156,7 +238,8 @@ class AnalysisManager(
         fun speech(): WhisperNative = whisper ?: run {
             val file = models.fileFor(s.whisperModel)
                 ?: error("Kein Spracherkennungsmodell installiert – bitte unter „KI-Modelle“ herunterladen oder den Buchtext einfügen")
-            (WhisperNative.load(file.absolutePath) ?: error("Spracherkennungsmodell konnte nicht geladen werden")).also { whisper = it }
+            if (pooledWhisperPath != file.absolutePath) _status.value = AnalysisStatus.Running(bookId, "Lade die Spracherkennung …", 0, todo.size, automatic)
+            (speechModel(file.absolutePath, bookId) ?: error("Spracherkennungsmodell konnte nicht geladen werden")).also { whisper = it }
         }
         // An imported book text replaces listening; a few speech samples line it up with the audio.
         val bookText = repo.bookText(bookId)
@@ -295,7 +378,11 @@ class AnalysisManager(
                 val t1 = System.nanoTime()
                 _status.value = AnalysisStatus.Running(bookId, "Verstehe die Szene …", analysed, todo.size, automatic, remaining())
                 if (llm == null && hasLanguageModel) {
-                    llm = models.fileFor(s.llmModel)?.let { LlamaNative.load(it.absolutePath, CONTEXT) }
+                    val file = models.fileFor(s.llmModel)
+                    if (file != null && pooledLlmPath != file.absolutePath) {
+                        _status.value = AnalysisStatus.Running(bookId, "Lade das Sprachmodell …", analysed, todo.size, automatic, remaining())
+                    }
+                    llm = file?.let { languageModel(it.absolutePath, bookId) }
                     currentLlm = llm
                 }
                 val t2 = System.nanoTime()
@@ -376,8 +463,6 @@ class AnalysisManager(
             log.add(AiStep.INFO, "Analyse fertig: $analysed Abschnitte in ${"%.0f".format((System.nanoTime() - started) / 1e9)} s", bookId = bookId)
             Log.i(TAG, "Analyse fertig: $analysed Abschnitte in ${(System.nanoTime() - started) / 1_000_000} ms")
         } finally {
-            whisper?.close()
-            llm?.close()
             currentLlm = null
             rememberSpeed(speechNanos, speechAudioMs, modelNanos, modelWindows)
         }
@@ -435,28 +520,28 @@ class AnalysisManager(
         val previous = job
         scope.launch(native) {
             previous?.join()
-            val model = models.fileFor(settings.current.whisperModel)
-            val whisper = model?.let { WhisperNative.load(it.absolutePath) }
-            if (whisper == null) {
-                Log.w(TAG, "Sprachtest fertig: kein Spracherkennungsmodell")
-                return@launch
-            }
-            try {
-                val decoded = AudioSegmentDecoder.decode(context, Uri.fromFile(file), 0, SPEECH_CHECK_MS)
-                for (speed in speeds) {
-                    val started = System.nanoTime()
-                    val chunk = (WhisperNative.SAMPLE_RATE * 30 * speed).toInt()
-                    val text = (decoded.indices step chunk).joinToString(" ") { from ->
-                        recognize(whisper, decoded.copyOfRange(from, minOf(decoded.size, from + chunk)), settings.current.language, speed)
-                    }.trim()
-                    val words = text.split(' ').count { it.isNotBlank() }
-                    Log.i(TAG, "Sprachtest $speed×: ${(System.nanoTime() - started) / 1_000_000} ms, $words Wörter: $text")
-                }
-                Log.i(TAG, "Sprachtest fertig")
-            } finally {
-                whisper.close()
-            }
+            withModels { speechCheckRun(file, speeds) }
         }
+    }
+
+    private suspend fun speechCheckRun(file: java.io.File, speeds: List<Float>) {
+        val model = models.fileFor(settings.current.whisperModel)
+        val whisper = model?.let { speechModel(it.absolutePath) }
+        if (whisper == null) {
+            Log.w(TAG, "Sprachtest fertig: kein Spracherkennungsmodell")
+            return
+        }
+        val decoded = AudioSegmentDecoder.decode(context, Uri.fromFile(file), 0, SPEECH_CHECK_MS)
+        for (speed in speeds) {
+            val started = System.nanoTime()
+            val chunk = (WhisperNative.SAMPLE_RATE * 30 * speed).toInt()
+            val text = (decoded.indices step chunk).joinToString(" ") { from ->
+                recognize(whisper, decoded.copyOfRange(from, minOf(decoded.size, from + chunk)), settings.current.language, speed)
+            }.trim()
+            val words = text.split(' ').count { it.isNotBlank() }
+            Log.i(TAG, "Sprachtest $speed×: ${(System.nanoTime() - started) / 1_000_000} ms, $words Wörter: $text")
+        }
+        Log.i(TAG, "Sprachtest fertig")
     }
 
     private suspend fun classify(book: Book, windows: List<TranscriptWindow>, llm: LlamaNative?): List<WindowMood> {
@@ -555,7 +640,7 @@ class AnalysisManager(
     /** "Was bisher geschah": a spoiler-free recap from the transcripts up to [positionMs]. */
     suspend fun recap(bookId: Long, positionMs: Long): Result<String> {
         stop()
-        return withContext(native) {
+        return withModels {
             runCatching {
                 val book = repo.book(bookId) ?: error("Hörbuch nicht gefunden")
                 val file = models.fileFor(settings.current.llmModel)
@@ -565,7 +650,7 @@ class AnalysisManager(
                 if (recent.isEmpty() && story.isBlank()) {
                     error("Noch nichts transkribiert. Starte unter „Hintergrundmusik“ die Analyse oder höre mit aktivierter Szenen-Musik weiter.")
                 }
-                val llm = LlamaNative.load(file.absolutePath, CONTEXT) ?: error("Sprachmodell konnte nicht geladen werden")
+                val llm = languageModel(file.absolutePath, bookId) ?: error("Sprachmodell konnte nicht geladen werden")
                 try {
                     currentLlm = llm
                     var chars = 5000
@@ -581,7 +666,6 @@ class AnalysisManager(
                     answer
                 } finally {
                     currentLlm = null
-                    llm.close()
                 }
             }
         }
@@ -589,17 +673,9 @@ class AnalysisManager(
 
     // ------------------------------------------------------------------ "Frag das Buch"
 
-    /** The model stays loaded while the listener asks one question after the other. */
-    private var chatLlm: LlamaNative? = null
-    private var chatModelPath: String? = null
-
-    /** Frees the memory of the question model (when the side window closes). */
+    /** The side window closed: the model is freed after a while (it stays loaded while questions follow). */
     fun releaseAssistant() {
-        scope.launch(native) {
-            chatLlm?.close()
-            chatLlm = null
-            chatModelPath = null
-        }
+        scope.launch(native) { releaseLater() }
     }
 
     /**
@@ -614,21 +690,13 @@ class AnalysisManager(
             return Result.success(it)
         }
         stop()
-        return withContext(native) {
+        return withModels {
             runCatching {
                 val details = repo.bookDetails(bookId) ?: error("Hörbuch nicht gefunden")
                 val book = details.book
                 val file = models.fileFor(settings.current.llmModel)
                     ?: error("Für Fragen wird ein Sprachmodell gebraucht – bitte unter „Hintergrundmusik → KI“ eines herunterladen")
-                val llm = chatLlm?.takeIf { chatModelPath == file.absolutePath } ?: run {
-                    chatLlm?.close()
-                    val started = System.nanoTime()
-                    (LlamaNative.load(file.absolutePath, CONTEXT) ?: error("Sprachmodell konnte nicht geladen werden")).also {
-                        chatLlm = it
-                        chatModelPath = file.absolutePath
-                        log.add(AiStep.INFO, "Sprachmodell für Fragen geladen (${"%.1f".format((System.nanoTime() - started) / 1e9)} s)", null, bookId)
-                    }
-                }
+                val llm = languageModel(file.absolutePath, bookId) ?: error("Sprachmodell konnte nicht geladen werden")
                 val until = if (spoilerFree) positionMs else Long.MAX_VALUE
                 val windows = repo.transcripts(bookId)
                 val passages = BookAssistant.passages(question, windows, until)
@@ -726,9 +794,9 @@ class AnalysisManager(
     }
 
     private suspend fun evalModel(label: String, file: java.io.File, quick: Boolean, progress: (Int) -> Unit): EvalReport {
-        chatLlm?.close()
-        chatLlm = null
-        chatModelPath = null
+        // Each model is measured on its own, including the time to load it.
+        releaseJob?.cancel()
+        closeModels()
         val loadStart = System.nanoTime()
         val llm = LlamaNative.load(file.absolutePath, CONTEXT) ?: error("$label konnte nicht geladen werden")
         val load = (System.nanoTime() - loadStart) / 1e9f

@@ -90,6 +90,11 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
 
             SectionHeader("Wiedergabe")
+            SwitchRow(
+                "Beim Antippen sofort abspielen",
+                if (s.playOnOpen) "Ein Buch in der Bibliothek startet sofort" else "Ein Buch öffnet nur den Player – abspielen mit ▶",
+                s.playOnOpen,
+            ) { v -> vm.updateSettings { it.copy(playOnOpen = v) } }
             ClickRow("Zurückspulen", "${s.rewindSeconds} Sekunden") { picker = Picker.REWIND }
             ClickRow("Vorspulen", "${s.forwardSeconds} Sekunden") { picker = Picker.FORWARD }
             ClickRow("Standard-Geschwindigkeit", formatSpeed(s.defaultSpeed)) { picker = Picker.SPEED }

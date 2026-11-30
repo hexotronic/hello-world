@@ -291,9 +291,9 @@ private fun LibraryContent(
                 }
                 items(books, key = { it.id }) { book ->
                     if (settings.libraryGrid) {
-                        BookGridItem(book, onClick = { vm.playBook(book.id) }, onLongClick = { onMenu(book) })
+                        BookGridItem(book, onClick = { vm.openBook(book.id) }, onLongClick = { onMenu(book) })
                     } else {
-                        BookListItem(book, onClick = { vm.playBook(book.id) }, onLongClick = { onMenu(book) })
+                        BookListItem(book, onClick = { vm.openBook(book.id) }, onLongClick = { onMenu(book) })
                     }
                 }
             }

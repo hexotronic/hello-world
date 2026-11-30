@@ -43,9 +43,15 @@ Dieselbe App mit allen Funktionen gibt es auch für Windows 10/11 (64 Bit):
 
 Was am PC anders ist:
 
-- **Bedienung:** Leertaste = Wiedergabe/Pause, ← / → = zurück/vor, Bild ↑ / Bild ↓ = Kapitel,
-  Esc = zurück. Das Symbol im Infobereich (neben der Uhr) zeigt das laufende Buch und hat
-  Wiedergabe, Zurück, Vor und Nächstes Kapitel im Menü.
+- **Fenster:** In breiten Fenstern stehen Bücher, Statistik, Optionen und die wichtigsten Seiten
+  links in einer Leiste, der Player zeigt das Cover links und die Bedienung rechts, lange Listen
+  bleiben eine lesbare Spalte. Die Titelleiste trägt die Farben des Designs (Windows 11), Größe und
+  Lage des Fensters bleiben über einen Neustart erhalten.
+- **Bedienung:** Ein Klick auf ein Buch öffnet es im Player, abgespielt wird mit ▶ (wer es lieber
+  sofort hört: *Optionen → Wiedergabe → Beim Anklicken sofort abspielen*). Im Player: Leertaste =
+  Wiedergabe/Pause, ← / → = zurück/vor, Bild ↑ / Bild ↓ = Kapitel – nur dort und nie, während in
+  ein Textfeld geschrieben wird. Esc = zurück. Das Symbol im Infobereich (neben der Uhr) zeigt das
+  laufende Buch und hat Wiedergabe, Zurück, Vor und Nächstes Kapitel im Menü.
 - **Abspielen und Umwandeln** erledigt das mitgelieferte FFmpeg (LGPL-Build mit LAME): alle
   Formate (MP3, M4B/AAC, Opus, FLAC, WMA …), Tempo ohne Tonhöhenänderung, MP3-Umwandlung.
   Das Klangstudio, die Hintergrundmusik und „Stille überspringen“ laufen wie am Handy.
@@ -56,12 +62,17 @@ Was am PC anders ist:
   wird, mit Schalter „Grafikkarte nutzen“. Reicht der Grafikspeicher für ein Modell nicht, rechnet
   dieses Modell auf dem Prozessor. Ohne Vulkan, mit `LAUSCHER_GPU=0` oder nach einem Absturz des
   Grafiktreibers nimmt Lauscher eine Fassung nur für den Prozessor: mit AVX2/FMA (die meisten PCs
-  seit 2013) oder portabel; die Wahl ist automatisch.
+  seit 2013) oder portabel; die Wahl ist automatisch. Einmal geladen, bleiben die Modelle 20 Minuten
+  im Speicher (am Handy 2 Minuten): Analyse, Rückblick und „Frag das Buch“ laden sie nicht jedes Mal
+  neu; das KI-Protokoll zeigt, wie lange das Laden gedauert hat.
 - **Sprachsteuerung** nutzt das Standard-Mikrofon von Windows; gesprochene Antworten („Wo bin
   ich?“) kommen von der deutschen Windows-Stimme. „Lauter/Leiser“ ändert die Lautstärke des Buchs.
 - **Herunterladen** speichert nach `Musik\Hörbücher\Lauscher` (oder einen gewählten Ordner).
 - **Daten** (Bibliothek, Fortschritt, Modelle, Einstellungen, `lauscher.log`) liegen in
-  `%LOCALAPPDATA%\Lauscher`. Analysen und Musikstücke gleicht der Cloud-Abgleich (Google-Drive-
+  `%LOCALAPPDATA%\LauscherDaten`, getrennt vom Programm: Updates und auch Deinstallieren lassen
+  heruntergeladene Modelle und alles andere stehen. (Bis Ende November 2026 lagen die Daten im
+  Programmordner `%LOCALAPPDATA%\Lauscher` – sie ziehen beim ersten Start einmal um; was ein
+  früheres Update dort schon gelöscht hat, muss einmal neu geladen werden.) Analysen und Musikstücke gleicht der Cloud-Abgleich (Google-Drive-
   Ordner) mit dem Handy ab. Die Sicherung (Einstellungen → Sicherung) lässt sich zwischen Handy und
   PC austauschen.
 - Nicht am PC: Schütteln zum Verlängern des Schlaf-Timers, Android Auto, Widget, Ausgabe-Wahl

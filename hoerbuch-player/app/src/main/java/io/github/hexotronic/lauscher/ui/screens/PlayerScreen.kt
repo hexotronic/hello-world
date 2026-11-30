@@ -8,6 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -260,15 +265,10 @@ private fun PlayerContent(
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Cover: double tap left/right half to rewind/forward.
+    // Cover: double tap left/right half to rewind/forward.
+    val cover: @Composable (Modifier) -> Unit = { outer ->
         Box(
-            Modifier
-                .weight(1f, fill = false)
-                .widthIn(max = 420.dp)
+            outer
                 .aspectRatio(1f)
                 .padding(vertical = 8.dp)
                 .pointerInput(rewindSeconds, forwardSeconds) {
@@ -297,7 +297,52 @@ private fun PlayerContent(
                 }
             }
         }
+    }
 
+    // A wide window (PC, tablet across): cover on the left, everything else on the right.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= WIDE_PLAYER) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(48.dp),
+            ) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    cover(Modifier.widthIn(max = 560.dp))
+                }
+                Column(
+                    Modifier.weight(1f).widthIn(max = 620.dp).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PlayerDetails(vm, np, musicSettings.enabled, sleepMode, sleepRemaining, rewindSeconds, forwardSeconds, openSheet)
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                cover(Modifier.weight(1f, fill = false).widthIn(max = 420.dp))
+                PlayerDetails(vm, np, musicSettings.enabled, sleepMode, sleepRemaining, rewindSeconds, forwardSeconds, openSheet)
+            }
+        }
+    }
+}
+
+/** Title, music scene, seek bar, controls and the small actions below the cover. */
+@Composable
+private fun ColumnScope.PlayerDetails(
+    vm: MainViewModel,
+    np: NowPlaying,
+    musicEnabled: Boolean,
+    sleepMode: SleepMode,
+    sleepRemaining: Long,
+    rewindSeconds: Int,
+    forwardSeconds: Int,
+    openSheet: (PlayerSheet) -> Unit,
+) {
+    val book = np.book ?: return
+    run {
         Spacer(Modifier.height(12.dp))
         Text(
             book.title,
@@ -330,7 +375,7 @@ private fun PlayerContent(
         }
         val scene = np.scene
         // The scene of the background music, with a button for feedback on it.
-        if (musicSettings.enabled && scene != null && (np.musicPlaying || scene.mood == null)) {
+        if (musicEnabled && scene != null && (np.musicPlaying || scene.mood == null)) {
             Row(
                 Modifier.padding(top = 6.dp).clickable { vm.navigate(Screen.Music) },
                 verticalAlignment = Alignment.CenterVertically,
@@ -501,6 +546,8 @@ private fun PlayerContent(
         }
     }
 }
+
+private val WIDE_PLAYER = 760.dp
 
 @Composable
 private fun SeekButton(seconds: Int, forward: Boolean, onClick: () -> Unit) {

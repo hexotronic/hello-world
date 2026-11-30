@@ -2,6 +2,11 @@
 
 package io.github.hexotronic.lauscher.ui.components
 
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -344,6 +349,56 @@ fun RetroTabBar(tabs: List<RetroTab>) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Navigation down the left edge for wide windows (PC, tablet across): the app's name on top,
+ * the main tabs and below them the most used places, each a block like in the bottom bar.
+ */
+@Composable
+fun RetroNavRail(title: String, tabs: List<RetroTab>, places: List<RetroTab>, modifier: Modifier = Modifier) {
+    val retro = LocalRetro.current
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxHeight()) {
+        Column(
+            Modifier.width(184.dp).fillMaxHeight().background(colors.surfaceContainer).padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title.uppercase(), fontFamily = PixelFont, fontSize = 18.sp, color = colors.primary, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
+            tabs.forEach { RailBlock(it, big = true) }
+            if (places.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(thickness = 2.dp, color = retro.ink.copy(alpha = 0.35f))
+                Spacer(Modifier.height(4.dp))
+                places.forEach { RailBlock(it, big = false) }
+            }
+        }
+        VerticalDivider(thickness = 2.dp, color = retro.ink)
+    }
+}
+
+@Composable
+private fun RailBlock(tab: RetroTab, big: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    RetroBox(
+        modifier = Modifier.fillMaxWidth(),
+        background = if (tab.selected) colors.primary else if (big) colors.surfaceContainerLow else colors.surfaceContainer,
+        shadow = if (tab.selected || !big) 0.dp else 3.dp,
+        onClick = tab.onClick,
+    ) {
+        val fg = if (tab.selected) colors.onPrimary else colors.onSurface
+        Row(Modifier.padding(horizontal = 10.dp, vertical = if (big) 10.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(tab.icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (big) 22.dp else 18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (big) tab.label.uppercase() else tab.label,
+                color = fg,
+                fontFamily = if (big) PixelFont else null,
+                fontSize = if (big) 11.sp else 13.sp,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -114,6 +114,31 @@ object SelfTest {
                 "$after Abschnitte über ${file.length()} Bytes zurückgeholt – $summary"
             }
         }
+        step("Daten-Umzug aus dem Programmordner") {
+            // As with data of an earlier version in %LOCALAPPDATA%\Lauscher (where the installer puts the program).
+            val old = File(work, "alt").apply { mkdirs() }
+            val target = File(work, "neu")
+            val cover = File(old, "files/covers/a.jpg").apply { parentFile.mkdirs(); writeText("x") }
+            File(old, "databases").mkdirs()
+            java.sql.DriverManager.getConnection("jdbc:sqlite:" + File(old, "databases/lauscher.db").absolutePath).use { c ->
+                c.createStatement().use {
+                    it.execute("CREATE TABLE books(cover_path TEXT)")
+                    it.execute("CREATE TABLE tracks(uri TEXT)")
+                }
+                c.prepareStatement("INSERT INTO books VALUES (?)").use { it.setString(1, cover.absolutePath); it.executeUpdate() }
+                c.prepareStatement("INSERT INTO tracks VALUES (?)").use { it.setString(1, Uri.fromFile(File(old, "files/demo/k.wav")).toString()); it.executeUpdate() }
+            }
+            DesktopPaths.moveOldData(old, target)
+            val moved = File(target, "files/covers/a.jpg")
+            check(moved.isFile && !cover.exists()) { "Dateien nicht verschoben" }
+            java.sql.DriverManager.getConnection("jdbc:sqlite:" + File(target, "databases/lauscher.db").absolutePath).use { c ->
+                val path = c.createStatement().use { st -> st.executeQuery("SELECT cover_path FROM books").use { it.next(); it.getString(1) } }
+                val uri = c.createStatement().use { st -> st.executeQuery("SELECT uri FROM tracks").use { it.next(); it.getString(1) } }
+                check(path == moved.absolutePath) { "Cover-Pfad nicht angepasst: $path" }
+                check(uri == Uri.fromFile(File(target, "files/demo/k.wav")).toString()) { "Datei-Pfad nicht angepasst: $uri" }
+            }
+            "Dateien und Pfade in der Datenbank umgezogen"
+        }
         step("Bibliothek scannen") {
             runBlocking {
                 app.scanner.addFolder(Uri.fromFile(books.parentFile))

@@ -229,6 +229,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (openPlayer) navigate(Screen.Player)
     }
 
+    /**
+     * A book tapped in the library: starts it, or – with "Beim Öffnen sofort abspielen" off (the
+     * default on a PC) – only loads it at its position and shows the player.
+     */
+    fun openBook(bookId: Long) {
+        if (settings.value.playOnOpen) {
+            playBook(bookId)
+            return
+        }
+        withCore { c -> if (c.state.value.book?.id != bookId) c.loadBook(bookId, play = false) }
+        navigate(Screen.Player)
+    }
+
     fun togglePlayPause() {
         val np = nowPlaying.value
         if (np.book == null) {
@@ -742,12 +755,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteModel(id: String) {
-        app.models.delete(id)
-        updateMusic { s ->
-            s.copy(
-                whisperModel = s.whisperModel.takeIf { it != id },
-                llmModel = s.llmModel.takeIf { it != id },
-            )
+        viewModelScope.launch {
+            // A loaded model keeps its file open (Windows cannot delete it then).
+            app.analysis.releaseModels()
+            app.models.delete(id)
+            updateMusic { s ->
+                s.copy(
+                    whisperModel = s.whisperModel.takeIf { it != id },
+                    llmModel = s.llmModel.takeIf { it != id },
+                )
+            }
         }
     }
 

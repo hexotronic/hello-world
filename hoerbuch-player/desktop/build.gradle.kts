@@ -34,6 +34,7 @@ val androidOnly = listOf(
     "voice/VoiceControlService.kt",
     "widget/PlayerWidget.kt",
     "analysis/Accelerator.kt",
+    "Platform.kt",
 ).map { "io/github/hexotronic/lauscher/$it" }
 
 // Texts of the shared screens that speak of the phone, as they read on a PC.
@@ -52,6 +53,8 @@ val desktopWording = listOf(
     "Handy schütteln startet den Timer neu" to "Schütteln startet den Timer neu (nur am Handy)",
     "auf einem neuen Handy" to "auf einem neuen Gerät",
     " – auch bei ausgeschaltetem Bildschirm." to ".",
+    "Beim Antippen sofort abspielen" to "Beim Anklicken sofort abspielen",
+    "\"Tippen zum Weiterhören\"" to "\"Klicken zum Weiterhören\"",
 )
 
 // The few expressions of the shared screens that only make sense for Android storage URIs.
@@ -141,6 +144,8 @@ dependencies {
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
     // ListenableFuture of the (desktop) MediaController connection.
     implementation("com.google.guava:guava:33.4.8-jre")
+    // Title bar in the app's colours (Windows 11 DWM attributes).
+    implementation("net.java.dev.jna:jna:5.14.0")
     if (!localCheck) implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
     testImplementation("junit:junit:4.13.2")
 }

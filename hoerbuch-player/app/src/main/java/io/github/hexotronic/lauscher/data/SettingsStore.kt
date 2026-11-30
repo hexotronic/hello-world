@@ -28,6 +28,8 @@ data class AppSettings(
     val defaultSpeed: Float = 1f,
     val headsetSkipsChapters: Boolean = true,
     val skipSilence: Boolean = false,
+    /** A tap on a book in the library starts it (otherwise it is only loaded into the player). */
+    val playOnOpen: Boolean = io.github.hexotronic.lauscher.Platform.playOnOpenDefault,
     val resumeAfterCall: Boolean = true,
     val sleepDefaultMinutes: Int = 30,
     val sleepFadeOut: Boolean = true,
@@ -79,6 +81,7 @@ class SettingsStore(context: Context) {
             defaultSpeed = prefs.getFloat("defaultSpeed", d.defaultSpeed),
             headsetSkipsChapters = prefs.getBoolean("headsetSkipsChapters", d.headsetSkipsChapters),
             skipSilence = prefs.getBoolean("skipSilence", d.skipSilence),
+            playOnOpen = prefs.getBoolean("playOnOpen", d.playOnOpen),
             resumeAfterCall = prefs.getBoolean("resumeAfterCall", d.resumeAfterCall),
             sleepDefaultMinutes = prefs.getInt("sleepDefaultMinutes", d.sleepDefaultMinutes),
             sleepFadeOut = prefs.getBoolean("sleepFadeOut", d.sleepFadeOut),
@@ -112,6 +115,7 @@ class SettingsStore(context: Context) {
             .putFloat("defaultSpeed", s.defaultSpeed)
             .putBoolean("headsetSkipsChapters", s.headsetSkipsChapters)
             .putBoolean("skipSilence", s.skipSilence)
+            .putBoolean("playOnOpen", s.playOnOpen)
             .putBoolean("resumeAfterCall", s.resumeAfterCall)
             .putInt("sleepDefaultMinutes", s.sleepDefaultMinutes)
             .putBoolean("sleepFadeOut", s.sleepFadeOut)
