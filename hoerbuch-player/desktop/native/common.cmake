@@ -21,12 +21,22 @@ if(LAUSCHER_GPU)
     set(LAUSCHER_FAST ON)
     set(GGML_VULKAN ON CACHE BOOL "" FORCE)
 endif()
+# Explicitly both ways: when not cross-compiling, ggml switches every instruction set of the
+# build machine on by default (GGML_NATIVE=OFF only stops "-march=native").
 if(LAUSCHER_FAST)
-    set(GGML_AVX ON CACHE BOOL "" FORCE)
-    set(GGML_AVX2 ON CACHE BOOL "" FORCE)
-    set(GGML_FMA ON CACHE BOOL "" FORCE)
-    set(GGML_F16C ON CACHE BOOL "" FORCE)
+    set(LAUSCHER_X86 ON)
+else()
+    set(LAUSCHER_X86 OFF)
 endif()
+set(GGML_SSE42 ${LAUSCHER_X86} CACHE BOOL "" FORCE)
+set(GGML_AVX ${LAUSCHER_X86} CACHE BOOL "" FORCE)
+set(GGML_AVX2 ${LAUSCHER_X86} CACHE BOOL "" FORCE)
+set(GGML_FMA ${LAUSCHER_X86} CACHE BOOL "" FORCE)
+set(GGML_F16C ${LAUSCHER_X86} CACHE BOOL "" FORCE)
+# BMI2 is not part of the check in NativeSupport, so it stays off in every build.
+set(GGML_BMI2 OFF CACHE BOOL "" FORCE)
+set(GGML_AVX_VNNI OFF CACHE BOOL "" FORCE)
+set(GGML_AVX512 OFF CACHE BOOL "" FORCE)
 
 # jni.h and jni_md.h of the JDK the app runs on.
 set(LAUSCHER_JAVA_HOME "$ENV{JAVA_HOME}")
