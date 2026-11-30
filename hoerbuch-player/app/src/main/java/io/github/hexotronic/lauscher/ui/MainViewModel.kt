@@ -802,6 +802,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openChat() {
         _chatOpen.value = true
+        app.analysis.warmUpAssistant()
     }
 
     fun closeChat() {

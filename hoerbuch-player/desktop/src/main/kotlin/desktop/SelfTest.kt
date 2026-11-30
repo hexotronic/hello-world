@@ -150,6 +150,23 @@ object SelfTest {
         }
         step("Sprachmodell-Bibliothek (llama.cpp)") { "geladen, Fassung ${LlamaNative.variant}, ${LlamaNative.defaultThreads()} Kerne" }
         step("Spracherkennung (whisper.cpp)") { "geladen, Fassung ${WhisperNative.variant}" }
+        step("Medientasten") {
+            if (!DesktopPaths.isWindows) return@step "nur unter Windows"
+            val pressed = java.util.concurrent.CountDownLatch(1)
+            MediaKeys.install(wanted = { true }) { if (it == MediaKeys.Key.PLAY_PAUSE) pressed.countDown() }
+            var waited = 0
+            while (!MediaKeys.installed && waited < 50) {
+                Thread.sleep(100)
+                waited++
+            }
+            MediaKeys.pressForTest()
+            if (pressed.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                "Wiedergabe/Pause-Taste kommt an"
+            } else {
+                // A build machine may have no interactive desktop for keyboard hooks.
+                "Haken ${if (MediaKeys.installed) "aktiv" else "nicht aktiv"}, die simulierte Taste kam nicht an"
+            }
+        }
         step("Grafikkarte") {
             io.github.hexotronic.lauscher.analysis.Accelerator.probe()
             val cards = LlamaNative.gpus()

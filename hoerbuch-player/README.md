@@ -50,8 +50,11 @@ Was am PC anders ist:
 - **Bedienung:** Ein Klick auf ein Buch öffnet es im Player, abgespielt wird mit ▶ (wer es lieber
   sofort hört: *Optionen → Wiedergabe → Beim Anklicken sofort abspielen*). Im Player: Leertaste =
   Wiedergabe/Pause, ← / → = zurück/vor, Bild ↑ / Bild ↓ = Kapitel – nur dort und nie, während in
-  ein Textfeld geschrieben wird. Esc = zurück. Das Symbol im Infobereich (neben der Uhr) zeigt das
-  laufende Buch und hat Wiedergabe, Zurück, Vor und Nächstes Kapitel im Menü.
+  ein Textfeld geschrieben wird. Esc = zurück. Die Medientasten der Tastatur (Wiedergabe/Pause,
+  Weiter, Zurück) steuern Lauscher auch, wenn ein anderes Fenster vorne ist – aber nur, solange ein
+  Buch geladen ist; die Tasten gehen trotzdem auch an andere Programme weiter. Das Symbol im
+  Infobereich (neben der Uhr) zeigt das laufende Buch und hat Wiedergabe, Zurück, Vor und Nächstes
+  Kapitel im Menü.
 - **Abspielen und Umwandeln** erledigt das mitgelieferte FFmpeg (LGPL-Build mit LAME): alle
   Formate (MP3, M4B/AAC, Opus, FLAC, WMA …), Tempo ohne Tonhöhenänderung, MP3-Umwandlung.
   Das Klangstudio, die Hintergrundmusik und „Stille überspringen“ laufen wie am Handy.
@@ -64,7 +67,8 @@ Was am PC anders ist:
   Grafiktreibers nimmt Lauscher eine Fassung nur für den Prozessor: mit AVX2/FMA (die meisten PCs
   seit 2013) oder portabel; die Wahl ist automatisch. Einmal geladen, bleiben die Modelle 20 Minuten
   im Speicher (am Handy 2 Minuten): Analyse, Rückblick und „Frag das Buch“ laden sie nicht jedes Mal
-  neu; das KI-Protokoll zeigt, wie lange das Laden gedauert hat.
+  neu; das KI-Protokoll zeigt, wie lange das Laden gedauert hat. „Frag das Buch“ lädt das Modell schon
+  beim Öffnen, so wartet die erste Frage nicht darauf.
 - **Sprachsteuerung** nutzt das Standard-Mikrofon von Windows; gesprochene Antworten („Wo bin
   ich?“) kommen von der deutschen Windows-Stimme. „Lauter/Leiser“ ändert die Lautstärke des Buchs.
 - **Herunterladen** speichert nach `Musik\Hörbücher\Lauscher` (oder einen gewählten Ordner).

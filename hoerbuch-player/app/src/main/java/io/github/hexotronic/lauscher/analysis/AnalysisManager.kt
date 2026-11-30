@@ -673,6 +673,19 @@ class AnalysisManager(
 
     // ------------------------------------------------------------------ "Frag das Buch"
 
+    /**
+     * The side window opened: the language model loads in the background now, so the first
+     * question does not wait for it (on a graphics card the first load takes a while).
+     */
+    fun warmUpAssistant() {
+        if (isRunning || evalJob?.isActive == true) return
+        val file = models.fileFor(settings.current.llmModel) ?: return
+        scope.launch {
+            runCatching { withModels { languageModel(file.absolutePath) } }
+                .onFailure { Log.w(TAG, "Sprachmodell nicht vorab geladen", it) }
+        }
+    }
+
     /** The side window closed: the model is freed after a while (it stays loaded while questions follow). */
     fun releaseAssistant() {
         scope.launch(native) { releaseLater() }

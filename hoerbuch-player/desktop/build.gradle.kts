@@ -146,6 +146,8 @@ dependencies {
     implementation("com.google.guava:guava:33.4.8-jre")
     // Title bar in the app's colours (Windows 11 DWM attributes).
     implementation("net.java.dev.jna:jna:5.14.0")
+    // Media keys of the keyboard (low-level keyboard hook).
+    implementation("net.java.dev.jna:jna-platform:5.14.0")
     if (!localCheck) implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
     testImplementation("junit:junit:4.13.2")
 }

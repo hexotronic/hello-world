@@ -168,6 +168,19 @@ private fun startup(app: LauscherApp, vm: MainViewModel, options: Options) {
     app.downloads.resumeInterrupted()
     app.voice.appVisible = true
     app.voice.ensureRunning()
+    // Media keys of the keyboard, also while another window is in front – only with a book loaded,
+    // so Lauscher does not start playing when they are meant for another player.
+    MediaKeys.install(wanted = { PlaybackHub.core.value?.state?.value?.book != null }) { key ->
+        javax.swing.SwingUtilities.invokeLater {
+            val core = PlaybackHub.core.value
+            when (key) {
+                MediaKeys.Key.PLAY_PAUSE -> vm.togglePlayPause()
+                MediaKeys.Key.NEXT -> core?.onNextButton()
+                MediaKeys.Key.PREVIOUS -> core?.onPreviousButton()
+                MediaKeys.Key.STOP -> core?.pause()
+            }
+        }
+    }
     // Which graphics card the AI can use (loads the AI libraries in the background).
     Thread({ io.github.hexotronic.lauscher.analysis.Accelerator.probe() }, "LauscherGpuCheck").apply {
         isDaemon = true
@@ -188,12 +201,12 @@ private fun handleKey(event: KeyEvent, vm: MainViewModel): Boolean {
     val typing = (event.nativeKeyEvent as? java.awt.event.KeyEvent)?.component?.inputMethodRequests != null
     val onPlayer = vm.current == Screen.Player && !vm.chatOpen.value && !typing
     return when (event.key) {
-        Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
+        Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> if (MediaKeys.installed) false else {
             vm.togglePlayPause()
             true
         }
-        Key.MediaNext -> core?.onNextButton()?.let { true } ?: false
-        Key.MediaPrevious -> core?.onPreviousButton()?.let { true } ?: false
+        Key.MediaNext -> if (MediaKeys.installed) false else core?.onNextButton()?.let { true } ?: false
+        Key.MediaPrevious -> if (MediaKeys.installed) false else core?.onPreviousButton()?.let { true } ?: false
         Key.Spacebar -> if (onPlayer) {
             vm.togglePlayPause()
             true
