@@ -7,8 +7,9 @@
   const MpvHook = root.MpvHook || (typeof require !== 'undefined' ? require('./mpvhook') : null);
 
   const SLOT_COUNT = 6;
-  const MAX_FRAME_DIM = 1920;
-  const MAX_UPSCALED_DIM = 2560;
+  // PC: bis 4K (1440p-/4K-Aufnahmen behalten ihre Details, auch im Zoom); Android bleibt bei 1920/2560
+  const MAX_FRAME_DIM = 3840;
+  const MAX_UPSCALED_DIM = 3840;
   const MAX_AI_DIM = 4096;
   const MAX_ROI_FACTOR = 8;
   const ROI_SCREEN_SCALE = 1.25;
@@ -40,6 +41,7 @@
   // ------------------------------------------------------------------ Zoom-Ausschnitt (Port von ZoomRoi.kt)
   const ZoomRoi = {
     MARGIN: 0.12,
+    KEEP: 1.08, // wie ZoomRoi.kt: alter Ausschnitt höchstens 8 % größer als nötig (sonst weich vergrößert)
     isFull: (r) => r[0] <= 1e-4 && r[1] <= 1e-4 && r[2] >= 0.9999 && r[3] >= 0.9999,
     visible(rect) {
       const rw = rect[2] - rect[0];
@@ -52,13 +54,17 @@
       const v1 = c(rect[3] / rh);
       return [u0, v0, u1 - u0, v1 - v0];
     },
+    /** wie ZoomRoi.kt: Quelle hat schon genug Pixel für den Bildschirm -> Original 1:1 statt Ausschnitt */
+    sourceSuffices(rect, srcW, srcH, viewW, viewH) {
+      return srcW >= (rect[2] - rect[0]) * viewW * 0.95 && srcH >= (rect[3] - rect[1]) * viewH * 0.95;
+    },
     contains: (r, v) => v[0] >= r[0] - 1e-4 && v[1] >= r[1] - 1e-4 && v[0] + v[2] <= r[0] + r[2] + 1e-4 && v[1] + v[3] <= r[1] + r[3] + 1e-4,
     update(current, rect, srcW, srcH) {
       const vis = ZoomRoi.visible(rect);
       if (vis[2] >= 0.8 && vis[3] >= 0.8) return FULL.slice();
       const m = ZoomRoi.MARGIN;
       if (!ZoomRoi.isFull(current) && ZoomRoi.contains(current, vis) &&
-        current[2] <= vis[2] * (1 + 2 * m) * 1.3 && current[3] <= vis[3] * (1 + 2 * m) * 1.3) return current;
+        current[2] <= vis[2] * (1 + 2 * m) * ZoomRoi.KEEP && current[3] <= vis[3] * (1 + 2 * m) * ZoomRoi.KEEP) return current;
       const x0 = Math.max(0, vis[0] - vis[2] * m);
       const y0 = Math.max(0, vis[1] - vis[3] * m);
       const x1 = Math.min(1, vis[0] + vis[2] * (1 + m));
@@ -71,6 +77,44 @@
     },
     sourceSize: (r, w, h) => [Math.max(8, Math.round(r[2] * w)), Math.max(8, Math.round(r[3] * h))]
   };
+
+  // ------------------------------------------------------------------ Inhalt erkennen (Port von ContentDetector.kt)
+  /**
+   * Anime/Zeichentrick oder Film/Spiel? Die KI-Upscaler (Anime4K) helfen nur bei flächigen Bildern mit klaren
+   * Linien – bei Spielen, Filmen und natürlichen Texturen bringen sie nichts oder zeichnen weich.
+   * Kennzahlen aus einem kleinen Vorschaubild (128×72, Helligkeit): Anteil glatter Stellen und harter Kanten.
+   */
+  class ContentDetector {
+    constructor() { this.reset(); }
+    reset() { this.flat = 0; this.edge = 0; this.samples = 0; this.anime = false; }
+    static stats(luma, w, h) {
+      let flat = 0, edge = 0, n = 0;
+      for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
+        const i = y * w + x;
+        const g = Math.max(Math.abs(luma[i + 1] - luma[i]), Math.abs(luma[i + w] - luma[i]));
+        if (g <= 2) flat++;
+        if (g >= 24) edge++;
+        n++;
+      }
+      return n ? [flat / n, edge / n] : [0, 0];
+    }
+    /** Neue Probe; liefert die aktuelle Einschätzung (true = Anime/Zeichentrick). */
+    push(luma, w, h) {
+      const [f, e] = ContentDetector.stats(luma, w, h);
+      const a = this.samples === 0 ? 1 : 0.3;
+      this.flat = this.flat * (1 - a) + f * a;
+      this.edge = this.edge * (1 - a) + e * a;
+      this.samples++;
+      if (this.samples >= ContentDetector.MIN_SAMPLES) {
+        if (!this.anime && this.flat >= 0.72 && this.edge >= 0.02) this.anime = true;
+        else if (this.anime && (this.flat < 0.62 || this.edge < 0.01)) this.anime = false;
+      }
+      return this.anime;
+    }
+    get known() { return this.samples >= ContentDetector.MIN_SAMPLES; }
+  }
+  ContentDetector.MIN_SAMPLES = 3;
+  ContentDetector.SIZE = [128, 72];
 
   // ------------------------------------------------------------------ Automatik (Port von UpscaleCalibrator.kt)
   class Calibrator {
@@ -164,6 +208,9 @@ void main() {
       this.vsyncMs = 16.7; this.lastDraw = 0;
       this.roi = FULL.slice(); this.appliedRoi = FULL.slice();
       this.calibrator = new Calibrator(); this.autoChosen = 'EDGE'; this.autoDowngrade = 0; this.measureCounter = 0;
+      /** Inhalt für die Automatik: 'auto' (erkennen), 'film' (Film & Spiele) oder 'anime' (Anime & Zeichentrick) */
+      this.contentType = 'auto';
+      this.detector = new ContentDetector(); this.detectCount = 0;
       this.ai = null; this.aiFor = null; this.aiFailed = false;
       this.roiTex = null; this.roiFbo = null; this.roiW = 0; this.roiH = 0;
       this.aiOut = [{ tex: null, fbo: null, w: 0, h: 0 }, { tex: null, fbo: null, w: 0, h: 0 }];
@@ -252,7 +299,31 @@ void main() {
     setVideoSize(w, h) {
       if (w === this.videoW && h === this.videoH) return;
       this.videoW = w; this.videoH = h;
+      this.resetContent();
       this.markDiscontinuity();
+    }
+    /** Neues Video: Inhalt neu erkennen. */
+    resetContent() { this.detector.reset(); this.detectCount = 0; }
+    /** Darf die Automatik die KI (Anime4K) nehmen? Nur bei Anime/Zeichentrick. */
+    get contentAnime() { return this.contentType === 'anime' || (this.contentType === 'auto' && this.detector.anime); }
+    get contentLabel() {
+      if (this.contentType === 'anime') return 'Anime';
+      if (this.contentType === 'film') return 'Film/Spiel';
+      return this.detector.known ? (this.detector.anime ? 'erkannt: Anime' : 'erkannt: Film/Spiel') : 'Inhalt wird erkannt…';
+    }
+    /** Vorschaubild 128×72 aus dem Quellbild lesen und einordnen (am Anfang dicht, dann alle ~2 s). */
+    detectContent() {
+      const gl = this.gl;
+      const [tw, th] = ContentDetector.SIZE;
+      if (!this.thumbTex) { this.thumbTex = this.texture(tw, th, 1, false, true); this.thumbFbo = this.fbo(this.thumbTex); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.thumbFbo);
+      gl.viewport(0, 0, tw, th);
+      this.upscalePass(this.srcTex, tw, th, 0, 0);
+      const px = new Uint8Array(tw * th * 4);
+      gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const L = new Uint8Array(tw * th);
+      for (let i = 0; i < L.length; i++) L[i] = (77 * px[i * 4] + 150 * px[i * 4 + 1] + 29 * px[i * 4 + 2]) >> 8;
+      this.detector.push(L, tw, th);
     }
     markDiscontinuity() {
       this.discontinuity = true;
@@ -350,7 +421,9 @@ void main() {
       if (q !== this.activeQuality) this.buildMotion(q);
       // Zoom-Ausschnitt
       const base = this.baseSourceSize();
-      this.roi = this.zoomUpscale && this.upscaler !== 'OFF' ? ZoomRoi.update(this.roi, this.displayRect, base[0], base[1]) : FULL.slice();
+      const [vw, vh] = this.surface();
+      this.roi = this.zoomUpscale && this.upscaler !== 'OFF' && !ZoomRoi.sourceSuffices(this.displayRect, base[0], base[1], vw, vh)
+        ? ZoomRoi.update(this.roi, this.displayRect, base[0], base[1]) : FULL.slice();
       // Automatik
       if (this.upscalerAuto && this.upscaler !== 'OFF') {
         this.calibrator.reset(`${this.videoW}x${this.videoH}`);
@@ -358,7 +431,9 @@ void main() {
         const full = ZoomRoi.isFull(this.roi);
         const needs = full ? this.targetSizeFor(src[0], src[1], 0)[0] > src[0] : true;
         const rs = ZoomRoi.sourceSize(this.roi, src[0], src[1]);
-        this.autoChosen = needs ? this.calibrator.choose(this.upscaleBudgetMs(), this.floatTargets && !this.aiFailed, this.autoDowngrade, this.aiWorkMp(rs, this.targetSize(src[0], src[1])[0])) : 'EDGE';
+        // KI (Anime4K) nur bei Anime/Zeichentrick – sonst bringt sie nichts und zeichnet eher weich
+        const aiOk = this.floatTargets && !this.aiFailed && this.contentAnime;
+        this.autoChosen = needs ? this.calibrator.choose(this.upscaleBudgetMs(), aiOk, this.autoDowngrade, this.aiWorkMp(rs, this.targetSize(src[0], src[1])[0])) : 'EDGE';
       }
       this.ensureFrameTextures();
       if (this.flowFor !== this.activeQuality) this.allocateFlow();
@@ -506,6 +581,10 @@ void main() {
       this.copyVideoToSource();
       this.srcValid = true;
       this.srcTs = ts;
+      if (this.upscalerAuto && this.upscaler !== 'OFF' && this.contentType === 'auto') {
+        const n = this.detectCount++;
+        if (n < 12 ? n % 4 === 1 : n % 60 === 0) this.detectContent();
+      }
       this.processInto(slot);
       slot.ts = ts; slot.seq = ++this.seq; slot.valid = true; slot.linked = linked;
       slot.flowValid = slot.bwdValid = slot.cutValid = false;
@@ -601,7 +680,7 @@ void main() {
       const cost = done || !isAi ? this.calibrator.cost(mode, workMp) : null;
       const budget = this.upscaleBudgetMs();
       let info = '';
-      if (this.upscalerAuto && mode !== 'OFF') info += `Automatisch: ${UPSCALER_LABELS[mode] || mode} · `;
+      if (this.upscalerAuto && mode !== 'OFF') info += `Automatisch (${this.contentLabel}): ${UPSCALER_LABELS[mode] || mode} · `;
       if (mode === 'CUSTOM' && this.customShader) info += this.customShader.name + ' · ';
       if (!fullRoi) info += 'Zoom-Ausschnitt ';
       info += `${rs[0]}×${rs[1]} → ${this.frameW}×${this.frameH}`;
@@ -991,6 +1070,6 @@ void main() {
     }
   }
 
-  const api = { FluxRenderer, ZoomRoi, Calibrator, QUALITIES, UPSCALER_LABELS };
+  const api = { FluxRenderer, ZoomRoi, Calibrator, ContentDetector, QUALITIES, UPSCALER_LABELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(root, api);
 })(typeof self !== 'undefined' ? self : this);

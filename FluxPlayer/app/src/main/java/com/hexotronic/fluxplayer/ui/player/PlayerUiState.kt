@@ -73,6 +73,8 @@ class PlayerUiState {
     var controlsScrim by mutableIntStateOf(60)
     var upscalerEnabled by mutableStateOf(true)
     var upscalerAuto by mutableStateOf(true)
+    /** Inhalt für die Automatik: "auto", "film", "anime". */
+    var upscaleContent by mutableStateOf("auto")
     var zoomUpscale by mutableStateOf(true)
     var renderScale by mutableIntStateOf(100)
     var downscaleToDisplay by mutableStateOf(true)
@@ -155,6 +157,7 @@ interface PlayerActions {
     fun setUpscaleFactor(factor: Float)
     fun setUpscalerEnabled(enabled: Boolean)
     fun setUpscalerAuto(auto: Boolean)
+    fun setUpscaleContent(type: String)
     fun setZoomUpscale(enabled: Boolean)
     fun setRenderScale(percent: Int)
     fun setDownscaleToDisplay(enabled: Boolean)

@@ -76,12 +76,12 @@ enum class FrameGenFps(val label: String, val fps: Int) {
 /** Upscaler: wird einmal pro Videobild angewendet (nicht pro Display-Refresh). */
 enum class UpscalerMode(val label: String, val description: String, val asset: String? = null) {
     OFF("Aus", "Keine Hochskalierung – Bild wird nur von der GPU gefiltert"),
-    BICUBIC("Bikubisch", "Catmull-Rom, schnell und schärfer als bilinear"),
-    EDGE("Kantenadaptiv", "Glättet Treppen an Kanten (FSR-artig), sehr schnell"),
-    AI_S("KI S (Anime4K)", "Neuronales Netz, klein – läuft auf fast allen Handys flüssig", "upscalers/Anime4K_Upscale_CNN_x2_S.glsl"),
-    AI_M("KI M (Anime4K)", "Neuronales Netz, mittel – deutlich schärfere Linien und Details", "upscalers/Anime4K_Upscale_CNN_x2_M.glsl"),
-    AI_L("KI L (Anime4K)", "Neuronales Netz, groß – sehr gute Qualität, für starke GPUs", "upscalers/Anime4K_Upscale_CNN_x2_L.glsl"),
-    AI_VL("KI VL (Anime4K)", "Größtes Netz – beste gemessene Qualität, sehr GPU-intensiv (ideal für Zeitlupe, niedrige Auflösungen)", "upscalers/Anime4K_Upscale_CNN_x2_VL.glsl"),
+    BICUBIC("Bikubisch", "Catmull-Rom, schnell und schärfer als bilinear – gut für Filme, Spiele und feine Texturen"),
+    EDGE("Kantenadaptiv", "Bikubisch plus Treppenglättung beim Vergrößern, sehr schnell – Standard für Filme und Spiele"),
+    AI_S("KI S (Anime4K)", "Neuronales Netz für Anime/Zeichentrick, klein – läuft auf fast allen Geräten flüssig", "upscalers/Anime4K_Upscale_CNN_x2_S.glsl"),
+    AI_M("KI M (Anime4K)", "Für Anime/Zeichentrick, mittel – deutlich schärfere Linien (bei Filmen/Spielen kein Gewinn)", "upscalers/Anime4K_Upscale_CNN_x2_M.glsl"),
+    AI_L("KI L (Anime4K)", "Für Anime/Zeichentrick, groß – sehr gute Linien, für starke GPUs", "upscalers/Anime4K_Upscale_CNN_x2_L.glsl"),
+    AI_VL("KI VL (Anime4K)", "Für Anime/Zeichentrick, größtes Netz – beste Linien, sehr GPU-intensiv", "upscalers/Anime4K_Upscale_CNN_x2_VL.glsl"),
     AI_M_DENOISE("KI M + Entrauschen", "Wie KI M, entfernt zusätzlich Rauschen und Kompressionsartefakte (Streams, alte Videos)", "upscalers/Anime4K_Upscale_Denoise_CNN_x2_M.glsl"),
     CUSTOM("Eigener Upscaler", "Selbst geladene mpv-Shader-Datei (.glsl)");
 

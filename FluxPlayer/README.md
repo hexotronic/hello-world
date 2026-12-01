@@ -57,9 +57,12 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 **Upscaler** (einmal pro Videobild, nicht pro Display-Refresh)
 - Ein/Aus-Schalter („Upscale“ in der Player-Leiste: Tippen = an/aus, lang drücken = Einstellungen)
-- **Automatisch** (Standard): misst die Rechenzeit jedes Modells auf dem Gerät und nimmt das stärkste,
+- **Automatisch** (Standard): misst die Rechenzeit jedes Modells auf dem Gerät und nimmt das beste,
   das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL; mit Frame-Generierung ≤ 60 % eines
-  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter;
+  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter. **Inhalt** (2.1): die KI-Modelle
+  (Anime4K) nur bei Anime/Zeichentrick – bei Filmen, Spielen und natürlichen Texturen bringen sie gemessen nichts
+  oder zeichnen weich. „Automatisch erkennen“ (Standard) prüft alle ~2 s ein 128×72-Vorschaubild
+  (Anteil glatter Flächen ≥ 72 % und harte Linien ≥ 2 % = Anime), oder fest „Film & Spiele“ / „Anime & Zeichentrick“;
   oder **selbst bestimmen**: Modell und Faktor frei wählen
 - Modelle: *Bikubisch* (Catmull-Rom), *Kantenadaptiv* (glättet Treppen, FSR-artig) und
   **KI S / M / L / VL** sowie **KI M + Entrauschen** – neuronale Upscaler (Anime4K CNN x2 von bloc97, MIT-Lizenz, siehe
@@ -83,16 +86,24 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 - Faktor wählbar: Automatisch (bis Displayauflösung), 1,5×, 2×, 3×, 4× oder **eigener Faktor 1,1×–8×**
   (z. B. 1,7×; max. 2560 px Kantenlänge); Schärfe 0–100 % stufenlos;
   KI-Modelle rechnen je Durchgang 2×, ab 3× zweimal hintereinander
-- Kontrastadaptive Schärfung; Frame-Generierung arbeitet direkt auf den hochgerechneten Bildern
+- Schärfung (2.1): kontrastadaptive Unscharfmaske im Raster der Quelle – wirkt bei jeder Skalierung, auch 1:1
+  (vorher wirkte sie bei Videos in Bildschirmgröße gar nicht), an harten Kanten schwächer, ohne Säume;
+  Kantenadaptiv glättet nur noch beim echten Vergrößern (ab 1,25×), bei 1:1 bleibt das Bild unverändert scharf.
+  Frame-Generierung arbeitet direkt auf den hochgerechneten Bildern
   (Bewegungsschätzung auf unveränderter absoluter Auflösung, damit sie nicht teurer wird)
 - Gemessen (2× gegen Original, PSNR): harte Kanten Bikubisch 29,2 dB → KI M 37,0 dB;
-  feine Naturtexturen Bikubisch+Schärfe 54,1 dB, KI ~50 dB – KI ist ideal für Anime, Zeichentrick,
-  Text und klare Konturen, Bikubisch/Kantenadaptiv für feinkörnige Realfilm-Texturen
+  feine Naturtexturen Bikubisch 53,3 dB, KI ~50 dB – KI ist ideal für Anime, Zeichentrick,
+  Text und klare Konturen, Bikubisch/Kantenadaptiv für feinkörnige Realfilm-Texturen.
+  Spielszene mit Schrift/HUD (Schärfe = Kantenenergie gegen Original, 1,0 = Original):
+  Zoom 2× ohne Upscaler 27,3 dB / 0,60, bisher 27,3 dB / 0,66, **2.1: 28,8 dB / 0,79**; Zoom 4× 28,9 dB / 0,45 →
+  **29,7 dB / 0,59**; 1:1 mit Schärfe 30 %: 1,18 (bisher 0,86 – damals weicher als ohne Upscaler)
 
 **Zoom & Bild**
 - Pinch-Zoom 25 %–1000 % um den Fingerpunkt, Verschieben mit einem oder zwei Fingern
 - **Zoom-Ausschnitt hochrechnen** (Standard an): beim Hineinzoomen wird nur der sichtbare Teil
-  (+12 % Rand, damit Verschieben keine Neuberechnung braucht) bis 8× auf Bildschirmschärfe hochgerechnet –
+  (+12 % Rand, damit Verschieben keine Neuberechnung braucht) bis 8× auf Bildschirmschärfe hochgerechnet;
+  der Ausschnitt wird früh nachgeführt (höchstens 8 % zu groß), damit er nahezu 1:1 auf dem Bildschirm liegt,
+  und hat die Quelle schon genug Pixel (z. B. 4K-Video, Zoom 2×), wird das Original direkt 1:1 gezeigt –
   vorher wurde das ganze Bild hochgerechnet und der Ausschnitt nur bilinear vergrößert. Die KI bekommt nur
   den Ausschnitt (bei 4× Zoom ≈ 1/10 der Pixel), Frame-Generierung läuft weiter auf dem Ausschnitt.
   Gemessen (2× Zoom, Video in Bildschirmauflösung, PSNR gegen Original): Bikubisch +2,3 dB,
@@ -177,6 +188,8 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   im Senden-Dialog mit Encoder-fps, Ziel-/tatsächlicher Bitrate, Empfängern und Stau im Netz
 
 **FluxPlayer für Windows** (`desktop/`, Electron + WebGL2)
+- Videos und hochgerechnete Bilder bis 4K (3840 px; vorher wurde intern auf 1920 bzw. 2560 px begrenzt –
+  1440p-/4K-Aufnahmen verloren dadurch Details, besonders im Zoom)
 - Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),
   Upscaler (Bikubisch, Kantenadaptiv, Anime4K KI S–VL, Automatik, Zoom-Ausschnitt, Downscaler),
   Upscaler-Katalog und eigene mpv-Shader – **gleiche Shader wie Android** (exportiert von

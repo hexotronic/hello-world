@@ -430,6 +430,7 @@ class PlayerActivity : ComponentActivity(),
         ui.upscaleFactor = prefs.upscaleFactor
         ui.upscalerEnabled = prefs.upscalerEnabled
         ui.upscalerAuto = prefs.upscalerAuto
+        ui.upscaleContent = prefs.upscaleContent
         ui.zoomUpscale = prefs.zoomUpscale
         ui.renderScale = prefs.renderScale
         ui.downscaleToDisplay = prefs.downscaleToDisplay
@@ -454,6 +455,7 @@ class PlayerActivity : ComponentActivity(),
         r.slowMoBoost = ui.slowMoBoost
         r.upscaler = if (ui.upscalerEnabled) ui.upscaler else UpscalerMode.OFF
         r.upscalerAuto = ui.upscalerAuto
+        r.contentType = ui.upscaleContent
         r.zoomUpscale = ui.zoomUpscale
         r.downscaleToDisplay = ui.downscaleToDisplay
         applyRenderScale()
@@ -745,6 +747,7 @@ class PlayerActivity : ComponentActivity(),
                 applySpeed(if (prefs.keepSpeed) prefs.lastSpeed else prefs.defaultSpeed)
             }
             HeaderStore.headers = PlayerHolder.headersOf(mediaItem)
+            glView.renderer.resetContent() // neues Video: Anime oder Film neu erkennen
             ui.title = mediaItem?.mediaMetadata?.title?.toString() ?: ""
             ui.currentIndex = player.currentMediaItemIndex
             ui.abStart = null
@@ -1797,6 +1800,14 @@ class PlayerActivity : ComponentActivity(),
         ui.upscalerAuto = auto
         prefs.upscalerAuto = auto
         glView.renderer.upscalerAuto = auto
+        glView.requestRender()
+    }
+
+    override fun setUpscaleContent(type: String) {
+        ui.upscaleContent = type
+        prefs.upscaleContent = type
+        glView.renderer.contentType = type
+        glView.renderer.resetContent()
         glView.requestRender()
     }
 

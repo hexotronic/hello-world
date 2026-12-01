@@ -77,6 +77,7 @@ class PlayerOverlayTest {
         override fun setUpscaleFactor(factor: Float) {}
         override fun setUpscalerEnabled(enabled: Boolean) {}
         override fun setUpscalerAuto(auto: Boolean) {}
+        override fun setUpscaleContent(type: String) {}
         override fun setZoomUpscale(enabled: Boolean) {}
         override fun setRenderScale(percent: Int) {}
         override fun setDownscaleToDisplay(enabled: Boolean) {}

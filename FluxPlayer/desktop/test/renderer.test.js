@@ -121,6 +121,75 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
     assert.ok(up.snap && up.snap[0] > 0 && Math.abs(up.snap[2] - 16 / 9) < 0.05, 'Schnappschuss im Zoom: sichtbarer Bereich in 16:9');
     assert.deepEqual(up.down, [164, 92], 'Auf Anzeigegröße verkleinert (320×180 → drei 1,25er-Stufen, nicht kleiner als 160×90)');
 
+    // 2b) Schärfe gegen eine hochaufgelöste Vorlage (Spielszene): Zoom mit Upscaler schärfer als ohne, Schärfung 1:1,
+    //     Automatik erkennt Spiel vs. Anime (KI nur bei Anime)
+    const sharp = await page.evaluate(() => {
+      const GW = 1920, GH = 1080, VW = 480, VH = 270;
+      function game() {
+        const g = document.createElement('canvas'); g.width = GW; g.height = GH; const c = g.getContext('2d');
+        const grd = c.createLinearGradient(0, 0, GW, GH); grd.addColorStop(0, '#2a3b55'); grd.addColorStop(1, '#6b4a2f'); c.fillStyle = grd; c.fillRect(0, 0, GW, GH);
+        let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 5000; i++) { c.fillStyle = `hsl(${80 + rnd() * 60},${30 + rnd() * 40}%,${20 + rnd() * 50}%)`; const q = 1 + rnd() * 5; c.fillRect(rnd() * GW, GH * 0.55 + rnd() * GH * 0.45, q, q); }
+        for (let i = 0; i < 30; i++) { c.fillStyle = `hsl(${i * 37 % 360},35%,${30 + i % 4 * 12}%)`; c.fillRect(50 + i * 60, 150 + (i % 5) * 30, 45, 250 - (i % 3) * 40); }
+        c.fillStyle = '#fff'; [60, 40, 28, 20, 14].forEach((z, i) => { c.font = `bold ${z}px sans-serif`; c.fillText('Valorant 127/350 HP', 1000, 100 + i * 75); });
+        c.strokeStyle = '#ffd24d'; c.lineWidth = 2; for (let i = 1; i < 12; i++) { c.beginPath(); c.arc(1500, 800, i * 20, 0, 7); c.stroke(); }
+        return g;
+      }
+      function anime() {
+        const g = document.createElement('canvas'); g.width = VW; g.height = VH; const c = g.getContext('2d');
+        c.fillStyle = '#9fd3f0'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#7fb069'; c.fillRect(0, VH * 0.6, VW, VH * 0.4);
+        for (let i = 0; i < 8; i++) { c.beginPath(); c.ellipse(40 + i * 55, 80 + (i % 3) * 40, 22, 16, i * 0.3, 0, 7); c.fillStyle = `hsl(${i * 47 % 360},65%,60%)`; c.fill(); c.lineWidth = 2; c.strokeStyle = '#1a1a22'; c.stroke(); }
+        return g;
+      }
+      function scaled(src, sx, sy, sw, sh, W, H) {
+        let cur = document.createElement('canvas'); cur.width = sw; cur.height = sh; cur.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+        while (cur.width / 2 >= W) { const n = document.createElement('canvas'); n.width = cur.width / 2; n.height = cur.height / 2; const nc = n.getContext('2d'); nc.imageSmoothingQuality = 'high'; nc.drawImage(cur, 0, 0, n.width, n.height); cur = n; }
+        const o = document.createElement('canvas'); o.width = W; o.height = H; const oc = o.getContext('2d'); oc.imageSmoothingQuality = 'high'; oc.drawImage(cur, 0, 0, W, H); return o;
+      }
+      const G = game();
+      const video = scaled(G, 0, 0, GW, GH, VW, VH);
+      const canvas = document.getElementById('c'); canvas.width = VW; canvas.height = VH;
+      const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      function measure(up, sharpness, zoom) {
+        const truth = scaled(G, (GW - GW / zoom) / 2, (GH - GH / zoom) / 2, GW / zoom, GH / zoom, VW, VH).getContext('2d').getImageData(0, 0, VW, VH).data;
+        const r = new FluxRenderer(canvas, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: () => {} });
+        r.mode = 'OFF'; r.upscalerAuto = false; r.upscaler = up; r.sharpness = sharpness; r.setVideoSize(VW, VH);
+        const hz = zoom / 2; r.displayRect = [0.5 - hz, 0.5 - hz, 0.5 + hz, 0.5 + hz];
+        r.ingest(video, 0); r.render(0.1, false, 1);
+        const px = new Uint8Array(VW * VH * 4); r.gl.readPixels(0, 0, VW, VH, r.gl.RGBA, r.gl.UNSIGNED_BYTE, px);
+        let se = 0, n = 0, go = 0, gt = 0;
+        for (let y = 4; y < VH - 4; y++) for (let x = 4; x < VW - 4; x++) {
+          const i = (y * VW + x) * 4; const j = ((VH - 1 - y) * VW + x) * 4; // readPixels: unten zuerst
+          const a = lum(px, j), b = lum(truth, i);
+          se += (a - b) ** 2; n++;
+          go += Math.hypot(lum(px, j + 4) - a, lum(px, j - VW * 4) - a); gt += Math.hypot(lum(truth, i + 4) - b, lum(truth, i + VW * 4) - b);
+        }
+        return { psnr: se ? 10 * Math.log10(65025 * n / se) : 99, sharp: go / gt };
+      }
+      const out = {
+        z1off: measure('OFF', 0, 1), z1edge0: measure('EDGE', 0, 1), z1edge: measure('EDGE', 0.3, 1),
+        z2off: measure('OFF', 0, 2), z2edge: measure('EDGE', 0.3, 2)
+      };
+      // Automatik: Spielszene -> Film/Spiel (keine KI), Anime -> Anime
+      function auto(src) {
+        const r = new FluxRenderer(canvas, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: () => {} });
+        r.mode = 'OFF'; r.upscalerAuto = true; r.upscaler = 'EDGE'; r.setVideoSize(VW, VH);
+        for (let k = 0; k < 12; k++) { r.ingest(src, k / 30); r.render(k / 30 + 0.05, true, 1); }
+        return { anime: r.detector.anime, known: r.detector.known, ok: r.contentAnime, label: r.contentLabel, flat: r.detector.flat, edge: r.detector.edge };
+      }
+      out.autoGame = auto(video);
+      out.autoAnime = auto(anime());
+      return out;
+    });
+    console.log('Schärfe', sharp);
+    assert.ok(sharp.z1edge0.psnr > 60, 'Kantenadaptiv ohne Schärfung bei 1:1 verändert nichts (früher weicher)');
+    assert.ok(sharp.z1edge.sharp > 1.05, 'Schärfung wirkt auch bei 1:1');
+    assert.ok(sharp.z2edge.psnr > sharp.z2off.psnr + 0.8, `Zoom 2×: Upscaler (${sharp.z2edge.psnr.toFixed(2)} dB) besser als ohne (${sharp.z2off.psnr.toFixed(2)} dB)`);
+    assert.ok(sharp.z2edge.sharp > sharp.z2off.sharp * 1.15, 'Zoom 2×: deutlich schärfer als ohne Upscaler');
+    assert.equal(sharp.autoGame.known, true);
+    assert.equal(sharp.autoGame.anime, false, 'Spielszene ist kein Anime -> keine KI');
+    assert.equal(sharp.autoAnime.anime, true, 'Anime erkannt -> KI erlaubt');
+
     // 3) echtes Video über requestVideoFrameCallback
     const video = await page.evaluate(async () => {
       const canvas = document.getElementById('c');

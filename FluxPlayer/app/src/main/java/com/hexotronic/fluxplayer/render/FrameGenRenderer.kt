@@ -88,6 +88,31 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var upscaleFactor: Float = 0f
     /** Modell und Faktor automatisch wählen (mit Herunterschalten bei Rucklern). */
     @Volatile var upscalerAuto: Boolean = false
+    /** Inhalt für die Automatik: "auto" (erkennen), "film" (Film & Spiele), "anime" (Anime & Zeichentrick). */
+    @Volatile var contentType: String = "auto"
+    private val detector = ContentDetector()
+    private var detectCount = 0
+    @Volatile private var contentResetPending = false
+    private var thumbTex = 0
+    private var thumbFbo = 0
+    private val thumbBuf: ByteBuffer by lazy {
+        ByteBuffer.allocateDirect(ContentDetector.W * ContentDetector.H * 4).order(java.nio.ByteOrder.nativeOrder())
+    }
+
+    /** Neues Video: Inhalt neu erkennen. */
+    fun resetContent() {
+        contentResetPending = true
+    }
+
+    /** Darf die Automatik die KI (Anime4K) nehmen? Nur bei Anime/Zeichentrick. */
+    private val contentAnime: Boolean get() = contentType == "anime" || (contentType == "auto" && detector.anime)
+
+    val contentLabel: String
+        get() = when (contentType) {
+            "anime" -> "Anime"
+            "film" -> "Film/Spiel"
+            else -> if (detector.known) (if (detector.anime) "erkannt: Anime" else "erkannt: Film/Spiel") else "Inhalt wird erkannt…"
+        }
     /** Beim Zoomen nur den sichtbaren Ausschnitt hochrechnen. */
     @Volatile var zoomUpscale: Boolean = true
     /** Videos, die größer sind als ihre Anzeige, vorab verkleinern (spart Rechenleistung). */
@@ -271,7 +296,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         private set
 
     fun setVideoSize(width: Int, height: Int) {
-        if (width != videoWidth || height != videoHeight) resetAutoDowngrade = true
+        if (width != videoWidth || height != videoHeight) {
+            resetAutoDowngrade = true
+            contentResetPending = true
+        }
         videoWidth = width
         videoHeight = height
         renderRequester?.invoke()
@@ -408,6 +436,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         mirrorEgl = null // gehört zum alten Kontext; wird beim nächsten Bild neu angelegt
         mirrorFor = null
         srcTex = 0; srcFbo = 0; srcW = 0; srcH = 0; srcValid = false
+        thumbTex = 0; thumbFbo = 0
         ai = null; aiFor = null; aiFailed = false; floatTargets = null
         glGen++
         aiBuilding = null
@@ -512,7 +541,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun updateRoi() {
         val src = baseSourceSize()
-        roi = if (zoomUpscale && upscaler != UpscalerMode.OFF && progUpscale != 0) {
+        roi = if (zoomUpscale && upscaler != UpscalerMode.OFF && progUpscale != 0 &&
+            !ZoomRoi.sourceSuffices(displayRect, src[0], src[1], surfW, surfH)
+        ) {
             ZoomRoi.update(roi, displayRect, src[0], src[1])
         } else ZoomRoi.FULL
     }
@@ -533,7 +564,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             UpscalerMode.EDGE // keine Vergrößerung nötig – nur Schärfe
         } else {
             val target = targetSize(src[0], src[1])
-            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed, autoDowngrade, aiWorkMp(rs, target[0]))
+            // KI (Anime4K) nur bei Anime/Zeichentrick – sonst bringt sie nichts und zeichnet eher weich
+            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed && contentAnime, autoDowngrade, aiWorkMp(rs, target[0]))
         }
     }
 
@@ -843,6 +875,15 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         copyOesToSource()
         srcValid = true
         srcTs = ts
+        if (contentResetPending) {
+            contentResetPending = false
+            detector.reset()
+            detectCount = 0
+        }
+        if (upscalerAuto && upscaler != UpscalerMode.OFF && contentType == "auto" && progUpscale != 0) {
+            val n = detectCount++
+            if (if (n < 12) n % 4 == 1 else n % 60 == 0) detectContent()
+        }
         processInto(slot)
         slot.ts = ts
         slot.seq = ++seqCounter
@@ -872,6 +913,28 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             if (best == null || s.seq < best.seq) best = s
         }
         return best ?: slots.first { it !== prev }
+    }
+
+    /** Vorschaubild 128×72 aus dem Quellbild lesen und einordnen (am Anfang dicht, dann alle ~2 s). */
+    private fun detectContent() {
+        val w = ContentDetector.W
+        val h = ContentDetector.H
+        if (thumbTex == 0) {
+            thumbTex = GlUtil.createStorageTexture(w, h, 1, mipmapped = false, linear = true)
+            thumbFbo = GlUtil.createFramebuffer(thumbTex)
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, thumbFbo)
+        GLES20.glViewport(0, 0, w, h)
+        upscalePass(srcTex, w, h, 0, 0f)
+        thumbBuf.clear()
+        GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, thumbBuf)
+        val luma = IntArray(w * h) { i ->
+            val r = thumbBuf.get(i * 4).toInt() and 0xff
+            val g = thumbBuf.get(i * 4 + 1).toInt() and 0xff
+            val b = thumbBuf.get(i * 4 + 2).toInt() and 0xff
+            (77 * r + 150 * g + 29 * b) shr 8
+        }
+        detector.push(luma, w, h)
     }
 
     private fun copyOesToSource() {
@@ -960,7 +1023,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val budget = upscaleBudgetMs()
         val cost = if (done || !mode.isAi) calibrator.cost(mode, workMp) else null
         upscaleInfo = buildString {
-            if (upscalerAuto && mode != UpscalerMode.OFF) append("Automatisch: ${mode.label} · ")
+            if (upscalerAuto && mode != UpscalerMode.OFF) append("Automatisch ($contentLabel): ${mode.label} · ")
             if (mode == UpscalerMode.CUSTOM) customModelPath?.let {
                 append(com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(java.io.File(it).name)).append(" · ")
             }

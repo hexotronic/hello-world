@@ -451,8 +451,9 @@ internal object Shaders {
             // vuv: Position im ganzen Video; uv: Position im gespeicherten Ausschnitt (beim Zoomen nur der sichtbare Teil)
             vec2 vuv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
             vec2 uv = (vuv - uRoi.xy) / uRoi.zw;
-            vec2 gx = dFdx(uv);
-            vec2 gy = dFdy(uv);
+            // LOD -0,5: leichtes Verkleinern (bis ~1,4×) nimmt die volle Auflösung statt halb weichgemischter Mipmaps
+            vec2 gx = dFdx(uv) * 0.7071;
+            vec2 gy = dFdy(uv) * 0.7071;
             if (vuv.x < 0.0 || vuv.y < 0.0 || vuv.x > 1.0 || vuv.y > 1.0) {
                 fragColor = vec4(0.0, 0.0, 0.0, 1.0);
                 return;
@@ -534,8 +535,10 @@ internal object Shaders {
      * Upscaler (Bildschirmauflösung), auf Mobil-GPUs optimiert:
      *  - Catmull-Rom (bikubisch) über 9 bilineare Abtastungen statt 16 Einzeltexel
      *  - kantenadaptiv: Gradient aus den 4 nächsten Texeln, an echten Kanten 2 zusätzliche
-     *    Abtastungen entlang der Kante (glättet Treppen) + Anti-Ringing auf die 2x2-Spanne
-     *  - Schärfung (kontrastadaptiv): bikubisch minus bilinear als Hochpass, 1 zusätzliche Abtastung
+     *    Abtastungen entlang der Kante (glättet Treppen) + teilweises Anti-Ringing – nur beim Vergrößern
+     *    (ab 1,25×; bei 1:1 gibt es keine Treppen, Glätten würde nur weichzeichnen)
+     *  - Schärfung (kontrastadaptive Unscharfmaske im Raster der Quelle, 5 Abtastungen): wirkt bei jeder
+     *    Skalierung, auch 1:1; an harten Kanten schwächer, begrenzt auf die Nachbarschaft (keine Säume)
      * Keine Arrays, keine Schleifen -> kein Register-Spilling.
      */
     val UPSCALE_FS: String = es3(
@@ -563,6 +566,9 @@ internal object Shaders {
             ivec2 isz = textureSize(uSrc, 0);
             vec2 fsz = vec2(isz);
             vec2 inv = 1.0 / fsz;
+            // Vergrößerung (Ausgabepixel je Quelltexel): 1 = 1:1
+            vec2 magv = uRect.zw / (uSrcRect.zw * fsz);
+            float mag = min(magv.x, magv.y);
 
             // --- Catmull-Rom mit 9 bilinearen Abtastungen
             vec2 sp = uv * fsz;
@@ -583,7 +589,7 @@ internal object Shaders {
                 (tex(vec2(t0.x, t12.y)) * w0.x + tex(vec2(t12.x, t12.y)) * w12.x + tex(vec2(t3.x, t12.y)) * w3.x) * w12.y +
                 (tex(vec2(t0.x, t3.y)) * w0.x + tex(vec2(t12.x, t3.y)) * w12.x + tex(vec2(t3.x, t3.y)) * w3.x) * w3.y;
 
-            // --- die 4 nächsten Texel (Kanten, Anti-Ringing, Schärfung)
+            // --- die 4 nächsten Texel (Kanten, Anti-Ringing)
             ivec2 b = ivec2(tc1 - 0.5);
             ivec2 mx = isz - ivec2(1);
             vec3 c00 = texelFetch(uSrc, clamp(b, ivec2(0), mx), 0).rgb;
@@ -593,29 +599,41 @@ internal object Shaders {
             vec3 lo = min(min(c00, c10), min(c01, c11));
             vec3 hi = max(max(c00, c10), max(c01, c11));
 
-            if (uKernel == 1) {
+            // Kantenglättung nur beim echten Vergrößern (bei 1:1 gibt es keine Treppen – nur Unschärfe)
+            float magW = smoothstep(1.25, 2.0, mag);
+            if (uKernel == 1 && magW > 0.0) {
                 float l00 = lumaOf(c00);
                 float l10 = lumaOf(c10);
                 float l01 = lumaOf(c01);
                 float l11 = lumaOf(c11);
                 vec2 g = vec2((l10 - l00) + (l11 - l01), (l01 - l00) + (l11 - l10)) * 0.5;
                 float len = length(g);
-                float edge = smoothstep(0.05, 0.2, len);
+                float edge = smoothstep(0.05, 0.2, len) * magW;
                 if (edge > 0.0) {
                     vec2 d = vec2(-g.y, g.x) / len * 0.85 * inv;
                     vec3 along = 0.5 * (tex(uv + d) + tex(uv - d));
-                    res = mix(res, 0.5 * (res + along), edge);
-                    res = mix(res, clamp(res, lo, hi), edge);
+                    res = mix(res, 0.5 * (res + along), edge * 0.6);
+                    res = mix(res, clamp(res, lo, hi), edge * 0.5);
                 }
             }
 
             if (uSharp > 0.0) {
-                // Hochpass = bikubisch minus bilinear an derselben Stelle (1 Abtastung)
-                vec3 dd = hi - lo;
+                // Unscharfmaske im Raster der Quelle (wirkt auch 1:1): Bild minus Weichzeichnung der Nachbarn
+                vec3 n = tex(uv + vec2(0.0, inv.y));
+                vec3 s = tex(uv - vec2(0.0, inv.y));
+                vec3 e = tex(uv + vec2(inv.x, 0.0));
+                vec3 w = tex(uv - vec2(inv.x, 0.0));
+                vec3 blur = 0.25 * (n + s + e + w);
+                vec3 c = tex(uv);
+                vec3 nlo = min(min(min(n, s), min(e, w)), c);
+                vec3 nhi = max(max(max(n, s), max(e, w)), c);
+                vec3 dd = nhi - nlo;
                 float contrast = max(max(dd.r, dd.g), dd.b);
-                float amount = 1.5 * uSharp * (1.0 - smoothstep(0.2, 0.7, contrast));
-                float k = 0.1 * uSharp;
-                res = clamp(res + (res - tex(uv)) * amount, lo - k, hi + k);
+                // kontrastadaptiv: an harten Kanten weniger (keine Säume), in Flächen mit Rauschen etwas weniger
+                float amount = 2.0 * uSharp * (1.0 - 0.75 * smoothstep(0.25, 0.8, contrast)) * smoothstep(0.004, 0.03, contrast);
+                vec3 sharp = res + (c - blur) * amount;
+                float k = 0.06 * uSharp;
+                res = clamp(sharp, min(lo, nlo) - k, max(hi, nhi) + k);
             }
             fragColor = vec4(clamp(res, 0.0, 1.0), 1.0);
         }

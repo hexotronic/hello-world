@@ -38,6 +38,10 @@ class Prefs(context: Context) {
     var upscalerAuto: Boolean
         get() = sp.getBoolean("upscaler_auto", true)
         set(v) = putBool("upscaler_auto", v)
+    /** Inhalt für die Automatik: "auto" (erkennen), "film" (Film & Spiele), "anime" (Anime & Zeichentrick). */
+    var upscaleContent: String
+        get() = sp.getString("upscale_content", "auto").takeIf { it == "film" || it == "anime" } ?: "auto"
+        set(v) = sp.edit().putString("upscale_content", v).apply()
     /** Hochrechnen: Vielfaches der Videoauflösung (frei 1,1–8×), 0 = automatisch (Displayauflösung). */
     var upscaleFactor: Float
         get() = if (sp.contains("upscale_factor_v")) sp.getFloat("upscale_factor_v", 0f)

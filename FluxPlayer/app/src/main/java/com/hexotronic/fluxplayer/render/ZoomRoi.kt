@@ -15,6 +15,12 @@ object ZoomRoi {
 
     /** Rand rund um den sichtbaren Bereich (Anteil), damit kleine Verschiebungen keine Neuberechnung brauchen. */
     const val MARGIN = 0.12f
+    /**
+     * Wie viel größer als nötig der alte Ausschnitt sein darf, bevor neu berechnet wird. Klein halten: der Ausschnitt
+     * wird in fester Größe (Bildschirm × 1,25) gerechnet – ist er viel größer als der sichtbare Teil, wird das
+     * Ergebnis in der Anzeige wieder weich vergrößert (früher 1,3 -> bis 1,3× unscharf).
+     */
+    const val KEEP = 1.08f
 
     fun isFull(r: FloatArray): Boolean = r[0] <= 1e-4f && r[1] <= 1e-4f && r[2] >= 0.9999f && r[3] >= 0.9999f
 
@@ -30,6 +36,16 @@ object ZoomRoi {
         return floatArrayOf(u0, v0, u1 - u0, v1 - v0)
     }
 
+    /**
+     * Hat die Quelle schon (fast) so viele Pixel wie der Bildschirm für das gezoomte Bild? Dann wird das Original
+     * direkt 1:1 gezeigt – ein Ausschnitt würde nur minimal umgerechnet und dabei weicher (z. B. 4K-Video, Zoom 2×).
+     */
+    fun sourceSuffices(rect: FloatArray, srcW: Int, srcH: Int, viewW: Int, viewH: Int): Boolean {
+        val onW = (rect[2] - rect[0]) * viewW
+        val onH = (rect[3] - rect[1]) * viewH
+        return srcW >= onW * 0.95f && srcH >= onH * 0.95f
+    }
+
     fun contains(r: FloatArray, v: FloatArray): Boolean =
         v[0] >= r[0] - 1e-4f && v[1] >= r[1] - 1e-4f &&
             v[0] + v[2] <= r[0] + r[2] + 1e-4f && v[1] + v[3] <= r[1] + r[3] + 1e-4f
@@ -42,7 +58,7 @@ object ZoomRoi {
         val vis = visible(rect)
         if (vis[2] >= 0.8f && vis[3] >= 0.8f) return FULL
         if (!isFull(current) && contains(current, vis) &&
-            current[2] <= vis[2] * (1f + 2f * MARGIN) * 1.3f && current[3] <= vis[3] * (1f + 2f * MARGIN) * 1.3f
+            current[2] <= vis[2] * (1f + 2f * MARGIN) * KEEP && current[3] <= vis[3] * (1f + 2f * MARGIN) * KEEP
         ) {
             return current
         }

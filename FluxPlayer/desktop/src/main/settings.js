@@ -11,6 +11,7 @@ const DEFAULTS = {
   audioSync: true,
   upscalerEnabled: true,
   upscalerAuto: true,
+  upscaleContent: 'auto', // Automatik: 'auto' = Inhalt erkennen, 'film' = Film & Spiele, 'anime' = Anime & Zeichentrick
   upscaler: 'EDGE',
   upscaleFactor: 0,
   sharpness: 0.3,

@@ -93,6 +93,7 @@ function applySettings() {
     R.slowMoBoost = S.slowMoBoost;
     R.upscaler = S.upscalerEnabled ? S.upscaler : 'OFF';
     R.upscalerAuto = S.upscalerAuto;
+    R.contentType = ['film', 'anime'].includes(S.upscaleContent) ? S.upscaleContent : 'auto';
     R.upscaleFactor = S.upscaleFactor;
     R.sharpness = S.sharpness;
     R.zoomUpscale = S.zoomUpscale;
@@ -163,7 +164,7 @@ async function load(i, startPos) {
   $('#subs').innerHTML = '';
   zoom.s = 1; zoom.x = 0; zoom.y = 0;
   if (hls) { hls.destroy(); hls = null; }
-  if (R) R.markDiscontinuity();
+  if (R) { R.markDiscontinuity(); R.resetContent(); }
   let url = current.src;
   try {
     if (current.kind === 'file') url = await flux.files.url(current.src);
@@ -942,7 +943,13 @@ function upscalerHtml() {
   let h = sw('upscalerEnabled', 'Upscaler', S.upscalerEnabled ? 'An – Videos werden hochgerechnet und geschärft' : 'Aus – Bild wird nur von der GPU gefiltert');
   h += `<div class="sec">Steuerung</div><div class="chips">${chip(S.upscalerAuto, 'set', 'data-key="upscalerAuto" data-value="true"', 'Automatisch')}${chip(!S.upscalerAuto, 'set', 'data-key="upscalerAuto" data-value="false"', 'Selbst bestimmen')}</div>`;
   if (S.upscalerAuto) {
-    h += `<div class="desc">Misst die Rechenzeit jedes Modells auf deiner Grafikkarte und nimmt das stärkste, das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL).</div>`;
+    const ct = ['film', 'anime'].includes(S.upscaleContent) ? S.upscaleContent : 'auto';
+    h += `<div class="desc">Misst die Rechenzeit auf deiner Grafikkarte und nimmt das Beste, das ins Zeitbudget passt. Die KI-Modelle (Anime4K) nur bei Anime/Zeichentrick – bei Filmen und Spielen bringen sie nichts, dort schärft Kantenadaptiv.</div>`;
+    h += `<div class="sec">Inhalt</div><div class="chips">` +
+      chip(ct === 'auto', 'set', 'data-key="upscaleContent" data-value="auto"', 'Automatisch erkennen') +
+      chip(ct === 'film', 'set', 'data-key="upscaleContent" data-value="film"', 'Film & Spiele') +
+      chip(ct === 'anime', 'set', 'data-key="upscaleContent" data-value="anime"', 'Anime & Zeichentrick') + `</div>`;
+    if (ct === 'auto' && R && current) h += `<div class="desc">${esc(R.contentLabel)}</div>`;
   } else {
     h += `<div class="sec">Modell</div>`;
     for (const u of D.upscalers.filter((x) => x.id !== 'OFF' && x.id !== 'CUSTOM')) h += `<label class="opt"><input type="radio" name="upm" data-act="upscaler-model" data-value="${u.id}" ${S.upscaler === u.id ? 'checked' : ''}><div><div class="t">${esc(u.label)}</div><div class="desc">${esc(u.description)}</div></div></label>`;

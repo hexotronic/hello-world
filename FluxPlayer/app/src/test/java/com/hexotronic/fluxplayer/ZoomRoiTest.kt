@@ -60,6 +60,21 @@ class ZoomRoiTest {
     }
 
     @Test
+    fun hystereseKleinUndQuelleReicht() {
+        // leicht weiter hineingezoomt: alter Ausschnitt höchstens ~8 % zu groß, sonst neu (sonst weich vergrößert)
+        val rect = floatArrayOf(-0.5f, -0.5f, 1.5f, 1.5f) // 2x
+        val r = ZoomRoi.update(ZoomRoi.FULL, rect, 1920, 1080)
+        val bit = floatArrayOf(-0.53f, -0.53f, 1.53f, 1.53f) // 2,06x
+        assertSame(r, ZoomRoi.update(r, bit, 1920, 1080))
+        val more = floatArrayOf(-0.65f, -0.65f, 1.65f, 1.65f) // 2,3x
+        assertTrue(ZoomRoi.update(r, more, 1920, 1080) !== r)
+        // 4K-Video, 1080p-Bildschirm, Zoom 2x: Quelle hat genug Pixel -> kein Ausschnitt nötig
+        assertTrue(ZoomRoi.sourceSuffices(rect, 3840, 2160, 1920, 1080))
+        // 1080p-Video, Zoom 2x: Quelle zu klein -> Ausschnitt hochrechnen
+        assertTrue(!ZoomRoi.sourceSuffices(rect, 1920, 1080, 1920, 1080))
+    }
+
+    @Test
     fun roiClampsAtVideoEdges() {
         val r = ZoomRoi.update(ZoomRoi.FULL, floatArrayOf(0f, 0f, 4f, 4f), 1280, 720)
         assertEquals(0f, r[0], eps)

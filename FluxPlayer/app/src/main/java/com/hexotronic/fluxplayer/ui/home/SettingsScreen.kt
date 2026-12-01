@@ -517,8 +517,16 @@ private fun UpscalerPage(p: Prefs) {
             )
         }
         if (upOn) {
-            SwitchSetting("Automatisch wählen", if (upAuto) "Misst die Rechenzeit auf deinem Gerät und nimmt das stärkste Modell, das flüssig läuft" else "Aus – Modell und Faktor selbst bestimmen", upAuto) {
+            SwitchSetting("Automatisch wählen", if (upAuto) "Misst die Rechenzeit auf deinem Gerät und nimmt das beste Modell, das flüssig läuft – KI nur bei Anime/Zeichentrick" else "Aus – Modell und Faktor selbst bestimmen", upAuto) {
                 upAuto = it; p.upscalerAuto = it
+            }
+            if (upAuto) {
+                var content by remember { mutableStateOf(p.upscaleContent) }
+                Inset {
+                    Text("Inhalt")
+                    com.hexotronic.fluxplayer.ui.player.ContentChips(content) { content = it; p.upscaleContent = it }
+                    Hint("„Automatisch erkennen“ prüft alle paar Sekunden ein kleines Vorschaubild: flächige Bilder mit klaren Linien = Anime.")
+                }
             }
             if (!upAuto) {
                 ChoiceSetting("Modell", upscaler, UpscalerMode.entries.filter { it != UpscalerMode.OFF && it != UpscalerMode.CUSTOM }, { it.label }, { it.description }) { upscaler = it; p.upscaler = it }
