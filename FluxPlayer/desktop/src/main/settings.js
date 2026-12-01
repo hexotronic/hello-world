@@ -4,6 +4,7 @@ const path = require('path');
 
 const DEFAULTS = {
   frameGenMode: 'MOTION',
+  artifactMask: 1, // Zwischenbilder: an unsicheren Stellen 0 = überblenden, 1 = nächstes Originalbild, 2 = stark
   frameGenQuality: 'BALANCED',
   slowMoBoost: true,
   fpsCap: 0,

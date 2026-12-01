@@ -96,6 +96,7 @@ function applySettings() {
     R.slowMoBoost = S.slowMoBoost;
     R.upscaler = S.upscalerEnabled ? S.upscaler : 'OFF';
     R.upscalerAuto = S.upscalerAuto;
+    R.artifactMask = [0, 1, 2].includes(S.artifactMask) ? S.artifactMask : 1;
     R.contentType = ['film', 'anime'].includes(S.upscaleContent) ? S.upscaleContent : 'auto';
     R.aiForFilm = S.upscaleAiFilm !== false;
     R.upscaleFactor = S.upscaleFactor;
@@ -998,6 +999,9 @@ function framegenHtml() {
   h += `<label class="opt"><input type="radio" name="fgq" data-act="set" data-key="frameGenQuality" data-value="CUSTOM" ${S.frameGenQuality === 'CUSTOM' ? 'checked' : ''}><div><div class="t">Eigene Einstellung</div><div class="desc">Feinheit, Suchreichweite und Rückwärtsfluss selbst festlegen</div></div></label>`;
   if (S.frameGenQuality === 'CUSTOM') h += customQualityHtml();
   h += sw('slowMoBoost', 'Zeitlupen-Boost', 'In Zeitlupe automatisch stärkere Bewegungsschätzung (bis „Ultra“)');
+  const am = [0, 1, 2].includes(S.artifactMask) ? S.artifactMask : 1;
+  h += `<div class="sec">Artefakt-Schutz</div><div class="chips">` + [[0, 'Aus'], [1, 'Normal'], [2, 'Stark']].map(([v, l]) => chip(am === v, 'set', `data-key="artifactMask" data-value="${v}"`, l)).join('') +
+    `</div><div class="desc">An unsicheren Stellen (schnelle Bewegung, Verdeckungen) das nächste Originalbild statt einer Überblendung zeigen – keine Doppelkonturen/Schlieren, dort minimal weniger flüssig.</div>`;
   h += sw('audioSync', 'Ton angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit, damit Lippen synchron bleiben');
   h += `<div class="sec">Ziel-Bildrate</div>` + valueChips('fpsCap', [[0, 'Monitor'], [30, '30 fps'], [48, '48'], [60, '60'], [72, '72'], [90, '90'], [120, '120'], [144, '144'], [165, '165'], [240, '240']]);
   h += `<div class="desc">„Monitor“ = so viele Bilder, wie der Bildschirm zeigt. Eigene Werte z. B. 75 für 75-Hz-Monitore oder 96 für 24-fps-Filme.</div>`;

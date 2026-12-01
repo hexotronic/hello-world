@@ -432,6 +432,14 @@ private fun FrameGenPage(p: Prefs) {
         ChoiceSetting("Qualität der Bewegungsschätzung", quality, FrameGenQuality.entries, { it.label }, { it.description }) { quality = it; p.frameGenQuality = it }
         if (quality == FrameGenQuality.CUSTOM) Inset { CustomMotionEditor(motion) { motion = it; p.customMotion = it } }
         SwitchSetting("Zeitlupen-Boost", "In Zeitlupe automatisch stärkere Bewegungsschätzung (bis „Ultra“)", boost) { boost = it; p.slowMoBoost = it }
+        var mask by remember { mutableStateOf(p.artifactMask) }
+        Inset {
+            Text("Artefakt-Schutz")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((v, l) in listOf(0 to "Aus", 1 to "Normal", 2 to "Stark")) FilterChip(selected = mask == v, onClick = { mask = v; p.artifactMask = v }, label = { Text(l) })
+            }
+            Hint("An unsicheren Stellen (schnelle Bewegung, Verdeckungen) das nächste Originalbild statt einer Überblendung zeigen – keine Doppelkonturen/Schlieren, dort minimal weniger flüssig.")
+        }
     }
     Group("Ziel-Bildrate") {
         Inset {

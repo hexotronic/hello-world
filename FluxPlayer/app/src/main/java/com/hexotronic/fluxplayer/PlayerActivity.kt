@@ -428,6 +428,7 @@ class PlayerActivity : ComponentActivity(),
         ui.highRefresh = prefs.highRefreshRate
         ui.frameGenFps = prefs.frameGenFps
         ui.slowMoBoost = prefs.slowMoBoost
+        ui.artifactMask = prefs.artifactMask
         ui.upscaler = prefs.upscaler
         ui.sharpness = prefs.sharpness
         ui.upscaleFactor = prefs.upscaleFactor
@@ -457,6 +458,7 @@ class PlayerActivity : ComponentActivity(),
         r.statsEnabled = ui.showStats
         r.adjustments = ui.adjustments
         r.slowMoBoost = ui.slowMoBoost
+        r.artifactMask = ui.artifactMask
         r.upscaler = if (ui.upscalerEnabled) ui.upscaler else UpscalerMode.OFF
         r.upscalerAuto = ui.upscalerAuto
         r.contentType = ui.upscaleContent
@@ -1807,6 +1809,13 @@ class PlayerActivity : ComponentActivity(),
             if (ui.upscaler == UpscalerMode.CUSTOM) setUpscaler(UpscalerMode.EDGE)
         }
         refreshCustomUpscalers()
+    }
+
+    override fun setArtifactMask(level: Int) {
+        ui.artifactMask = level
+        prefs.artifactMask = level
+        glView.renderer.artifactMask = level
+        glView.requestRender()
     }
 
     override fun setUpscalerAuto(auto: Boolean) {

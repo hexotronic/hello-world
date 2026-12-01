@@ -19,6 +19,10 @@ class Prefs(context: Context) {
     var highRefreshRate: Boolean
         get() = sp.getBoolean("high_refresh", true)
         set(v) = putBool("high_refresh", v)
+    /** Artefakt-Schutz der Zwischenbilder: 0 = aus (überblenden), 1 = normal, 2 = stark. */
+    var artifactMask: Int
+        get() = sp.getInt("frame_artifact_mask", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("frame_artifact_mask", v.coerceIn(0, 2)).apply()
     var slowMoBoost: Boolean
         get() = sp.getBoolean("slowmo_boost", true)
         set(v) = putBool("slowmo_boost", v)

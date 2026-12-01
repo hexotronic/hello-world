@@ -216,6 +216,8 @@ void main() {
       this.contentType = 'auto';
       /** KI auch bei Filmen & Spielen (sonst nur bei Anime/Zeichentrick) */
       this.aiForFilm = true;
+      /** Artefakt-Schutz der Zwischenbilder (0 aus, 1 normal, 2 stark) */
+      this.artifactMask = 1;
       /** Geladenes Realfilm-Modell {name, text} für Filme & Spiele in der Automatik (null = Anime4K) */
       this.realModel = null; this.realFailed = null;
       this.detector = new ContentDetector(); this.detectCount = 0;
@@ -1009,6 +1011,7 @@ void main() {
       gl.uniform1i(this.u(p, 'uA'), 0); gl.uniform1i(this.u(p, 'uB'), 1);
       gl.uniform1i(this.u(p, 'uFlow'), 2); gl.uniform1i(this.u(p, 'uFlowB'), 3); gl.uniform1i(this.u(p, 'uCut'), 4);
       gl.uniform1i(this.u(p, 'uPro'), this.mode === 'MOTION_PRO' ? 1 : 0);
+      gl.uniform1i(this.u(p, 'uMask'), this.artifactMask);
       const b = sel.b;
       const cutOn = generated && b && b.cutValid;
       this.bind(4, cutOn ? b.cutTex : shown.tex);

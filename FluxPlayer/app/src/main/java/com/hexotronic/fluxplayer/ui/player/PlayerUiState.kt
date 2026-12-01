@@ -63,6 +63,7 @@ class PlayerUiState {
     var frameGenQuality by mutableStateOf(FrameGenQuality.BALANCED)
     var highRefresh by mutableStateOf(true)
     var slowMoBoost by mutableStateOf(true)
+    var artifactMask by mutableIntStateOf(1)
     var upscaler by mutableStateOf(UpscalerMode.EDGE)
     var sharpness by mutableFloatStateOf(0.3f)
     /** 0 = automatisch, sonst frei gewählter Faktor. */
@@ -158,6 +159,7 @@ interface PlayerActions {
     fun setUpscaleFactor(factor: Float)
     fun setUpscalerEnabled(enabled: Boolean)
     fun setUpscalerAuto(auto: Boolean)
+    fun setArtifactMask(level: Int)
     fun setUpscaleContent(type: String)
     fun setUpscaleAiFilm(on: Boolean)
     fun setZoomUpscale(enabled: Boolean)

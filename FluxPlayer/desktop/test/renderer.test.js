@@ -82,6 +82,31 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
     assert.ok(motion.motion > motion.blend + 3, `Bewegung (${motion.motion.toFixed(1)} dB) deutlich besser als Überblenden (${motion.blend.toFixed(1)} dB)`);
     assert.ok(motion.pro > motion.blend + 3);
 
+    // 1b) Artefakt-Schutz: schnelles Objekt (30 px/Bild) – ohne Schutz Doppelkonturen, mit Schutz kaum Mischpixel
+    const mask = await page.evaluate(() => {
+      const W = 320; const H = 180;
+      const src = document.createElement('canvas'); src.width = W; src.height = H;
+      const ctx = src.getContext('2d');
+      const scene = (t) => { ctx.fillStyle = '#203040'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#f0f0f0'; ctx.fillRect(40 + t * 30, 60, 50, 50); };
+      const canvas = document.getElementById('c'); canvas.width = W; canvas.height = H;
+      const out = {};
+      for (const mode of ['BLEND', 'MOTION']) for (const m of [0, 1]) {
+        const r = new FluxRenderer(canvas, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: () => {} });
+        r.upscaler = 'OFF'; r.mode = mode; r.quality = 'QUALITY'; r.contentFps = 24; r.artifactMask = m; r.setVideoSize(W, H);
+        [0, 1, 2].forEach((t, i) => { scene(t); r.ingest(src, i / 24); });
+        r.vsyncMs = 8;
+        r.render(1.5 / 24 + r.expectedInterval() * 1.05 + 0.012, true, 1);
+        const px = new Uint8Array(W * H * 4); r.gl.readPixels(0, 0, W, H, r.gl.RGBA, r.gl.UNSIGNED_BYTE, px);
+        let mixed = 0;
+        for (let i = 0; i < px.length; i += 4) { const g = px[i + 1]; if (g > 90 && g < 200) mixed++; } // weder Hintergrund (~48) noch Objekt (240)
+        out[mode + m] = mixed;
+      }
+      return out;
+    });
+    console.log('Artefakt-Schutz (Mischpixel)', mask);
+    assert.ok(mask.BLEND0 > 500 && mask.BLEND1 < mask.BLEND0 * 0.05, 'Überblenden mit Schutz ohne Doppelkontur');
+    assert.ok(mask.MOTION1 <= mask.MOTION0, 'Bewegung mit Schutz nicht schlechter');
+
     // 2) Upscaler: kantenadaptiv, KI S, Zoom-Ausschnitt, Downscaler
     const up = await page.evaluate(() => {
       const canvas = document.getElementById('c');

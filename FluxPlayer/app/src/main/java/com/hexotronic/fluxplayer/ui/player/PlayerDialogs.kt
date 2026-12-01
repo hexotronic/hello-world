@@ -871,6 +871,15 @@ private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
                 "(Bilder kommen seltener – mehr GPU-Zeit pro Bild)",
             ui.slowMoBoost
         ) { actions.setSlowMoBoost(it) }
+        SectionTitle("Artefakt-Schutz")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((v, l) in listOf(0 to "Aus", 1 to "Normal", 2 to "Stark")) FilterChip(selected = ui.artifactMask == v, onClick = { actions.setArtifactMask(v) }, label = { Text(l) })
+        }
+        Text(
+            "An unsicheren Stellen (schnelle Bewegung, Verdeckungen) das nächste Originalbild statt einer Überblendung zeigen – keine Doppelkonturen/Schlieren, dort minimal weniger flüssig.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         SectionTitle("Ziel-Bildrate (Ausgabe)")
         ValueChips(

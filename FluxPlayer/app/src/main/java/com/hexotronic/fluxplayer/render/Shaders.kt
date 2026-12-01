@@ -416,6 +416,8 @@ internal object Shaders {
         uniform sampler2D uCut;
         uniform int uDual;
         uniform int uPro;
+        // Artefakt-Schutz an unsicheren Stellen: 0 = überblenden (alt), 1 = nächstes Originalbild, 2 = stark (früher)
+        uniform int uMask;
         uniform int uCutOn;
         uniform vec4 uRoi;
         uniform vec4 uRect;
@@ -469,7 +471,15 @@ internal object Shaders {
             } else if (uMode == 0) {
                 c = textureGrad(uA, uv, gx, gy).rgb;
             } else if (uMode == 1) {
-                c = mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT);
+                vec3 a0 = textureGrad(uA, uv, gx, gy).rgb;
+                vec3 b0 = textureGrad(uB, uv, gx, gy).rgb;
+                c = mix(a0, b0, uT);
+                if (uMask > 0) {
+                    // Überblenden mit Schutz: wo sich die Bilder stark unterscheiden (bewegte Kanten), keine Doppelkontur
+                    vec3 d0 = abs(a0 - b0);
+                    float w0 = uMask == 2 ? smoothstep(0.05, 0.18, max(max(d0.r, d0.g), d0.b)) : smoothstep(0.10, 0.30, max(max(d0.r, d0.g), d0.b));
+                    c = mix(c, uT < 0.5 ? a0 : b0, w0);
+                }
             } else if (uDual == 1) {
                 // Bidirektional: jede Seite löst ihre Warping-Gleichung per Fixpunkt-Iteration
                 // (A-Seite mit G auf dem A-Raster, B-Seite mit F auf dem B-Raster).
@@ -495,10 +505,11 @@ internal object Shaders {
                 vec3 warped = (ca * wA + cb * wB) / (wA + wB);
                 vec3 d = abs(ca - cb);
                 float diff = max(max(d.r, d.g), d.b) * relA * relB;
-                float w = smoothstep(0.15, 0.45, diff);
+                float w = uMask == 2 ? smoothstep(0.08, 0.30, diff) : smoothstep(0.15, 0.45, diff);
                 c = warped;
                 if (w > 0.0) {
-                    vec3 plain = mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT);
+                    vec3 plain = uMask == 0 ? mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT)
+                        : (uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb); // keine Doppelkonturen
                     c = mix(warped, plain, w);
                 }
             } else {
@@ -513,10 +524,11 @@ internal object Shaders {
                 vec3 warped = mix(ca, cb, uT);
                 vec3 d = abs(ca - cb);
                 float diff = max(max(d.r, d.g), d.b);
-                float w = smoothstep(0.12, 0.40, diff);
+                float w = uMask == 2 ? smoothstep(0.07, 0.26, diff) : smoothstep(0.12, 0.40, diff);
                 c = warped;
                 if (w > 0.0) {
-                    vec3 plain = mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT);
+                    vec3 plain = uMask == 0 ? mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT)
+                        : (uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb); // keine Doppelkonturen
                     c = mix(warped, plain, w);
                 }
             }

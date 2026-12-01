@@ -53,6 +53,11 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 - **Zeitlupen-Boost**: in Zeitlupe automatisch stärker rechnen (≤ 0,6× mind. „Qualität“, ≤ 0,3× „Ultra“);
   tempoabhängiges Timing, damit auch bei 0,05× (Bilder 0,8 s auseinander) flüssig interpoliert wird;
   die Berechnung wird auf mehrere Display-Refreshes verteilt, damit sie nicht ruckelt
+- **Artefakt-Schutz** (2.5, Aus / Normal / Stark, Standard Normal): an unsicheren Stellen (schnelle Bewegung,
+  Verdeckungen) zeigt das Zwischenbild das nächste Originalbild statt einer Überblendung – keine Doppelkonturen und
+  Schlieren, dort minimal weniger flüssig; wirkt auch im Modus *Überblenden* (bewegte Kanten ohne Geisterbild).
+  Gemessen (schnelles Objekt, 30 px/Bild): Mischpixel Überblenden 25 % → 0 %, Bewegung 18 % → 3 % (Stark 0,7 %);
+  der rechnerische Abstand zur echten Mitte (PSNR) sinkt dabei um 1–2 dB
 - Statistik-Overlay (Quell-fps, Ausgabe-fps, Anteil generierter Bilder)
 
 **Upscaler** (einmal pro Videobild, nicht pro Display-Refresh)

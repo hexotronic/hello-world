@@ -88,6 +88,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var upscaleFactor: Float = 0f
     /** Modell und Faktor automatisch wählen (mit Herunterschalten bei Rucklern). */
     @Volatile var upscalerAuto: Boolean = false
+    /** Artefakt-Schutz: 0 = an unsicheren Stellen überblenden, 1 = nächstes Originalbild, 2 = stark. */
+    @Volatile var artifactMask: Int = 1
     /** Inhalt für die Automatik: "auto" (erkennen), "film" (Film & Spiele), "anime" (Anime & Zeichentrick). */
     @Volatile var contentType: String = "auto"
     /** KI auch bei Filmen & Spielen (sonst nur bei Anime/Zeichentrick). */
@@ -1611,6 +1613,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GLES20.glUniform1i(uniform(progDisplay, "uFlowB"), 3)
         GLES20.glUniform1i(uniform(progDisplay, "uCut"), 4)
         GLES20.glUniform1i(uniform(progDisplay, "uPro"), if (mode == FrameGenMode.MOTION_PRO) 1 else 0)
+        GLES20.glUniform1i(uniform(progDisplay, "uMask"), artifactMask)
         val b = sel.b
         val cutOn = generated && b != null && b.cutValid && b.cutTex != 0
         bindTexture(4, if (cutOn) b!!.cutTex else shown.tex)
