@@ -78,6 +78,7 @@ class PlayerOverlayTest {
         override fun setUpscalerEnabled(enabled: Boolean) {}
         override fun setUpscalerAuto(auto: Boolean) {}
         override fun setUpscaleContent(type: String) {}
+        override fun setUpscaleAiFilm(on: Boolean) {}
         override fun setZoomUpscale(enabled: Boolean) {}
         override fun setRenderScale(percent: Int) {}
         override fun setDownscaleToDisplay(enabled: Boolean) {}

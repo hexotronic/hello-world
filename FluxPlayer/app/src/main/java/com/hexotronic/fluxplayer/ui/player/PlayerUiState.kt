@@ -75,6 +75,7 @@ class PlayerUiState {
     var upscalerAuto by mutableStateOf(true)
     /** Inhalt für die Automatik: "auto", "film", "anime". */
     var upscaleContent by mutableStateOf("auto")
+    var upscaleAiFilm by mutableStateOf(true)
     var zoomUpscale by mutableStateOf(true)
     var renderScale by mutableIntStateOf(100)
     var downscaleToDisplay by mutableStateOf(true)
@@ -158,6 +159,7 @@ interface PlayerActions {
     fun setUpscalerEnabled(enabled: Boolean)
     fun setUpscalerAuto(auto: Boolean)
     fun setUpscaleContent(type: String)
+    fun setUpscaleAiFilm(on: Boolean)
     fun setZoomUpscale(enabled: Boolean)
     fun setRenderScale(percent: Int)
     fun setDownscaleToDisplay(enabled: Boolean)

@@ -431,6 +431,7 @@ class PlayerActivity : ComponentActivity(),
         ui.upscalerEnabled = prefs.upscalerEnabled
         ui.upscalerAuto = prefs.upscalerAuto
         ui.upscaleContent = prefs.upscaleContent
+        ui.upscaleAiFilm = prefs.upscaleAiFilm
         ui.zoomUpscale = prefs.zoomUpscale
         ui.renderScale = prefs.renderScale
         ui.downscaleToDisplay = prefs.downscaleToDisplay
@@ -456,6 +457,7 @@ class PlayerActivity : ComponentActivity(),
         r.upscaler = if (ui.upscalerEnabled) ui.upscaler else UpscalerMode.OFF
         r.upscalerAuto = ui.upscalerAuto
         r.contentType = ui.upscaleContent
+        r.aiForFilm = ui.upscaleAiFilm
         r.zoomUpscale = ui.zoomUpscale
         r.downscaleToDisplay = ui.downscaleToDisplay
         applyRenderScale()
@@ -1800,6 +1802,14 @@ class PlayerActivity : ComponentActivity(),
         ui.upscalerAuto = auto
         prefs.upscalerAuto = auto
         glView.renderer.upscalerAuto = auto
+        glView.requestRender()
+    }
+
+    override fun setUpscaleAiFilm(on: Boolean) {
+        ui.upscaleAiFilm = on
+        prefs.upscaleAiFilm = on
+        glView.renderer.aiForFilm = on
+        glView.renderer.resetContent()
         glView.requestRender()
     }
 

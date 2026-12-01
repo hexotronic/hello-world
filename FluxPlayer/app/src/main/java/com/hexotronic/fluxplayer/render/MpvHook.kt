@@ -486,10 +486,10 @@ class HookUpscaler(private val shader: HookShader, private val drawQuad: () -> U
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
                 GLES20.glUniform1i(bindLocs[i][j * 3], j)
                 val sz = sizes[name]
-                if (sz != null && bindLocs[i][j * 3 + 1] >= 0) {
-                    GLES20.glUniform2f(bindLocs[i][j * 3 + 1], sz[0].toFloat(), sz[1].toFloat())
-                    GLES20.glUniform2f(bindLocs[i][j * 3 + 2], 1f / sz[0], 1f / sz[1])
-                }
+                // jeden Wert einzeln setzen: Faltungen nutzen meist nur _pt (Nachbarabstand), nicht _size –
+                // früher hing _pt an _size, blieb dann 0 und jedes Netz sah nur den eigenen Pixel
+                if (sz != null && bindLocs[i][j * 3 + 1] >= 0) GLES20.glUniform2f(bindLocs[i][j * 3 + 1], sz[0].toFloat(), sz[1].toFloat())
+                if (sz != null && bindLocs[i][j * 3 + 2] >= 0) GLES20.glUniform2f(bindLocs[i][j * 3 + 2], 1f / sz[0], 1f / sz[1])
             }
             drawQuad()
             if (tgt != null) {

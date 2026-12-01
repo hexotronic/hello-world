@@ -449,14 +449,26 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
         if (ui.upscalerAuto) {
             Text(
                 "Der Player misst auf deinem Gerät, wie lange jedes Modell pro Bild braucht, und nimmt das Beste, das ins " +
-                    "Zeitbudget passt. Die KI-Modelle (Anime4K) nur bei Anime/Zeichentrick – bei Filmen und Spielen bringen " +
-                    "sie nichts, dort schärft Kantenadaptiv. Ruckelt es, schaltet er selbst herunter.",
+                    "Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL). Ruckelt es, schaltet er selbst herunter.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
             )
-            SectionTitle("Inhalt")
-            ContentChips(ui.upscaleContent, ui.upscalerEnabled) { actions.setUpscaleContent(it) }
+            Row(Modifier.fillMaxWidth().clickable { actions.setUpscaleAiFilm(!ui.upscaleAiFilm) }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("KI auch bei Filmen & Spielen")
+                    Text(
+                        if (ui.upscaleAiFilm) "Deutlich schärfer; feine Naturtexturen (Kies, Laub) können leicht gemalt wirken"
+                        else "KI nur bei Anime/Zeichentrick, sonst Kantenadaptiv (natürlicher, etwas weicher)",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = ui.upscaleAiFilm, onCheckedChange = { actions.setUpscaleAiFilm(it) }, enabled = ui.upscalerEnabled)
+            }
+            if (!ui.upscaleAiFilm) {
+                SectionTitle("Inhalt")
+                ContentChips(ui.upscaleContent, ui.upscalerEnabled) { actions.setUpscaleContent(it) }
+            }
             OutlinedButton(onClick = { actions.openDialog(PlayerDialog.UPSCALER_CATALOG) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text("Weitere Upscaler herunterladen…")
             }

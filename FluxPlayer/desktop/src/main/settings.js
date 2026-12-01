@@ -11,6 +11,7 @@ const DEFAULTS = {
   audioSync: true,
   upscalerEnabled: true,
   upscalerAuto: true,
+  upscaleAiFilm: true, // Automatik: KI auch bei Filmen & Spielen (sonst nur Anime)
   upscaleContent: 'auto', // Automatik: 'auto' = Inhalt erkennen, 'film' = Film & Spiele, 'anime' = Anime & Zeichentrick
   upscaler: 'EDGE',
   upscaleFactor: 0,

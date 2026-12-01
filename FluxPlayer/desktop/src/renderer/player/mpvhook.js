@@ -323,10 +323,10 @@
           gl.bindTexture(gl.TEXTURE_2D, tex);
           gl.uniform1i(pr.binds[j].tex, j);
           const sz = sizes[name];
-          if (sz && pr.binds[j].size) {
-            gl.uniform2f(pr.binds[j].size, sz[0], sz[1]);
-            gl.uniform2f(pr.binds[j].pt, 1 / sz[0], 1 / sz[1]);
-          }
+          // jeden Wert einzeln setzen: Faltungen nutzen meist nur _pt (Nachbarabstand), nicht _size –
+          // früher hing _pt an _size, blieb dann 0 und jedes Netz sah nur den eigenen Pixel
+          if (sz && pr.binds[j].size) gl.uniform2f(pr.binds[j].size, sz[0], sz[1]);
+          if (sz && pr.binds[j].pt) gl.uniform2f(pr.binds[j].pt, 1 / sz[0], 1 / sz[1]);
         });
         this.g.drawQuad();
         if (tgt) {

@@ -59,10 +59,10 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 - Ein/Aus-Schalter („Upscale“ in der Player-Leiste: Tippen = an/aus, lang drücken = Einstellungen)
 - **Automatisch** (Standard): misst die Rechenzeit jedes Modells auf dem Gerät und nimmt das beste,
   das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL; mit Frame-Generierung ≤ 60 % eines
-  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter. **Inhalt** (2.1): die KI-Modelle
-  (Anime4K) nur bei Anime/Zeichentrick – bei Filmen, Spielen und natürlichen Texturen bringen sie gemessen nichts
-  oder zeichnen weich. „Automatisch erkennen“ (Standard) prüft alle ~2 s ein 128×72-Vorschaubild
-  (Anteil glatter Flächen ≥ 72 % und harte Linien ≥ 2 % = Anime), oder fest „Film & Spiele“ / „Anime & Zeichentrick“;
+  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter. **KI auch bei Filmen & Spielen**
+  (Standard an): schärfer, feine Naturtexturen (Kies, Laub) können leicht gemalt wirken; aus = KI nur bei
+  Anime/Zeichentrick (**Inhalt**: „Automatisch erkennen“ prüft alle ~2 s ein 128×72-Vorschaubild – Anteil glatter
+  Flächen ≥ 72 % und harte Linien ≥ 2 % = Anime –, oder fest „Film & Spiele“ / „Anime & Zeichentrick“);
   oder **selbst bestimmen**: Modell und Faktor frei wählen
 - Modelle: *Bikubisch* (Catmull-Rom), *Kantenadaptiv* (glättet Treppen, FSR-artig) und
   **KI S / M / L / VL** sowie **KI M + Entrauschen** – neuronale Upscaler (Anime4K CNN x2 von bloc97, MIT-Lizenz, siehe
@@ -94,9 +94,16 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 - Gemessen (2× gegen Original, PSNR): harte Kanten Bikubisch 29,2 dB → KI M 37,0 dB;
   feine Naturtexturen Bikubisch 53,3 dB, KI ~50 dB – KI ist ideal für Anime, Zeichentrick,
   Text und klare Konturen, Bikubisch/Kantenadaptiv für feinkörnige Realfilm-Texturen.
-  Spielszene mit Schrift/HUD (Schärfe = Kantenenergie gegen Original, 1,0 = Original):
-  Zoom 2× ohne Upscaler 27,3 dB / 0,60, bisher 27,3 dB / 0,66, **2.1: 28,8 dB / 0,79**; Zoom 4× 28,9 dB / 0,45 →
-  **29,7 dB / 0,59**; 1:1 mit Schärfe 30 %: 1,18 (bisher 0,86 – damals weicher als ohne Upscaler)
+  **2.2 – KI-Netze sehen wieder ihre Nachbarpixel:** der Nachbarabstand (`_pt`) wurde nur gesetzt, wenn ein Shader
+  auch die Größe (`_size`) nutzte – bei fast allen Faltungsschichten blieb er 0, jedes Netz (Anime4K, FSRCNNX …) sah
+  nur den eigenen Pixel und lieferte praktisch das unbearbeitete Bild (Android und Windows; das Messwerkzeug unter
+  `tools/shadertest` setzte beide Werte und war deshalb nicht betroffen).
+  Spielszene mit Schrift/HUD (PSNR / Schärfe = Kantenenergie gegen Original, 1,0 = Original), Zoom 2×:
+  ohne Upscaler 27,3 dB / 0,60 · 2.0 27,3 dB / 0,66 · 2.1 Kantenadaptiv 28,8 dB / 0,79 · **2.2 KI M 30,7 dB / 0,95** ·
+  FSRCNNX 8 (Katalog) 30,9 dB / 1,03; 2× hochgerechnet: Kantenadaptiv 25,9 dB → KI M 26,6 dB; Anime 2×: 30,1 dB →
+  **36,5 dB**. Echtes Foto (Landschaft, sehr feine Heide/Kies-Texturen) Zoom 2×: ohne 20,2 dB / 0,28 · 2.1 20,6 dB /
+  0,40 · KI M 20,8 dB / 0,46 · RAVU-Lite AR 20,8 dB / 0,46 (wirkt am natürlichsten). 1:1 mit Schärfe 30 %: 1,18
+  (2.0: 0,86 – damals weicher als ohne Upscaler)
 
 **Zoom & Bild**
 - Pinch-Zoom 25 %–1000 % um den Fingerpunkt, Verschieben mit einem oder zwei Fingern

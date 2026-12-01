@@ -210,6 +210,8 @@ void main() {
       this.calibrator = new Calibrator(); this.autoChosen = 'EDGE'; this.autoDowngrade = 0; this.measureCounter = 0;
       /** Inhalt für die Automatik: 'auto' (erkennen), 'film' (Film & Spiele) oder 'anime' (Anime & Zeichentrick) */
       this.contentType = 'auto';
+      /** KI auch bei Filmen & Spielen (sonst nur bei Anime/Zeichentrick) */
+      this.aiForFilm = true;
       this.detector = new ContentDetector(); this.detectCount = 0;
       this.ai = null; this.aiFor = null; this.aiFailed = false;
       this.roiTex = null; this.roiFbo = null; this.roiW = 0; this.roiH = 0;
@@ -304,8 +306,10 @@ void main() {
     }
     /** Neues Video: Inhalt neu erkennen. */
     resetContent() { this.detector.reset(); this.detectCount = 0; }
-    /** Darf die Automatik die KI (Anime4K) nehmen? Nur bei Anime/Zeichentrick. */
+    /** Anime/Zeichentrick (gewählt oder erkannt)? */
     get contentAnime() { return this.contentType === 'anime' || (this.contentType === 'auto' && this.detector.anime); }
+    /** Darf die Automatik die KI nehmen? Bei Anime immer, bei Filmen/Spielen nur mit „KI auch bei Filmen & Spielen“. */
+    get aiAllowed() { return this.contentAnime || this.aiForFilm; }
     get contentLabel() {
       if (this.contentType === 'anime') return 'Anime';
       if (this.contentType === 'film') return 'Film/Spiel';
@@ -431,8 +435,8 @@ void main() {
         const full = ZoomRoi.isFull(this.roi);
         const needs = full ? this.targetSizeFor(src[0], src[1], 0)[0] > src[0] : true;
         const rs = ZoomRoi.sourceSize(this.roi, src[0], src[1]);
-        // KI (Anime4K) nur bei Anime/Zeichentrick – sonst bringt sie nichts und zeichnet eher weich
-        const aiOk = this.floatTargets && !this.aiFailed && this.contentAnime;
+        // KI bei Anime immer; bei Filmen/Spielen nur, wenn erlaubt (schärfer, feine Naturtexturen wirken leicht gemalt)
+        const aiOk = this.floatTargets && !this.aiFailed && this.aiAllowed;
         this.autoChosen = needs ? this.calibrator.choose(this.upscaleBudgetMs(), aiOk, this.autoDowngrade, this.aiWorkMp(rs, this.targetSize(src[0], src[1])[0])) : 'EDGE';
       }
       this.ensureFrameTextures();
@@ -581,7 +585,7 @@ void main() {
       this.copyVideoToSource();
       this.srcValid = true;
       this.srcTs = ts;
-      if (this.upscalerAuto && this.upscaler !== 'OFF' && this.contentType === 'auto') {
+      if (this.upscalerAuto && this.upscaler !== 'OFF' && this.contentType === 'auto' && !this.aiForFilm) {
         const n = this.detectCount++;
         if (n < 12 ? n % 4 === 1 : n % 60 === 0) this.detectContent();
       }
@@ -680,7 +684,7 @@ void main() {
       const cost = done || !isAi ? this.calibrator.cost(mode, workMp) : null;
       const budget = this.upscaleBudgetMs();
       let info = '';
-      if (this.upscalerAuto && mode !== 'OFF') info += `Automatisch (${this.contentLabel}): ${UPSCALER_LABELS[mode] || mode} · `;
+      if (this.upscalerAuto && mode !== 'OFF') info += `Automatisch${this.aiForFilm && this.contentType === 'auto' ? '' : ' (' + this.contentLabel + ')'}: ${UPSCALER_LABELS[mode] || mode} · `;
       if (mode === 'CUSTOM' && this.customShader) info += this.customShader.name + ' · ';
       if (!fullRoi) info += 'Zoom-Ausschnitt ';
       info += `${rs[0]}×${rs[1]} → ${this.frameW}×${this.frameH}`;

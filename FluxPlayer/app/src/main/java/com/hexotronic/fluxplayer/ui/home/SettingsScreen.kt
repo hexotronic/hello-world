@@ -521,11 +521,20 @@ private fun UpscalerPage(p: Prefs) {
                 upAuto = it; p.upscalerAuto = it
             }
             if (upAuto) {
-                var content by remember { mutableStateOf(p.upscaleContent) }
-                Inset {
-                    Text("Inhalt")
-                    com.hexotronic.fluxplayer.ui.player.ContentChips(content) { content = it; p.upscaleContent = it }
-                    Hint("„Automatisch erkennen“ prüft alle paar Sekunden ein kleines Vorschaubild: flächige Bilder mit klaren Linien = Anime.")
+                var aiFilm by remember { mutableStateOf(p.upscaleAiFilm) }
+                SwitchSetting(
+                    "KI auch bei Filmen & Spielen",
+                    if (aiFilm) "Deutlich schärfer; feine Naturtexturen (Kies, Laub) können leicht gemalt wirken"
+                    else "KI nur bei Anime/Zeichentrick, sonst Kantenadaptiv (natürlicher, etwas weicher)",
+                    aiFilm
+                ) { aiFilm = it; p.upscaleAiFilm = it }
+                if (!aiFilm) {
+                    var content by remember { mutableStateOf(p.upscaleContent) }
+                    Inset {
+                        Text("Inhalt")
+                        com.hexotronic.fluxplayer.ui.player.ContentChips(content) { content = it; p.upscaleContent = it }
+                        Hint("„Automatisch erkennen“ prüft alle paar Sekunden ein kleines Vorschaubild: flächige Bilder mit klaren Linien = Anime.")
+                    }
                 }
             }
             if (!upAuto) {

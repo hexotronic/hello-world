@@ -90,6 +90,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var upscalerAuto: Boolean = false
     /** Inhalt für die Automatik: "auto" (erkennen), "film" (Film & Spiele), "anime" (Anime & Zeichentrick). */
     @Volatile var contentType: String = "auto"
+    /** KI auch bei Filmen & Spielen (sonst nur bei Anime/Zeichentrick). */
+    @Volatile var aiForFilm: Boolean = true
     private val detector = ContentDetector()
     private var detectCount = 0
     @Volatile private var contentResetPending = false
@@ -104,8 +106,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         contentResetPending = true
     }
 
-    /** Darf die Automatik die KI (Anime4K) nehmen? Nur bei Anime/Zeichentrick. */
+    /** Anime/Zeichentrick (gewählt oder erkannt)? */
     private val contentAnime: Boolean get() = contentType == "anime" || (contentType == "auto" && detector.anime)
+    /** Darf die Automatik die KI nehmen? Bei Anime immer, bei Filmen/Spielen nur mit „KI auch bei Filmen & Spielen“. */
+    private val aiAllowed: Boolean get() = contentAnime || aiForFilm
 
     val contentLabel: String
         get() = when (contentType) {
@@ -564,8 +568,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             UpscalerMode.EDGE // keine Vergrößerung nötig – nur Schärfe
         } else {
             val target = targetSize(src[0], src[1])
-            // KI (Anime4K) nur bei Anime/Zeichentrick – sonst bringt sie nichts und zeichnet eher weich
-            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed && contentAnime, autoDowngrade, aiWorkMp(rs, target[0]))
+            // KI bei Anime immer; bei Filmen/Spielen nur, wenn erlaubt (schärfer, feine Naturtexturen wirken leicht gemalt)
+            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed && aiAllowed, autoDowngrade, aiWorkMp(rs, target[0]))
         }
     }
 
@@ -880,7 +884,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             detector.reset()
             detectCount = 0
         }
-        if (upscalerAuto && upscaler != UpscalerMode.OFF && contentType == "auto" && progUpscale != 0) {
+        if (upscalerAuto && upscaler != UpscalerMode.OFF && contentType == "auto" && !aiForFilm && progUpscale != 0) {
             val n = detectCount++
             if (if (n < 12) n % 4 == 1 else n % 60 == 0) detectContent()
         }
@@ -1023,7 +1027,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val budget = upscaleBudgetMs()
         val cost = if (done || !mode.isAi) calibrator.cost(mode, workMp) else null
         upscaleInfo = buildString {
-            if (upscalerAuto && mode != UpscalerMode.OFF) append("Automatisch ($contentLabel): ${mode.label} · ")
+            if (upscalerAuto && mode != UpscalerMode.OFF) append(if (aiForFilm && contentType == "auto") "Automatisch: ${mode.label} · " else "Automatisch ($contentLabel): ${mode.label} · ")
             if (mode == UpscalerMode.CUSTOM) customModelPath?.let {
                 append(com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(java.io.File(it).name)).append(" · ")
             }

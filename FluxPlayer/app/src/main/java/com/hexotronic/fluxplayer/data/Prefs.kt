@@ -38,6 +38,10 @@ class Prefs(context: Context) {
     var upscalerAuto: Boolean
         get() = sp.getBoolean("upscaler_auto", true)
         set(v) = putBool("upscaler_auto", v)
+    /** Automatik: KI auch bei Filmen & Spielen (sonst nur bei Anime/Zeichentrick). */
+    var upscaleAiFilm: Boolean
+        get() = sp.getBoolean("upscale_ai_film", true)
+        set(v) = putBool("upscale_ai_film", v)
     /** Inhalt für die Automatik: "auto" (erkennen), "film" (Film & Spiele), "anime" (Anime & Zeichentrick). */
     var upscaleContent: String
         get() = sp.getString("upscale_content", "auto").takeIf { it == "film" || it == "anime" } ?: "auto"
