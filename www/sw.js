@@ -1,5 +1,5 @@
 // Offline-Cache: App-Dateien werden beim ersten Laden gespeichert.
-const CACHE = 'florakarten-v15';
+const CACHE = 'florakarten-v16';
 const FILES = [
   './',
   'css/app.css',

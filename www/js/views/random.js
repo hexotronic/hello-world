@@ -264,8 +264,10 @@ export default async function randomView(params = {}) {
       h('div', { class: 'rnd-tabs' }, tabs),
       body);
     if (!withPhotos.length) {
-      body.replaceChildren(emptyState('image', 'Noch keine Fotos gespeichert', 'Füge deinen Karten Fotos hinzu oder erfasse viele Fotos auf einmal.',
-        btn('Fotos schnell erfassen', () => app.go('quick', {}), { kind: 'primary', iconName: 'camera' })));
+      body.replaceChildren(isOn('quick')
+        ? emptyState('image', 'Noch keine Fotos gespeichert', 'Füge deinen Karten Fotos hinzu oder erfasse viele Fotos auf einmal.',
+          btn('Fotos schnell erfassen', () => app.go('quick', {}), { kind: 'primary', iconName: 'camera' }))
+        : emptyState('image', 'Noch keine Fotos gespeichert', 'Füge deinen Karten im Karten-Editor Fotos hinzu.'));
       return;
     }
     (st.tab === 'gallery' ? renderGallery : renderSetup)();

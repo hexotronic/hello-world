@@ -8,7 +8,7 @@ export const FEATURE_GROUPS = [
       { key: 'random', label: 'Zufallsfotos', hint: 'Unterer Reiter „Zufall“ und Kachel im Stapel' },
       { key: 'quiz', label: 'Training', hint: 'Unterer Reiter „Training“ und Kachel im Stapel' },
       { key: 'stats', label: 'Statistik', hint: 'Unterer Reiter „Statistik“' },
-      { key: 'quick', label: 'Fotos schnell erfassen', hint: 'Knopf auf der Startseite und Kachel im Stapel' },
+      { key: 'quick', label: 'Schnell-Erfassung (Fotos schnell erfassen)', hint: 'Knopf auf der Startseite, Kachel im Stapel und „Fotos zu dieser Pflanze erfassen“ im Editor' },
     ],
   },
   {

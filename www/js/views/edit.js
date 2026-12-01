@@ -426,7 +426,7 @@ export default async function editView({ id, deckId, type }) {
 
   async function more() {
     const choice = await menu(displayName(card), [
-      { label: 'Fotos zu dieser Pflanze erfassen', icon: 'camera', value: 'quick' },
+      isOn('quick') ? { label: 'Fotos zu dieser Pflanze erfassen', icon: 'camera', value: 'quick' } : null,
       card.srs.state !== 'new' ? { label: 'Lernfortschritt zurücksetzen', icon: 'undo', value: 'reset' } : null,
       { label: card.suspended ? 'Wieder abfragen' : 'Aussetzen', icon: 'ban', value: 'suspend' },
       { label: card.marked ? 'Markierung entfernen' : 'Markieren', icon: 'star', value: 'mark' },

@@ -15,7 +15,7 @@ import { cloudSection } from './cloudsection.js';
 import { FEATURE_GROUPS, isOn } from '../features.js';
 import { FACT_KEYS } from '../plantfacts.js';
 
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 
 export default async function settingsView(params = {}) {
   const s = app.settings;
@@ -29,6 +29,19 @@ export default async function settingsView(params = {}) {
     if ('nameMode' in patch) setNameMode(app.settings.nameMode);
     if ('photoNameMode' in patch) setPhotoNameMode(app.settings.photoNameMode);
     if ('off' in patch) await app.refreshSettings();
+  };
+
+  /** Bereich ein- oder ausschalten (siehe features.js); gleichnamige Schalter auf der Seite mitziehen. */
+  const setFeature = async (key, on) => {
+    const off = new Set(app.settings.off || []);
+    if (on) off.delete(key); else off.add(key);
+    await update({ off: [...off] });
+    root.querySelectorAll(`input[data-feature="${key}"]`).forEach(el => { el.checked = on; });
+  };
+  const featureToggle = (key, label, id, hint) => {
+    const t = toggle(label, isOn(key), v => setFeature(key, v), { id, hint });
+    t.querySelector('input').dataset.feature = key;
+    return t;
   };
 
   /** Bearbeitbare Auswahlliste (Lebensformen, Verwendungszwecke). */
@@ -186,6 +199,7 @@ export default async function settingsView(params = {}) {
           { value: '', label: 'Wie Hauptname' }, { value: 'de', label: 'Deutsch' }, { value: 'la', label: 'Botanisch' },
         ], s.photoNameMode || '', v => update({ photoNameMode: v }), { id: 'set-photoname' }),
           h('span', { class: 'field-hint' }, 'Fotos heißen dann z. B. „Löwenzahn 3“ bzw. „Taraxacum officinale 3“ – im Vollbild nach dem Aufdecken, beim Teilen eines Fotos und im ZIP-Export.')),
+        featureToggle('quick', 'Schnell-Erfassung', 'set-quick', 'Viele Fotos auf einmal auswählen und nacheinander benennen oder einer Pflanze zuordnen. Ausgeschaltet verschwinden der Knopf auf der Startseite, die Kachel im Stapel und der Menüpunkt im Editor.'),
         native
           ? toggle('Originalfotos in der Galerie umbenennen', s.renameOriginals !== false, v => update({ renameOriginals: v }), {
             id: 'set-rename',
@@ -225,11 +239,7 @@ export default async function settingsView(params = {}) {
         h('p', { class: 'muted' }, 'Was du nicht brauchst, blendest du hier aus. Deine Daten bleiben dabei erhalten und sind nach dem Wiedereinschalten wieder da.'),
         FEATURE_GROUPS.map(g => h('div', { class: 'feature-group' },
           h('h3', { class: 'form-h' }, g.title),
-          g.items.map(it => toggle(it.label, isOn(it.key), async v => {
-            const off = new Set(app.settings.off || []);
-            if (v) off.delete(it.key); else off.add(it.key);
-            await update({ off: [...off] });
-          }, { id: 'feat-' + it.key.replace(':', '-'), hint: it.hint })))),
+          g.items.map(it => featureToggle(it.key, it.label, 'feat-' + it.key.replace(':', '-'), it.hint)))),
         (app.settings.off || []).length ? h('button', {
           type: 'button', class: 'link small', onclick: async () => { await update({ off: [] }); app.reload(); },
         }, 'Alle Bereiche wieder einschalten') : null),
