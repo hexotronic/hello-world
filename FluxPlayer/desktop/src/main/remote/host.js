@@ -13,7 +13,8 @@ const err = (status, message) => Object.assign(new Error(message), { status });
  *  capture     async ({hub, title}) -> {width, height, rect, stop()}  – nimmt den Bildschirm auf und füttert den Hub
  *  injector    () -> {start(), send(cmds), stop(), available}
  *  consent     async ({id, name}) -> true | false | 'timeout'        – Nutzer am geteilten Gerät fragen
- *  indicator   ({from, control, stop}) -> {close()}                  – sichtbarer Hinweis „wird geteilt/gesteuert“
+ *  indicator   ({from, control, stop}) -> {close(), ping()}          – sichtbarer Hinweis „wird geteilt/gesteuert“;
+ *                                                                    ping() = erneut zeigen (neuer Empfänger)
  *  name        () -> Gerätename
  */
 class ScreenHost extends EventEmitter {
@@ -72,8 +73,12 @@ class ScreenHost extends EventEmitter {
     };
     // ohne Empfänger nicht ewig aufnehmen: 30 s auf den ersten warten, nach dem letzten 4 s Gnadenfrist
     const arm = (ms) => { clearTimeout(s.timer); s.timer = setTimeout(() => { if (this.session === s && hub.count === 0) this.stop('niemand schaut zu'); }, ms); };
+    let last = 0;
     hub.on('clients', (n) => {
       if (n > 0) { s.had = true; clearTimeout(s.timer); } else if (s.had) arm(4000);
+      // jemand hat sich (neu) verbunden -> Hinweis wieder kurz zeigen
+      if (n > last && s.indicator && s.indicator.ping) { try { s.indicator.ping(); } catch (_) { /* egal */ } }
+      last = n;
       this.emit('clients', n);
     });
     arm(waitForViewer ? 30000 : 60000);

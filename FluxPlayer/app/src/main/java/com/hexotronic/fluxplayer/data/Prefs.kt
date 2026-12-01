@@ -175,6 +175,16 @@ class Prefs(context: Context) {
         get() = if (sp.contains("boost_max")) sp.getInt("boost_max", 200) else if (volumeBoost) 200 else 100
         set(v) = sp.edit().putInt("boost_max", v).apply()
     /** Sekunden beim Doppeltippen (frei wählbar; 0 = wie Sprungweite). */
+    /** „Live spiegeln“ im Player: "player" = nur das Player-Bild, "screen" = ganzer Handy-Bildschirm. */
+    var mirrorTarget: String
+        get() = sp.getString("mirror_target", "player") ?: "player"
+        set(v) = sp.edit().putString("mirror_target", v).apply()
+
+    /** Beim Teilen des Handy-Bildschirms Steuerung erlauben (Standard an). */
+    var shareAllowControl: Boolean
+        get() = sp.getBoolean("share_allow_control", true)
+        set(v) = sp.edit().putBoolean("share_allow_control", v).apply()
+
     var doubleTapSeconds: Int
         get() = sp.getInt("double_tap_s", 0)
         set(v) = sp.edit().putInt("double_tap_s", v).apply()

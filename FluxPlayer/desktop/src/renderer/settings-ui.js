@@ -19,6 +19,7 @@ const CUSTOM_VALUES = {
   },
   sharpness: { title: 'Schärfe', min: 0, max: 100, step: 1, unit: '%', get: () => Math.round((S.sharpness || 0) * 100), set: (v) => setS({ sharpness: v / 100 }) },
   aspectCustom: { title: 'Seitenverhältnis', ratio: true, set: (v) => { setS({ aspect: 'CUSTOM', aspectCustom: v }); resetZoom(); } },
+  shareBanner: { title: 'Hinweis-Leiste beim Teilen zeigen für', min: 1, max: 600, step: 1, unit: 's', get: () => S.shareBannerSec ?? 5, set: (v) => setS({ shareBannerSec: Math.round(v) }) },
   controlsHide: { title: 'Steuerleiste ausblenden nach', min: 0.5, max: 60, step: 0.5, unit: 's', get: () => (S.controlsHideMs || 2600) / 1000, set: (v) => setS({ controlsHideMs: Math.round(v * 1000) }) },
   audioDelayMs: { title: 'Ton-Versatz', min: -1000, max: 2000, step: 10, unit: 'ms' },
   subDelayMs: { title: 'Untertitel-Versatz', min: -60000, max: 60000, step: 50, unit: 'ms' },

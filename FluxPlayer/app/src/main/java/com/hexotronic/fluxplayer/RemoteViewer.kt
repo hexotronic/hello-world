@@ -27,6 +27,7 @@ import com.hexotronic.fluxplayer.lan.InputSender
 import com.hexotronic.fluxplayer.lan.KeyMapper
 import com.hexotronic.fluxplayer.lan.RemoteEvent
 import com.hexotronic.fluxplayer.lan.TouchMapper
+import kotlin.math.hypot
 
 /**
  * Fernsteuer-Modus der Live-Ansicht: Touch als Maus (Direkt/Touchpad), Bildschirm- und externe Tastatur,
@@ -58,6 +59,13 @@ class RemoteViewer(
         }
     }
     val sentEvents: Int get() = sender.sent
+    /** Zwei-Finger-Zoom der Ansicht: (Faktor, Mittelpunkt x/y, Verschiebung x/y) in Pixeln der Ansicht. */
+    var onZoom: ((Float, Float, Float, Float, Float) -> Unit)? = null
+    /** Erste Berührung des Bilds (z. B. Leiste sofort ausblenden). */
+    var onTouchImage: (() -> Unit)? = null
+    private var lastSpread = 0f
+    private var lastCx = 0f
+    private var lastCy = 0f
 
     init {
         val modeBtn = button("Direkt") { b ->
@@ -73,7 +81,11 @@ class RemoteViewer(
         extra.forEachIndexed { i, b -> buttons.addView(b, i) }
 
         // Sondertasten über der Tastatur
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(0xEE16161A.toInt()) }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(0xEE16161A.toInt())
+            setPadding(0, (4 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt())
+        }
         fun key(label: String, name: String) = row.addView(button(label) { tap(name) })
         key("Esc", "Escape")
         key("Tab", "Tab")
@@ -101,14 +113,7 @@ class RemoteViewer(
 
     private var catcherWantsKeyboard = false
 
-    private fun button(label: String, onClick: (Button) -> Unit): Button = Button(context).apply {
-        text = label
-        isAllCaps = false
-        minWidth = 0
-        minimumWidth = 0
-        setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
-        setOnClickListener { onClick(this) }
-    }
+    private fun button(label: String, onClick: (Button) -> Unit): Button = barButton(context, label, onClick)
 
     private fun updateSticky() {
         ctrlBtn.setTextColor(if (ctrlSticky) 0xFFFF7A3D.toInt() else Color.WHITE)
@@ -172,10 +177,34 @@ class RemoteViewer(
         fun y(i: Int) = e.getY(i) - video.top
         fun cx() = (0 until e.pointerCount).map { x(it) }.average().toFloat()
         fun cy() = (0 until e.pointerCount).map { y(it) }.average().toFloat()
+        // Mittelpunkt (in Pixeln der Ansicht) und Abstand der ersten beiden Finger, ohne einen gerade gehobenen Finger
+        fun pinch(skip: Int = -1): Triple<Float, Float, Float> {
+            val ids = (0 until e.pointerCount).filter { it != skip }.take(2)
+            if (ids.size < 2) return Triple(e.getX(ids.firstOrNull() ?: 0), e.getY(ids.firstOrNull() ?: 0), 0f)
+            val (a, b) = ids
+            return Triple((e.getX(a) + e.getX(b)) / 2, (e.getY(a) + e.getY(b)) / 2, hypot(e.getX(a) - e.getX(b), e.getY(a) - e.getY(b)))
+        }
+        fun remember(p: Triple<Float, Float, Float>) { lastCx = p.first; lastCy = p.second; lastSpread = p.third }
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> send(mapper.down(x(0), y(0), t))
-            MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2) send(mapper.secondDown(cx(), cy(), t))
-            MotionEvent.ACTION_MOVE -> send(if (e.pointerCount >= 2) mapper.move(cx(), cy(), t) else mapper.move(x(0), y(0), t))
+            MotionEvent.ACTION_DOWN -> { onTouchImage?.invoke(); send(mapper.down(x(0), y(0), t)) }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val p = pinch()
+                remember(p)
+                if (e.pointerCount == 2) send(mapper.secondDown(cx(), cy(), t, p.third))
+            }
+            MotionEvent.ACTION_POINTER_UP -> remember(pinch(e.actionIndex))
+            MotionEvent.ACTION_MOVE -> {
+                if (e.pointerCount >= 2) {
+                    val p = pinch()
+                    send(mapper.move(cx(), cy(), t, p.third))
+                    if (mapper.zooming && lastSpread > 0f && p.third > 0f) {
+                        onZoom?.invoke(p.third / lastSpread, p.first, p.second, p.first - lastCx, p.second - lastCy)
+                    }
+                    remember(p)
+                } else if (!mapper.zooming) {
+                    send(mapper.move(x(0), y(0), t))
+                }
+            }
             MotionEvent.ACTION_UP -> send(mapper.up(x(0), y(0), t))
             MotionEvent.ACTION_CANCEL -> send(mapper.cancel())
         }
@@ -301,5 +330,29 @@ class RemoteViewer(
                 }
             }
         }
+    }
+}
+
+/** Kompakter Knopf für die Leisten der Live-Ansicht (weiß auf halbtransparent, ohne Großbuchstaben). */
+fun barButton(context: Context, label: String, onClick: (Button) -> Unit): Button {
+    val dp = context.resources.displayMetrics.density
+    return Button(context).apply {
+        text = label
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(Color.WHITE)
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        stateListAnimator = null
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x40FFFFFF),
+            android.graphics.drawable.GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = 8 * dp; setStroke((1 * dp).toInt().coerceAtLeast(1), 0x22FFFFFF) },
+            null
+        )
+        setPadding((12 * dp).toInt(), (7 * dp).toInt(), (12 * dp).toInt(), (7 * dp).toInt())
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = (6 * dp).toInt() }
+        setOnClickListener { onClick(this) }
     }
 }

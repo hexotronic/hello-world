@@ -165,8 +165,10 @@ function mirrorCapture(now) {
 function updateMirrorBadge() {
   const b = $('#live-badge');
   if (!b) return;
-  b.hidden = !mirror;
+  const share = typeof screenShare !== 'undefined' ? screenShare : null;
+  b.hidden = !mirror && !share;
   if (mirror) b.textContent = `● LIVE${mirror.clients ? ' · ' + mirror.clients : ''}`;
+  else if (share) b.textContent = share.control ? '● LIVE · gesteuert' : '● LIVE · Bildschirm';
 }
 
 flux.on('mirror:need-key', () => { if (mirror) { mirror.needKey = true; dirtyFrame(); } });

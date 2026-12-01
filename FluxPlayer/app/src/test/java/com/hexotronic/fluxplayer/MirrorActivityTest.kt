@@ -59,4 +59,56 @@ class MirrorActivityTest {
             c.pause().stop().destroy()
         }
     }
+
+    private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+
+    @Test
+    fun fernsteuernLeisteAusblendenUndZoomen() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val intent = MirrorActivity.intent(ctx, "http://127.0.0.1:9/mirror/test", "Test", "PC", "http://127.0.0.1:9/remote/" + "0".repeat(32) + "/input", "screen", "windows")
+        val c = Robolectric.buildActivity(MirrorActivity::class.java, intent).setup()
+        ShadowLooper.idleMainLooper()
+        val a = c.get()
+        val all = views(a.window.decorView)
+        val bar = all.first { it is android.widget.LinearLayout && it.parent is FrameLayout && (it as ViewGroup).childCount >= 3 }
+        val handle = all.first { it.contentDescription == "Leiste einblenden" }
+        val hideBtn = all.first { it.contentDescription == "Leiste ausblenden" }
+        val zoomBtn = all.first { it.contentDescription == "Zoom zurücksetzen" } as android.widget.Button
+        assertEquals(View.VISIBLE, bar.visibility)
+        assertEquals(View.GONE, handle.visibility)
+        // blendet sich nach ein paar Sekunden von selbst aus, Griff „▾“ holt sie zurück
+        ShadowLooper.idleMainLooper(MirrorActivity.BAR_HIDE_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, bar.visibility)
+        assertEquals(View.VISIBLE, handle.visibility)
+        handle.performClick()
+        assertEquals(View.VISIBLE, bar.visibility)
+        assertEquals(View.GONE, handle.visibility)
+        // Knopf „▴“ blendet sofort aus
+        hideBtn.performClick()
+        assertEquals(View.GONE, bar.visibility)
+        handle.performClick()
+        // Tippen aufs Bild (Fernsteuern) blendet sie sofort aus
+        val frame = surfaceOf(a).parent as FrameLayout
+        frame.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 300f, 400f, 0))
+        frame.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 50, android.view.MotionEvent.ACTION_UP, 300f, 400f, 0))
+        assertEquals(View.GONE, bar.visibility)
+        handle.performClick()
+        // Zoomen: Bildfläche größer als das Fenster, Zoom-Knopf zeigt den Faktor, Tippen setzt zurück
+        MirrorActivity::class.java.getDeclaredMethod("fitSurface", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(a, 1920, 1080)
+        ShadowLooper.idleMainLooper()
+        val sv = surfaceOf(a)
+        val root = sv.parent as FrameLayout
+        val baseW = sv.layoutParams.width
+        val zoomer = MirrorActivity::class.java.getDeclaredField("zoomer").apply { isAccessible = true }.get(a) as ViewZoom
+        zoomer.scaleBy(2.5f, root.width / 2f, root.height / 2f)
+        MirrorActivity::class.java.getDeclaredMethod("applyZoom").apply { isAccessible = true }.invoke(a)
+        assertEquals((baseW * 2.5f).toInt().toFloat(), sv.layoutParams.width.toFloat(), 2f)
+        assertTrue((sv.layoutParams as FrameLayout.LayoutParams).leftMargin < 0)
+        assertEquals(View.VISIBLE, zoomBtn.visibility)
+        assertTrue(zoomBtn.text.toString(), zoomBtn.text.contains("2,5×"))
+        zoomBtn.performClick()
+        assertEquals(baseW, sv.layoutParams.width)
+        assertEquals(View.GONE, zoomBtn.visibility)
+        c.pause().stop().destroy()
+    }
 }

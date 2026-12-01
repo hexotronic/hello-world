@@ -93,7 +93,7 @@ fun DevicesScreen() {
     var manual by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var allowControl by remember { mutableStateOf(false) }
+    var allowControl by remember { mutableStateOf(prefs.shareAllowControl) }
     var clients by remember { mutableStateOf(if (LanManager.isReady) LanManager.store.clients() else emptyList()) }
     val devices = LanManager.devices
 
@@ -183,7 +183,7 @@ fun DevicesScreen() {
             }
         }
         if (enabled) {
-            item { ScreenShareCard(allowControl) { allowControl = it } }
+            item { ScreenShareCard(allowControl) { allowControl = it; prefs.shareAllowControl = it } }
             items(devices, key = { it.id }) { d ->
                 DeviceRow(
                     d,
@@ -194,11 +194,12 @@ fun DevicesScreen() {
                     onForget = { LanManager.forget(d.id) },
                     onShare = {
                         message = null
-                        if (allowControl && !com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)) {
-                            message = "Für „Steuerung erlauben“ erst die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten (oben)."
-                        } else {
-                            context.startActivity(com.hexotronic.fluxplayer.RemoteConsentActivity.share(context, d.id, d.name, allowControl))
+                        // Steuerung braucht die Bedienungshilfe – ohne sie trotzdem teilen (nur Bild) und darauf hinweisen
+                        val canControl = allowControl && com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)
+                        if (allowControl && !canControl) {
+                            message = "Geteilt wird nur das Bild – damit ${d.name} dieses Handy steuern kann, oben die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten."
                         }
+                        context.startActivity(com.hexotronic.fluxplayer.RemoteConsentActivity.share(context, d.id, d.name, canControl))
                     },
                     onRemote = {
                         message = "Warte auf Bestätigung auf ${d.name} … (bis 60 s)"

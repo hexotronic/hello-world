@@ -265,7 +265,12 @@ ipcMain.on('capture:audio', (e, ts, data) => { if (fromCapture(e)) capture.hub.a
 ipcMain.on('capture:stats', (e, s) => { if (fromCapture(e)) capture.stats = s; });
 ipcMain.on('screen:stop-click', () => { if (screenHost) screenHost.stop('beendet'); });
 
-/** Immer sichtbare Leiste oben am Bildschirm, solange geteilt/gesteuert wird – mit „Beenden“. */
+/**
+ * Leiste oben am Bildschirm „… sieht/steuert diesen PC“ mit „Beenden“. Erscheint beim Start und bei jeder neuen
+ * Verbindung und blendet sich nach „shareBannerSec“ Sekunden aus (0 = immer sichtbar); bleibt, solange die Maus darauf ist.
+ */
+let indicatorWin = null;
+let indicatorCtl = null;
 function showIndicator({ from, control }) {
   const wa = screen.getPrimaryDisplay().workArea;
   const w = 460;
@@ -275,10 +280,43 @@ function showIndicator({ from, control }) {
     webPreferences: { preload: path.join(__dirname, 'capture-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   iw.setAlwaysOnTop(true, 'screen-saver');
-  iw.loadFile(path.join(__dirname, '../renderer/indicator.html'), { query: { from: from || '', control: control ? '1' : '0' } });
-  iw.once('ready-to-show', () => iw.showInactive());
-  return { close: () => { if (!iw.isDestroyed()) iw.destroy(); } };
+  // nicht mit aufnehmen: das andere Gerät sieht die Leiste nicht (Windows 10 2004+; ältere zeigen dort ein schwarzes Feld)
+  iw.setContentProtection(true);
+  // shareBannerSec: Sekunden sichtbar; 0 = immer; < 0 = aus (nur auf Wunsch über „Leiste einblenden“, dann 5 s)
+  const raw = () => { const v = Number(settings.get('shareBannerSec')); return Number.isFinite(v) ? v : 5; };
+  let forced = false;
+  const sec = () => (raw() < 0 ? (forced ? 5 : -1) : raw());
+  let timer = null;
+  let hover = false;
+  const arm = (ms) => {
+    clearTimeout(timer);
+    if (sec() === 0 || hover) return;
+    timer = setTimeout(() => { if (!iw.isDestroyed() && !hover) iw.hide(); }, ms);
+  };
+  const show = (force = false) => {
+    if (iw.isDestroyed()) return;
+    forced = force;
+    if (sec() < 0) return; // Leiste ausgeschaltet
+    if (!iw.isVisible()) iw.showInactive();
+    iw.webContents.send('indicator:ping', sec());
+    arm(sec() * 1000);
+  };
+  let ready = false;
+  iw.loadFile(path.join(__dirname, '../renderer/indicator.html'), { query: { from: from || '', control: control ? '1' : '0', sec: String(Math.max(0, sec())) } });
+  iw.once('ready-to-show', () => { ready = true; show(); });
+  indicatorWin = iw;
+  indicatorCtl = {
+    hover: (on) => { hover = on; if (on) clearTimeout(timer); else arm(2000); },
+    ping: (force) => { if (ready) show(!!force); }
+  };
+  iw.on('closed', () => { clearTimeout(timer); if (indicatorWin === iw) { indicatorWin = null; indicatorCtl = null; } });
+  return {
+    close: () => { clearTimeout(timer); if (!iw.isDestroyed()) iw.destroy(); },
+    ping: () => indicatorCtl && indicatorWin === iw && indicatorCtl.ping()
+  };
 }
+ipcMain.on('indicator:hover', (e, on) => { if (indicatorWin && !indicatorWin.isDestroyed() && e.sender === indicatorWin.webContents && indicatorCtl) indicatorCtl.hover(!!on); });
+ipcMain.on('screen:show-indicator', (e) => { if (win && e.sender === win.webContents && indicatorCtl) indicatorCtl.ping(true); });
 
 // ------------------------------------------------------------------ Fenster
 function createWindow() {

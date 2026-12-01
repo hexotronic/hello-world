@@ -109,7 +109,7 @@ async function screenShareTo(id) {
   panelState.msg = 'Bildschirm-Aufnahme startet …';
   renderPanel();
   try {
-    screenShare = await flux.screen.share(id, !!panelState.screenControl);
+    screenShare = await flux.screen.share(id, S.shareControl !== false);
     panelState.msg = '✓ Bildschirm wird geteilt';
   } catch (e) {
     panelState.msg = '✗ ' + e.message;
@@ -117,29 +117,26 @@ async function screenShareTo(id) {
   renderPanel();
 }
 
-/** Panel „Senden“: ganzen Bildschirm teilen und andere Geräte fernsteuern. */
+/** Status des geteilten ganzen Bildschirms (im Abschnitt „Live spiegeln“). */
+function screenStatusHtml() {
+  const s = screenShare;
+  const st = s.stats;
+  return `<div class="remote"><b>● Ganzer Bildschirm wird gespiegelt</b><div class="desc">${s.control ? 'Steuerung erlaubt' : 'Nur ansehen'}${s.from ? ' · mit ' + esc(s.from) : ''}${st ? ` · ${st.width}×${st.height} · ${st.fps.toFixed(0)} fps · ${(st.bitrate / 1e6).toFixed(1)} Mbit/s` : ''}${s.events ? ` · ${s.events} Eingaben` : ''}</div>` +
+    `<div style="margin-top:8px"><button class="btn small primary" data-act="screen-stop">Spiegeln beenden</button> <button class="btn small" data-act="screen-banner">Leiste einblenden</button></div></div>`;
+}
+
+/** Panel „Senden“: andere Geräte fernsteuern. */
 function screenSectionHtml() {
   const online = devices.filter((d) => d.online && d.paired);
-  let h = `<div class="sec">Ganzen Bildschirm teilen</div><div class="desc">Zeigt den kompletten Hauptbildschirm dieses PCs – auch andere Programme, Desktop und Spiele – live auf dem anderen Gerät (mit PC-Ton). Oben am Bildschirm erscheint solange eine Leiste mit „Beenden“.</div>`;
-  const s = screenShare;
-  if (s) {
-    const st = s.stats;
-    h += `<div class="remote"><b>● Bildschirm wird geteilt</b><div class="desc">${s.control ? 'Steuerung erlaubt' : 'Nur ansehen'}${s.from ? ' · mit ' + esc(s.from) : ''}${st ? ` · ${st.width}×${st.height} · ${st.fps.toFixed(0)} fps · ${(st.bitrate / 1e6).toFixed(1)} Mbit/s` : ''}${s.events ? ` · ${s.events} Eingaben` : ''}</div>` +
-      `<div style="margin-top:8px"><button class="btn small primary" data-act="screen-stop">Teilen beenden</button></div></div>`;
-  } else if (!online.length) {
-    h += `<div class="desc">Erst ein Gerät koppeln (Netzwerk).</div>`;
-  } else {
-    h += `<label class="switch"><div class="grow"><div>Steuerung erlauben</div><div class="desc">Das andere Gerät darf Maus und Tastatur dieses PCs bedienen</div></div><input type="checkbox" id="screen-control" ${panelState.screenControl ? 'checked' : ''}></label>`;
-    for (const d of online) h += `<div class="row" style="cursor:default"><span class="dot on"></span><div class="grow name">${esc(d.name)}</div><button class="btn small primary" data-act="screen-share" data-id="${esc(d.id)}">Teilen</button></div>`;
-  }
-  h += `<div class="sec">Anderes Gerät fernsteuern</div><div class="desc">Dessen Bildschirm hier sehen und mit Maus und Tastatur bedienen. Das Gerät fragt vorher nach. Handys brauchen dafür einmalig die Bedienungshilfe „FluxPlayer Fernsteuerung“.</div>`;
+  let h = `<div class="sec">Anderes Gerät fernsteuern</div><div class="desc">Dessen Bildschirm hier sehen und mit Maus und Tastatur bedienen. Das Gerät fragt vorher nach. Handys brauchen dafür einmalig die Bedienungshilfe „FluxPlayer Fernsteuerung“.</div>`;
   for (const d of online) h += `<div class="row" style="cursor:default"><span class="dot on"></span><div class="grow name">${esc(d.name)}</div><button class="btn small" data-act="remote-connect" data-id="${esc(d.id)}">Fernsteuern</button></div>`;
   return h;
 }
 
 flux.on('screen:state', (s) => {
   screenShare = s;
+  updateMirrorBadge();
   if (panel === 'cast') renderPanel();
 });
-flux.screen.state().then((s) => { screenShare = s; }).catch(() => {});
-document.addEventListener('change', (e) => { if (e.target.id === 'screen-control') panelState.screenControl = e.target.checked; });
+flux.screen.state().then((s) => { screenShare = s; updateMirrorBadge(); }).catch(() => {});
+document.addEventListener('change', (e) => { if (e.target.id === 'screen-control') setS({ shareControl: e.target.checked }); });

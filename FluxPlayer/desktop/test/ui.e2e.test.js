@@ -138,6 +138,39 @@ test('Darstellung und eigene Werte', { timeout: 240000 }, async (t) => {
     await page.click('#panel-body [data-act="set"][data-key="controlSize"][data-value="compact"]');
     await custom('controlsHide', '5');
     assert.equal(await page.evaluate(() => [document.body.classList.contains('controls-compact'), S.controlsHideMs].join()), 'true,5000');
+
+    // Kleines Fenster: Startseite bleibt komplett erreichbar und zwischen den Leisten, nichts ragt hinaus
+    await page.evaluate(() => {
+      closePanel();
+      closeMedia(); // zurück zur Startseite
+      setS({ controlSize: 'normal', recent: Array.from({ length: 15 }, (_, i) => ({ src: 'E:\\videos\\Ordner mit langem Namen\\Aufnahme ' + i + '.mp4', title: 'Aufnahme ' + i, kind: 'file' })) });
+      renderStart();
+    });
+    for (const [w, h, scale] of [[1050, 560, 100], [520, 380, 100], [520, 380, 140]]) {
+      await page.evaluate((sc) => setS({ uiScale: sc }), scale);
+      await app.evaluate(({ BrowserWindow }, [w, h]) => { const b = BrowserWindow.getAllWindows()[0]; b.setMinimumSize(200, 200); b.setContentSize(w, h); }, [w, h]);
+      await page.waitForTimeout(400);
+      await page.mouse.move(w / 2, h / 2);
+      const m = await page.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const sc = document.querySelector('.start-scroll');
+        sc.scrollTop = 0;
+        const first = r('#start h1');
+        const top = r('#top').bottom, ctr = r('#controls').top, box = r('.start-scroll');
+        sc.scrollTop = 1e6;
+        const last = r('#start .hint');
+        sc.scrollTop = 0;
+        const row = document.querySelector('#controls .btn-row');
+        return { firstTop: first.top, firstLeft: first.left, top, ctr, boxTop: box.top, boxBottom: box.bottom, lastBottom: last.bottom,
+          ctrlOverflow: Math.max(...[...row.children].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().right)) - innerWidth };
+      });
+      const tag = `${w}×${h} @${scale} %`;
+      assert.ok(m.boxTop >= m.top - 1 && m.boxBottom <= m.ctr + 1, `${tag}: Scrollbereich zwischen den Leisten ${JSON.stringify(m)}`);
+      assert.ok(m.firstTop >= m.boxTop - 1 && m.firstLeft >= 0, `${tag}: Überschrift sichtbar ${JSON.stringify(m)}`);
+      assert.ok(m.lastBottom <= m.boxBottom + 1, `${tag}: Listenende erreichbar ${JSON.stringify(m)}`);
+      assert.ok(m.ctrlOverflow <= 1, `${tag}: Steuerleiste passt ins Fenster ${JSON.stringify(m)}`);
+    }
+    await page.screenshot({ path: path.join(os.tmpdir(), 'flux-ui-small.png') });
     assert.deepEqual(errors, []);
   } finally {
     await app.close();

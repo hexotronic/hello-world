@@ -148,6 +148,23 @@ class RemoteInputTest {
         t.down(400f, 300f, 4000)
         t.secondDown(500f, 250f, 4010)
         assertEquals(RemoteEvent.Button(true, 2, 0.5, 0.5), t.up(500f, 250f, 4100)[1])
+        // zwei Finger auseinander = Zoom (nur am Handy): nichts wird gesendet, auch kein Rechtsklick beim Loslassen
+        t.down(400f, 250f, 4500)
+        assertEquals(emptyList<RemoteEvent>(), t.secondDown(450f, 250f, 4510, spread = 200f))
+        assertEquals(emptyList<RemoteEvent>(), t.move(452f, 250f, 4520, spread = 210f))
+        assertTrue("5 % ist noch kein Zoom", !t.zooming)
+        assertEquals(emptyList<RemoteEvent>(), t.move(455f, 250f, 4530, spread = 225f))
+        assertTrue("Zoom erkannt", t.zooming)
+        assertEquals(emptyList<RemoteEvent>(), t.move(470f, 230f, 4560, spread = 320f))
+        assertEquals(emptyList<RemoteEvent>(), t.move(300f, 100f, 4600, spread = 330f))
+        assertEquals(emptyList<RemoteEvent>(), t.up(300f, 100f, 4650))
+        assertTrue(!t.zooming)
+        // parallel schieben (Abstand gleich) bleibt Mausrad
+        t.down(400f, 300f, 4700)
+        t.secondDown(450f, 300f, 4710, spread = 200f)
+        assertTrue(t.move(450f, 180f, 4750, spread = 204f).single() is RemoteEvent.Wheel)
+        assertTrue(!t.zooming)
+        t.up(450f, 180f, 4800)
         // Touchpad: relativ bewegen, Tippen = Klick am Zeiger, Doppeltippen + Ziehen = Ziehen
         t.mode = TouchMapper.Mode.TOUCHPAD
         t.sensitivity = 1.0

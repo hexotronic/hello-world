@@ -63,6 +63,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         private const val EXTRA_FROM = "mirror.from"
         /** So viele ms vor der Anzeigezeit bekommt der Decoder ein Bild. */
         private const val DECODE_LEAD_MS = 45.0
+        const val BAR_HIDE_MS = 6000L
         private const val UNREACHABLE_TEXT = "Gerät nicht erreichbar – an einem Windows-PC dort unter „Netzwerk“ auf „Windows-Firewall freigeben“ klicken"
 
         private const val EXTRA_INPUT = "mirror.input"
@@ -81,6 +82,12 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     private lateinit var label: TextView
     private lateinit var state: TextView
     private lateinit var bar: View
+    /** Kleiner Griff oben in der Mitte, holt die ausgeblendete Leiste zurück (Fernsteuern). */
+    private lateinit var handle: TextView
+    private lateinit var zoomBtn: Button
+    /** Zoom/Verschieben der Ansicht (nur lokal). */
+    private val zoomer = ViewZoom()
+    private val hideBar = Runnable { setBarVisible(false) }
     @Volatile private var surfaceReady: android.view.Surface? = null
     @Volatile private var running = false
     private var worker: Thread? = null
@@ -139,31 +146,52 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         surfaceView.holder.addCallback(this)
         root.addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         val dp = resources.displayMetrics.density
-        bar = LinearLayout(this).apply {
+        // Leiste: jede Berührung hält sie sichtbar (beim Fernsteuern blendet sie sich danach von selbst aus)
+        bar = object : LinearLayout(this) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                if (ev.actionMasked == MotionEvent.ACTION_DOWN) armBarHide()
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((16 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
-            setBackgroundColor(0x99000000.toInt())
+            setPadding((12 * dp).toInt(), (5 * dp).toInt(), (8 * dp).toInt(), (5 * dp).toInt())
+            setBackgroundColor(0xB3000000.toInt())
         }
-        label = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f }
-        state = TextView(this).apply { setTextColor(0xFFB0B0B8.toInt()); textSize = 13f; setPadding((12 * dp).toInt(), 0, 0, 0) }
-        val stop = Button(this).apply { text = "Beenden"; setOnClickListener { finish() } }
-        val infoBtn = Button(this).apply { text = "Info"; setOnClickListener { toggleInfo() } }
-        val settingsBtn = Button(this).apply {
-            text = "Einstellungen"
-            setOnClickListener { startActivity(Intent(this@MirrorActivity, StreamSettingsActivity::class.java)) }
-        }
+        label = TextView(this).apply { setTextColor(Color.WHITE); textSize = 14f }
+        state = TextView(this).apply { setTextColor(0xFFB0B0B8.toInt()); textSize = 12f; setPadding((10 * dp).toInt(), 0, 0, 0); maxLines = 1 }
+        val stop = barButton(this, "Beenden") { finish() }
+        val infoBtn = barButton(this, "ⓘ Info") { toggleInfo() }
+        val settingsBtn = barButton(this, "⚙") { startActivity(Intent(this@MirrorActivity, StreamSettingsActivity::class.java)) }
+        settingsBtn.contentDescription = "Einstellungen"
+        zoomBtn = barButton(this, "") { zoomer.reset(); applyZoom() }.apply { visibility = View.GONE; contentDescription = "Zoom zurücksetzen" }
+        val hideBtn = barButton(this, "▴") { setBarVisible(false) }.apply { contentDescription = "Leiste ausblenden" }
         label.maxLines = 1
         label.ellipsize = android.text.TextUtils.TruncateAt.END
         (bar as LinearLayout).addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         (bar as LinearLayout).addView(state)
         // Knöpfe scrollbar (Hochformat: Fernsteuer-Knöpfe passen sonst nicht)
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        buttons.addView(zoomBtn)
         buttons.addView(infoBtn)
         buttons.addView(settingsBtn)
         buttons.addView(stop)
-        (bar as LinearLayout).addView(android.widget.HorizontalScrollView(this).apply { addView(buttons) })
+        buttons.addView(hideBtn)
+        (bar as LinearLayout).addView(android.widget.HorizontalScrollView(this).apply { addView(buttons); isHorizontalScrollBarEnabled = false })
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        handle = TextView(this).apply {
+            text = "▾"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            alpha = 0.75f
+            contentDescription = "Leiste einblenden"
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xB31D1D22.toInt()); cornerRadius = 13 * dp; setStroke((1 * dp).toInt().coerceAtLeast(1), 0x66FFFFFF) }
+            setPadding((22 * dp).toInt(), 0, (22 * dp).toInt(), (2 * dp).toInt())
+            visibility = View.GONE
+            setOnClickListener { setBarVisible(true) }
+        }
+        root.addView(handle, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (26 * dp).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (2 * dp).toInt() })
         // Info-Fenster: Live-Werte der Übertragung
         infoTable = TableLayout(this).apply { setColumnStretchable(1, true); setColumnShrinkable(1, true) }
         infoBox = android.widget.ScrollView(this).apply {
@@ -180,10 +208,40 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         })
         val input = intent.getStringExtra(EXTRA_INPUT)
         if (input != null) {
-            // Fernsteuerung: Touch/Tastatur/Maus gehen an das Gerät, Leiste bleibt sichtbar
-            remote = RemoteViewer(this, root, surfaceView, buttons, input, intent.getStringExtra(EXTRA_PLATFORM).orEmpty())
+            // Fernsteuerung: Touch/Tastatur/Maus gehen an das Gerät; Leiste blendet sich nach ein paar Sekunden aus
+            remote = RemoteViewer(this, root, surfaceView, buttons, input, intent.getStringExtra(EXTRA_PLATFORM).orEmpty()).also { r ->
+                r.onZoom = { f, fx, fy, dx, dy -> zoomer.scaleBy(f, fx, fy); zoomer.panBy(dx, dy); applyZoom() }
+                // wer das Bild bedient, braucht die Leiste nicht: sofort weg (Griff „▾“ holt sie zurück)
+                r.onTouchImage = { if (bar.visibility == View.VISIBLE) setBarVisible(false) }
+            }
+            armBarHide()
         } else {
-            root.setOnClickListener { bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+            // Ansehen: Tippen = Leiste ein/aus, zwei Finger = Zoomen, gezoomt mit einem Finger verschieben
+            val tap = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean { setBarVisible(bar.visibility != View.VISIBLE); return true }
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    if (zoomer.zoomed) zoomer.reset() else zoomer.scaleBy(2f, e.x, e.y)
+                    applyZoom()
+                    return true
+                }
+                override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+                    if (!zoomer.zoomed || e2.pointerCount > 1) return false
+                    zoomer.panBy(-dx, -dy); applyZoom(); return true
+                }
+            })
+            val pinch = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                private var lx = 0f
+                private var ly = 0f
+                override fun onScaleBegin(d: android.view.ScaleGestureDetector): Boolean { lx = d.focusX; ly = d.focusY; return true }
+                override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+                    zoomer.scaleBy(d.scaleFactor, d.focusX, d.focusY)
+                    zoomer.panBy(d.focusX - lx, d.focusY - ly)
+                    lx = d.focusX; ly = d.focusY
+                    applyZoom()
+                    return true
+                }
+            })
+            root.setOnTouchListener { _, e -> pinch.onTouchEvent(e); if (!pinch.isInProgress) tap.onTouchEvent(e); true }
         }
         setContentView(root)
         // Fenstergröße ändert sich (erstes Layout, Drehen, geteilter Bildschirm): Bildfläche neu einpassen
@@ -322,6 +380,7 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(hideBar)
         remote?.close()
         remote = null
         handler.removeCallbacks(infoTick)
@@ -353,7 +412,10 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun ui(text: String) {
         stats.state = text
-        runOnUiThread { state.text = text }
+        runOnUiThread {
+            state.text = text
+            if (text.isNotEmpty() && bar.visibility != View.VISIBLE) setBarVisible(true) // Probleme sichtbar machen
+        }
     }
 
     /** Seitenverhältnis des Videos beibehalten (SurfaceView mittig einpassen). */
@@ -372,8 +434,37 @@ class MirrorActivity : ComponentActivity(), SurfaceHolder.Callback {
         val k = if (st.fit == "cover" && remote == null) maxOf(vw.toFloat() / w, vh.toFloat() / h) else minOf(vw.toFloat() / w, vh.toFloat() / h)
         val lw = (w * k).toInt().coerceAtLeast(2)
         val lh = (h * k).toInt().coerceAtLeast(2)
-        val lp = surfaceView.layoutParams
-        if (lp.width != lw || lp.height != lh) surfaceView.layoutParams = FrameLayout.LayoutParams(lw, lh, Gravity.CENTER)
+        zoomer.setBase(vw.toFloat(), vh.toFloat(), lw.toFloat(), lh.toFloat())
+        applyZoom()
+    }
+
+    /** Bildfläche nach Zoom/Verschieben legen (größer als das Fenster = Ausschnitt). */
+    private fun applyZoom() {
+        if (!haveSize) return
+        val lw = zoomer.width.roundToInt().coerceAtLeast(2)
+        val lh = zoomer.height.roundToInt().coerceAtLeast(2)
+        val l = zoomer.left.roundToInt()
+        val t = zoomer.top.roundToInt()
+        val lp = surfaceView.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != lw || lp.height != lh || lp.leftMargin != l || lp.topMargin != t || lp.gravity != (Gravity.TOP or Gravity.START)) {
+            surfaceView.layoutParams = FrameLayout.LayoutParams(lw, lh, Gravity.TOP or Gravity.START).apply { leftMargin = l; topMargin = t }
+        }
+        zoomBtn.visibility = if (zoomer.zoomed) View.VISIBLE else View.GONE
+        zoomBtn.text = "🔍 " + String.format(java.util.Locale.GERMANY, "%.1f×", zoomer.zoom) + " ✕"
+    }
+
+    /** Leiste zeigen/ausblenden; beim Fernsteuern erscheint dann der Griff „▾“ oben. */
+    private fun setBarVisible(show: Boolean) {
+        handler.removeCallbacks(hideBar)
+        bar.visibility = if (show) View.VISIBLE else View.GONE
+        handle.visibility = if (!show && remote != null) View.VISIBLE else View.GONE
+        if (show) armBarHide()
+    }
+
+    /** Fernsteuern: Leiste nach 6 s ohne Berührung ausblenden (verdeckt sonst den oberen Bildrand). */
+    private fun armBarHide() {
+        handler.removeCallbacks(hideBar)
+        if (remote != null) handler.postDelayed(hideBar, BAR_HIDE_MS)
     }
 
     private enum class Outcome { ENDED, GONE, UNREACHABLE, DROPPED }

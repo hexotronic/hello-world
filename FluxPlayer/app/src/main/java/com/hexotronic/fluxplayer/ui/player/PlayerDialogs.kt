@@ -533,18 +533,31 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
     }
 }
 
-/** Bildschirm live spiegeln: das fertige Bild (mit Frame-Generierung/Upscaler) als Live-Video an ein Gerät. */
+/**
+ * Live spiegeln: wahlweise nur das fertige Player-Bild (mit Frame-Generierung/Upscaler) oder direkt den ganzen
+ * Handy-Bildschirm – dann auf Wunsch gleich mit Steuerung durch das andere Gerät.
+ */
 @Composable
 private fun MirrorSection(ui: PlayerUiState, actions: PlayerActions, devices: List<com.hexotronic.fluxplayer.lan.LanDevice>) {
     val lm = com.hexotronic.fluxplayer.lan.LanManager
-    Text("Bildschirm live spiegeln", style = MaterialTheme.typography.labelLarge, color = Accent, modifier = Modifier.padding(bottom = 4.dp))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { com.hexotronic.fluxplayer.data.Prefs(context) }
+    var target by remember { mutableStateOf(prefs.mirrorTarget) }
+    Text("Live spiegeln", style = MaterialTheme.typography.labelLarge, color = Accent, modifier = Modifier.padding(bottom = 4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = target == "player", onClick = { target = "player"; prefs.mirrorTarget = "player" }, label = { Text("▶ Nur Player-Bild") })
+        FilterChip(selected = target == "screen", onClick = { target = "screen"; prefs.mirrorTarget = "screen" }, label = { Text("📱 Ganzer Bildschirm") })
+    }
+    if (target == "screen") {
+        ScreenMirrorPart(devices)
+        return
+    }
     Text(
         "Zeigt das fertige Bild dieses Handys – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (mit Ton).",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val st = remember { com.hexotronic.fluxplayer.data.Prefs(context).streamSettings }
+    val st = remember { prefs.streamSettings }
     TextButton(onClick = { com.hexotronic.fluxplayer.StreamSettingsActivity.open(context) }) {
         Text(
             "⚙ Übertragung: ${com.hexotronic.fluxplayer.lan.StreamSettings.PRESET_NAMES[st.preset]} · ${st.fps} fps · " +
@@ -583,6 +596,66 @@ private fun MirrorSection(ui: PlayerUiState, actions: PlayerActions, devices: Li
     }
     if (active.isNotEmpty()) {
         Button(onClick = { actions.stopMirror() }, modifier = Modifier.padding(top = 4.dp)) { Text("Spiegelung beenden") }
+    }
+}
+
+/** „Ganzer Bildschirm“: Handy-Bildschirm (auch andere Apps) live zeigen, Steuerung standardmäßig erlaubt. */
+@Composable
+private fun ScreenMirrorPart(devices: List<com.hexotronic.fluxplayer.lan.LanDevice>) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { com.hexotronic.fluxplayer.data.Prefs(context) }
+    val svc = com.hexotronic.fluxplayer.lan.FluxAccessibilityService
+    var allowControl by remember { mutableStateOf(prefs.shareAllowControl) }
+    var accessibility by remember { mutableStateOf(svc.isEnabled(context)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            accessibility = svc.isEnabled(context)
+            kotlinx.coroutines.delay(1500)
+        }
+    }
+    Text(
+        "Zeigt den ganzen Handy-Bildschirm – auch andere Apps – live auf dem anderen Gerät; mit Steuerung darf es hier tippen, wischen und schreiben.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val share = com.hexotronic.fluxplayer.lan.ScreenShare.state
+    if (share != null) {
+        Text(
+            "● Ganzer Bildschirm wird gespiegelt" + (if (share.from.isNotBlank()) " an ${share.from}" else "") +
+                " · ${share.viewers} verbunden · " + if (share.control) "Steuerung erlaubt" else "nur ansehen",
+            color = Accent,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Button(onClick = { com.hexotronic.fluxplayer.lan.ScreenShare.stop(context) }, modifier = Modifier.padding(top = 4.dp)) { Text("Spiegeln beenden") }
+        return
+    }
+    Row(Modifier.fillMaxWidth().clickable { allowControl = !allowControl; prefs.shareAllowControl = allowControl }.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Steuerung erlauben")
+            Text("Das andere Gerät darf dieses Handy bedienen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = allowControl, onCheckedChange = { allowControl = it; prefs.shareAllowControl = it })
+    }
+    if (allowControl && !accessibility) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Für die Steuerung einmalig die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten – sonst nur ansehen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { svc.openSettings(context) }) { Text("Einschalten") }
+        }
+    }
+    val online = devices.filter { it.online && it.paired }
+    if (online.isEmpty()) Text("Erst ein Gerät koppeln (Tab „Geräte“).", modifier = Modifier.padding(top = 6.dp))
+    for (d in online) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(d.name, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = {
+                context.startActivity(com.hexotronic.fluxplayer.RemoteConsentActivity.share(context, d.id, d.name, allowControl && svc.isEnabled(context)))
+            }) { Text(if (allowControl) "Spiegeln + Steuern" else "Spiegeln") }
+        }
     }
 }
 

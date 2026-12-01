@@ -62,6 +62,8 @@ const DEFAULTS = {
   blur: true,
   startGlow: true,
   remoteTrusted: [], // Geräte {id, name}, die diesen PC ohne Nachfrage fernsteuern dürfen
+  shareControl: true, // „Steuerung erlauben“ beim Teilen des eigenen Bildschirms (Standard an)
+  shareBannerSec: 5, // Leiste „wird geteilt/gesteuert“: so lange sichtbar (beim Start und bei neuer Verbindung); 0 = immer
   stream: {} // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
 };
 

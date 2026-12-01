@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('flux', {
     video: (ts, key, data) => ipcRenderer.send('mirror:video', ts, key, data),
     audio: (ts, data) => ipcRenderer.send('mirror:audio', ts, data)
   },
-  screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state') },
+  screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state'), showBanner: () => ipcRenderer.send('screen:show-indicator') },
   remote: {
     connect: call('remote:connect'), open: call('remote:open'), close: call('remote:close'),
     trusted: call('remote:trusted'), untrust: call('remote:untrust'),

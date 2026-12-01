@@ -115,7 +115,7 @@ test('Fernsteuerung über das Netz: Zustimmung, Bild, Eingabekanal, Ende', async
     consent: async (from) => { log.push('frage ' + from.name); return answer; },
     capture: fakeCapture(log),
     injector: () => { const r = new W.RecordingInjector(); injectors.push(r); return r; },
-    indicator: ({ from, control }) => { log.push(`hinweis ${from} ${control}`); return { close: () => log.push('hinweis-zu') }; }
+    indicator: ({ from, control }) => { log.push(`hinweis ${from} ${control}`); return { close: () => log.push('hinweis-zu'), ping: () => log.push('hinweis-erneut') }; }
   });
   srv.o.onRemote = (c) => host.request(c);
   await srv.start();
@@ -146,6 +146,7 @@ test('Fernsteuerung über das Netz: Zustimmung, Bild, Eingabekanal, Ende', async
     const viewer = http.get(r.url, (res) => res.on('data', (c) => got.push(...parser.push(c))));
     while (!got.some((p) => p.type === 'V')) await new Promise((x) => setTimeout(x, 20));
     assert.equal(got[0].type, 'C');
+    assert.ok(log.includes('hinweis-erneut'), 'neuer Empfänger -> Hinweis-Leiste wird wieder gezeigt');
     // Eingaben über den Eingabekanal (lang laufende Anfrage, mehrere Stücke)
     const inp = client.openInput(r.input);
     inp.send([{ t: 'move', x: 0.5, y: 0.5 }, { t: 'down', b: 0 }]);

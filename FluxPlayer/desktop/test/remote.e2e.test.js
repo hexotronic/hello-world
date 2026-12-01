@@ -71,6 +71,17 @@ test('Fernsteuerung PC → PC und Bildschirm teilen', { timeout: 300000 }, async
     await B.page.waitForFunction(() => mirrorState().receiving && mirrorState().receiving.decoded >= 3, null, { timeout: 60000 });
     const st = await A.page.evaluate(() => flux.screen.state());
     assert.equal(st.control, true);
+    // Hinweis-Leiste am gesteuerten PC: sichtbar, blendet sich nach „shareBannerSec“ aus, FluxPlayer zeigt dann „● LIVE“
+    const banner = () => A.app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => /wird geteilt/.test(x.getTitle())); return w ? w.isVisible() : null; });
+    assert.equal(await banner(), true, 'Hinweis-Leiste sichtbar');
+    assert.match(await A.page.textContent('#live-badge'), /LIVE · gesteuert/);
+    assert.equal(await A.page.evaluate(() => document.querySelector('#live-badge').hidden), false);
+    const hideBy = Date.now() + 8000;
+    while ((await banner()) && Date.now() < hideBy) await new Promise((x) => setTimeout(x, 200));
+    assert.equal(await banner(), false, 'Hinweis-Leiste blendet sich aus');
+    await A.page.evaluate(() => flux.screen.showBanner());
+    await new Promise((x) => setTimeout(x, 400));
+    assert.equal(await banner(), true, 'Leiste lässt sich wieder einblenden');
     assert.ok(st.width >= 64 && st.height >= 64);
     // Klick in die Bildmitte, Text, Strg+C, Mausrad
     const box = await B.page.locator('#mirror-canvas').boundingBox();
@@ -111,7 +122,17 @@ test('Fernsteuerung PC → PC und Bildschirm teilen', { timeout: 300000 }, async
     await B.page.waitForSelector('#mirror', { state: 'hidden', timeout: 5000 });
 
     // 2) A teilt seinen Bildschirm mit B (nur ansehen)
-    await A.page.evaluate((id) => { openPanel('cast'); panelState.screenControl = false; return screenShareTo(id); }, bId);
+    assert.equal(await A.page.evaluate(() => S.shareControl), true, '„Steuerung erlauben“ ist Standard');
+    // direkt im Abschnitt „Live spiegeln“: „Ganzer Bildschirm“ wählen, Steuerung aus, „Spiegeln“
+    await A.page.evaluate(() => openPanel('cast'));
+    await A.page.click('#panel-body [data-act="mirror-target"][data-v="screen"]');
+    assert.match(await A.page.textContent(`#panel-body [data-act="mirror-start"][data-id="${bId}"]`), /Spiegeln \+ Steuern/, 'Steuerung ist Standard');
+    await A.page.click('#screen-control');
+    await A.page.waitForFunction(() => S.shareControl === false);
+    await A.page.evaluate(() => renderPanel());
+    assert.equal((await A.page.textContent(`#panel-body [data-act="mirror-start"][data-id="${bId}"]`)).trim(), 'Spiegeln');
+    await A.page.click(`#panel-body [data-act="mirror-start"][data-id="${bId}"]`);
+    await A.page.waitForFunction(() => /Ganzer Bildschirm wird gespiegelt/.test(document.querySelector('#panel-body').textContent), null, { timeout: 30000 });
     assert.match(await A.page.textContent('#panel-body'), /Bildschirm wird geteilt/);
     await B.page.waitForSelector('#mirror:not([hidden])', { timeout: 30000 });
     assert.equal(await B.page.evaluate(() => document.querySelector('#mirror').classList.contains('remote')), false, 'ohne Steuerung');

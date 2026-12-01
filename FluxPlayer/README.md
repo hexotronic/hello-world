@@ -147,7 +147,9 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   an, Empfänger gleichen WLAN-Schwankungen mit einem selbstregelnden Puffer (50–250 ms) aus und zeigen jedes
   Bild zu seiner Zeit; Ton läuft über dieselbe Uhr (lippensynchron). Während der Spiegelung ist das
   WLAN-Energiesparen des Handys aus. Kommt ein Empfänger nicht hinterher, springt er zum nächsten Schlüsselbild
-  und fordert sofort eines an. Start: Player → „An Gerät senden“ → „Bildschirm live spiegeln“
+  und fordert sofort eines an. Start: Player → „An Gerät senden“ → „Live spiegeln“ – dort direkt wählbar:
+  **„Nur Player-Bild“** oder **„Ganzer Bildschirm“** (dann mit „Steuerung erlauben“, standardmäßig an → Knopf
+  „Spiegeln + Steuern“)
 - **Ganzen Bildschirm teilen & Fernsteuern** (PC ↔ Handy, PC ↔ PC, Handy ↔ Handy): den kompletten Bildschirm –
   auch andere Programme/Apps, Desktop, Spiele – live zeigen (PC mit Ton) und auf Wunsch steuern lassen.
   *Fernsteuern* fragt vorher auf dem anderen Gerät nach; am PC lässt sich ein Gerät „künftig ohne Nachfrage“
@@ -156,7 +158,13 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   zwei Finger = Mausrad, zwei Finger tippen = Rechtsklick, Knopf „⌨ Tastatur“ mit Sondertasten-Leiste (Esc, Tab,
   Strg, Alt, Win, Pfeile, F1–F12), externe Tastatur und Maus direkt. Vom PC aus: Maus, Mausrad und Tastatur wie am
   eigenen Rechner, bei Handys zusätzlich Zurück/Home/Apps. Android braucht zum Gesteuert-Werden einmalig die
-  Bedienungshilfe „FluxPlayer Fernsteuerung“. Windows: Leiste oben am Bildschirm zeigt das Teilen an („Beenden“)
+  Bedienungshilfe „FluxPlayer Fernsteuerung“. „Steuerung erlauben“ ist beim Teilen standardmäßig an.
+  Windows: Leiste oben am Bildschirm zeigt das Teilen an („Beenden“) – beim Start und bei jeder neuen Verbindung
+  für 5 s (einstellbar, auch „Immer“ oder „Aus“; Maus darauf hält sie), danach zeigt FluxPlayer „● LIVE · gesteuert“; die
+  Leiste wird nicht mit übertragen (Windows 10 2004+). **Zoom am steuernden Gerät**: zwei Finger auseinander/zusammen
+  = Zoomen (bis 5×), ohne Loslassen verschieben; Zoom-Knopf in der Leiste setzt zurück. Die Leiste am Handy ist
+  kompakt, verschwindet beim ersten Tippen aufs Bild bzw. nach 6 s („▴“ sofort), der Griff „▾“ holt sie zurück. Beim reinen Ansehen: zwei Finger
+  zoomen, gezoomt mit einem Finger verschieben, Doppeltippen = 2× / zurück
 - **Übertragungs-Einstellungen** (beide Apps, gleiche Werte): Profile *Geringe Latenz*, *Ausgewogen*, *Flüssig*,
   *Beste Qualität* und jeder Wert einzeln – Senden: Bildrate (15–120 fps), Auflösung (480p–4K/Original),
   Bitrate (automatisch oder 1–80 Mbit/s), automatische Anpassung, Schlüsselbild-Abstand (1–30 s), Codec,

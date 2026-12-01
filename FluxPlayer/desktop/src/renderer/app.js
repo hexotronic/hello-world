@@ -62,6 +62,15 @@ async function refreshFirewall() {
   applySettings();
   resizeCanvas();
   new ResizeObserver(() => { resizeCanvas(); dirty = true; }).observe(stage);
+  // Startseite nur zwischen den Leisten scrollen lassen (Leistenhöhe hängt von Größe/Darstellung ab)
+  const startInsets = () => {
+    const st = $('#start');
+    st.style.setProperty('--start-top', Math.ceil($('#top').getBoundingClientRect().height) + 'px');
+    st.style.setProperty('--start-bottom', Math.ceil($('#controls').getBoundingClientRect().height) + 'px');
+  };
+  new ResizeObserver(startInsets).observe($('#top'));
+  new ResizeObserver(startInsets).observe($('#controls'));
+  startInsets();
   if ('requestVideoFrameCallback' in V) V.requestVideoFrameCallback(onVideoFrame);
   requestAnimationFrame(frame);
   bindEvents();
@@ -651,7 +660,8 @@ async function onAction(e) {
       case 'remote': await remoteControl(d.cmd, d.pos !== undefined ? +d.pos : undefined); break;
       case 'remote-end': await endRemote(d.back === '1'); break;
       case 'close-media': closeMedia(); closePanel(); break;
-      case 'mirror-start': panelState.msg = null; await startMirror(d.id); renderPanel(); break;
+      case 'mirror-start': panelState.msg = null; if (mirrorTarget() === 'screen') await screenShareTo(d.id); else await startMirror(d.id); renderPanel(); break;
+      case 'mirror-target': setS({ mirrorTarget: d.v }); renderPanel(); break;
       case 'mirror-invite': await inviteMirror(d.id); renderPanel(); break;
       case 'mirror-stop': await stopMirror(); panelState.msg = 'Spiegelung beendet'; renderPanel(); break;
       case 'mirror-close': closeMirrorView(); break;
@@ -662,7 +672,8 @@ async function onAction(e) {
       case 'theme-base': case 'theme-accent': case 'theme-accent-hex': case 'theme-reset': themeAction(d.act, d); break;
       case 'quality-param': setS({ frameGenQuality: 'CUSTOM', customQuality: { ...(S.customQuality || {}), [d.key]: parseValue(d.value) } }); renderPanel(); break;
       case 'screen-share': await screenShareTo(d.id); break;
-      case 'screen-stop': await flux.screen.stop(); screenShare = null; panelState.msg = 'Teilen beendet'; renderPanel(); break;
+      case 'screen-stop': await flux.screen.stop(); screenShare = null; updateMirrorBadge(); panelState.msg = 'Teilen beendet'; renderPanel(); break;
+      case 'screen-banner': flux.screen.showBanner(); break;
       case 'remote-connect': await remoteConnect(d.id); break;
       case 'remote-nav': if (mirrorView && mirrorView.nav) mirrorView.nav(d.a); break;
       case 'remote-untrust': await flux.remote.untrust(d.id); renderPanel(); break;
@@ -1062,9 +1073,19 @@ function libraryHtml(id) {
   return h;
 }
 
+/** Was gespiegelt wird: nur das FluxPlayer-Bild oder der ganze Bildschirm (zuletzt gewählt; sonst je nach laufendem Video). */
+function mirrorTarget() { return S.mirrorTarget === 'player' || S.mirrorTarget === 'screen' ? S.mirrorTarget : (current ? 'player' : 'screen'); }
+
 function mirrorSectionHtml() {
   const st = streamS();
-  let h = `<div class="sec">Bildschirm live spiegeln</div><div class="desc">Zeigt das fertige Bild dieses PCs – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (mit Ton). Ideal, wenn das Handy das Video selbst nicht so flüssig/scharf darstellen kann.</div>`;
+  const target = mirrorTarget();
+  let h = `<div class="sec">Live spiegeln</div><div class="chips" style="margin-bottom:6px">` +
+    chip(target === 'player', 'mirror-target', 'data-v="player"', '▶ Nur FluxPlayer-Bild') +
+    chip(target === 'screen', 'mirror-target', 'data-v="screen"', '🖥 Ganzer Bildschirm') + `</div>`;
+  h += target === 'screen'
+    ? `<div class="desc">Zeigt den kompletten Bildschirm dieses PCs – auch andere Programme, Desktop und Spiele – live auf dem anderen Gerät (mit PC-Ton); auf Wunsch steuert es Maus und Tastatur.</div>` +
+      (screenShare ? '' : `<label class="switch"><div class="grow"><div>Steuerung erlauben</div><div class="desc">Das andere Gerät darf Maus und Tastatur dieses PCs bedienen</div></div><input type="checkbox" id="screen-control" ${S.shareControl !== false ? 'checked' : ''}></label>`)
+    : `<div class="desc">Zeigt das fertige Bild des Players – mit Frame-Generierung, Upscaler und Zoom – live auf dem anderen Gerät (mit Ton). Ideal, wenn das Handy das Video selbst nicht so flüssig/scharf darstellen kann.</div>`;
   h += `<div class="row" data-act="panel" data-panel="stream"><span>⚙</span><div class="grow"><div class="name">Übertragung: ${esc(PRESET_NAMES[st.preset])}</div><div class="meta">${st.fps} fps · ${st.resolution ? (st.resolution === 2160 ? '4K' : st.resolution + 'p') : 'Original'} · ${st.bitrate ? st.bitrate + ' Mbit/s' : 'Bitrate automatisch'} · Puffer ${st.bufferMode === 'fixed' ? st.bufferMs + ' ms' : st.bufferMin + '–' + st.bufferMax + ' ms'}</div></div><span class="v">›</span></div>`;
   const online = devices.filter((d) => d.online && d.paired);
   if (mirror) {
@@ -1072,10 +1093,17 @@ function mirrorSectionHtml() {
       online.filter((d) => !mirror.targets.includes(d.id)).map((d) => `<button class="btn small" data-act="mirror-invite" data-id="${esc(d.id)}">Auch an ${esc(d.name)}</button> `).join('') +
       `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn small primary" data-act="mirror-stop">Spiegelung beenden</button><button class="btn small ${panelState.sendInfo ? 'on' : ''}" data-act="mirror-send-info">ⓘ Info</button></div>` +
       (panelState.sendInfo ? `<div id="mirror-send-info" class="kv-box">${kvTable(sendInfo(mirror))}</div>` : '') + `</div>`;
+  } else if (screenShare) {
+    h += screenStatusHtml();
   } else if (!online.length) {
     h += `<div class="desc">Erst ein Gerät koppeln (Netzwerk).</div>`;
   } else {
-    for (const d of online) h += `<div class="row" style="cursor:default"><span class="dot on"></span><div class="grow name">${esc(d.name)}</div><button class="btn small primary" data-act="mirror-start" data-id="${esc(d.id)}">Spiegeln</button></div>`;
+    const label = target === 'screen' ? (S.shareControl !== false ? 'Spiegeln + Steuern' : 'Spiegeln') : 'Spiegeln';
+    for (const d of online) h += `<div class="row" style="cursor:default"><span class="dot on"></span><div class="grow name">${esc(d.name)}</div><button class="btn small primary" data-act="mirror-start" data-id="${esc(d.id)}">${label}</button></div>`;
+  }
+  if (target === 'screen' || screenShare) {
+    h += `<div class="desc" style="margin-top:10px">Hinweis-Leiste oben am Bildschirm zeigen für</div>` +
+      valueChips('shareBanner', [[3, '3 s'], [5, '5 s'], [10, '10 s'], [30, '30 s'], [0, 'Immer'], [-1, 'Aus']], { eq: (a, b) => Number(a) === Number(b) });
   }
   return h;
 }

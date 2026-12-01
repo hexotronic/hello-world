@@ -10,8 +10,9 @@ contextBridge.exposeInMainWorld('cap', {
   error: (msg) => ipcRenderer.send('capture:error', msg),
   stats: (s) => ipcRenderer.send('capture:stats', s),
   stopSharing: () => ipcRenderer.send('screen:stop-click'),
+  hover: (on) => ipcRenderer.send('indicator:hover', !!on),
   on: (channel, fn) => {
-    if (!['capture:need-key', 'capture:backlog'].includes(channel)) return;
+    if (!['capture:need-key', 'capture:backlog', 'indicator:ping'].includes(channel)) return;
     ipcRenderer.on(channel, (_e, ...args) => fn(...args));
   }
 });

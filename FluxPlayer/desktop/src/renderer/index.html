@@ -17,6 +17,7 @@
     <div id="error" hidden><div class="err-text"></div><button class="btn" data-act="dismiss-error">OK</button></div>
 
     <section id="start">
+      <div class="start-scroll">
       <div class="start-inner">
         <h1><span class="logo">▶</span> FluxPlayer</h1>
         <p class="sub">Frame-Generierung · Upscaler · Zoom · FluxLink</p>
@@ -33,6 +34,7 @@
         <div id="start-devices"></div>
         <div id="recent"></div>
         <p class="hint">Tipp: Dateien einfach ins Fenster ziehen. Leertaste = Pause, ←/→ = Springen, Mausrad = Zoom, F = Vollbild.</p>
+      </div>
       </div>
     </section>
 
@@ -72,7 +74,7 @@
 
     <section id="mirror" hidden>
       <canvas id="mirror-canvas" width="16" height="9"></canvas>
-      <div class="mirror-bar"><span class="live-dot">●</span> <span id="mirror-title"></span><span id="mirror-state"></span><div class="spacer"></div><span id="mirror-nav"></span><button class="btn small" data-act="mirror-info" title="Stream-Info (Taste I)">ⓘ Info</button><button class="btn small" data-act="panel" data-panel="stream" title="Übertragungs-Einstellungen">⚙ Einstellungen</button><button class="btn small" data-act="mirror-close">Beenden</button></div>
+      <div class="mirror-bar"><span class="live-dot">●</span> <span id="mirror-title"></span><span id="mirror-state"></span><div class="spacer"></div><span id="mirror-nav"></span><button class="btn small" data-act="mirror-info" title="Stream-Info (Taste I)">ⓘ<span class="lbl"> Info</span></button><button class="btn small" data-act="panel" data-panel="stream" title="Übertragungs-Einstellungen">⚙<span class="lbl"> Einstellungen</span></button><button class="btn small" data-act="mirror-close">Beenden</button></div>
       <div id="mirror-info" class="kv-box floating" hidden></div>
     </section>
 

@@ -145,7 +145,8 @@ object TextEdit {
  * Handy steuert ein anderes Gerät: Touch -> Maus.
  * Direkt: Tippen = Klick an der Stelle, Ziehen = Ziehen mit gedrückter Taste, lange drücken = Rechtsklick.
  * Touchpad: Finger bewegt den Mauszeiger relativ, Tippen = Klick am Zeiger.
- * In beiden Modi: zwei Finger schieben = Mausrad, zwei Finger tippen = Rechtsklick.
+ * In beiden Modi: zwei Finger schieben = Mausrad, zwei Finger tippen = Rechtsklick,
+ * zwei Finger auseinander/zusammen = Zoomen der Ansicht (nur hier am Handy, nichts wird gesendet; [zooming]).
  * Koordinaten in Pixeln der Ansicht (viewW × viewH); slop/notch in Pixeln.
  */
 class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 24f, private val notch: Float = 60f) {
@@ -154,7 +155,10 @@ class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 
     var mode = Mode.DIRECT
     var sensitivity = 1.6
 
-    private enum class State { IDLE, PENDING, DRAG, LONG, TWO }
+    private enum class State { IDLE, PENDING, DRAG, LONG, TWO, ZOOM }
+
+    /** Läuft gerade eine Zoom-Geste (Abstand der Finger hat sich deutlich geändert)? Bleibt bis zum Loslassen. */
+    val zooming: Boolean get() = state == State.ZOOM
 
     private var state = State.IDLE
     private var startX = 0f
@@ -166,6 +170,7 @@ class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 
     private var twoMoved = false
     private var twoLastX = 0f
     private var twoLastY = 0f
+    private var twoStartSpread = 0f
     private var wheelX = 0f
     private var wheelY = 0f
     private var lastTapT = -10_000L
@@ -186,8 +191,8 @@ class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 
         return emptyList()
     }
 
-    /** Weitere Finger: Zwei-Finger-Geste (Mausrad / Rechtsklick). */
-    fun secondDown(cx: Float, cy: Float, t: Long): List<RemoteEvent> {
+    /** Weitere Finger: Zwei-Finger-Geste (Mausrad / Rechtsklick / Zoom). [spread] = Abstand der Finger. */
+    fun secondDown(cx: Float, cy: Float, t: Long, spread: Float = 0f): List<RemoteEvent> {
         val out = ArrayList<RemoteEvent>()
         if (state == State.DRAG && mode == Mode.DIRECT) out += RemoteEvent.Button(false, 0, nx(lastX), ny(lastY))
         if (padDrag) { out += RemoteEvent.Button(false, 0); padDrag = false }
@@ -195,12 +200,13 @@ class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 
         twoStartT = t
         twoMoved = false
         twoLastX = cx; twoLastY = cy
+        twoStartSpread = spread
         wheelX = 0f; wheelY = 0f
         return out
     }
 
-    /** Bewegung; bei zwei Fingern ist (x, y) der Mittelpunkt. */
-    fun move(x: Float, y: Float, t: Long): List<RemoteEvent> {
+    /** Bewegung; bei zwei Fingern ist (x, y) der Mittelpunkt und [spread] der Fingerabstand. */
+    fun move(x: Float, y: Float, t: Long, spread: Float = 0f): List<RemoteEvent> {
         when (state) {
             State.PENDING -> {
                 if (hypot(x - startX, y - startY) < slop) return emptyList()
@@ -219,6 +225,11 @@ class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 
                 return rel(x, y)
             }
             State.TWO -> {
+                // Finger gehen auseinander/zusammen, bevor gescrollt wurde -> Zoom (lokal)
+                if (!twoMoved && twoStartSpread > 0f && spread > 0f && abs(spread / twoStartSpread - 1f) > ZOOM_START) {
+                    state = State.ZOOM
+                    return emptyList()
+                }
                 wheelX += x - twoLastX
                 wheelY += y - twoLastY
                 twoLastX = x; twoLastY = y
@@ -231,6 +242,11 @@ class TouchMapper(var viewW: Float, var viewH: Float, private val slop: Float = 
             }
             else -> return emptyList()
         }
+    }
+
+    companion object {
+        /** Relative Abstandsänderung, ab der zwei Finger als Zoom statt Mausrad gelten. */
+        const val ZOOM_START = 0.10f
     }
 
     private fun rel(x: Float, y: Float): List<RemoteEvent> {

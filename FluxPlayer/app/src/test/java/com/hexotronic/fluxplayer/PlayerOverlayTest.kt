@@ -1,6 +1,10 @@
 package com.hexotronic.fluxplayer
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.media3.common.C
 import androidx.test.core.app.ApplicationProvider
@@ -144,6 +148,15 @@ class PlayerOverlayTest {
             }
             if (d == PlayerDialog.CAST) {
                 assertTrue(rule.onAllNodesWithText("Keine Geräte gefunden", substring = true).fetchSemanticsNodes().isNotEmpty())
+                // Live spiegeln: direkt „Ganzer Bildschirm“ wählbar, Steuerung standardmäßig an
+                rule.onNodeWithText("📱 Ganzer Bildschirm").performScrollTo().performClick()
+                rule.waitForIdle()
+                assertTrue(rule.onAllNodesWithText("Steuerung erlauben").fetchSemanticsNodes().isNotEmpty())
+                assertTrue(com.hexotronic.fluxplayer.data.Prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).shareAllowControl)
+                assertEquals("screen", com.hexotronic.fluxplayer.data.Prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).mirrorTarget)
+                rule.onNodeWithText("▶ Nur Player-Bild").performScrollTo().performClick()
+                rule.waitForIdle()
+                assertTrue(rule.onAllNodesWithText("Zeigt das fertige Bild", substring = true).fetchSemanticsNodes().isNotEmpty())
             }
             if (d == PlayerDialog.UPSCALER_CATALOG) {
                 assertTrue(rule.onAllNodesWithText("RAVU-Lite AR (r4)").fetchSemanticsNodes().isNotEmpty())
