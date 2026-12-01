@@ -22,6 +22,7 @@ async function launch(name) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.waitForSelector('#start:not([hidden])');
+  await page.waitForFunction(() => typeof setS === 'function');
   return { app, page, errors };
 }
 

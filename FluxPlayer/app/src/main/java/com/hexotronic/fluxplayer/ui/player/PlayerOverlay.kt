@@ -146,7 +146,7 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = (0.75f * ui.controlsScrim / 60f).coerceIn(0f, 0.95f)), Color.Transparent)))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
@@ -213,7 +213,7 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = (0.8f * ui.controlsScrim / 60f).coerceIn(0f, 0.95f)))))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
@@ -337,15 +337,15 @@ private fun FrameGenChip(ui: PlayerUiState, onClick: () -> Unit) {
         color = if (active) Accent.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f)
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.AutoAwesome, null, tint = if (active) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             val label = when (ui.frameGenMode) {
                 FrameGenMode.OFF -> "FG aus"
                 FrameGenMode.BLEND -> "FG Blend"
-                FrameGenMode.MOTION -> "FG " + if (ui.frameGenFps.fps > 0) "${ui.frameGenFps.fps} fps" else "${ui.displayHz.toInt()} Hz"
-                FrameGenMode.MOTION_PRO -> "FG Pro " + if (ui.frameGenFps.fps > 0) "${ui.frameGenFps.fps} fps" else "${ui.displayHz.toInt()} Hz"
+                FrameGenMode.MOTION -> "FG " + if (ui.frameGenFps > 0) "${ui.frameGenFps} fps" else "${ui.displayHz.toInt()} Hz"
+                FrameGenMode.MOTION_PRO -> "FG Pro " + if (ui.frameGenFps > 0) "${ui.frameGenFps} fps" else "${ui.displayHz.toInt()} Hz"
             }
-            Text(label, color = if (active) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -369,7 +369,7 @@ private fun UpscalerToggle(ui: PlayerUiState, actions: PlayerActions) {
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.AutoFixHigh, null, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.AutoFixHigh, null, tint = if (on) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text(
                 when {
@@ -377,7 +377,7 @@ private fun UpscalerToggle(ui: PlayerUiState, actions: PlayerActions) {
                     ui.upscalerAuto -> "Upscale auto"
                     else -> "Upscale"
                 },
-                color = if (on) Color.Black else Color.White,
+                color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -402,7 +402,7 @@ fun RoundIcon(icon: ImageVector, description: String, size: androidx.compose.ui.
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, description, tint = if (highlight) Color.Black else Color.White, modifier = Modifier.size(size * 0.55f))
+        Icon(icon, description, tint = if (highlight) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(size * 0.55f))
     }
 }
 

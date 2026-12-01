@@ -28,6 +28,39 @@ const DEFAULTS = {
   lanEnabled: true,
   sharedFolders: [],
   seekStep: 10,
+  // Wiedergabe (2.0)
+  seekBig: 60,
+  keepSpeed: true,
+  defaultSpeed: 1,
+  autoNext: true,
+  loopMode: 'off', // off | one | all
+  volumeMax: 200,
+  volumeStep: 10,
+  audioDelayMs: 0,
+  aspectCustom: 2.39,
+  customQuality: { fineLod: 2, coarseLod: 5, bidirectional: false },
+  screenshotFormat: 'png',
+  screenshotQuality: 92,
+  // Untertitel
+  subSize: 100,
+  subColor: '#ffffff',
+  subWeight: 600,
+  subOutline: true,
+  subBgOpacity: 35,
+  subPosition: 9,
+  subDelayMs: 0,
+  // Darstellung
+  themeBase: 'dark',
+  accent: '#ff7a3d',
+  radius: 12,
+  uiScale: 100,
+  font: 'segoe',
+  controlSize: 'normal',
+  showLabels: true,
+  controlsHideMs: 2600,
+  panelOpacity: 97,
+  blur: true,
+  startGlow: true,
   remoteTrusted: [], // Geräte {id, name}, die diesen PC ohne Nachfrage fernsteuern dürfen
   stream: {} // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
 };

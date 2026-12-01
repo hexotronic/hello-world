@@ -37,7 +37,28 @@ enum class FrameGenQuality(
         "Ultra (Zeitlupe)",
         "Halbe Auflösung, 4 Pyramidenstufen, bidirektional mit Verdeckungserkennung – sehr GPU-intensiv, ideal für Zeitlupe",
         1, 5, 5, 1, true
-    )
+    ),
+    CUSTOM("Eigene Einstellung", "Feinheit, Suchreichweite und Rückwärtsfluss selbst festlegen", 2, 5, 5, 1, false);
+
+    val params: MotionParams get() = MotionParams(label, fineLod, coarseLod, coarseRadius, fineRadius, bidirectional)
+}
+
+/** Parameter der Bewegungsschätzung (feste Stufen und „Eigene Einstellung“). */
+data class MotionParams(
+    val label: String,
+    val fineLod: Int,
+    val coarseLod: Int,
+    val coarseRadius: Int,
+    val fineRadius: Int,
+    val bidirectional: Boolean
+) {
+    companion object {
+        /** Eigene Stufe, auf sinnvolle Grenzen gebracht (feinste Stufe 1/2 bis 1/16, Suchradius 3–8). */
+        fun custom(fineLod: Int, coarseLod: Int, coarseRadius: Int, bidirectional: Boolean): MotionParams {
+            val f = fineLod.coerceIn(1, 4)
+            return MotionParams("Eigene", f, coarseLod.coerceIn(f + 1, 7), coarseRadius.coerceIn(3, 8), 1, bidirectional)
+        }
+    }
 }
 
 /** Ziel-Bildrate der Frame-Generierung (Ausgabe-fps). */
@@ -87,7 +108,8 @@ enum class AspectMode(val label: String, val ratio: Float?) {
     R21_9("21:9", 21f / 9f),
     R185("1.85:1", 1.85f),
     R235("2.35:1", 2.35f),
-    R1_1("1:1", 1f)
+    R1_1("1:1", 1f),
+    CUSTOM("Eigenes", null)
 }
 
 enum class DecoderPreference(val label: String, val description: String) {

@@ -17,6 +17,8 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
 class ZoomState {
     var aspect: AspectMode = AspectMode.FIT
         private set
+    /** Seitenverhältnis für AspectMode.CUSTOM. */
+    var customRatio: Float = 2.39f
     var scale: Float = 1f
         private set
     private var panX = 0f
@@ -87,7 +89,7 @@ class ZoomState {
     /** Größe des Videos bei Zoom 100 % im gewählten Modus. */
     fun baseSize(): Pair<Float, Float> {
         val viewRatio = viewWidth / viewHeight
-        val ratio = aspect.ratio ?: (videoWidth / videoHeight)
+        val ratio = (if (aspect == AspectMode.CUSTOM) customRatio else aspect.ratio) ?: (videoWidth / videoHeight)
         return when (aspect) {
             AspectMode.STRETCH -> viewWidth to viewHeight
             AspectMode.ORIGINAL -> videoWidth to videoHeight

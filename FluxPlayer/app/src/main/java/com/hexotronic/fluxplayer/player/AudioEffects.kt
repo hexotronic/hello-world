@@ -47,7 +47,7 @@ class AudioEffects(private val prefs: Prefs) {
     }
 
     fun setBoost(percent: Int) {
-        boostPercent = percent.coerceIn(100, 200)
+        boostPercent = percent.coerceIn(100, 300)
         val le = loudness ?: return
         try {
             val gainMb = (2000.0 * log10(boostPercent / 100.0)).roundToInt()

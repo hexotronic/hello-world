@@ -24,6 +24,7 @@
           <button class="btn primary" data-act="open-files">Datei öffnen…</button>
           <button class="btn" data-act="panel" data-panel="network">Netzwerk &amp; Handy</button>
           <button class="btn" data-act="panel" data-panel="cast">Bildschirm teilen &amp; Fernsteuern</button>
+          <button class="btn" data-act="panel" data-panel="menu" title="Einstellungen">⚙ Einstellungen</button>
         </div>
         <form id="url-form" class="url-row">
           <input id="url-input" type="text" placeholder="Video- oder Stream-Adresse (https://…/video.mp4, .m3u8)" spellcheck="false">
@@ -89,7 +90,9 @@
   <script src="player/flux-renderer.js"></script>
   <script src="player/mirror-protocol.js"></script>
   <script src="player/remote-protocol.js"></script>
+  <script src="player/ui-theme.js"></script>
   <script src="app.js"></script>
+  <script src="settings-ui.js"></script>
   <script src="mirror.js"></script>
   <script src="remote.js"></script>
 </body>

@@ -65,12 +65,12 @@ class PlayerOverlayTest {
         override fun setSpeed(speed: Float) {}
         override fun setFrameGenMode(mode: FrameGenMode) {}
         override fun setFrameGenQuality(quality: FrameGenQuality) {}
-        override fun setFrameGenFps(fps: FrameGenFps) {}
+        override fun setFrameGenFps(fps: Int) {}
         override fun setShowStats(enabled: Boolean) {}
         override fun setSlowMoBoost(enabled: Boolean) {}
         override fun setUpscaler(mode: UpscalerMode) {}
         override fun setSharpness(value: Float) {}
-        override fun setUpscaleFactor(factor: UpscaleFactor) {}
+        override fun setUpscaleFactor(factor: Float) {}
         override fun setUpscalerEnabled(enabled: Boolean) {}
         override fun setUpscalerAuto(auto: Boolean) {}
         override fun setZoomUpscale(enabled: Boolean) {}
@@ -89,6 +89,8 @@ class PlayerOverlayTest {
         override fun startMirror(deviceId: String) {}
         override fun stopMirror() {}
         override fun setAspect(mode: AspectMode) {}
+        override fun setCustomAspect(ratio: Float) {}
+        override fun setCustomMotion(params: com.hexotronic.fluxplayer.data.MotionParams) {}
         override fun setZoomPercent(percent: Int) {}
         override fun resetZoom() {}
         override fun setAdjustments(values: FloatArray) {}

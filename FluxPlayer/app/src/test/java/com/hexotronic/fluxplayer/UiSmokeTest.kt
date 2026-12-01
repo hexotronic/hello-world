@@ -30,7 +30,7 @@ class UiSmokeTest {
         rule.onNodeWithText("Verlauf").performClick()
         rule.onNodeWithText("Noch nichts abgespielt").assertExists()
         rule.onNodeWithText("Einstellungen").performClick()
-        rule.onNodeWithText("Frame-Generierung").assertExists()
+        rule.onNodeWithText("Frame-Generierung").performClick()
         rule.onNodeWithText("Modus").performClick()
         assertTrue(rule.onAllNodesWithText("Bewegungsinterpolation").fetchSemanticsNodes().isNotEmpty())
     }

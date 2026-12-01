@@ -76,6 +76,12 @@ import androidx.media3.common.Player
 import com.hexotronic.fluxplayer.data.AspectMode
 import com.hexotronic.fluxplayer.data.DecoderPreference
 import com.hexotronic.fluxplayer.data.FrameGenFps
+import com.hexotronic.fluxplayer.ui.common.CustomValueDialog
+import com.hexotronic.fluxplayer.ui.common.ValueChips
+import com.hexotronic.fluxplayer.ui.common.ValueSlider
+import com.hexotronic.fluxplayer.ui.common.ValueSpec
+import com.hexotronic.fluxplayer.ui.common.fmtValue
+import kotlin.math.abs
 import com.hexotronic.fluxplayer.data.FrameGenMode
 import com.hexotronic.fluxplayer.data.FrameGenQuality
 import com.hexotronic.fluxplayer.data.OrientationMode
@@ -334,26 +340,26 @@ private fun SubtitleDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             Text("Untertitel-Datei laden (SRT, VTT, ASS, TTML)…")
         }
         if (ui.subtitleDelaySupported) {
-            SectionTitle("Verzögerung: ${ui.subtitleDelayMs} ms")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { actions.setSubtitleDelay(ui.subtitleDelayMs - 500) }) { Text("−500") }
-                OutlinedButton(onClick = { actions.setSubtitleDelay(ui.subtitleDelayMs - 100) }) { Text("−100") }
-                OutlinedButton(onClick = { actions.setSubtitleDelay(0) }) { Text("0") }
-                OutlinedButton(onClick = { actions.setSubtitleDelay(ui.subtitleDelayMs + 100) }) { Text("+100") }
-                OutlinedButton(onClick = { actions.setSubtitleDelay(ui.subtitleDelayMs + 500) }) { Text("+500") }
-            }
+            SectionTitle("Verzögerung")
+            ValueChips(
+                ValueSpec("Untertitel-Verzögerung", -60_000.0, 60_000.0, 10.0, "ms"),
+                listOf(-500.0 to "−500", -100.0 to "−100", 0.0 to "0", 100.0 to "+100", 500.0 to "+500"),
+                ui.subtitleDelayMs.toDouble()
+            ) { actions.setSubtitleDelay(it.toLong()) }
+            Text(
+                "Positiv = Untertitel später. Eigene Werte bis ±60 s. Farbe, Kontur und Position: Einstellungen → Untertitel.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        SectionTitle("Schriftgröße: ${(ui.subtitleScale * 100).roundToInt()} %")
-        Slider(
-            value = ui.subtitleScale,
-            onValueChange = { actions.setSubtitleScale((it * 20).roundToInt() / 20f) },
-            valueRange = 0.5f..2.5f
-        )
+        Spacer(Modifier.size(8.dp))
+        ValueSlider(ValueSpec("Schriftgröße", 25.0, 400.0, 5.0, "%"), ui.subtitleScale * 100.0, 50.0, 250.0) {
+            actions.setSubtitleScale((it / 100).toFloat())
+        }
     }
 }
 
 private const val MIN_SPEED = 0.05f
-private const val MAX_SPEED = 4f
+private const val MAX_SPEED = 8f
 private val SPEED_LOG_RANGE = ln(MAX_SPEED / MIN_SPEED)
 
 private fun snapSpeed(v: Float): Float =
@@ -379,18 +385,22 @@ private fun SpeedDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> 
             OutlinedButton(onClick = { actions.setSpeed(snapSpeed((ui.speed + step).coerceAtMost(MAX_SPEED))) }) { Text("+") }
             OutlinedButton(onClick = { actions.setSpeed(1f) }) { Text("1x") }
         }
+        val slow = listOf(0.05f, 0.1f, 0.15f, 0.2f, 0.25f, 0.33f, 0.5f, 0.75f)
+        val fast = listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f, 6f, 8f)
         SectionTitle("Zeitlupe")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0.05f, 0.1f, 0.15f, 0.2f, 0.25f, 0.33f, 0.5f, 0.75f).forEach { s ->
-                FilterChip(selected = ui.speed == s, onClick = { actions.setSpeed(s) }, label = { Text(Format.speed(s)) })
+            slow.forEach { s ->
+                FilterChip(selected = abs(ui.speed - s) < 1e-4f, onClick = { actions.setSpeed(s) }, label = { Text(Format.speed(s)) })
             }
         }
         SectionTitle("Schneller")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f).forEach { s ->
-                FilterChip(selected = ui.speed == s, onClick = { actions.setSpeed(s) }, label = { Text(Format.speed(s)) })
-            }
-        }
+        ValueChips(
+            ValueSpec("Geschwindigkeit", MIN_SPEED.toDouble(), MAX_SPEED.toDouble(), 0.01, "×"),
+            fast.map { it.toDouble() to Format.speed(it) },
+            // Zeitlupen-Vorgaben gelten als „bekannt“ (kein Eigener-Wert-Chip markiert)
+            if (slow.any { abs(it - ui.speed) < 1e-4f }) 1.0 else ui.speed.toDouble(),
+            customLabel = { Format.speed(ui.speed) }
+        ) { actions.setSpeed(it.toFloat()) }
         val hint = buildString {
             append("Unter 0,1x wird der Ton stummgeschaltet (Grenze der Audio-Engine). ")
             if (ui.frameGenMode.usesMotion) {
@@ -400,7 +410,7 @@ private fun SpeedDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> 
             } else {
                 append("Tipp: Für flüssige Zeitlupe Frame-Generierung „Bewegungsinterpolation“ einschalten. ")
             }
-            append("Lange auf das Video drücken = vorübergehend 2x.")
+            append("Eigene Werte von 0,05× bis 8×, z. B. 1,37×. Lange auf das Video drücken = vorübergehend ${Format.speed(ui.longPressSpeed)} (Einstellungen → Gesten).")
         }
         Text(
             hint,
@@ -487,30 +497,23 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
                 Text("Upscaler-Datei vom Gerät laden (.glsl)…")
             }
             SectionTitle("Hochrechnen auf")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UpscaleFactor.entries.forEach { f ->
-                    FilterChip(
-                        selected = ui.upscaleFactor == f,
-                        enabled = ui.upscalerEnabled,
-                        onClick = { actions.setUpscaleFactor(f) },
-                        label = { Text(if (f == UpscaleFactor.AUTO) "Auto (Display)" else f.label) }
-                    )
-                }
-            }
+            ValueChips(
+                UPSCALE_SPEC,
+                UpscaleFactor.entries.map { it.factor.toDouble() to if (it == UpscaleFactor.AUTO) "Auto (Display)" else it.label },
+                ui.upscaleFactor.toDouble(),
+                enabled = ui.upscalerEnabled
+            ) { actions.setUpscaleFactor(it.toFloat()) }
             Text(
-                "Größer als das Display lohnt sich nur zum Hineinzoomen und für Schnappschüsse (max. 2560 px). " +
-                    "KI-Modelle rechnen je Durchgang 2× – ab 3× laufen sie zweimal.",
+                "Eigene Faktoren von 1,1× bis 8× (z. B. 1,7×). Größer als das Display lohnt sich nur zum Hineinzoomen und für " +
+                    "Schnappschüsse (max. 2560 px). KI-Modelle rechnen je Durchgang 2× – ab 3× laufen sie zweimal.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        SectionTitle("Schärfe: ${(ui.sharpness * 100).roundToInt()} %")
-        Slider(
-            value = ui.sharpness,
-            onValueChange = { actions.setSharpness((it * 20).roundToInt() / 20f) },
-            valueRange = 0f..1f,
-            enabled = ui.upscalerEnabled
-        )
+        Spacer(Modifier.size(8.dp))
+        ValueSlider(ValueSpec("Schärfe", 0.0, 100.0, 1.0, "%"), (ui.sharpness * 100.0), enabled = ui.upscalerEnabled) {
+            actions.setSharpness((it / 100).toFloat())
+        }
         SwitchRow(
             "Zoom-Ausschnitt hochrechnen",
             "Beim Hineinzoomen nur den sichtbaren Teil bis 8× hochrechnen – schärfer und sparsamer",
@@ -683,14 +686,8 @@ private fun CastDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
 private fun DownscalerSection(ui: PlayerUiState, actions: PlayerActions) {
     SectionTitle("Downscaler – Ressourcen sparen")
     Text("Render-Auflösung", style = MaterialTheme.typography.bodyMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RENDER_SCALES.forEach { s ->
-            FilterChip(
-                selected = ui.renderScale == s,
-                onClick = { actions.setRenderScale(s) },
-                label = { Text("$s %") }
-            )
-        }
+    ValueChips(ValueSpec("Render-Auflösung", 25.0, 100.0, 1.0, "%"), RENDER_SCALES.map { it.toDouble() to "$it %" }, ui.renderScale.toDouble()) {
+        actions.setRenderScale(it.roundToInt())
     }
     Text(
         "Unter 100 % rechnen Frame-Generierung und Upscaler auf weniger Pixeln; Android skaliert das Bild am Ende " +
@@ -706,6 +703,44 @@ private fun DownscalerSection(ui: PlayerUiState, actions: PlayerActions) {
 }
 
 val RENDER_SCALES = listOf(100, 85, 75, 66, 50)
+val UPSCALE_SPEC = ValueSpec("Hochrechnen auf", 1.1, 8.0, 0.05, "×")
+val FPS_SPEC = ValueSpec("Ziel-Bildrate", 10.0, 240.0, 1.0, "fps")
+
+private val KNOWN_RATIOS = listOf(16f / 9 to "16:9", 4f / 3 to "4:3", 21f / 9 to "21:9", 16f / 10 to "16:10", 3f / 2 to "3:2", 5f / 4 to "5:4", 1f to "1:1", 9f / 16 to "9:16")
+
+/** Seitenverhältnis lesbar: bekannte als „16:10“, sonst „2,39:1“. */
+fun ratioLabel(v: Float): String =
+    KNOWN_RATIOS.firstOrNull { abs(it.first - v) < 0.002f }?.second ?: (fmtValue((Math.round(v * 1000) / 1000.0)) + ":1")
+
+/** Eigene Qualitätsstufe der Bewegungsschätzung: Feinheit, Suchreichweite, Suchradius, Rückwärtsfluss. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CustomMotionEditor(p: com.hexotronic.fluxplayer.data.MotionParams, onChange: (com.hexotronic.fluxplayer.data.MotionParams) -> Unit) {
+    val mp = com.hexotronic.fluxplayer.data.MotionParams
+    Column(Modifier.padding(start = 12.dp, bottom = 6.dp)) {
+        Text("Feinheit des Bewegungsfelds", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1 to "1/2", 2 to "1/4", 3 to "1/8", 4 to "1/16").forEach { (v, l) ->
+                FilterChip(selected = p.fineLod == v, onClick = { onChange(mp.custom(v, p.coarseLod, p.coarseRadius, p.bidirectional)) }, label = { Text(l) })
+            }
+        }
+        Text("Suchreichweite (schnelle Bewegungen)", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(4 to "Mittel", 5 to "Weit", 6 to "Sehr weit", 7 to "Maximal").forEach { (v, l) ->
+                FilterChip(selected = p.coarseLod == v, onClick = { onChange(mp.custom(p.fineLod, v, p.coarseRadius, p.bidirectional)) }, label = { Text(l) })
+            }
+        }
+        Text("Suchradius der groben Stufe", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (3..8).forEach { v ->
+                FilterChip(selected = p.coarseRadius == v, onClick = { onChange(mp.custom(p.fineLod, p.coarseLod, v, p.bidirectional)) }, label = { Text("$v") })
+            }
+        }
+        SwitchRow("Rückwärtsfluss + Verdeckung", "Sauberer an Objekträndern, doppelte Rechenzeit", p.bidirectional) {
+            onChange(mp.custom(p.fineLod, p.coarseLod, p.coarseRadius, it))
+        }
+    }
+}
 
 @Composable
 private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
@@ -724,6 +759,7 @@ private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
         FrameGenQuality.entries.forEach { q ->
             RadioRow(q.label, q.description, ui.frameGenQuality == q) { actions.setFrameGenQuality(q) }
         }
+        if (ui.frameGenQuality == FrameGenQuality.CUSTOM) CustomMotionEditor(ui.customMotion) { actions.setCustomMotion(it) }
         SwitchRow(
             "Zeitlupen-Boost",
             "In Zeitlupe automatisch stärker rechnen: ≤ 0,6× mindestens „Qualität“, ≤ 0,3× „Ultra“ " +
@@ -732,27 +768,22 @@ private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
         ) { actions.setSlowMoBoost(it) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         SectionTitle("Ziel-Bildrate (Ausgabe)")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FrameGenFps.entries.forEach { f ->
-                val possible = f.fps <= 0 || f.fps <= ui.displayMaxHz + 1f
-                val label = when (f) {
+        ValueChips(
+            FPS_SPEC,
+            FrameGenFps.entries.filter { it.fps <= 0 || it.fps <= ui.displayMaxHz + 1f }.map {
+                it.fps.toDouble() to when (it) {
                     FrameGenFps.SYSTEM -> "System"
                     FrameGenFps.MAX -> "Max (${ui.displayMaxHz.roundToInt()} Hz)"
-                    else -> "${f.fps}"
+                    else -> "${it.fps}"
                 }
-                FilterChip(
-                    selected = ui.frameGenFps == f,
-                    enabled = possible,
-                    onClick = { actions.setFrameGenFps(f) },
-                    label = { Text(label) }
-                )
-            }
-        }
+            },
+            ui.frameGenFps.toDouble()
+        ) { actions.setFrameGenFps(it.roundToInt()) }
         Text(
-            when (ui.frameGenFps) {
-                FrameGenFps.SYSTEM -> "Das Display bleibt, wie das System es einstellt (aktuell ${ui.displayHz.roundToInt()} Hz)."
-                FrameGenFps.MAX -> "Display auf maximale Bildwiederholrate – flüssigstes Bild, höchster Verbrauch."
-                else -> "Ausgabe mit ${ui.frameGenFps.fps} fps (Display ${ui.displayHz.roundToInt()} Hz). " +
+            when {
+                ui.frameGenFps < 0 -> "Das Display bleibt, wie das System es einstellt (aktuell ${ui.displayHz.roundToInt()} Hz)."
+                ui.frameGenFps == 0 -> "Display auf maximale Bildwiederholrate – flüssigstes Bild, höchster Verbrauch."
+                else -> "Ausgabe mit ${ui.frameGenFps} fps (Display ${ui.displayHz.roundToInt()} Hz). Eigene Werte z. B. 72 oder 96. " +
                     "Niedrigere Werte sparen Akku; ideal ist ein Vielfaches der Video-fps (z. B. 48/72/96/120 bei 24-fps-Filmen)."
             },
             style = MaterialTheme.typography.bodySmall,
@@ -780,21 +811,33 @@ private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
 private fun ZoomDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
     DialogFrame("Zoom & Seitenverhältnis", close) {
         SectionTitle("Seitenverhältnis")
+        var ratioEdit by remember { mutableStateOf(false) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AspectMode.entries.forEach { m ->
+            AspectMode.entries.filter { it != AspectMode.CUSTOM }.forEach { m ->
                 FilterChip(selected = ui.aspect == m, onClick = { actions.setAspect(m) }, label = { Text(m.label) })
             }
+            FilterChip(
+                selected = ui.aspect == AspectMode.CUSTOM,
+                onClick = { ratioEdit = true },
+                label = { Text(if (ui.aspect == AspectMode.CUSTOM) "✎ " + ratioLabel(ui.customAspect) else "✎ Eigenes…") }
+            )
         }
-        SectionTitle("Zoom: ${ui.zoomPercent} %")
-        Slider(
-            value = ui.zoomPercent.toFloat(),
-            onValueChange = { actions.setZoomPercent(((it / 5f).roundToInt() * 5)) },
-            valueRange = 25f..400f
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(50, 100, 125, 150, 200, 300).forEach { p ->
-                FilterChip(selected = ui.zoomPercent == p, onClick = { actions.setZoomPercent(p) }, label = { Text("$p %") })
-            }
+        if (ratioEdit) {
+            CustomValueDialog(
+                ValueSpec("Eigenes Seitenverhältnis", 0.2, 5.0, 0.0),
+                ui.customAspect.toDouble(),
+                parse = { com.hexotronic.fluxplayer.ui.theme.ThemeSpec.parseRatio(it) },
+                hint = "z. B. 2,39:1 · 16:10 · 1,9 (zwischen 0,2 und 5)",
+                initialText = ratioLabel(ui.customAspect),
+                onDismiss = { ratioEdit = false }
+            ) { actions.setCustomAspect(it.toFloat()); ratioEdit = false }
+        }
+        Spacer(Modifier.size(8.dp))
+        ValueSlider(ValueSpec("Zoom", 25.0, 1000.0, 1.0, "%"), ui.zoomPercent.toDouble(), 25.0, 400.0) {
+            actions.setZoomPercent(it.roundToInt())
+        }
+        ValueChips(ValueSpec("Zoom", 25.0, 1000.0, 1.0, "%"), listOf(50, 100, 125, 150, 200, 300).map { it.toDouble() to "$it %" }, ui.zoomPercent.toDouble()) {
+            actions.setZoomPercent(it.roundToInt())
         }
         Spacer(Modifier.size(8.dp))
         OutlinedButton(onClick = { actions.resetZoom() }) { Text("Zoom zurücksetzen") }

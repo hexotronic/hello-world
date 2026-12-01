@@ -16,13 +16,14 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 - Hardware/Software-Decoder umschaltbar
 - Audiospuren, Untertitelspuren, Videoqualität (HLS/DASH) wählbar
 - Externe Untertitel laden (SRT, VTT, ASS/SSA, TTML), Untertitel-Verzögerung und -Größe
-- Geschwindigkeit **0,05×–4×** (logarithmischer Regler mit Feinschritten), langes Drücken = 2×;
-  unter 0,1× wird der Ton automatisch stummgeschaltet (Untergrenze der Audio-Engine)
+- Geschwindigkeit **0,05×–8×** (Windows bis 16×; logarithmischer Regler mit Feinschritten, beliebiger eigener
+  Wert), langes Drücken = 2× (einstellbar); unter 0,1× wird der Ton automatisch stummgeschaltet (Untergrenze der
+  Audio-Engine). Tempo beim nächsten Video behalten oder mit einem festen Start-Tempo öffnen
 - A-B-Wiederholung, Wiederholen (Titel/Alle), Zufall, Sleep-Timer (auch „am Videoende“)
 - Playlists (ganzer Ordner, M3U/PLS), Fortsetzen an der letzten Position, Verlauf
 - Bild-in-Bild (auch automatisch), Hintergrundwiedergabe mit Medien-Benachrichtigung
 - Schnappschuss (PNG in „Bilder/FluxPlayer“)
-- Equalizer mit Presets + Lautstärke-Boost bis 200 %
+- Equalizer mit Presets + Lautstärke-Boost bis 300 % (Windows 400 %, Obergrenze einstellbar)
 - Bildeinstellungen: Helligkeit, Kontrast, Sättigung, Gamma
 
 **Internet**
@@ -41,8 +42,10 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   (räumliche Nachbarn + zeitliche Vorhersage, Subpixel-Genauigkeit) → Median-Filter;
   das Zwischenbild entsteht durch Warping beider Nachbarbilder entlang des Bewegungsfelds,
   bei unsicheren Stellen (Verdeckungen) wird weich auf Überblendung zurückgefallen
-- Qualitätsstufen *Leistung / Ausgewogen / Qualität / Ultra*
-- **Ziel-Bildrate** wählbar: System, Display-Maximum, 30/48/60/90/120/144 fps – das Display wird
+- Qualitätsstufen *Leistung / Ausgewogen / Qualität / Ultra* und **Eigene Einstellung** (Auflösung des
+  Bewegungsfelds, Pyramidenstufen, Suchradius, bidirektional – frei kombinierbar)
+- **Ziel-Bildrate** wählbar: System, Display-Maximum, 30/48/60/72/90/120/144 fps oder ein eigener Wert
+  (10–240 fps, Windows bis 500) – das Display wird
   auf genau diese Rate oder ein Vielfaches umgeschaltet (spart Akku), sonst wird die Ausgabe getaktet
 - **Ultra (Zeitlupe)**: Bewegungsfeld in halber Auflösung über 4 Pyramidenstufen, Kanten-Verfeinerung
   mit Farbvergleich, **bidirektionaler Fluss** (Vorwärts + Rückwärts) mit Verdeckungserkennung per
@@ -77,7 +80,8 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   unterstützt eingebettete Texturen (//!TEXTURE, z. B. RAVU-Gewichte), Pixelversatz (//!OFFSET, z. B. NNEDI3 –
   ohne Ausgleich 45,5 dB statt 52,9 dB) und Zielgrößen (OUTPUT); Netze mit exp() rechnen automatisch in FP32.
   3×/4×-Modelle bekommen bei großen Videos eine verkleinerte Eingabe, damit der Speicher reicht
-- Faktor wählbar: Automatisch (bis Displayauflösung), 1,5×, 2×, 3×, 4× (max. 2560 px);
+- Faktor wählbar: Automatisch (bis Displayauflösung), 1,5×, 2×, 3×, 4× oder **eigener Faktor 1,1×–8×**
+  (z. B. 1,7×; max. 2560 px Kantenlänge); Schärfe 0–100 % stufenlos;
   KI-Modelle rechnen je Durchgang 2×, ab 3× zweimal hintereinander
 - Kontrastadaptive Schärfung; Frame-Generierung arbeitet direkt auf den hochgerechneten Bildern
   (Bewegungsschätzung auf unveränderter absoluter Auflösung, damit sie nicht teurer wird)
@@ -93,15 +97,37 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   den Ausschnitt (bei 4× Zoom ≈ 1/10 der Pixel), Frame-Generierung läuft weiter auf dem Ausschnitt.
   Gemessen (2× Zoom, Video in Bildschirmauflösung, PSNR gegen Original): Bikubisch +2,3 dB,
   Kantenadaptiv +3,1 dB; Foto mit KI VL +0,9 dB. Schnappschüsse im Zoom speichern genau den sichtbaren Bereich.
-- **Downscaler** (Ressourcen sparen): Render-Auflösung 100 / 85 / 75 / 66 / 50 % – Frame-Generierung und
+- **Downscaler** (Ressourcen sparen): Render-Auflösung 100 / 85 / 75 / 66 / 50 % oder eigener Wert (25–100 %) – Frame-Generierung und
   Upscaler rechnen auf weniger Pixeln, Android skaliert per Hardware hoch (Bedienelemente und Untertitel
   bleiben scharf). „Auf Anzeigegröße verkleinern“ (Standard an) verkleinert Videos, die größer sind als
   ihre Anzeige (Hochformat, Bild-in-Bild, 4K), vorab in 1,25er-Stufen – beim Hineinzoomen wird automatisch
   wieder die volle Auflösung genutzt
-- Seitenverhältnis: Einpassen, Füllen, Strecken, Original 1:1, 16:9, 4:3, 21:9, 1.85:1, 2.35:1, 1:1
+- Seitenverhältnis: Einpassen, Füllen, Strecken, Original 1:1, 16:9, 4:3, 21:9, 1.85:1, 2.35:1, 1:1 oder
+  **eigenes** (Eingabe als „2,39:1“, „16:10“ oder „1,9“)
 
 **Gesten** (Randzonen bleiben für Android-Gesten frei, einstellbar): Wischen horizontal = Spulen, links vertikal = Helligkeit, rechts vertikal = Lautstärke,
-Doppeltippen links/rechts = ±10 s, Mitte = Pause, Bedienungssperre
+Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bedienungssperre
+
+**Eigene Werte & Darstellung** (2.0, beide Apps)
+- **Jede Zahl ist frei einstellbar**: Neben den Vorgaben gibt es überall „✎ Eigener Wert…“ – z. B. Upscale-Faktor
+  1,7×, Tempo 1,37×, 75 fps, Render-Auflösung 80 %, Zoom 137 %, Seitenverhältnis 2,39:1, Sprungweite 7 s,
+  Untertitel-Verzögerung −350 ms. Eingabe mit Komma oder Punkt, Werte außerhalb der Grenzen werden auf die
+  Grenze gesetzt, ungültige Eingaben mit Hinweis abgelehnt (gleiche Prüfung in Android und Windows, per Test
+  abgeglichen). Eigene Werte erscheinen danach markiert neben den Vorgaben
+- **Neue Einstellungen**: Tempo behalten / Start-Tempo, höchste Lautstärke, Ausblendzeit der Steuerleiste,
+  Untertitel-Farbe, -Rand, -Hintergrund und -Position (mit Vorschau); Android zusätzlich Tempo beim langen
+  Drücken, Sprung beim Doppeltippen, Abdunkelung hinter der Steuerleiste; Windows zusätzlich großer Sprung
+  (Umschalt+Pfeil), Lautstärke-Schritt, Ton-Verzögerung, Untertitel-Schriftstärke, automatisch nächstes Video,
+  Wiederholen (Titel/Alle), Schnappschuss als PNG/JPG mit Qualität
+- **Darstellung**: Grund-Design *Dunkel*, *AMOLED-Schwarz*, *Mitternachtsblau*, *Graphit* oder *Hell*;
+  10 Akzentfarben oder **jede eigene Farbe** (Farbwähler bzw. Farbcode – Text auf Knöpfen wird automatisch
+  dunkel oder hell, damit er lesbar bleibt); Ecken-Rundung, Text- bzw. Bedienelement-Größe (70–160 %);
+  Android zusätzlich Systemfarben (Material You, ab Android 12); Windows zusätzlich Schrift (Segoe UI,
+  Bahnschrift, Verdana, Georgia, Monospace), Größe der Player-Leiste, Beschriftungen, Deckkraft und
+  Unschärfe der Seitenleiste. Alles wirkt sofort; „Zurücksetzen“ stellt das Original wieder her
+- **Neue Einstellungs-Struktur** (Android): Übersicht mit Kategorien (Darstellung, Frame-Generierung,
+  Upscaler & Downscaler, Wiedergabe, Gesten & Steuerung, Untertitel, Netzwerk, Über) und Zusammenfassung der
+  aktuellen Werte; Windows: Menü in Gruppen mit Symbolen, ⚙ Einstellungen direkt auf dem Startbildschirm
 
 **FluxLink – Handy ↔ PC im lokalen Netz** (Protokoll: `docs/FluxLink.md`)
 - Geräte finden sich automatisch (UDP-Broadcast im WLAN) oder per IP-Adresse

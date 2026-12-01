@@ -38,9 +38,11 @@ class Prefs(context: Context) {
     var upscalerAuto: Boolean
         get() = sp.getBoolean("upscaler_auto", true)
         set(v) = putBool("upscaler_auto", v)
-    var upscaleFactor: UpscaleFactor
-        get() = enumValue("upscale_factor", UpscaleFactor.AUTO)
-        set(v) = putString("upscale_factor", v.name)
+    /** Hochrechnen: Vielfaches der Videoauflösung (frei 1,1–8×), 0 = automatisch (Displayauflösung). */
+    var upscaleFactor: Float
+        get() = if (sp.contains("upscale_factor_v")) sp.getFloat("upscale_factor_v", 0f)
+        else enumValue("upscale_factor", UpscaleFactor.AUTO).factor // ältere Versionen: feste Stufen
+        set(v) = sp.edit().putFloat("upscale_factor_v", v).apply()
     var sharpness: Float
         get() = sp.getFloat("sharpness", 0.3f)
         set(v) = sp.edit().putFloat("sharpness", v).apply()
@@ -69,10 +71,19 @@ class Prefs(context: Context) {
     var downscaleToDisplay: Boolean
         get() = sp.getBoolean("downscale_display", true)
         set(v) = putBool("downscale_display", v)
-    var frameGenFps: FrameGenFps
-        get() = if (sp.contains("fg_fps")) enumValue("fg_fps", FrameGenFps.MAX)
-        else if (highRefreshRate) FrameGenFps.MAX else FrameGenFps.SYSTEM
-        set(v) = putString("fg_fps", v.name)
+    /** Ziel-Bildrate: -1 = System, 0 = Display-Maximum, sonst fps (frei wählbar). */
+    var frameGenFps: Int
+        get() = when {
+            sp.contains("fg_fps_v") -> sp.getInt("fg_fps_v", 0)
+            sp.contains("fg_fps") -> enumValue("fg_fps", FrameGenFps.MAX).fps
+            highRefreshRate -> 0
+            else -> -1
+        }
+        set(v) = sp.edit().putInt("fg_fps_v", v).apply()
+    /** Parameter der eigenen Qualitätsstufe der Bewegungsschätzung. */
+    var customMotion: MotionParams
+        get() = MotionParams.custom(sp.getInt("cm_fine", 2), sp.getInt("cm_coarse", 5), sp.getInt("cm_radius", 5), sp.getBoolean("cm_bidi", false))
+        set(v) = sp.edit().putInt("cm_fine", v.fineLod).putInt("cm_coarse", v.coarseLod).putInt("cm_radius", v.coarseRadius).putBoolean("cm_bidi", v.bidirectional).apply()
     var showStats: Boolean
         get() = sp.getBoolean("show_stats", false)
         set(v) = putBool("show_stats", v)
@@ -106,6 +117,32 @@ class Prefs(context: Context) {
     var closeAtEnd: Boolean
         get() = sp.getBoolean("close_at_end", false)
         set(v) = putBool("close_at_end", v)
+    /** Tempo neuer Videos: true = letztes beibehalten, false = [defaultSpeed]. */
+    var keepSpeed: Boolean
+        get() = sp.getBoolean("keep_speed", false)
+        set(v) = putBool("keep_speed", v)
+    var defaultSpeed: Float
+        get() = sp.getFloat("default_speed", 1f)
+        set(v) = sp.edit().putFloat("default_speed", v).apply()
+    var lastSpeed: Float
+        get() = sp.getFloat("last_speed", 1f)
+        set(v) = sp.edit().putFloat("last_speed", v).apply()
+    /** Tempo beim langen Drücken (frei wählbar). */
+    var longPressSpeedValue: Float
+        get() = sp.getFloat("long_press_speed", 2f)
+        set(v) = sp.edit().putFloat("long_press_speed", v).apply()
+    /** Eigenes Seitenverhältnis (AspectMode.CUSTOM). */
+    var customAspect: Float
+        get() = sp.getFloat("custom_aspect", 2.39f)
+        set(v) = sp.edit().putFloat("custom_aspect", v).apply()
+    /** Steuerleiste ausblenden nach (ms). */
+    var controlsHideMs: Int
+        get() = sp.getInt("controls_hide_ms", 3500)
+        set(v) = sp.edit().putInt("controls_hide_ms", v).apply()
+    /** Abdunkelung hinter der Steuerleiste (0–100 %). */
+    var controlsScrim: Int
+        get() = sp.getInt("controls_scrim", 60)
+        set(v) = sp.edit().putInt("controls_scrim", v).apply()
 
     // Gesten
     var gestureSeek: Boolean
@@ -133,6 +170,14 @@ class Prefs(context: Context) {
     var volumeBoost: Boolean
         get() = sp.getBoolean("volume_boost", true)
         set(v) = putBool("volume_boost", v)
+    /** Höchste Lautstärke beim Wischen (100 = kein Boost, bis 300 %). */
+    var volumeBoostMax: Int
+        get() = if (sp.contains("boost_max")) sp.getInt("boost_max", 200) else if (volumeBoost) 200 else 100
+        set(v) = sp.edit().putInt("boost_max", v).apply()
+    /** Sekunden beim Doppeltippen (frei wählbar; 0 = wie Sprungweite). */
+    var doubleTapSeconds: Int
+        get() = sp.getInt("double_tap_s", 0)
+        set(v) = sp.edit().putInt("double_tap_s", v).apply()
 
     // Untertitel
     var subtitleScale: Float
@@ -141,6 +186,39 @@ class Prefs(context: Context) {
     var subtitleBackground: Boolean
         get() = sp.getBoolean("sub_bg", false)
         set(v) = putBool("sub_bg", v)
+    var subtitleColor: String
+        get() = sp.getString("sub_color", null) ?: "#ffffff"
+        set(v) = putString("sub_color", v)
+    /** Deckkraft des Hintergrunds hinter Untertiteln (0–100 %). */
+    var subtitleBgOpacity: Int
+        get() = if (sp.contains("sub_bg_op")) sp.getInt("sub_bg_op", 0) else if (subtitleBackground) 60 else 0
+        set(v) = sp.edit().putInt("sub_bg_op", v).apply()
+    /** Kontur: outline, shadow, none. */
+    var subtitleEdge: String
+        get() = sp.getString("sub_edge", null) ?: "outline"
+        set(v) = putString("sub_edge", v)
+    /** Abstand vom unteren Rand (0–40 % der Bildhöhe). */
+    var subtitlePosition: Int
+        get() = sp.getInt("sub_pos", 6)
+        set(v) = sp.edit().putInt("sub_pos", v).apply()
+
+    // Darstellung
+    var themeBase: String
+        get() = sp.getString("theme_base", null) ?: "dark"
+        set(v) = putString("theme_base", v)
+    var accentColor: String
+        get() = sp.getString("accent", null) ?: com.hexotronic.fluxplayer.ui.theme.ThemeSpec.DEFAULT_ACCENT
+        set(v) = putString("accent", v)
+    /** Material You (Systemfarben, ab Android 12). */
+    var dynamicColor: Boolean
+        get() = sp.getBoolean("dynamic_color", false)
+        set(v) = putBool("dynamic_color", v)
+    var cornerRadius: Int
+        get() = sp.getInt("corner_radius", 16)
+        set(v) = sp.edit().putInt("corner_radius", v).apply()
+    var textScale: Float
+        get() = sp.getFloat("text_scale", 1f)
+        set(v) = sp.edit().putFloat("text_scale", v).apply()
 
     // Netzwerk
     var userAgent: String

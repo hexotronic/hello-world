@@ -122,7 +122,7 @@ class PlayerActivity : ComponentActivity(),
         private const val EXTRA_TITLE = "flux.title"
         private const val EXTRA_START_MS = "flux.start"
         private const val MIN_SPEED = 0.05f
-        private const val MAX_SPEED = 4f
+        private const val MAX_SPEED = 8f
         private const val SLOWMO_AUDIO_LIMIT = 0.1f
 
         fun playEntries(context: Context, entries: List<MediaEntry>, index: Int) {
@@ -439,8 +439,14 @@ class PlayerActivity : ComponentActivity(),
         ui.decoder = prefs.decoder
         ui.subtitleScale = prefs.subtitleScale
         ui.seekStepSeconds = prefs.seekStepSeconds
+        ui.customMotion = prefs.customMotion
+        ui.customAspect = prefs.customAspect
+        ui.longPressSpeed = prefs.longPressSpeedValue
+        ui.controlsScrim = prefs.controlsScrim
+        zoom.customRatio = ui.customAspect
         zoom.setAspect(prefs.defaultAspect)
         val r = glView.renderer
+        r.customMotion = ui.customMotion
         r.mode = ui.frameGenMode
         r.quality = ui.frameGenQuality
         r.statsEnabled = ui.showStats
@@ -491,7 +497,8 @@ class PlayerActivity : ComponentActivity(),
      * oder einem ganzzahligen Vielfachen entspricht (z. B. 60 Hz für 60 fps, 120 Hz für 30 fps),
      * sonst das Maximum; der Renderer taktet die Ausgabe dann auf die Ziel-fps.
      */
-    private fun applyDisplayMode(setting: FrameGenFps) {
+    /** setting: -1 = System, 0 = Display-Maximum, sonst Ziel-fps (frei wählbar). */
+    private fun applyDisplayMode(setting: Int) {
         val d = currentDisplay()
         val modes = d?.let { disp ->
             val current = disp.mode
@@ -501,10 +508,10 @@ class PlayerActivity : ComponentActivity(),
         } ?: emptyList()
         ui.displayMaxHz = modes.maxOfOrNull { it.refreshRate } ?: (d?.refreshRate ?: 60f)
         val modeId = when {
-            setting == FrameGenFps.SYSTEM || modes.isEmpty() -> 0
-            setting == FrameGenFps.MAX -> modes.maxByOrNull { it.refreshRate }?.modeId ?: 0
+            setting < 0 || modes.isEmpty() -> 0
+            setting == 0 -> modes.maxByOrNull { it.refreshRate }?.modeId ?: 0
             else -> {
-                val target = setting.fps.toFloat()
+                val target = setting.toFloat()
                 val multiples = modes.filter {
                     val r = it.refreshRate / target
                     r >= 0.98f && kotlin.math.abs(r - Math.round(r)) < 0.02f
@@ -513,7 +520,7 @@ class PlayerActivity : ComponentActivity(),
             }
         }
         window.attributes = window.attributes.apply { preferredDisplayModeId = modeId }
-        glView.renderer.targetFps = if (setting.fps > 0) setting.fps else 0
+        glView.renderer.targetFps = if (setting > 0) setting else 0
         mainHandler.postDelayed({ updateDisplayRate() }, 600)
         updateDisplayRate()
     }
@@ -733,6 +740,10 @@ class PlayerActivity : ComponentActivity(),
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Tempo neuer Videos: fester Wert oder letztes beibehalten (Einstellung „Tempo beim Öffnen“)
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !longPressActive) {
+                applySpeed(if (prefs.keepSpeed) prefs.lastSpeed else prefs.defaultSpeed)
+            }
             HeaderStore.headers = PlayerHolder.headersOf(mediaItem)
             ui.title = mediaItem?.mediaMetadata?.title?.toString() ?: ""
             ui.currentIndex = player.currentMediaItemIndex
@@ -944,7 +955,7 @@ class PlayerActivity : ComponentActivity(),
     private fun scheduleHide() {
         hideJob?.cancel()
         hideJob = lifecycleScope.launch {
-            delay(3500)
+            delay(prefs.controlsHideMs.toLong())
             if (player.isPlaying && ui.dialog == null && ui.error == null) {
                 ui.controlsVisible = false
                 hideSystemBars()
@@ -999,13 +1010,23 @@ class PlayerActivity : ComponentActivity(),
         subtitleView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
         subtitleView.setApplyEmbeddedStyles(true)
         subtitleView.setApplyEmbeddedFontSizes(true)
-        subtitleView.setBottomPaddingFraction(0.06f)
+        subtitleView.setBottomPaddingFraction(prefs.subtitlePosition.coerceIn(0, 40) / 100f)
+        val fg = try {
+            Color.parseColor(com.hexotronic.fluxplayer.ui.theme.ThemeSpec.normalizeHex(prefs.subtitleColor) ?: "#ffffff")
+        } catch (_: IllegalArgumentException) {
+            Color.WHITE
+        }
+        val bgAlpha = (prefs.subtitleBgOpacity.coerceIn(0, 100) * 255 / 100) shl 24
         subtitleView.setStyle(
             CaptionStyleCompat(
-                Color.WHITE,
-                if (prefs.subtitleBackground) 0x99000000.toInt() else Color.TRANSPARENT,
+                fg,
+                bgAlpha,
                 Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                when (prefs.subtitleEdge) {
+                    "shadow" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                    "none" -> CaptionStyleCompat.EDGE_TYPE_NONE
+                    else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                },
                 Color.BLACK,
                 null
             )
@@ -1056,7 +1077,7 @@ class PlayerActivity : ComponentActivity(),
             togglePlay()
             return
         }
-        val step = ui.seekStepSeconds * 1000L
+        val step = (prefs.doubleTapSeconds.takeIf { it > 0 } ?: ui.seekStepSeconds) * 1000L
         when {
             x < width / 3f && ui.seekable -> seekBy(-step)
             x > width * 2f / 3f && ui.seekable -> seekBy(step)
@@ -1068,8 +1089,8 @@ class PlayerActivity : ComponentActivity(),
         if (!prefs.longPressSpeed || !player.isPlaying) return
         longPressActive = true
         speedBeforeLongPress = player.playbackParameters.speed
-        applySpeed(2f)
-        showFeedback(FeedbackKind.SPEED, "2x", autoHideMs = 0)
+        applySpeed(ui.longPressSpeed)
+        showFeedback(FeedbackKind.SPEED, Format.speed(ui.longPressSpeed), autoHideMs = 0)
     }
 
     override fun onLongPressEnd() {
@@ -1131,7 +1152,7 @@ class PlayerActivity : ComponentActivity(),
                 showFeedback(FeedbackKind.BRIGHTNESS, "${(v * 100).roundToInt()} %", v, autoHideMs = 0)
             }
             VideoSurfaceView.SwipeKind.VOLUME -> {
-                val max = if (prefs.volumeBoost) 200 else 100
+                val max = prefs.volumeBoostMax
                 val p = (swipeStartVolume - totalDy / h * 100).roundToInt().coerceIn(0, max)
                 setVolumePercent(p)
                 val label = if (p > 100) "$p % (Boost)" else "$p %"
@@ -1435,6 +1456,7 @@ class PlayerActivity : ComponentActivity(),
 
     override fun setSpeed(speed: Float) {
         applySpeed(speed)
+        prefs.lastSpeed = speed.coerceIn(MIN_SPEED, MAX_SPEED)
     }
 
     /**
@@ -1778,7 +1800,7 @@ class PlayerActivity : ComponentActivity(),
         glView.requestRender()
     }
 
-    override fun setUpscaleFactor(factor: UpscaleFactor) {
+    override fun setUpscaleFactor(factor: Float) {
         ui.upscaleFactor = factor
         prefs.upscaleFactor = factor
         glView.renderer.upscaleFactor = factor
@@ -1804,10 +1826,25 @@ class PlayerActivity : ComponentActivity(),
         glView.renderer.quality = quality
     }
 
-    override fun setFrameGenFps(fps: FrameGenFps) {
+    override fun setFrameGenFps(fps: Int) {
         ui.frameGenFps = fps
         prefs.frameGenFps = fps
         applyDisplayMode(fps)
+    }
+
+    override fun setCustomMotion(params: com.hexotronic.fluxplayer.data.MotionParams) {
+        ui.customMotion = params
+        prefs.customMotion = params
+        glView.renderer.customMotion = params
+        if (ui.frameGenQuality != FrameGenQuality.CUSTOM) setFrameGenQuality(FrameGenQuality.CUSTOM)
+        glView.requestRender()
+    }
+
+    override fun setCustomAspect(ratio: Float) {
+        ui.customAspect = ratio
+        prefs.customAspect = ratio
+        zoom.customRatio = ratio
+        setAspect(AspectMode.CUSTOM)
     }
 
     override fun setShowStats(enabled: Boolean) {

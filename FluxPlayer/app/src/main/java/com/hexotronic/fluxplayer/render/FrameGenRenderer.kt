@@ -13,7 +13,6 @@ import android.util.Log
 import android.view.Surface
 import com.hexotronic.fluxplayer.data.FrameGenMode
 import com.hexotronic.fluxplayer.data.FrameGenQuality
-import com.hexotronic.fluxplayer.data.UpscaleFactor
 import com.hexotronic.fluxplayer.data.UpscalerMode
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -72,6 +71,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     @Volatile var mode: FrameGenMode = FrameGenMode.MOTION
     @Volatile var quality: FrameGenQuality = FrameGenQuality.BALANCED
+    /** Parameter für FrameGenQuality.CUSTOM. */
+    @Volatile var customMotion: com.hexotronic.fluxplayer.data.MotionParams = FrameGenQuality.CUSTOM.params
     /** true während der Wiedergabe (Zeitstempel beachten), false bei Pause (neuestes Bild zeigen). */
     @Volatile var realtime: Boolean = true
     /** Videorechteck normiert auf die View: links, oben, rechts, unten. */
@@ -83,7 +84,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     /** Ziel-Ausgabebildrate (0 = jede Display-Aktualisierung). */
     @Volatile var targetFps: Int = 0
     @Volatile var upscaler: UpscalerMode = UpscalerMode.OFF
-    @Volatile var upscaleFactor: UpscaleFactor = UpscaleFactor.AUTO
+    /** Hochrechnen auf das Vielfache der Videoauflösung; 0 = automatisch (Displayauflösung). */
+    @Volatile var upscaleFactor: Float = 0f
     /** Modell und Faktor automatisch wählen (mit Herunterschalten bei Rucklern). */
     @Volatile var upscalerAuto: Boolean = false
     /** Beim Zoomen nur den sichtbaren Ausschnitt hochrechnen. */
@@ -156,7 +158,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var aiOut2H = 0
     private var appliedMode: UpscalerMode? = null
     private var appliedSharp = -1f
-    private var appliedFactor: UpscaleFactor? = null
+    private var appliedFactor: Float? = null
     private var appliedCustom: String? = null
     private var appliedRoi: FloatArray = ZoomRoi.FULL
     /** Aktueller Zoom-Ausschnitt für neue Bilder (Video-UV). */
@@ -184,7 +186,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var paceCooldownUntil = 0L
 
     private var motionSupported = false
-    private var builtQuality: FrameGenQuality? = null
+    private var builtQuality: com.hexotronic.fluxplayer.data.MotionParams? = null
     private var quadVbo = 0
     private val texMatrix = FloatArray(16)
     private val uniformCache = HashMap<Long, Int>()
@@ -223,6 +225,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private val levelTex = IntArray(MAX_LEVELS)
     private val levelFbo = IntArray(MAX_LEVELS)
     private var activeQuality: FrameGenQuality = FrameGenQuality.BALANCED
+    private var activeParams: com.hexotronic.fluxplayer.data.MotionParams = FrameGenQuality.BALANCED.params
+    private fun paramsFor(q: FrameGenQuality) = if (q == FrameGenQuality.CUSTOM) customMotion else q.params
 
     private class FlowJob(val a: Slot, val aSeq: Long, val b: Slot, val bSeq: Long) {
         val passes = ArrayDeque<() -> Unit>()
@@ -237,7 +241,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var fineTmpFbo = 0
     private var fineTmp2Tex = 0
     private var fineTmp2Fbo = 0
-    private var flowAllocatedFor: FrameGenQuality? = null
+    private var flowAllocatedFor: com.hexotronic.fluxplayer.data.MotionParams? = null
 
     private var seqCounter = 0L
     private var lastIngest: Slot? = null
@@ -334,7 +338,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         worker?.release()
         worker = GlWorker.create()
         activeQuality = effectiveQuality()
-        buildMotionPrograms(activeQuality)
+        activeParams = paramsFor(activeQuality)
+        buildMotionPrograms(activeParams)
         quadVbo = GlUtil.createQuadBuffer()
         oesTex = GlUtil.createExternalTexture()
 
@@ -367,15 +372,17 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         trackVsync(now)
         try {
             val q = effectiveQuality()
-            if (q != activeQuality || builtQuality != q) {
+            val qp = paramsFor(q)
+            if (q != activeQuality || builtQuality != qp) {
                 activeQuality = q
-                buildMotionPrograms(q)
+                activeParams = qp
+                buildMotionPrograms(qp)
             }
             pollPendingAi()
             updateRoi()
             updateAutoChoice()
             ensureFrameTextures()
-            if (flowAllocatedFor != activeQuality) allocateFlowTextures()
+            if (flowAllocatedFor != activeParams) allocateFlowTextures()
             applyUpscaleSettingsIfChanged()
             if (discontinuity.getAndSet(false)) handleDiscontinuity(now)
             consumeFrames(st, now)
@@ -429,7 +436,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         displayedSlot = null
     }
 
-    private fun buildMotionPrograms(q: FrameGenQuality) {
+    private fun buildMotionPrograms(q: com.hexotronic.fluxplayer.data.MotionParams) {
         GlUtil.deleteProgram(progCoarse)
         GlUtil.deleteProgram(progRefine)
         GlUtil.deleteProgram(progMedian)
@@ -520,7 +527,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         // Kosten sind pro Megapixel gespeichert – nur bei neuem Video neu messen, nicht bei Zoom/Downscaler
         calibrator.resetIfSizeChanged(videoWidth, videoHeight)
         val full = ZoomRoi.isFull(roi)
-        val needs = if (full) targetSizeFor(src[0], src[1], UpscaleFactor.AUTO)[0] > src[0] else true
+        val needs = if (full) targetSizeFor(src[0], src[1], 0f)[0] > src[0] else true
         val rs = ZoomRoi.sourceSize(roi, src[0], src[1])
         autoChosen = if (!needs) {
             UpscalerMode.EDGE // keine Vergrößerung nötig – nur Schärfe
@@ -592,14 +599,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun targetSize(sw: Int, sh: Int): IntArray {
         if (effectiveUpscaler() == UpscalerMode.OFF) return intArrayOf(sw, sh)
-        val factor = if (upscalerAuto) UpscaleFactor.AUTO else upscaleFactor
+        val factor = if (upscalerAuto) 0f else upscaleFactor
         if (ZoomRoi.isFull(roi)) return targetSizeFor(sw, sh, factor)
         // Zoom: nur der Ausschnitt in fester Größe nach dem Bildschirm (Ausschnitt ≈ 1,25x Bildschirm wegen Rand),
         // damit Zoomen und Verschieben keine Texturen neu anlegt.
         val rs = ZoomRoi.sourceSize(roi, sw, sh)
         var tw = min((surfW * ROI_SCREEN_SCALE).roundToInt(), MAX_UPSCALED_DIM)
         var th = min((surfH * ROI_SCREEN_SCALE).roundToInt(), MAX_UPSCALED_DIM)
-        val cap = if (factor == UpscaleFactor.AUTO) MAX_ROI_FACTOR else factor.factor
+        val cap = if (factor <= 0f) MAX_ROI_FACTOR else factor
         // höchstens cap-fach vergrößern – in festen 1,25er-Stufen kleiner
         var steps = 0
         while (steps < 16 && sqrt(tw.toFloat() * th / (rs[0].toFloat() * rs[1])) > cap * 1.001f) {
@@ -610,15 +617,15 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         return intArrayOf(tw, th)
     }
 
-    private fun targetSizeFor(sw: Int, sh: Int, factor: UpscaleFactor): IntArray {
-        var f = factor.factor
-        if (factor == UpscaleFactor.AUTO) {
+    private fun targetSizeFor(sw: Int, sh: Int, factor: Float): IntArray {
+        var f = factor
+        if (factor <= 0f) {
             // bis zur Displayauflösung (unabhängig von der Ausrichtung)
             val big = max(surfW, surfH).toFloat()
             val small = min(surfW, surfH).toFloat()
             f = min(big / max(sw, sh), small / min(sw, sh))
         }
-        f = f.coerceIn(1f, 4f)
+        f = f.coerceIn(1f, 8f)
         if (f < 1.05f) return intArrayOf(sw, sh)
         var tw = (sw * f).roundToInt()
         var th = (sh * f).roundToInt()
@@ -743,7 +750,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             s.flowFbo = 0; s.flowTex = 0; s.flowValid = false
             s.bwdFbo = 0; s.bwdTex = 0; s.bwdValid = false
         }
-        val q = activeQuality
+        val q = activeParams
         var cl = q.coarseLod + meLodOffset
         while (cl > 1 && (min(frameW, frameH) shr cl) < 4) cl--
         cl = min(cl, frameLevels - 1).coerceAtLeast(1)
@@ -1141,7 +1148,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         while (jobs.size >= 4) jobs.removeFirst()
         val job = FlowJob(a, a.seq, b, b.seq)
         addFlowPasses(job, forward = true)
-        if (activeQuality.bidirectional) addFlowPasses(job, forward = false)
+        if (activeParams.bidirectional) addFlowPasses(job, forward = false)
         jobs.addLast(job)
     }
 
@@ -1188,7 +1195,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             predTex = outTex
         }
         val boundary = progBoundary != 0 && fineTmp2Fbo != 0 &&
-            (activeQuality.bidirectional || mode == FrameGenMode.MOTION_PRO)
+            (activeParams.bidirectional || mode == FrameGenMode.MOTION_PRO)
         job.passes.addLast {
             val target = if (forward) b.flowFbo else b.bwdFbo
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (boundary) fineTmp2Fbo else target)
@@ -1532,7 +1539,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             GLES20.glUniform1f(uniform(progDisplay, "uT"), 0f)
         } else {
             val motion = mode.usesMotion && motionSupported && b.flowValid
-            val dual = motion && activeQuality.bidirectional && b.bwdValid && b.bwdTex != 0
+            val dual = motion && activeParams.bidirectional && b.bwdValid && b.bwdTex != 0
             bindTexture(0, sel.a.tex); bindTexture(1, b.tex)
             bindTexture(2, b.flowTex); bindTexture(3, if (dual) b.bwdTex else b.flowTex)
             GLES20.glUniform1i(uniform(progDisplay, "uMode"), if (motion) 2 else 1)
@@ -1640,7 +1647,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         listener?.onRenderStats(
             RenderStats(
                 src, out, pct, active, frameW, frameH, fineW, fineH, !arrivalMode,
-                q.label, q != quality, q.bidirectional,
+                activeParams.label, q != quality, activeParams.bidirectional,
                 when {
                     progUpscale == 0 -> "nicht verfügbar"
                     lastUpscaleNote.isNotEmpty() -> lastUpscaleNote

@@ -78,6 +78,7 @@ async function refreshFirewall() {
 
 function applySettings() {
   if (R) {
+    R.customQuality = S.customQuality;
     R.mode = S.frameGenMode;
     R.quality = S.frameGenQuality;
     R.slowMoBoost = S.slowMoBoost;
@@ -89,6 +90,8 @@ function applySettings() {
     R.downscaleToDisplay = S.downscaleToDisplay;
   }
   $('#stats').hidden = !S.showStats;
+  V.loop = S.loopMode === 'one';
+  if (typeof applyTheme === 'function') applyTheme();
   updateVolume();
   updateChips();
   resizeCanvas();
@@ -165,7 +168,7 @@ async function load(i, startPos) {
   } else {
     V.src = url;
   }
-  V.playbackRate = S.lastSpeed || 1;
+  V.playbackRate = S.keepSpeed === false ? (S.defaultSpeed || 1) : (S.lastSpeed || 1);
   V.addEventListener('loadedmetadata', () => {
     if (resume > 1 && isFinite(V.duration) && resume < V.duration - 5) { V.currentTime = resume; feedback('Fortgesetzt bei ' + fmtTime(resume), 1800); }
     updateRect();
@@ -270,12 +273,14 @@ function updateAudio(playing) {
   const rate = V.playbackRate || 1;
   let target = 0;
   if (S.audioSync && R && R.mode !== 'OFF' && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate);
+  target = Math.max(0, Math.min(2.95, target + (S.audioDelayMs || 0) / 1000)); // eigener Ton-Versatz
   if (Math.abs(delayNode.delayTime.value - target) > 0.004) delayNode.delayTime.setTargetAtTime(target, actx.currentTime, 0.05);
   const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1);
   if (Math.abs(gainNode.gain.value - g) > 0.001) gainNode.gain.setTargetAtTime(g, actx.currentTime, 0.02);
 }
 function updateVolume() {
   const vol = S.volume ?? 1;
+  $('#volume').max = String(S.volumeMax || 200);
   $('#volume').value = Math.round(vol * 100);
   $('#mute').textContent = S.muted || vol === 0 ? '🔇' : '🔊';
   if (!actx) V.volume = Math.min(1, S.muted ? 0 : vol);
@@ -285,7 +290,7 @@ function updateVolume() {
 function baseRect() {
   const W = stage.clientWidth || 1; const H = stage.clientHeight || 1;
   const vw = V.videoWidth || 16; const vh = V.videoHeight || 9;
-  const aspect = (D.aspects.find((a) => a.id === S.aspect) || {}).ratio;
+  const aspect = S.aspect === 'CUSTOM' ? S.aspectCustom : (D.aspects.find((a) => a.id === S.aspect) || {}).ratio;
   let a = aspect || vw / vh;
   let w; let h;
   switch (S.aspect) {
@@ -339,7 +344,7 @@ function parseSubs(text) {
 }
 let lastCue = null;
 function showCue() {
-  const now = V.currentTime;
+  const now = V.currentTime - (S.subDelayMs || 0) / 1000;
   const c = cues.find((x) => now >= x.start && now <= x.end) || null;
   if (c === lastCue) return;
   lastCue = c;
@@ -367,7 +372,10 @@ function bindEvents() {
   V.addEventListener('playing', () => { $('#loading').hidden = true; flux.window.keepAwake(true); showControls(); });
   V.addEventListener('canplay', () => { $('#loading').hidden = true; });
   V.addEventListener('pause', () => { flux.window.keepAwake(false); showControls(); savePosition(); dirty = true; });
-  V.addEventListener('ended', () => { savePosition(); if (index + 1 < playlist.length) next(); });
+  V.addEventListener('ended', () => {
+    savePosition();
+    if (index + 1 < playlist.length) { if (S.autoNext !== false) next(); } else if (S.loopMode === 'all' && playlist.length) load(0, 0);
+  });
   V.addEventListener('ratechange', () => { updateChips(); dirty = true; });
   V.addEventListener('error', () => {
     const code = V.error ? V.error.code : 0;
@@ -423,7 +431,7 @@ function bindEvents() {
     if (p.action === 'play') V.play(); else if (p.action === 'pause') V.pause();
     else if (p.action === 'toggle') togglePlay();
     else if (p.action === 'seek') V.currentTime = (p.position || 0) / 1000;
-    else if (p.action === 'volume' && isFinite(p.value)) setS({ volume: Math.max(0, Math.min(2, p.value)) });
+    else if (p.action === 'volume' && isFinite(p.value)) setS({ volume: Math.max(0, Math.min((S.volumeMax || 200) / 100, p.value)) });
     else if (p.action === 'stop') { V.pause(); closeMedia(); }
     feedback('Fernbedienung', 800);
   });
@@ -456,7 +464,7 @@ function togglePlay() {
 }
 
 function setSpeed(s) {
-  const v = Math.min(4, Math.max(0.0625, s));
+  const v = Math.min(16, Math.max(0.0625, s));
   V.playbackRate = v;
   S.lastSpeed = v;
   if (v < 0.1) feedback('Zeitlupe ' + speedLabel(v) + ' (ohne Ton)', 1500); else feedback('Geschwindigkeit ' + speedLabel(v), 1000);
@@ -465,14 +473,14 @@ function setSpeed(s) {
 
 function onKey(e) {
   if (e.target.matches('input[type=text], input[type=number], input:not([type])')) { if (e.key === 'Escape') e.target.blur(); return; }
-  const step = (S.seekStep || 10) * (e.shiftKey ? 6 : 1);
+  const step = e.shiftKey ? (S.seekBig || 60) : (S.seekStep || 10);
   if (mirrorView && (e.key === 'i' || e.key === 'I')) { toggleMirrorInfo(); return; }
   switch (e.key) {
     case ' ': case 'k': case 'K': e.preventDefault(); togglePlay(); break;
     case 'ArrowLeft': V.currentTime = Math.max(0, V.currentTime - step); feedback('−' + step + ' s', 600); break;
     case 'ArrowRight': V.currentTime = Math.min(V.duration || 0, V.currentTime + step); feedback('+' + step + ' s', 600); break;
-    case 'ArrowUp': e.preventDefault(); setS({ volume: Math.min(2, (S.volume ?? 1) + 0.1), muted: false }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
-    case 'ArrowDown': e.preventDefault(); setS({ volume: Math.max(0, (S.volume ?? 1) - 0.1) }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
+    case 'ArrowUp': e.preventDefault(); setS({ volume: Math.min((S.volumeMax || 200) / 100, (S.volume ?? 1) + (S.volumeStep || 10) / 100), muted: false }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
+    case 'ArrowDown': e.preventDefault(); setS({ volume: Math.max(0, (S.volume ?? 1) - (S.volumeStep || 10) / 100) }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
     case 'f': case 'F': flux.window.fullscreen(); break;
     case 'm': case 'M': setS({ muted: !S.muted }); break;
     case 'Escape': if (panel) closePanel(); else flux.window.fullscreen(false); break;
@@ -507,7 +515,7 @@ function showControls() {
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
     if (!V.paused && !panel && current) { stage.classList.remove('controls-on'); stage.classList.add('hide-cursor'); }
-  }, 2600);
+  }, S.controlsHideMs || 2600);
 }
 
 function feedback(text, ms = 1200) {
@@ -539,7 +547,9 @@ async function snapshot() {
   src.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
   cv.width = w; cv.height = h;
   cv.getContext('2d').drawImage(src, 0, 0, w, h);
-  const file = await flux.dialogs.saveSnapshot(cv.toDataURL('image/png'), (current ? current.title : 'FluxPlayer') + '.png');
+  const jpg = S.screenshotFormat === 'jpg';
+  const data = jpg ? cv.toDataURL('image/jpeg', (S.screenshotQuality || 92) / 100) : cv.toDataURL('image/png');
+  const file = await flux.dialogs.saveSnapshot(data, (current ? current.title : 'FluxPlayer') + (jpg ? '.jpg' : '.png'));
   if (file) feedback('Schnappschuss gespeichert', 1500);
 }
 
@@ -569,6 +579,8 @@ async function onAction(e) {
       case 'speed': setSpeed(+d.value); renderPanel(); break;
       case 'aspect': setS({ aspect: d.value }); resetZoom(); renderPanel(); break;
       case 'zoom-reset': resetZoom(); renderPanel(); break;
+      case 'adj-reset': if (R) { R.adjustments = [0, 1, 1, 1]; dirty = true; } renderPanel(); break;
+      case 'speed-step': { const r = V.playbackRate || 1; const st = r < 1 || (r === 1 && +d.dir < 0) ? 0.05 : 0.25; setSpeed(Math.round((r + st * +d.dir) * 100) / 100); renderPanel(); break; }
       case 'snapshot': snapshot(); break;
       case 'load-subs': { const s = await flux.dialogs.openSubtitle(); if (s) { cues = parseSubs(s.text); feedback('Untertitel: ' + s.name); } break; }
       case 'clear-subs': cues = []; showCue(); break;
@@ -646,6 +658,9 @@ async function onAction(e) {
       case 'mirror-info': toggleMirrorInfo(); break;
       case 'mirror-send-info': panelState.sendInfo = !panelState.sendInfo; renderPanel(); break;
       case 'stream-preset': case 'stream-set': streamAction(d.act, d); break;
+      case 'value-set': case 'custom-open': case 'custom-apply': case 'custom-cancel': customAction(d.act, d); break;
+      case 'theme-base': case 'theme-accent': case 'theme-accent-hex': case 'theme-reset': themeAction(d.act, d); break;
+      case 'quality-param': setS({ frameGenQuality: 'CUSTOM', customQuality: { ...(S.customQuality || {}), [d.key]: parseValue(d.value) } }); renderPanel(); break;
       case 'screen-share': await screenShareTo(d.id); break;
       case 'screen-stop': await flux.screen.stop(); screenShare = null; panelState.msg = 'Teilen beendet'; renderPanel(); break;
       case 'remote-connect': await remoteConnect(d.id); break;
@@ -678,6 +693,7 @@ function onChange(e) {
 function onInput(e) {
   const el = e.target;
   if (el.dataset.streamNum) streamInput(el);
+  if (el.dataset.valueKey) valueInput(el);
   if (el.dataset.setNum) {
     setS({ [el.dataset.setNum]: +el.value });
     const lbl = document.getElementById(el.dataset.setNum + '-lbl');
@@ -687,10 +703,18 @@ function onInput(e) {
     const adj = R.adjustments.slice();
     adj[+el.dataset.adj] = +el.value;
     R.adjustments = adj;
+    const al = document.getElementById('adj-lbl-' + el.dataset.adj);
+    if (al) al.textContent = (+el.value).toFixed(2).replace('.', ',');
     dirty = true;
   }
   if (el.id === 'zoom-range') { zoom.s = +el.value / 100; if (zoom.s <= 1) { zoom.x = 0; zoom.y = 0; } clampPan(); updateRect(); }
   if (el.id === 'remote-seek' && remote) remote.drag = +el.value;
+  if (el.id === 'speed-range') {
+    const v = 0.0625 * Math.pow(16 / 0.0625, +el.value / 1000);
+    setSpeed(v < 1 ? Math.round(v * 100) / 100 : Math.round(v * 20) / 20);
+    const b = document.getElementById('speed-big');
+    if (b) b.textContent = speedLabel(V.playbackRate || 1);
+  }
 }
 
 async function loadCustom() {
@@ -802,7 +826,7 @@ function renderStart() {
 }
 
 // ------------------------------------------------------------------ Panels
-const TITLES = { menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden', stream: 'Übertragung (Live-Spiegelung)' };
+const TITLES = { menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden', stream: 'Übertragung (Live-Spiegelung)', appearance: 'Darstellung', playback: 'Wiedergabe & Untertitel' };
 
 function openPanel(name, d = {}) {
   if (!d.keep) panelState = { browse: name === 'network' ? panelState.browse : null };
@@ -835,6 +859,8 @@ async function renderPanel() {
     case 'network': h = await networkHtml(); break;
     case 'cast': h = castHtml(); break;
     case 'stream': h = streamHtml(); break;
+    case 'appearance': h = appearanceHtml(); break;
+    case 'playback': h = playbackHtml(); break;
     default:
   }
   if (!panel) return;
@@ -843,21 +869,28 @@ async function renderPanel() {
 }
 
 function menuHtml() {
-  const item = (p, label, v) => `<div class="menu-item" data-act="panel" data-panel="${p}"><span>${label}</span><span class="v">${esc(v || '')}</span></div>`;
+  const item = (p, icon, label, v) => `<div class="menu-item" data-act="panel" data-panel="${p}"><span class="mi">${icon}</span><span class="grow">${label}</span><span class="v">${esc(v || '')}</span><span class="chev">›</span></div>`;
+  const act = (a, icon, label, v) => `<div class="menu-item" data-act="${a}"><span class="mi">${icon}</span><span class="grow">${label}</span><span class="v">${esc(v || '')}</span></div>`;
   const mode = D.modes.find((m) => m.id === S.frameGenMode);
-  return item('framegen', 'Frame-Generierung', mode ? mode.label : '') +
-    item('upscaler', 'Upscaler', S.upscalerEnabled ? (S.upscalerAuto ? 'Automatisch' : (D.upscalers.find((u) => u.id === S.upscaler) || {}).label || S.customUpscaler) : 'Aus') +
-    item('picture', 'Bild, Zoom & Seitenverhältnis', Math.round(zoom.s * 100) + ' %') +
-    item('speed', 'Geschwindigkeit', speedLabel(V.playbackRate || 1)) +
-    item('cast', 'An Gerät senden', remote ? 'Läuft auf ' + remote.name : 'Handy, anderer PC') +
-    item('network', 'Netzwerk (FluxLink)', '') +
-    item('stream', 'Übertragung (Live-Spiegelung)', PRESET_NAMES[streamS().preset] || '') +
-    `<div class="menu-item" data-act="load-subs"><span>Untertitel laden (.srt/.vtt)…</span><span class="v">${cues.length ? cues.length + ' Zeilen' : ''}</span></div>` +
-    (cues.length ? `<div class="menu-item" data-act="clear-subs"><span>Untertitel entfernen</span></div>` : '') +
-    `<div class="menu-item" data-act="snapshot"><span>Schnappschuss speichern</span><span class="v">S</span></div>` +
-    `<div class="menu-item" data-act="open-files"><span>Datei öffnen…</span></div>` +
-    (current ? `<div class="menu-item" data-act="close-media"><span>Video schließen</span></div>` : '') +
-    `<div class="sec">Tastatur</div><div class="desc">Leertaste Pause · ←/→ ±${S.seekStep || 10} s (Umschalt ×6) · ↑/↓ Lautstärke · +/− Geschwindigkeit · F Vollbild · M Ton · Mausrad Zoom, Ziehen verschiebt · Z Zoom zurück · G Frame-Gen-Modus · U Upscaler · I Statistik · N/P Nächstes/Vorheriges</div>`;
+  return `<div class="menu-group"><div class="mg-title">Bild & Bewegung</div>` +
+    item('framegen', '◫', 'Frame-Generierung', mode ? mode.label : '') +
+    item('upscaler', '⤢', 'Upscaler', S.upscalerEnabled ? (S.upscalerAuto ? 'Automatisch' : (D.upscalers.find((u) => u.id === S.upscaler) || {}).label || S.customUpscaler) : 'Aus') +
+    item('picture', '⌗', 'Bild, Zoom & Seitenverhältnis', Math.round(zoom.s * 100) + ' %') +
+    item('speed', '⏱', 'Geschwindigkeit', speedLabel(V.playbackRate || 1)) + `</div>` +
+    `<div class="menu-group"><div class="mg-title">Wiedergabe</div>` +
+    item('playback', '▶', 'Wiedergabe & Untertitel', `${S.seekStep || 10} s · ${S.loopMode === 'one' ? 'Wiederholen' : S.loopMode === 'all' ? 'Liste wiederholen' : 'Untertitel ' + (S.subSize || 100) + ' %'}`) +
+    act('load-subs', '💬', 'Untertitel laden (.srt/.vtt)…', cues.length ? cues.length + ' Zeilen' : '') +
+    (cues.length ? act('clear-subs', '✕', 'Untertitel entfernen') : '') +
+    act('snapshot', '📷', 'Schnappschuss speichern', 'S') + `</div>` +
+    `<div class="menu-group"><div class="mg-title">Verbinden</div>` +
+    item('cast', '⇪', 'Senden, Spiegeln & Fernsteuern', remote ? 'Läuft auf ' + remote.name : 'Handy, anderer PC') +
+    item('network', '⌁', 'Netzwerk (FluxLink)', '') +
+    item('stream', '📡', 'Übertragung (Live-Spiegelung)', PRESET_NAMES[streamS().preset] || '') + `</div>` +
+    `<div class="menu-group"><div class="mg-title">App</div>` +
+    item('appearance', '🎨', 'Darstellung', (UiTheme.BASES[S.themeBase] || UiTheme.BASES.dark).label) +
+    act('open-files', '📂', 'Datei öffnen…') +
+    (current ? act('close-media', '⏏', 'Video schließen') : '') + `</div>` +
+    `<div class="sec">Tastatur</div><div class="desc">Leertaste Pause · ←/→ ±${S.seekStep || 10} s (Umschalt ±${S.seekBig || 60} s) · ↑/↓ Lautstärke · +/− Geschwindigkeit · F Vollbild · M Ton · Mausrad Zoom, Ziehen verschiebt · Z Zoom zurück · G Frame-Gen-Modus · U Upscaler · I Statistik · N/P Nächstes/Vorheriges</div>`;
 }
 
 function framegenHtml() {
@@ -865,18 +898,31 @@ function framegenHtml() {
   h += `<div class="sec">Modus</div>`;
   for (const m of D.modes) h += `<label class="opt"><input type="radio" name="fgm" data-act="set" data-key="frameGenMode" data-value="${m.id}" ${S.frameGenMode === m.id ? 'checked' : ''}><div><div class="t">${esc(m.label)}</div><div class="desc">${esc(m.description)}</div></div></label>`;
   h += `<div class="sec">Qualität der Bewegungsschätzung</div>`;
-  for (const q of D.qualities) h += `<label class="opt"><input type="radio" name="fgq" data-act="set" data-key="frameGenQuality" data-value="${q.id}" ${S.frameGenQuality === q.id ? 'checked' : ''}><div><div class="t">${esc(q.label)}</div><div class="desc">${esc(q.description)}</div></div></label>`;
+  for (const q of D.qualities.filter((x) => x.id !== 'CUSTOM')) h += `<label class="opt"><input type="radio" name="fgq" data-act="set" data-key="frameGenQuality" data-value="${q.id}" ${S.frameGenQuality === q.id ? 'checked' : ''}><div><div class="t">${esc(q.label)}</div><div class="desc">${esc(q.description)}</div></div></label>`;
+  h += `<label class="opt"><input type="radio" name="fgq" data-act="set" data-key="frameGenQuality" data-value="CUSTOM" ${S.frameGenQuality === 'CUSTOM' ? 'checked' : ''}><div><div class="t">Eigene Einstellung</div><div class="desc">Feinheit, Suchreichweite und Rückwärtsfluss selbst festlegen</div></div></label>`;
+  if (S.frameGenQuality === 'CUSTOM') h += customQualityHtml();
   h += sw('slowMoBoost', 'Zeitlupen-Boost', 'In Zeitlupe automatisch stärkere Bewegungsschätzung (bis „Ultra“)');
   h += sw('audioSync', 'Ton angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit, damit Lippen synchron bleiben');
-  h += `<div class="sec">Ziel-Bildrate</div><div class="chips">` + [[0, 'Monitor'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144']].map(([v, l]) => chip(S.fpsCap === v, 'set', `data-key="fpsCap" data-value="${v}"`, l + (v ? ' fps' : ''))).join('') + `</div>`;
+  h += `<div class="sec">Ziel-Bildrate</div>` + valueChips('fpsCap', [[0, 'Monitor'], [30, '30 fps'], [48, '48'], [60, '60'], [72, '72'], [90, '90'], [120, '120'], [144, '144'], [165, '165'], [240, '240']]);
+  h += `<div class="desc">„Monitor“ = so viele Bilder, wie der Bildschirm zeigt. Eigene Werte z. B. 75 für 75-Hz-Monitore oder 96 für 24-fps-Filme.</div>`;
   h += downscalerHtml();
   h += sw('showStats', 'Statistik einblenden', 'Quell-/Ausgabe-fps und Anteil generierter Bilder (Taste I)');
   return h;
 }
 
+function customQualityHtml() {
+  const c = { fineLod: 2, coarseLod: 5, bidirectional: false, ...(S.customQuality || {}) };
+  const row = (key, opts) => `<div class="chips">` + opts.map(([v, l]) => chip(c[key] === v, 'quality-param', `data-key="${key}" data-value="${v}"`, l)).join('') + `</div>`;
+  return `<div class="card">` +
+    `<div class="desc">Feinheit des Bewegungsfelds (feiner = genauere Kanten, mehr GPU-Last)</div>` + row('fineLod', [[0, 'Voll'], [1, '1/2'], [2, '1/4'], [3, '1/8'], [4, '1/16']]) +
+    `<div class="desc">Suchreichweite (weiter = schnelle Bewegungen werden erkannt)</div>` + row('coarseLod', [[3, 'Kurz'], [4, 'Mittel'], [5, 'Weit'], [6, 'Sehr weit'], [7, 'Maximal']]) +
+    `<div class="desc">Rückwärtsfluss mit Verdeckungserkennung (sauberer an Objekträndern, doppelte Rechenzeit)</div>` + row('bidirectional', [[false, 'Aus'], [true, 'An']]) +
+    `</div>`;
+}
+
 function downscalerHtml() {
-  return `<div class="sec">Downscaler – Ressourcen sparen</div><div class="desc">Render-Auflösung</div><div class="chips">` +
-    [100, 85, 75, 66, 50].map((v) => chip(S.renderScale === v, 'set', `data-key="renderScale" data-value="${v}"`, v + ' %')).join('') + `</div>` +
+  return `<div class="sec">Downscaler – Ressourcen sparen</div><div class="desc">Render-Auflösung</div>` +
+    valueChips('renderScale', [[100, '100 %'], [85, '85 %'], [75, '75 %'], [66, '66 %'], [50, '50 %']]) +
     `<div class="desc">Unter 100 % rechnen Frame-Generierung und Upscaler auf weniger Pixeln; Windows skaliert das Bild am Ende hoch.</div>` +
     sw('downscaleToDisplay', 'Auf Anzeigegröße verkleinern', 'Videos, die größer sind als ihr Fenster (4K, kleines Fenster), vorab verkleinern');
 }
@@ -895,10 +941,11 @@ function upscalerHtml() {
       const e = D.catalog.find((c) => c.fileName === n);
       h += `<div class="opt"><input type="radio" name="upm" data-act="custom-use" data-name="${esc(n)}" ${S.upscaler === 'CUSTOM' && S.customUpscaler === n ? 'checked' : ''}><div style="flex:1"><div class="t">${esc(e ? e.name : n)}</div><div class="desc">${e ? `${esc(e.speed)} · Aufwand ${esc(e.costLabel)}` : 'Eigene Datei'}</div></div><button class="icon" data-act="custom-delete" data-name="${esc(n)}" title="Entfernen">🗑</button></div>`;
     }
-    h += `<div class="sec">Hochrechnen auf</div><div class="chips">` + D.factors.map((f) => chip(S.upscaleFactor === f.factor, 'set', `data-key="upscaleFactor" data-value="${f.factor}"`, f.factor ? esc(f.label) : 'Auto (Anzeige)')).join('') + `</div>`;
+    h += `<div class="sec">Hochrechnen auf</div>` + valueChips('upscaleFactor', D.factors.map((f) => [f.factor, f.factor ? esc(f.label) : 'Auto (Anzeige)']));
+    h += `<div class="desc">Eigene Faktoren von 1,1× bis 8×, z. B. 1,7× für 720p → 1224p. KI-Modelle rechnen je Durchgang 2×.</div>`;
   }
   h += `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary small" data-act="panel" data-panel="catalog">Weitere Upscaler herunterladen…</button><button class="btn small" data-act="custom-import">Datei laden…</button></div>`;
-  h += `<div class="sec">Schärfe: <span id="sharpness-lbl">${Math.round(S.sharpness * 100)} %</span></div><div class="slider-row"><input type="range" min="0" max="1" step="0.05" value="${S.sharpness}" data-set-num="sharpness"></div>`;
+  h += valueSlider('sharpness', 0, 100, 1);
   h += sw('zoomUpscale', 'Zoom-Ausschnitt hochrechnen', 'Beim Hineinzoomen nur den sichtbaren Teil bis 8× hochrechnen – schärfer und sparsamer');
   if (R && R.upscaleInfo && S.upscalerEnabled) h += `<div class="info">Aktuell: ${esc(R.upscaleInfo)}</div>`;
   h += downscalerHtml();
@@ -924,18 +971,28 @@ function catalogHtml() {
 }
 
 function pictureHtml() {
-  let h = `<div class="sec">Zoom: ${Math.round(zoom.s * 100)} %</div><div class="slider-row"><input id="zoom-range" type="range" min="25" max="1000" step="5" value="${Math.round(zoom.s * 100)}"><button class="btn small" data-act="zoom-reset">Zurücksetzen</button></div>`;
-  h += `<div class="desc">Mausrad = Zoom an der Mausposition, Ziehen = verschieben, Z = zurücksetzen.</div>`;
-  h += `<div class="sec">Seitenverhältnis</div><div class="chips">` + D.aspects.map((a) => chip(S.aspect === a.id, 'aspect', `data-value="${a.id}"`, esc(a.label))).join('') + `</div>`;
+  let h = valueSlider('zoom', 25, 1000, 5, 'Mausrad = Zoom an der Mausposition, Ziehen = verschieben, Z = zurücksetzen.');
+  h += valueChips('zoom', [[50, '50 %'], [100, '100 %'], [125, '125 %'], [150, '150 %'], [200, '200 %'], [300, '300 %']]).replace(/<div class="custom-row">[\s\S]*$/, '') + `<div style="margin-top:6px"><button class="btn small" data-act="zoom-reset">Zoom zurücksetzen</button></div>`;
+  const own = S.aspect === 'CUSTOM';
+  h += `<div class="sec">Seitenverhältnis</div><div class="chips">` + D.aspects.map((a) => chip(S.aspect === a.id, 'aspect', `data-value="${a.id}"`, esc(a.label))).join('') +
+    chip(own, 'custom-open', 'data-key="aspectCustom" title="Eigenes Seitenverhältnis"', own ? '✎ ' + esc(ratioLabel(S.aspectCustom)) : '✎ Eigenes…') + `</div>`;
+  if (panelState.custom === 'aspectCustom') h += customEditor('aspectCustom');
   const adj = R ? R.adjustments : [0, 1, 1, 1];
-  const row = (i, label, min, max, step) => `<div class="desc">${label}</div><div class="slider-row"><input type="range" min="${min}" max="${max}" step="${step}" value="${adj[i]}" data-adj="${i}"></div>`;
-  h += `<div class="sec">Bildeinstellungen</div>` + row(0, 'Helligkeit', -0.5, 0.5, 0.02) + row(1, 'Kontrast', 0.5, 1.5, 0.02) + row(2, 'Sättigung', 0, 2, 0.05) + row(3, 'Gamma', 0.5, 2, 0.05);
+  const row = (i, label, min, max, step) => `<div class="desc">${label}: <b id="adj-lbl-${i}">${(+adj[i]).toFixed(2).replace('.', ',')}</b></div><div class="slider-row"><input type="range" min="${min}" max="${max}" step="${step}" value="${adj[i]}" data-adj="${i}"></div>`;
+  h += `<div class="sec">Bildeinstellungen</div>` + row(0, 'Helligkeit', -0.5, 0.5, 0.01) + row(1, 'Kontrast', 0.5, 2, 0.01) + row(2, 'Sättigung', 0, 2.5, 0.01) + row(3, 'Gamma', 0.4, 2.5, 0.01);
+  h += `<div style="margin-top:6px"><button class="btn small" data-act="adj-reset">Bild zurücksetzen</button></div>`;
   return h;
 }
 
 function speedHtml() {
-  return `<div class="chips">` + SPEEDS.map((s) => chip(Math.abs((V.playbackRate || 1) - s) < 1e-3, 'speed', `data-value="${s}"`, speedLabel(s))).join('') + `</div>` +
-    `<div class="desc" style="margin-top:10px">Langsamste Stufe unter Windows: 1/16 (0,06×) – Grenze der Chromium-Videowiedergabe. Unter 0,1× ohne Ton. Mit Frame-Generierung bleibt auch die Zeitlupe flüssig.</div>`;
+  const r = V.playbackRate || 1;
+  const pos = Math.round(Math.log(r / 0.0625) / Math.log(16 / 0.0625) * 1000);
+  let h = `<div class="speed-big" id="speed-big">${speedLabel(r)}</div>`;
+  h += `<div class="slider-row"><button class="btn small" data-act="speed-step" data-dir="-1">−</button><input id="speed-range" type="range" min="0" max="1000" step="1" value="${pos}"><button class="btn small" data-act="speed-step" data-dir="1">+</button><button class="btn small" data-act="speed" data-value="1">1×</button></div>`;
+  h += `<div class="sec">Zeitlupe</div>` + valueChips('speed', [[0.0625, '1/16'], [0.1, '0,1×'], [0.15, '0,15×'], [0.2, '0,2×'], [0.25, '0,25×'], [0.33, '0,33×'], [0.5, '0,5×'], [0.75, '0,75×']], { customActive: false }).replace(/<div class="custom-row">[\s\S]*$/, '').replace(/<button class="chip[^"]*" data-act="custom-open"[^>]*>[^<]*<\/button>/, '');
+  h += `<div class="sec">Schneller</div>` + valueChips('speed', [[1, '1×'], [1.25, '1,25×'], [1.5, '1,5×'], [1.75, '1,75×'], [2, '2×'], [2.5, '2,5×'], [3, '3×'], [4, '4×'], [8, '8×']]);
+  h += `<div class="desc" style="margin-top:10px">Eigene Werte von 0,0625× (1/16) bis 16×, z. B. 1,37×. Unter 0,1× ohne Ton. Mit Frame-Generierung bleibt auch die Zeitlupe flüssig. Tempo beim Öffnen neuer Videos: Menü → Wiedergabe & Untertitel.</div>`;
+  return h;
 }
 
 async function networkHtml() {

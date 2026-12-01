@@ -22,7 +22,8 @@
     PERFORMANCE: { fineLod: 4, coarseLod: 6, bidirectional: false, label: 'Leistung' },
     BALANCED: { fineLod: 3, coarseLod: 5, bidirectional: false, label: 'Ausgewogen' },
     QUALITY: { fineLod: 2, coarseLod: 4, bidirectional: false, label: 'Qualität' },
-    ULTRA: { fineLod: 1, coarseLod: 5, bidirectional: true, label: 'Ultra' }
+    ULTRA: { fineLod: 1, coarseLod: 5, bidirectional: true, label: 'Ultra' },
+    CUSTOM: { fineLod: 2, coarseLod: 5, bidirectional: false, label: 'Eigene' }
   };
   const QUALITY_ORDER = ['PERFORMANCE', 'BALANCED', 'QUALITY', 'ULTRA'];
   const AI_MODES = { AI_S: 1, AI_M: 1, AI_L: 1, AI_VL: 1, AI_M_DENOISE: 1, CUSTOM: 1 };
@@ -257,6 +258,18 @@ void main() {
       this.discontinuity = true;
       for (const s of this.slots) if (s !== this.displayed) s.valid = false;
     }
+    /** Eigene Qualitätsstufe: fineLod 0–4 (feinste Stufe des Bewegungsfelds), coarseLod 3–7, bidirektional. */
+    set customQuality(c) {
+      if (!c) return;
+      const fineLod = Math.max(0, Math.min(4, Math.round(Number(c.fineLod))));
+      const coarseLod = Math.max(fineLod + 1, Math.min(7, Math.round(Number(c.coarseLod))));
+      const next = { fineLod: Number.isFinite(fineLod) ? fineLod : 2, coarseLod: Number.isFinite(coarseLod) ? coarseLod : 5, bidirectional: !!c.bidirectional, label: 'Eigene' };
+      const q = QUALITIES.CUSTOM;
+      if (q.fineLod === next.fineLod && q.coarseLod === next.coarseLod && q.bidirectional === next.bidirectional) return;
+      QUALITIES.CUSTOM = next;
+      if (this.flowFor === 'CUSTOM') this.flowFor = null; // Bewegungsfeld neu anlegen
+    }
+    get customQuality() { return { ...QUALITIES.CUSTOM }; }
     effectiveQuality() {
       const q = this.quality;
       if (!this.slowMoBoost || !this.motionMode) return q;

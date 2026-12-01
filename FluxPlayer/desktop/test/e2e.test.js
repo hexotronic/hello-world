@@ -33,6 +33,8 @@ test('FluxPlayer-App Ende-zu-Ende', { timeout: 240000 }, async (t) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.waitForSelector('#start:not([hidden])');
+    // Skripte geladen? (#start steht schon im HTML, bevor app.js läuft)
+    await page.waitForFunction(() => typeof setS === 'function' && typeof applyTheme === 'function');
     assert.equal(await page.title(), 'FluxPlayer');
     await page.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
 
