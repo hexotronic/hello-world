@@ -75,7 +75,7 @@ async function refreshFirewall() {
   requestAnimationFrame(frame);
   bindEvents();
   customList = await flux.upscalers.list();
-  if (S.upscaler === 'CUSTOM') await loadCustom();
+  if (S.upscaler === 'CUSTOM') await loadCustom(); else await updateRealModel();
   devices = await flux.lan.devices();
   renderStart();
   const info = await flux.app.info();
@@ -597,7 +597,7 @@ async function onAction(e) {
       case 'clear-subs': cues = []; showCue(); break;
       case 'upscaler-model': setS({ upscaler: d.value, upscalerEnabled: true }); renderPanel(); break;
       case 'custom-use': setS({ upscaler: 'CUSTOM', customUpscaler: d.name, upscalerAuto: false, upscalerEnabled: true }); await loadCustom(); renderPanel(); break;
-      case 'custom-delete': await flux.upscalers.remove(d.name); customList = await flux.upscalers.list(); if (S.customUpscaler === d.name) { setS({ upscaler: 'EDGE', customUpscaler: null }); await loadCustom(); } renderPanel(); break;
+      case 'custom-delete': await flux.upscalers.remove(d.name); customList = await flux.upscalers.list(); if (S.customUpscaler === d.name) { setS({ upscaler: 'EDGE', customUpscaler: null }); await loadCustom(); } else await updateRealModel(); renderPanel(); break;
       case 'custom-import': { const n = await flux.upscalers.import(); if (n) { customList = await flux.upscalers.list(); setS({ upscaler: 'CUSTOM', customUpscaler: n, upscalerAuto: false, upscalerEnabled: true }); await loadCustom(); } renderPanel(); break; }
       case 'catalog-download': await downloadUpscaler(d.id); break;
       case 'catalog-url': await downloadUpscaler(null, ($('#cat-url') || {}).value); break;
@@ -730,8 +730,19 @@ function onInput(e) {
   }
 }
 
+/** Automatik: erstes geladenes Realfilm-Modell (RAVU-Lite AR …) für Filme & Spiele an den Renderer geben. */
+async function updateRealModel() {
+  if (!R) return;
+  const entry = (D.autoReal || []).map((id) => D.catalog.find((c) => c.id === id)).find((e) => e && customList.includes(e.fileName));
+  if (!entry) { R.realModel = null; return; }
+  if (R.realModel && R.realModel.file === entry.fileName) return;
+  try { R.realModel = { name: entry.name, file: entry.fileName, text: await flux.upscalers.read(entry.fileName) }; } catch (_) { R.realModel = null; }
+  dirty = true;
+}
+
 async function loadCustom() {
   if (!R) return;
+  updateRealModel();
   if (S.upscaler === 'CUSTOM' && S.customUpscaler) {
     try { R.customShader = { name: S.customUpscaler, text: await flux.upscalers.read(S.customUpscaler) }; } catch (_) { R.customShader = null; }
   } else R.customShader = null;
@@ -748,9 +759,15 @@ async function downloadUpscaler(id, url) {
   try {
     const name = await flux.upscalers.download(entry ? entry.url : url, entry ? entry.fileName : undefined);
     customList = await flux.upscalers.list();
-    setS({ upscaler: 'CUSTOM', customUpscaler: name, upscalerAuto: false, upscalerEnabled: true });
-    await loadCustom();
-    catalogMsg = '✓ ' + (entry ? entry.name : name) + ' geladen und aktiv';
+    if (entry && S.upscalerAuto && (D.autoReal || []).includes(entry.id)) {
+      // Realfilm-Modell: Automatik bleibt an und nutzt es bei Filmen & Spielen
+      await updateRealModel();
+      catalogMsg = '✓ ' + entry.name + ' geladen – die Automatik nutzt es bei Filmen & Spielen';
+    } else {
+      setS({ upscaler: 'CUSTOM', customUpscaler: name, upscalerAuto: false, upscalerEnabled: true });
+      await loadCustom();
+      catalogMsg = '✓ ' + (entry ? entry.name : name) + ' geladen und aktiv';
+    }
   } catch (e) {
     catalogMsg = '✗ ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   } finally {
@@ -949,6 +966,12 @@ function upscalerHtml() {
     h += sw('upscaleAiFilm', 'KI auch bei Filmen & Spielen', S.upscaleAiFilm !== false
       ? 'An – deutlich schärfer (gemessen bis +2 dB); feine Naturtexturen wie Kies oder Laub können leicht gemalt wirken'
       : 'Aus – KI nur bei Anime/Zeichentrick, sonst Kantenadaptiv (natürlicher, etwas weicher)');
+    const realEntry = (D.autoReal || []).map((id) => D.catalog.find((c) => c.id === id)).find((e) => e && customList.includes(e.fileName));
+    const ravu = D.catalog.find((c) => c.id === (D.autoReal || [])[0]);
+    h += realEntry
+      ? `<div class="desc" style="color:var(--accent-text)">Filme & Spiele: ${esc(realEntry.name)} (natürlicher als Anime4K) · Anime: Anime4K</div>`
+      : `<div class="desc">Tipp: ${esc(ravu ? ravu.name : 'RAVU-Lite AR')} laden – dann nimmt die Automatik bei Filmen & Spielen dieses Realfilm-Modell (wirkt natürlicher als Anime4K).</div>` +
+        (ravu ? `<button class="btn small" data-act="catalog-download" data-id="${esc(ravu.id)}" ${downloads[ravu.id] ? 'disabled' : ''}>${downloads[ravu.id] ? 'Wird geladen…' : esc(ravu.name) + ' laden'}</button>` : '');
     if (S.upscaleAiFilm === false) {
       h += `<div class="sec">Inhalt</div><div class="chips">` +
         chip(ct === 'auto', 'set', 'data-key="upscaleContent" data-value="auto"', 'Automatisch erkennen') +
@@ -958,7 +981,7 @@ function upscalerHtml() {
     }
   } else {
     h += `<div class="sec">Modell</div>`;
-    for (const u of D.upscalers.filter((x) => x.id !== 'OFF' && x.id !== 'CUSTOM')) h += `<label class="opt"><input type="radio" name="upm" data-act="upscaler-model" data-value="${u.id}" ${S.upscaler === u.id ? 'checked' : ''}><div><div class="t">${esc(u.label)}</div><div class="desc">${esc(u.description)}</div></div></label>`;
+    for (const u of D.upscalers.filter((x) => x.id !== 'OFF' && x.id !== 'CUSTOM' && x.id !== 'REAL')) h += `<label class="opt"><input type="radio" name="upm" data-act="upscaler-model" data-value="${u.id}" ${S.upscaler === u.id ? 'checked' : ''}><div><div class="t">${esc(u.label)}</div><div class="desc">${esc(u.description)}</div></div></label>`;
     h += `<div class="sec">Heruntergeladen & eigene</div>`;
     if (!customList.length) h += `<div class="desc">Noch keine – im Katalog gibt es RAVU, NNEDI3, FSRCNNX und weitere Anime4K-Netze.</div>`;
     for (const n of customList) {

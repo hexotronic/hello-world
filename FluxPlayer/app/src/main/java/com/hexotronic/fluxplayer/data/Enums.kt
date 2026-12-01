@@ -83,9 +83,13 @@ enum class UpscalerMode(val label: String, val description: String, val asset: S
     AI_L("KI L (Anime4K)", "Für Anime/Zeichentrick, groß – sehr gute Linien, für starke GPUs", "upscalers/Anime4K_Upscale_CNN_x2_L.glsl"),
     AI_VL("KI VL (Anime4K)", "Für Anime/Zeichentrick, größtes Netz – beste Linien, sehr GPU-intensiv", "upscalers/Anime4K_Upscale_CNN_x2_VL.glsl"),
     AI_M_DENOISE("KI M + Entrauschen", "Wie KI M, entfernt zusätzlich Rauschen und Kompressionsartefakte (Streams, alte Videos)", "upscalers/Anime4K_Upscale_Denoise_CNN_x2_M.glsl"),
-    CUSTOM("Eigener Upscaler", "Selbst geladene mpv-Shader-Datei (.glsl)");
+    CUSTOM("Eigener Upscaler", "Selbst geladene mpv-Shader-Datei (.glsl)"),
+    /** Nur Automatik: geladenes Realfilm-Modell aus dem Katalog (RAVU-Lite AR …) für Filme & Spiele. */
+    REAL("Realfilm-KI", "Heruntergeladenes Realfilm-Modell (RAVU/FSRCNNX) – wählt die Automatik bei Filmen & Spielen");
 
-    val isAi: Boolean get() = asset != null || this == CUSTOM
+    val isAi: Boolean get() = asset != null || this == CUSTOM || this == REAL
+    /** In der manuellen Modellauswahl anbieten? */
+    val manual: Boolean get() = this != OFF && this != CUSTOM && this != REAL
 }
 
 /** Wie stark hochgerechnet wird (bezogen auf die Videoauflösung). */

@@ -59,7 +59,10 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 - Ein/Aus-Schalter („Upscale“ in der Player-Leiste: Tippen = an/aus, lang drücken = Einstellungen)
 - **Automatisch** (Standard): misst die Rechenzeit jedes Modells auf dem Gerät und nimmt das beste,
   das ins Zeitbudget passt (Kantenadaptiv → KI S → KI M → KI VL; mit Frame-Generierung ≤ 60 % eines
-  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter. **KI auch bei Filmen & Spielen**
+  Display-Refreshs); bei Rucklern schaltet die Automatik selbst herunter. **Realfilm-Modell** (2.3): ist
+  *RAVU-Lite AR* (oder RAVU-Lite r3 / FSRCNNX 8) aus dem Katalog geladen, nimmt die Automatik bei Filmen & Spielen
+  dieses Modell statt Anime4K (wirkt auf echten Bildern am natürlichsten), bei Anime weiter Anime4K – die
+  Inhaltserkennung entscheidet; Laden aus dem Katalog lässt die Automatik an. **KI auch bei Filmen & Spielen**
   (Standard an): schärfer, feine Naturtexturen (Kies, Laub) können leicht gemalt wirken; aus = KI nur bei
   Anime/Zeichentrick (**Inhalt**: „Automatisch erkennen“ prüft alle ~2 s ein 128×72-Vorschaubild – Anteil glatter
   Flächen ≥ 72 % und harte Linien ≥ 2 % = Anime –, oder fest „Film & Spiele“ / „Anime & Zeichentrick“);

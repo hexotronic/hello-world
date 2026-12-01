@@ -469,12 +469,20 @@ private fun UpscalerDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
                 SectionTitle("Inhalt")
                 ContentChips(ui.upscaleContent, ui.upscalerEnabled) { actions.setUpscaleContent(it) }
             }
+            val real = com.hexotronic.fluxplayer.data.UpscalerCatalog.autoRealFile(ui.customUpscalers)
+            Text(
+                if (real != null) "Filme & Spiele: ${com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(real)} (natürlicher als Anime4K), Anime: Anime4K"
+                else "Tipp: „RAVU-Lite AR“ aus dem Katalog laden – dann nimmt die Automatik bei Filmen & Spielen dieses Realfilm-Modell (wirkt natürlicher als Anime4K).",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (real != null) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
             OutlinedButton(onClick = { actions.openDialog(PlayerDialog.UPSCALER_CATALOG) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text("Weitere Upscaler herunterladen…")
             }
         } else {
             SectionTitle("Modell")
-            UpscalerMode.entries.filter { it != UpscalerMode.OFF && it != UpscalerMode.CUSTOM }.forEach { m ->
+            UpscalerMode.entries.filter { it.manual }.forEach { m ->
                 RadioRow(m.label, m.description, ui.upscaler == m) {
                     if (!ui.upscalerEnabled) actions.setUpscalerEnabled(true)
                     actions.setUpscaler(m)

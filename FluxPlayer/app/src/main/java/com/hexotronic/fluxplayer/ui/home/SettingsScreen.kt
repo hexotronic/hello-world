@@ -482,8 +482,13 @@ private fun UpscalerPage(p: Prefs) {
             val f = r.fileName
             if (f != null) {
                 installed = installedNow()
-                useCustom(f)
-                catalogMessage = "✓ ${UpscalerCatalog.displayName(f)} geladen und aktiv"
+                if (upAuto && UpscalerCatalog.AUTO_REAL.any { UpscalerCatalog.byId(it)?.fileName == f }) {
+                    // Realfilm-Modell: Automatik bleibt an und nutzt es bei Filmen & Spielen
+                    catalogMessage = "✓ ${UpscalerCatalog.displayName(f)} geladen – die Automatik nutzt es bei Filmen & Spielen"
+                } else {
+                    useCustom(f)
+                    catalogMessage = "✓ ${UpscalerCatalog.displayName(f)} geladen und aktiv"
+                }
             } else catalogMessage = r.error
         }
     }
@@ -522,6 +527,13 @@ private fun UpscalerPage(p: Prefs) {
             }
             if (upAuto) {
                 var aiFilm by remember { mutableStateOf(p.upscaleAiFilm) }
+                val real = UpscalerCatalog.autoRealFile(installed)
+                Inset {
+                    Hint(
+                        if (real != null) "Filme & Spiele: ${UpscalerCatalog.displayName(real)} (natürlicher als Anime4K), Anime: Anime4K"
+                        else "Tipp: „RAVU-Lite AR“ aus dem Katalog laden (oben) – dann nimmt die Automatik bei Filmen & Spielen dieses Realfilm-Modell, das natürlicher wirkt als Anime4K."
+                    )
+                }
                 SwitchSetting(
                     "KI auch bei Filmen & Spielen",
                     if (aiFilm) "Deutlich schärfer; feine Naturtexturen (Kies, Laub) können leicht gemalt wirken"
@@ -538,7 +550,7 @@ private fun UpscalerPage(p: Prefs) {
                 }
             }
             if (!upAuto) {
-                ChoiceSetting("Modell", upscaler, UpscalerMode.entries.filter { it != UpscalerMode.OFF && it != UpscalerMode.CUSTOM }, { it.label }, { it.description }) { upscaler = it; p.upscaler = it }
+                ChoiceSetting("Modell", upscaler, UpscalerMode.entries.filter { it.manual }, { it.label }, { it.description }) { upscaler = it; p.upscaler = it }
                 Inset {
                     Text("Hochrechnen auf")
                     ValueChips(UPSCALE_SPEC, UpscaleFactor.entries.map { it.factor.toDouble() to if (it == UpscaleFactor.AUTO) "Auto (Display)" else it.label }, factor.toDouble()) {

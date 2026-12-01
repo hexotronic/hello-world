@@ -126,6 +126,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var assetLoader: ((String) -> String?)? = null
     /** Pfad des eigenen Upscalers (für [UpscalerMode.CUSTOM]). */
     @Volatile var customModelPath: String? = null
+    /** Geladenes Realfilm-Modell (Katalog), das die Automatik bei Filmen & Spielen nimmt; null = Anime4K. */
+    @Volatile var realModelPath: String? = null
+    private var realFailed: String? = null
     /** Schärfung 0..1 (nur mit Upscaler). */
     @Volatile var sharpness: Float = 0.3f
     /** Aktuelles Wiedergabetempo (für Zeitlupen-Timing). */
@@ -569,7 +572,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         } else {
             val target = targetSize(src[0], src[1])
             // KI bei Anime immer; bei Filmen/Spielen nur, wenn erlaubt (schärfer, feine Naturtexturen wirken leicht gemalt)
-            calibrator.choose(upscaleBudgetMs(), floatTargets == true && !aiFailed && aiAllowed, autoDowngrade, aiWorkMp(rs, target[0]))
+            calibrator.choose(
+                upscaleBudgetMs(), floatTargets == true && !aiFailed && aiAllowed, autoDowngrade, aiWorkMp(rs, target[0]),
+                if (useReal) UpscaleCalibrator.LADDER_REAL else UpscaleCalibrator.LADDER
+            )
         }
     }
 
@@ -747,7 +753,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     /** Geänderte Upscaler-Einstellungen sofort auf das aktuelle Bild anwenden (auch in der Pause). */
     private fun applyUpscaleSettingsIfChanged() {
         val eff = effectiveUpscaler()
-        val custom = customModelPath
+        val custom = "$customModelPath|$realModelPath"
         val roiChanged = !appliedRoi.contentEquals(roi)
         if (!reprocessPending && !roiChanged && appliedMode == eff && appliedSharp == sharpness &&
             appliedFactor == upscaleFactor && appliedCustom == custom
@@ -884,7 +890,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             detector.reset()
             detectCount = 0
         }
-        if (upscalerAuto && upscaler != UpscalerMode.OFF && contentType == "auto" && !aiForFilm && progUpscale != 0) {
+        if (upscalerAuto && upscaler != UpscalerMode.OFF && contentType == "auto" && (!aiForFilm || realModelPath != null) && progUpscale != 0) {
             val n = detectCount++
             if (if (n < 12) n % 4 == 1 else n % 60 == 0) detectContent()
         }
@@ -1031,6 +1037,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             if (mode == UpscalerMode.CUSTOM) customModelPath?.let {
                 append(com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(java.io.File(it).name)).append(" · ")
             }
+            if (mode == UpscalerMode.REAL) realModelPath?.let {
+                append(com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(java.io.File(it).name)).append(" · ")
+            }
             if (!fullRoi) append("Zoom-Ausschnitt ")
             append("${rs[0]}×${rs[1]} → ${frameW}×${frameH}")
             if (frameW != rs[0]) append(String.format(java.util.Locale.GERMANY, " (×%.2f)", frameW.toFloat() / rs[0]))
@@ -1122,8 +1131,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
     }
 
-    private fun modelSource(mode: UpscalerMode): String? =
-        if (mode == UpscalerMode.CUSTOM) customModelPath?.let { "file:$it" } else mode.asset
+    private fun modelSource(mode: UpscalerMode): String? = when (mode) {
+        UpscalerMode.CUSTOM -> customModelPath?.let { "file:$it" }
+        UpscalerMode.REAL -> realModelPath?.let { "file:$it" }
+        else -> mode.asset
+    }
+
+    /** Filme & Spiele mit geladenem (und funktionierendem) Realfilm-Modell -> RAVU & Co. statt Anime4K. */
+    private val useReal: Boolean get() = realModelPath != null && realFailed != realModelPath && !contentAnime
 
     private fun ensureAi(mode: UpscalerMode): HookUpscaler? {
         val source = modelSource(mode) ?: return null
@@ -1166,6 +1181,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             net?.release()
             if (mode == UpscalerMode.CUSTOM) {
                 listener?.onRendererError("Eigener Upscaler läuft auf dieser GPU nicht – nutze Kantenadaptiv.")
+            } else if (mode == UpscalerMode.REAL) {
+                realFailed = realModelPath // Automatik nimmt dann wieder Anime4K
             } else {
                 if (!aiFailed) listener?.onRendererError("KI-Upscaler wird von dieser GPU nicht unterstützt – nutze Kantenadaptiv.")
                 aiFailed = true

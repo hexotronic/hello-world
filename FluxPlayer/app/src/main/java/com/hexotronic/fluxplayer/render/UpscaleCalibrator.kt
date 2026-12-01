@@ -15,6 +15,8 @@ class UpscaleCalibrator {
     companion object {
         /** Leicht -> schwer. */
         val LADDER = listOf(UpscalerMode.EDGE, UpscalerMode.AI_S, UpscalerMode.AI_M, UpscalerMode.AI_VL)
+        /** Filme & Spiele mit geladenem Realfilm-Modell. */
+        val LADDER_REAL = listOf(UpscalerMode.EDGE, UpscalerMode.REAL)
         /** Erste Messung je Modell verwerfen (Aufwärmen), danach zwei gültige. */
         const val SAMPLES_NEEDED = 3
     }
@@ -56,9 +58,12 @@ class UpscaleCalibrator {
     }
 
     /** [aiMegapixels] = Eingabegröße der KI (Quelle bzw. Zoom-Ausschnitt). */
-    fun choose(budgetMs: Float, aiSupported: Boolean, downgrade: Int, aiMegapixels: Float = 1f): UpscalerMode {
+    fun choose(
+        budgetMs: Float, aiSupported: Boolean, downgrade: Int, aiMegapixels: Float = 1f,
+        ladder: List<UpscalerMode> = LADDER
+    ): UpscalerMode {
         var best = UpscalerMode.EDGE
-        for (m in LADDER.drop(1)) {
+        for (m in ladder.drop(1)) {
             if (!aiSupported) break
             val c = costs[m]?.let { it * aiMegapixels }
             if (c == null || !isCalibrated(m)) {
@@ -70,7 +75,7 @@ class UpscaleCalibrator {
             }
             if (c <= budgetMs) best = m else break
         }
-        val idx = LADDER.indexOf(best) - max(0, downgrade)
-        return LADDER[max(0, idx)]
+        val idx = ladder.indexOf(best) - max(0, downgrade)
+        return ladder[max(0, idx)]
     }
 }

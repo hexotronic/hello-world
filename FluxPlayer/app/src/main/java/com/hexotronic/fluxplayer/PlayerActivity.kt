@@ -198,6 +198,9 @@ class PlayerActivity : ComponentActivity(),
         val sel = prefs.customUpscaler?.takeIf { it in ui.customUpscalers }
         ui.customUpscaler = sel
         glView.renderer.customModelPath = sel?.let { java.io.File(upscalerDir(), it).absolutePath }
+        // Automatik: geladenes Realfilm-Modell (RAVU-Lite AR …) bei Filmen & Spielen
+        glView.renderer.realModelPath = com.hexotronic.fluxplayer.data.UpscalerCatalog.autoRealFile(ui.customUpscalers)
+            ?.let { java.io.File(upscalerDir(), it).absolutePath }
     }
 
     private fun importCustomUpscaler(uri: Uri) {
@@ -1601,9 +1604,17 @@ class PlayerActivity : ComponentActivity(),
             val file = result.fileName
             if (file != null) {
                 refreshCustomUpscalers()
-                selectCustomUpscaler(file)
                 val name = label ?: com.hexotronic.fluxplayer.data.UpscalerCatalog.displayName(file)
-                ui.catalogMessage = "✓ $name geladen und aktiv"
+                val autoReal = ui.upscalerAuto && com.hexotronic.fluxplayer.data.UpscalerCatalog.AUTO_REAL
+                    .any { com.hexotronic.fluxplayer.data.UpscalerCatalog.byId(it)?.fileName == file }
+                if (autoReal) {
+                    // Realfilm-Modell: Automatik bleibt an und nutzt es bei Filmen & Spielen
+                    glView.requestRender()
+                    ui.catalogMessage = "✓ $name geladen – die Automatik nutzt es bei Filmen & Spielen"
+                } else {
+                    selectCustomUpscaler(file)
+                    ui.catalogMessage = "✓ $name geladen und aktiv"
+                }
                 showFeedback(FeedbackKind.INFO, "Upscaler: $name", autoHideMs = 2000)
             } else {
                 ui.catalogMessage = (label?.let { "$it: " } ?: "") + (result.error ?: "Fehler")

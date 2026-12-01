@@ -145,6 +145,16 @@ object UpscalerCatalog {
         CatalogSite("mpv User-Shader-Liste", "https://github.com/mpv-player/mpv/wiki/User-Scripts#user-shaders", "Weitere Shader (nicht alle laufen auf Android)")
     )
 
+    /**
+     * Realfilm-Modelle, die die Automatik bei Filmen & Spielen statt Anime4K nimmt, sobald eines geladen ist
+     * (Reihenfolge = Vorrang; RAVU-Lite AR wirkt auf echten Bildern am natürlichsten).
+     */
+    val AUTO_REAL: List<String> = listOf("ravu-lite-ar-r4", "ravu-lite-r3", "fsrcnnx-8")
+
+    /** Erstes geladenes Realfilm-Modell für die Automatik (Dateiname) oder null. */
+    fun autoRealFile(installed: Collection<String>): String? =
+        AUTO_REAL.mapNotNull { byId(it) }.firstOrNull { it.fileName in installed }?.fileName
+
     fun byId(id: String): CatalogEntry? = ENTRIES.firstOrNull { it.id == id }
 
     fun byFileName(fileName: String): CatalogEntry? = ENTRIES.firstOrNull { it.fileName == fileName }

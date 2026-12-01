@@ -70,7 +70,8 @@ class DesktopExportTest {
             umd(
                 "FLUX_DATA",
                 "{\"modes\":[$modes],\"qualities\":[$qualities],\"upscalers\":[$upscalers],\"factors\":[$factors]," +
-                    "\"aspects\":[$aspects],\"catalog\":[$catalog],\"sites\":[$sites]}"
+                    "\"aspects\":[$aspects],\"catalog\":[$catalog],\"sites\":[$sites]," +
+                    "\"autoReal\":[${UpscalerCatalog.AUTO_REAL.joinToString(",") { q(it) }}]}"
             )
         )
         val assets = File("src/main/assets")

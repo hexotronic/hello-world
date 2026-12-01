@@ -179,6 +179,19 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
       }
       out.autoGame = auto(video);
       out.autoAnime = auto(anime());
+      // Realfilm-Modell geladen: Filme & Spiele -> Realfilm-Stufe, Anime -> Anime4K (Netz hier nur als Platzhalter)
+      function autoReal(src) {
+        const r = new FluxRenderer(canvas, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: () => {} });
+        r.mode = 'OFF'; r.upscalerAuto = true; r.upscaler = 'EDGE'; r.setVideoSize(VW, VH);
+        r.realModel = { name: 'Test-Realfilm', file: 'x.glsl', text: FLUX_UPSCALERS['upscalers/Anime4K_Upscale_CNN_x2_S.glsl'] };
+        r.upscaleBudgetMs = () => 1e6; // alles passt ins Budget
+        const hz = 1; r.displayRect = [0.5 - hz, 0.5 - hz, 0.5 + hz, 0.5 + hz]; // Zoom 2× -> es wird hochgerechnet
+        const seen = new Set();
+        for (let k = 0; k < 14; k++) { r.ingest(src, k / 30); r.render(k / 30 + 0.05, true, 1); seen.add(r.autoChosen); }
+        return { last: r.autoChosen, seen: [...seen], info: r.upscaleInfo };
+      }
+      out.realGame = autoReal(video);
+      out.realAnime = autoReal(anime());
       return out;
     });
     console.log('Schärfe', sharp);
@@ -191,6 +204,9 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
     assert.equal(sharp.autoGame.known, true);
     assert.equal(sharp.autoGame.anime, false, 'Spielszene ist kein Anime -> keine KI');
     assert.equal(sharp.autoAnime.anime, true, 'Anime erkannt -> KI erlaubt');
+    assert.equal(sharp.realGame.last, 'REAL', 'Spielszene + geladenes Realfilm-Modell -> Realfilm-Stufe');
+    assert.match(sharp.realGame.info, /Test-Realfilm/);
+    assert.ok(sharp.realAnime.last.startsWith('AI_'), `Anime -> Anime4K (${sharp.realAnime.last})`);
 
     // 3) echtes Video über requestVideoFrameCallback
     const video = await page.evaluate(async () => {
