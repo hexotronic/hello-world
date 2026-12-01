@@ -21,6 +21,9 @@ const SPEEDS = [0.0625, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 let S = {};
 let R = null;
 let hls = null;
+let stream = null; // Kompatibilitätsmodus (FFmpeg -> MediaSource)
+let mediaStatus = null;
+let loadSeq = 0;
 let playlist = [];
 let index = -1;
 let current = null;
@@ -165,13 +168,33 @@ async function load(i, startPos) {
   $('#subs').innerHTML = '';
   zoom.s = 1; zoom.x = 0; zoom.y = 0;
   if (hls) { hls.destroy(); hls = null; }
+  stopStream();
   if (R) { R.markDiscontinuity(); R.resetContent(); }
+  const seq = ++loadSeq;
   let url = current.src;
+  let compat = null;
   try {
-    if (current.kind === 'file') url = await flux.files.url(current.src);
+    if (current.kind === 'file') {
+      compat = await compatPlan(current.src);
+      if (seq !== loadSeq) return;
+      if (compat.plan.mode === 'needs-ffmpeg') return showNeedsFfmpeg();
+      if (compat.plan.mode === 'native') url = await flux.files.url(current.src);
+    }
   } catch (e) { return showError('Datei kann nicht geöffnet werden: ' + e.message); }
+  if (seq !== loadSeq) return;
   const resume = startPos !== undefined ? startPos : (S.resume ? (S.positions || {})[current.src] || 0 : 0);
-  if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+  if (compat && compat.plan.mode !== 'native') {
+    // Kompatibilitätsmodus: FFmpeg wandelt beim Abspielen um (Spulen startet ab der Zielstelle neu)
+    try {
+      const base = await flux.media.open(current.src, compat.plan);
+      if (seq !== loadSeq) { flux.media.close(base); return; }
+      stream = new TranscodeStream(V, base, compat.info, compat.plan, (m) => showError(m));
+      stream.base = base;
+      await stream.start(0);
+      feedback('Kompatibilitätsmodus: ' + (compat.plan.mode === 'remux' ? 'Video unverändert, Ton/Container umgewandelt'
+        : compat.plan.mode === 'audio' ? 'Ton umgewandelt' : 'wird beim Abspielen umgewandelt'), 2600);
+    } catch (e) { return showError('Kompatibilitätsmodus fehlgeschlagen: ' + e.message); }
+  } else if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
     hls = new Hls({ enableWorker: true });
     hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) showError('Stream-Fehler: ' + (d.details || d.type)); });
     hls.loadSource(url);
@@ -188,6 +211,45 @@ async function load(i, startPos) {
   V.play().catch(() => {});
   addRecent(current);
   if (panel) renderPanel();
+}
+
+/** Direkt abspielen, umverpacken oder umwandeln? (ffprobe, wenn FFmpeg vorhanden) */
+async function compatPlan(file) {
+  if (!mediaStatus) mediaStatus = await flux.media.status();
+  let info = null;
+  if (mediaStatus.available) { try { info = await flux.media.probe(file); } catch (_) { info = null; } }
+  const canPlay = (m) => !!(window.MediaSource && MediaSource.isTypeSupported(m));
+  return { info, plan: TranscodePlan.plan(info, file, canPlay) };
+}
+
+function stopStream() {
+  if (!stream) return;
+  const s = stream;
+  stream = null;
+  s.destroy();
+  flux.media.close(s.base);
+}
+
+function showNeedsFfmpeg() {
+  showError(`„${TranscodePlan.extOf(current.src).toUpperCase()}“ kann der eingebaute Player nicht abspielen. Mit dem Kompatibilitätsmodus (FFmpeg) ` +
+    'laufen AVI, WMV, FLV, MPEG, TS, VOB, RMVB und Ton wie AC3/DTS – einmalig ca. 90 MB von GitHub laden (FFmpeg-Builds von BtbN, GPL).',
+  mediaStatus && mediaStatus.canDownload ? '<button class="btn primary" data-act="ffmpeg-download">FFmpeg laden</button>' : '');
+}
+
+async function downloadFfmpeg() {
+  const off = flux.on('media:download-progress', (p) => { $('#error .err-text').textContent = `FFmpeg wird geladen … ${Math.round(p * 100)} %`; });
+  $('#error .err-extra').innerHTML = '';
+  $('#error .err-text').textContent = 'FFmpeg wird geladen …';
+  try {
+    mediaStatus = await flux.media.download();
+    if (typeof off === 'function') off();
+    hideError();
+    feedback('Kompatibilitätsmodus bereit', 1800);
+    if (current) load(index);
+  } catch (e) {
+    if (typeof off === 'function') off();
+    showError('FFmpeg konnte nicht geladen werden: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+  }
 }
 
 function addRecent(item) {
@@ -390,7 +452,9 @@ function bindEvents() {
   V.addEventListener('ratechange', () => { updateChips(); dirty = true; });
   V.addEventListener('error', () => {
     const code = V.error ? V.error.code : 0;
-    showError(code === 4 ? 'Dieses Format kann Windows/Chromium nicht abspielen (z. B. AC3/DTS-Ton oder HEVC ohne Hardware-Unterstützung). Tipp: Datei an das Handy senden – dort spielt FFmpeg fast alles.'
+    if (stream) return; // Kompatibilitätsmodus meldet eigene Fehler
+    showError(code === 4 ? (mediaStatus && mediaStatus.available ? 'Dieses Video kann auch der Kompatibilitätsmodus nicht abspielen.'
+      : 'Dieses Format kann der eingebaute Player nicht abspielen (z. B. AC3/DTS-Ton oder HEVC ohne Hardware-Unterstützung). Mit dem Kompatibilitätsmodus (FFmpeg) geht es.')
       : code === 2 ? 'Netzwerkfehler beim Laden.' : 'Video kann nicht abgespielt werden.');
   });
   stage.addEventListener('mousemove', showControls);
@@ -456,6 +520,7 @@ function bindEvents() {
 
 function closeMedia() {
   savePosition();
+  stopStream();
   V.removeAttribute('src');
   if (hls) { hls.destroy(); hls = null; }
   V.load();
@@ -536,7 +601,7 @@ function feedback(text, ms = 1200) {
   clearTimeout(feedback.t);
   feedback.t = setTimeout(() => { f.hidden = true; }, ms);
 }
-function showError(msg) { $('#loading').hidden = true; $('#error').hidden = false; $('#error .err-text').textContent = msg; }
+function showError(msg, extraHtml = '') { $('#loading').hidden = true; $('#error').hidden = false; $('#error .err-text').textContent = msg; $('#error .err-extra').innerHTML = extraHtml; }
 function hideError() { $('#error').hidden = true; }
 
 function updateChips() {
@@ -583,6 +648,7 @@ async function onAction(e) {
       case 'toggle-stats': setS({ showStats: !S.showStats }); break;
       case 'toggle-upscaler': toggleUpscaler(); break;
       case 'dismiss-error': hideError(); if (!current) $('#start').hidden = false; break;
+      case 'ffmpeg-download': await downloadFfmpeg(); break;
       case 'panel': openPanel(d.panel, d); break;
       case 'close-panel': closePanel(); break;
       case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else playList([r], 0); break; }

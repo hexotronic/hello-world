@@ -5,6 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Settings } = require('./settings');
+const { MediaTool } = require('./media/ffmpeg');
+const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
 const { Discovery, addressFor, localAddresses, vpnAdapters } = require('./lan/discovery');
@@ -360,10 +362,19 @@ app.whenReady().then(async () => {
   createWindow();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
 
 // ------------------------------------------------------------------ IPC
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args));
+
+// Kompatibilitätsmodus (AVI, WMV, FLV, TS, MPEG, AC3/DTS …) über FFmpeg
+let mediaTool = null;
+const media = () => mediaTool || (mediaTool = new MediaTool(app.getPath('userData')));
+handle('media:status', () => media().refresh());
+handle('media:probe', (file) => (media().available ? media().probe(file) : null));
+handle('media:open', (file, plan) => media().open(file, plan));
+handle('media:close', (url) => media().close(url));
+handle('media:download', () => media().download((p) => { if (win) win.webContents.send('media:download-progress', p); }));
 
 handle('app:info', () => ({ version: VERSION, platform: process.platform, pending: pendingOpen.splice(0) }));
 handle('settings:get', () => settings.get());
@@ -384,7 +395,7 @@ handle('power:keepAwake', (on) => {
 handle('dialog:openFiles', async () => {
   const r = await dialog.showOpenDialog(win, {
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Videos und Musik', extensions: ['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'ts', 'm2ts', 'mts', 'wmv', 'flv', 'mpg', 'mpeg', 'ogv', '3gp', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'm3u', 'm3u8'] }, { name: 'Alle Dateien', extensions: ['*'] }]
+    filters: [{ name: 'Videos und Musik', extensions: [...new Set([...TranscodePlan.NATIVE_EXT, ...TranscodePlan.FFMPEG_EXT, 'm3u', 'm3u8'])] }, { name: 'Alle Dateien', extensions: ['*'] }]
   });
   return r.canceled ? [] : r.filePaths;
 });
@@ -407,7 +418,7 @@ handle('files:siblings', (file) => {
   // weitere Videos im selben Ordner (für Weiter/Zurück)
   try {
     const dir = path.dirname(file);
-    return fs.readdirSync(dir).filter((f) => /\.(mp4|m4v|mkv|webm|mov|avi|ts|wmv|mpg|mpeg|ogv)$/i.test(f))
+    return fs.readdirSync(dir).filter((f) => TranscodePlan.VIDEO_EXT.includes(TranscodePlan.extOf(f)))
       .sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).map((f) => path.join(dir, f));
   } catch (_) { return [file]; }
 });

@@ -198,6 +198,12 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   im Senden-Dialog mit Encoder-fps, Ziel-/tatsächlicher Bitrate, Empfängern und Stau im Netz
 
 **FluxPlayer für Windows** (`desktop/`, Electron + WebGL2)
+- **Kompatibilitätsmodus** (2.4): AVI (Xvid/DivX), WMV/ASF, FLV, MPEG-TS/M2TS, MPEG-1/2, VOB, RMVB, 3GP, OGM, MXF
+  und Ton wie AC3/E-AC3/DTS/WMA – FFmpeg wandelt beim Abspielen um: H.264 bleibt unverändert (nur neu verpackt),
+  andere Video-Codecs werden mit dem Hardware-Encoder der Grafikkarte (NVIDIA/Intel/AMD/Windows Media Foundation,
+  sonst x264) in H.264 umgerechnet, Ton in AAC. Das Ergebnis läuft als fragmentiertes MP4 über MediaSource – Dauer,
+  Spulen (FFmpeg startet ab der Zielstelle neu), Frame-Generierung, Upscaler und Zoom funktionieren wie gewohnt.
+  FFmpeg wird genutzt, wenn es installiert ist, sonst einmalig auf Nachfrage geladen (≈ 90 MB, BtbN-Builds, GPL)
 - Videos und hochgerechnete Bilder bis 4K (3840 px; vorher wurde intern auf 1920 bzw. 2560 px begrenzt –
   1440p-/4K-Aufnahmen verloren dadurch Details, besonders im Zoom)
 - Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),

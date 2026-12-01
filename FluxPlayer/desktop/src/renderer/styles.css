@@ -228,3 +228,5 @@ table.kv td.warn { color: #ffb74d; }
 @media (max-width: 640px) { .btn-row [data-act="prev"], .btn-row [data-act="next"], #chip-zoom { display: none; } }
 @media (max-width: 560px) { #volume { display: none; } .btn-row { gap: 4px; } .bar { padding-left: 8px; padding-right: 8px; } }
 @media (max-width: 440px) { .btn-row [data-act="back"], .btn-row [data-act="fwd"] { display: none; } }
+#error .err-btns { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+#error .err-extra:empty { display: none; }

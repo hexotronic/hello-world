@@ -13,7 +13,8 @@ const MIME = {
   avi: 'video/x-msvideo', ts: 'video/mp2t', m2ts: 'video/mp2t', mts: 'video/mp2t', wmv: 'video/x-ms-wmv',
   flv: 'video/x-flv', '3gp': 'video/3gpp', mpg: 'video/mpeg', mpeg: 'video/mpeg', ogv: 'video/ogg',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg',
-  wav: 'audio/wav'
+  wav: 'audio/wav', divx: 'video/x-msvideo', asf: 'video/x-ms-asf', vob: 'video/mpeg', rmvb: 'application/vnd.rn-realmedia-vbr',
+  rm: 'application/vnd.rn-realmedia', f4v: 'video/mp4', m2v: 'video/mpeg', '3g2': 'video/3gpp2', ogm: 'video/ogg', mxf: 'application/mxf'
 };
 
 function extOf(name) {
