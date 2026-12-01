@@ -100,26 +100,6 @@ export function parseBloom(text) {
   return [];
 }
 
-/** Monate aus einer kurzen Angabe wie „Juni bis August“, „April–Mai“ oder „Mai, Juni“. */
-export function monthsFrom(str) {
-  const s = String(str || '');
-  const ranges = s.matchAll(/([A-Za-zäÄ]+)\.?\s*(?:bis(?:\s+in\s+den)?(?:\s+(?:Ende|Anfang|Mitte))?|–|-|—)\s*(?:(?:Ende|Anfang|Mitte)\s+)?([A-Za-zäÄ]+)/gi);
-  for (const range of ranges) {
-    const a = HAS_MONTH.test(range[1]) && monthIndex(range[1]), b = HAS_MONTH.test(range[2]) && monthIndex(range[2]);
-    if (a && b) {
-      const months = [];
-      for (let m = a; ; m = (m % 12) + 1) { months.push(m); if (m === b || months.length > 12) break; }
-      return months.sort((x, y) => x - y);
-    }
-  }
-  return [...new Set([...s.matchAll(MONTH_RE)].map(m => monthIndex(m[1])).filter(Boolean))].sort((x, y) => x - y);
-}
-
-/** Alle im Text genannten Monate (1–12). */
-export function monthsMentioned(text) {
-  return [...new Set([...String(text || '').matchAll(MONTH_RE)].map(m => monthIndex(m[1])).filter(Boolean))];
-}
-
 /** Lebensform(en) aus der Beschreibung, abgebildet auf die eigene Auswahlliste. */
 export function parseLifeForm(text, list = []) {
   const t = String(text).slice(0, 1500).toLowerCase();
@@ -170,7 +150,6 @@ export function parseWikiPlant(text, { lifeForms = [] } = {}) {
   const descr = sectionText(secs, /^(Beschreibung|Merkmale|Vegetative Merkmale|Erscheinungsbild|Gestalt|Beschreibung und Ökologie)/i);
   const flower = sectionText(secs, /^(Blüte|Blütenstand|Generative Merkmale|Blütenknospen)/i);
   const habitatSec = sectionText(secs, /(Vorkommen|Standort|Verbreitung)/i);
-  const uses = sectionText(secs, /^(Verwendung|Nutzung|Heilpflanze|Speisepflanze|Zierpflanze)/i);
   const confusion = sectionText(secs, /(Verwechslung|Unterscheidung)/i);
   const toxSec = sectionText(secs, /(Giftigkeit|Toxikologie|Inhaltsstoffe)/i);
   const full = secs.map(s => s.text).join(' ');
@@ -186,7 +165,6 @@ export function parseWikiPlant(text, { lifeForms = [] } = {}) {
     lifeForm: parseLifeForm([descr, lead].join(' '), lifeForms),
     toxicity: parseToxicity([toxSec, descr, full].join(' ')),
     habitat: pickHabitat(habitatSec || full),
-    uses: pickSentences(uses, { max: 2, maxChars: 260 }),
     confusion: pickSentences(confusion, { max: 2, maxChars: 260 }),
   };
 }
@@ -238,7 +216,6 @@ export async function lookupPlant({ latin = '', german = '', lifeForms = [] }) {
   let parsed = null;
   if (wiki) {
     parsed = parseWikiPlant(wiki.text, { lifeForms });
-    out.wikiText = wiki.text;   // für die KI-Auswertung (wird nicht gespeichert)
     out.sources.push({ name: 'Wikipedia', title: wiki.title, url: `https://de.wikipedia.org/wiki/${encodeURIComponent(wiki.title.replace(/ /g, '_'))}`, license: 'CC BY-SA 4.0' });
   }
   // 2) iNaturalist für saubere Namen und Familie
@@ -255,7 +232,7 @@ export async function lookupPlant({ latin = '', german = '', lifeForms = [] }) {
   const fam = taxon?.family ? { family: taxon.family, familyCommon: taxon.familyCommon } : parsed?.family;
   if (fam) out.family = fam;
   if (parsed) {
-    for (const k of ['features', 'bloom', 'lifeForm', 'toxicity', 'habitat', 'uses', 'confusion', 'lead']) {
+    for (const k of ['features', 'bloom', 'lifeForm', 'toxicity', 'habitat', 'confusion', 'lead']) {
       const v = parsed[k];
       if (Array.isArray(v) ? v.length : v) out[k] = v;
     }
@@ -268,7 +245,7 @@ export async function lookupPlant({ latin = '', german = '', lifeForms = [] }) {
 /** Fakten, die automatisch ergänzt werden können (Reihenfolge wie in den Einstellungen). */
 export const FACT_KEYS = [
   ['deName', 'Deutscher Name'], ['latinName', 'Botanischer Name'], ['family', 'Familie'],
-  ['lifeForm', 'Lebensform'], ['uses', 'Verwendung'], ['features', 'Merkmale'], ['bloom', 'Blütezeit'],
+  ['lifeForm', 'Lebensform'], ['features', 'Merkmale'], ['bloom', 'Blütezeit'],
   ['habitat', 'Standort'], ['toxicity', 'Giftigkeit'], ['confusion', 'Verwechslung'], ['notes', 'Quellenangabe in den Notizen'],
 ];
 
@@ -281,7 +258,7 @@ export function skippedFacts(settings = {}) {
 
 export const FACT_LABELS = {
   deName: 'deutscher Name', latinName: 'botanischer Name', family: 'Familie', features: 'Merkmale', bloom: 'Blütezeit',
-  lifeForm: 'Lebensform', toxicity: 'Giftigkeit', habitat: 'Standort', uses: 'Verwendung', confusion: 'Verwechslung', notes: 'Quelle',
+  lifeForm: 'Lebensform', toxicity: 'Giftigkeit', habitat: 'Standort', confusion: 'Verwechslung', notes: 'Quelle',
 };
 
 /**
@@ -304,7 +281,7 @@ export function applyFacts(p, facts, { onlyEmpty = true, families = [], skip = n
     const known = families.find(f => familyKey(f).toLowerCase() === facts.family.family.toLowerCase());
     set('family', known || (facts.family.familyCommon ? `${facts.family.family} (${facts.family.familyCommon})` : facts.family.family));
   }
-  for (const k of ['features', 'bloom', 'lifeForm', 'toxicity', 'habitat', 'uses', 'confusion']) set(k, facts[k]);
+  for (const k of ['features', 'bloom', 'lifeForm', 'toxicity', 'habitat', 'confusion']) set(k, facts[k]);
   // Herkunft vermerken (Wikipedia-Texte stehen unter CC BY-SA)
   if (!skip.has('notes') && filled.length && facts.sources?.length && !/Quelle:/.test(p.notes || '')) {
     const note = 'Quelle: ' + facts.sources.map(s => (s.name === 'Wikipedia' ? `Wikipedia „${s.title}“ (${s.license})` : s.name)).join(', ');

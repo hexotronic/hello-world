@@ -42,9 +42,8 @@ export function herbariumLabel(card, { speechLang = 'de-DE' } = {}) {
     h('dl', { class: 'hl-rows' },
       // Lebensform und Verwendung zuerst, direkt unter den Namen
       isOn('field:lifeForm') ? row('Lebensform', (p.lifeForm || []).join(' · ')) : null,
-      (p.usesList?.length || p.uses) && isOn('field:uses') ? h('div', { class: 'hl-row' }, h('dt', null, 'Verwendung'), h('dd', null,
-        p.usesList?.length ? h('div', { class: 'hl-tags' }, p.usesList.map(u => h('span', { class: 'hl-tag' }, u))) : null,
-        p.uses ? h('div', { class: 'pre' }, p.uses) : null)) : null,
+      p.usesList?.length && isOn('field:uses') ? h('div', { class: 'hl-row' }, h('dt', null, 'Verwendung'), h('dd', null,
+        h('div', { class: 'hl-tags' }, p.usesList.map(u => h('span', { class: 'hl-tag' }, u))))) : null,
       isOn('field:features') ? row('Merkmale', p.features, 'pre') : null,
       (p.bloom || []).length && isOn('field:bloom') ? h('div', { class: 'hl-row' }, h('dt', null, 'Blütezeit'), h('dd', null, monthBar(p.bloom), h('span', { class: 'hl-months' }, formatMonths(p.bloom)))) : null,
       isOn('field:habitat') ? row('Standort', p.habitat, 'pre') : null,

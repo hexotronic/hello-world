@@ -12,7 +12,6 @@ import { FAMILIES, TOXICITY, CAPTIONS, getNameMode, familyKey } from '../plants.
 import { saveSettings } from '../db.js';
 import { openImageSearch } from '../imagesearch.js';
 import { lookupPlant, applyFacts, skippedFacts, FACT_LABELS } from '../plantfacts.js';
-import { aiReady, aiFacts, aiAbort, mergeAi } from '../aifacts.js';
 import { isOn } from '../features.js';
 import { MONTHS_ABBR, MONTHS, norm, fmtDate, nameFromFilename } from '../util.js';
 import { newDeckFlow } from './home.js';
@@ -166,7 +165,6 @@ export default async function editView({ id, deckId, type }) {
   const ta = (key, ph, rows = 3) => h('textarea', { class: 'input', id: 'ed-' + key, rows, value: p[key] || '', placeholder: ph });
   const featInput = ta('features', 'Erkennungsmerkmale: Blattform, Blüte, Wuchs, Geruch …', 4);
   const habInput = ta('habitat', 'Wo wächst sie? z. B. Wegränder, Magerwiesen', 2);
-  const usesInput = ta('uses', 'Details, z. B. „Blätter als Tee bei Husten“', 2);
   // Schnellauswahl aus den Listen in den Einstellungen; „+ Eigene“ ergänzt auch die Liste
   const addToList = (key, title) => async () => {
     const v = (await promptDialog(title, { label: 'Neuer Eintrag', ok: 'Hinzufügen' }))?.trim();
@@ -231,9 +229,9 @@ export default async function editView({ id, deckId, type }) {
   const readFields = () => ({
     deName: deInput.value.trim(), latinName: laInput.value.trim(), family: famInput.value.trim(), features: featInput.value.trim(),
     bloom: [...bloom].sort((a, b) => a - b), lifeForm: [...card.plant.lifeForm], toxicity: toxSelect.value, habitat: habInput.value.trim(),
-    uses: usesInput.value.trim(), confusion: confInput.value.trim(), notes: notesInput.value.trim(),
+    confusion: confInput.value.trim(), notes: notesInput.value.trim(),
   });
-  const inputs = { deName: deInput, latinName: laInput, family: famInput, features: featInput, habitat: habInput, uses: usesInput, confusion: confInput, notes: notesInput, toxicity: toxSelect };
+  const inputs = { deName: deInput, latinName: laInput, family: famInput, features: featInput, habitat: habInput, confusion: confInput, notes: notesInput, toxicity: toxSelect };
   /** Werte zurück in die Felder schreiben und kurz hervorheben. */
   const writeFields = (v, highlight = []) => {
     for (const [k, el] of Object.entries(inputs)) el.value = v[k] ?? '';
@@ -279,57 +277,14 @@ export default async function editView({ id, deckId, type }) {
       factsBar.replaceChildren(
         h('span', { class: 'facts-status ok' }, icon('check', 16), h('span', null, h('strong', null, 'Ergänzt: '), filled.filter(k => k !== 'notes').map(k => FACT_LABELS[k]).join(', '), ` (${src})`)),
         h('div', { class: 'row-gap' },
-          btn('Rückgängig', () => { if (undoState) { aiRun++; aiAbort(); writeFields(undoState); undoState = null; factsBar.replaceChildren(h('span', { class: 'facts-status' }, 'Rückgängig gemacht.'), btn('Erneut suchen', () => fetchFacts({ manual: true }), { kind: 'ghost' })); } }, { kind: 'ghost' }),
+          btn('Rückgängig', () => { if (undoState) { writeFields(undoState); undoState = null; factsBar.replaceChildren(h('span', { class: 'facts-status' }, 'Rückgängig gemacht.'), btn('Erneut suchen', () => fetchFacts({ manual: true }), { kind: 'ghost' })); } }, { kind: 'ghost' }),
           btn('Erneut suchen', () => fetchFacts({ manual: true }), { kind: 'ghost' })));
-      refineWithAi(facts, values, new Set(filled), skip);
     } catch (err) {
       lastLookup = '';
       factsBar.replaceChildren(h('span', { class: 'facts-status bad' }, icon('info', 16), err?.message || String(err)),
         btn('Nochmal versuchen', () => fetchFacts({ manual: true }), { kind: 'ghost' }));
     }
   }
-  // ---------- Danach: mit dem Sprachmodell auf dem Gerät verfeinern ----------
-  let aiRun = 0;
-  let aiBusy = false;
-  async function refineWithAi(facts, filledValues, filledKeys, skip) {
-    if (!(await aiReady(app.settings))) return;
-    const run = ++aiRun;
-    const startedAt = Date.now();
-    if (aiBusy) aiAbort();
-    const bar = h('span', { style: 'width:0%' });
-    const line = h('div', { class: 'facts-ai' },
-      h('span', { class: 'facts-status' }, icon('sparkle', 16), 'KI liest den Artikel … (läuft im Hintergrund – du kannst weiter tippen oder schon speichern)'),
-      h('div', { class: 'rv-progress' }, bar),
-      btn('KI abbrechen', () => { aiRun++; aiAbort(); line.replaceChildren(h('span', { class: 'facts-status' }, 'KI-Auswertung abgebrochen.')); }, { kind: 'ghost' }));
-    factsBar.append(line);
-    aiBusy = true;
-    try {
-      const ai = await aiFacts(facts, {
-        name: deInput.value.trim() || laInput.value.trim(), lifeForms: app.settings.lifeForms || [], skip,
-        onProgress: f => { bar.style.width = Math.round(f * 100) + '%'; },
-      });
-      if (run !== aiRun) return;
-      // Nur Felder ändern, die eben automatisch gefüllt wurden (und seitdem unverändert sind) oder noch leer sind
-      const merge = cur => mergeAi(cur, ai, filledKeys, filledValues);
-      if (!line.isConnected) {
-        // Editor schon verlassen: Ergebnis in die gespeicherte Karte übernehmen (nur wenn danach gespeichert wurde)
-        const saved = await getCard(card.id);
-        if (saved?.plant && saved.modified >= startedAt && merge(saved.plant).length) await saveCard(saved);
-        return;
-      }
-      const cur = readFields();
-      const changed = merge(cur);
-      if (changed.length) writeFields(cur, changed);
-      line.replaceChildren(h('span', { class: 'facts-status ok' }, icon('sparkle', 16),
-        changed.length ? h('span', null, h('strong', null, 'Von der KI zusammengefasst: '), changed.map(k => FACT_LABELS[k]).join(', '))
-          : 'Die KI hat nichts Besseres gefunden.'));
-    } catch (err) {
-      if (run === aiRun) line.replaceChildren(h('span', { class: 'facts-status bad' }, icon('info', 16), 'KI-Auswertung fehlgeschlagen: ' + (err?.message || err)));
-    } finally {
-      if (run === aiRun) aiBusy = false;
-    }
-  }
-
   // Automatisch, sobald ein Name eingegeben wurde (beim Verlassen des Feldes)
   const autoFacts = () => { if (card.type === 'plant' && app.settings.autoFacts !== false) fetchFacts(); };
   laInput.addEventListener('change', autoFacts);
@@ -344,7 +299,8 @@ export default async function editView({ id, deckId, type }) {
     // Lebensform und Verwendung zuerst, direkt unter den Namen
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Lebensform'), lifePicker,
       h('span', { class: 'field-hint' }, 'Mehrfachauswahl möglich, z. B. „Staude“ und „Hemikryptophyt“. Liste anpassen: Einstellungen → Auswahllisten.')),
-    h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Verwendung'), usesPicker, usesInput),
+    h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Verwendung'), usesPicker,
+      h('span', { class: 'field-hint' }, 'Mehrfachauswahl möglich. Liste anpassen: Einstellungen → Auswahllisten.')),
     field('Familie', famInput),
     famList,
     field('Merkmale', featInput),
@@ -418,7 +374,7 @@ export default async function editView({ id, deckId, type }) {
       Object.assign(card.plant, {
         deName: deInput.value.trim(), latinName: laInput.value.trim(), family: famInput.value.trim(),
         features: featInput.value.trim(), bloom: [...bloom].sort((a, b) => a - b), habitat: habInput.value.trim(),
-        toxicity: toxSelect.value, uses: usesInput.value.trim(), confusion: confInput.value.trim(), notes: notesInput.value.trim(),
+        toxicity: toxSelect.value, confusion: confInput.value.trim(), notes: notesInput.value.trim(),
       });
       card.front = questionInput.value.trim();
     } else {

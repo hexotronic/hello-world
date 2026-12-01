@@ -122,8 +122,6 @@ export const SETTINGS_DEFAULTS = {
   speechInLang: 'de-DE',          // Sprache der Spracherkennung
   autoFacts: true,                // Familie & Steckbrief automatisch aus dem Internet ergänzen
   factsOff: [],                   // Fakten, die dabei nicht ergänzt werden (siehe plantfacts.js FACT_KEYS)
-  aiFacts: false,                 // Steckbrief zusätzlich mit dem Sprachmodell auf dem Gerät auswerten
-  aiModel: 'large',               // Sprachmodell: 'large' (genauer) oder 'small' (klein & schnell), siehe llm.js
   off: [],                        // ausgeschaltete Bereiche (siehe features.js)
 };
 
@@ -193,7 +191,7 @@ export function emptyCard(deckId, type = 'plant') {
     photosOnFront: true,
     plant: {
       deName: '', latinName: '', family: '', features: '', bloom: [], lifeForm: [],
-      habitat: '', toxicity: '', usesList: [], uses: '', confusion: '', notes: '',
+      habitat: '', toxicity: '', usesList: [], confusion: '', notes: '',
     },
     photoIds: [],
     tags: [],
@@ -246,7 +244,7 @@ export function displayName(card) {
 export function searchText(card) {
   const p = card.plant || {};
   return [card.title, card.front, card.back, p.deName, p.latinName, p.family, p.features, p.habitat,
-    p.uses, p.confusion, p.notes, ...(p.lifeForm || []), ...(p.usesList || []), ...(card.tags || [])].filter(Boolean).join(' \n ');
+    p.confusion, p.notes, ...(p.lifeForm || []), ...(p.usesList || []), ...(card.tags || [])].filter(Boolean).join(' \n ');
 }
 
 // ---------- Fotos ----------

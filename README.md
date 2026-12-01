@@ -27,7 +27,7 @@ Karteikarten-App für Android (und jeden Browser) mit Wiederholung in wachsenden
 
 **Pflanzen-Extras**
 - Hauptname wählbar: **deutsch oder botanisch (Latein)** – gilt für Listen, Sortierung, Rückseite, Tipps, Zufallsfotos, Training und Erfassen (*Einstellungen → Darstellung*)
-- Kartentyp *Pflanze* mit deutschem und botanischem Namen, **Lebensform** und **Verwendung** (stehen auf der Rückseite, im Editor und bei der Schnell-Erfassung direkt unter den Namen), Familie (mit Vorschlagsliste), Merkmalen, Blütezeit, Standort, Giftigkeit, Verwechslungsgefahr und Notizen
+- Kartentyp *Pflanze* mit deutschem und botanischem Namen, **Lebensform** und **Verwendung** zum Ankreuzen (stehen auf der Rückseite, im Editor und bei der Schnell-Erfassung direkt unter den Namen), Familie (mit Vorschlagsliste), Merkmalen, Blütezeit, Standort, Giftigkeit, Verwechslungsgefahr und Notizen
 - **Auswahllisten** für Lebensformen (Einjährig, Zweijährig, Staude, Halbstrauch, Strauch, Baum, Sukkulente/Kaktee) und Verwendungszwecke (Beet- und Balkon, Blühende Topfpflanze, Schnitt, Beiwerk, Beetstaude/Freifläche, Steingarten, Hänge/Kriech/Kletter, Einfassung/Hecke, Kübel/Ziergehölz, Unerwünschter Wuchs): beim Erfassen nur antippen, in *Einstellungen → Auswahllisten* frei änderbar
 - Suche filterbar nach Lebensform oder Verwendung; Training „Foto → Lebensform“
 - Rückseite als Herbar-Etikett mit Blühkalender, botanische Namen kursiv, Vorlesen per Sprachausgabe
@@ -57,18 +57,11 @@ Karteikarten-App für Android (und jeden Browser) mit Wiederholung in wachsenden
 - Testsammlung mit typischen Fehl-Erkennungen: `npm run test:speech`
 
 **Steckbrief automatisch ergänzen**
-- Nach Eingabe des botanischen oder deutschen Namens sucht die App bei **iNaturalist** und in der **deutschen Wikipedia** und füllt **leere** Felder: Familie (z. B. „Plantaginaceae (Wegerichgewächse)“), fehlender deutscher/botanischer Name, Merkmale, Blütezeit (Monate im Blühkalender), Lebensform, Standort, Giftigkeit, Verwendung, Verwechslung; die Quelle wird in den Notizen vermerkt
+- Nach Eingabe des botanischen oder deutschen Namens sucht die App bei **iNaturalist** und in der **deutschen Wikipedia** und füllt **leere** Felder: Familie (z. B. „Plantaginaceae (Wegerichgewächse)“), fehlender deutscher/botanischer Name, Merkmale, Blütezeit (Monate im Blühkalender), Lebensform, Standort, Giftigkeit, Verwechslung; die Quelle wird in den Notizen vermerkt
 - Ausgefüllte Felder bleiben unangetastet; „Rückgängig“ und „Erneut suchen“ direkt unter den Namen
 - In der Schnell-Erfassung passiert das im Hintergrund
 - Abschaltbar unter *Einstellungen → Steckbrief*; dort lässt sich auch jede einzelne Angabe abwählen (z. B. Standort oder Giftigkeit nie automatisch ausfüllen). Felder, die unter *Bereiche* ausgeblendet sind, werden ebenfalls nicht ergänzt. Tests für den Faktenleser: `npm run test:facts`
 - Die Angaben stammen aus Wikipedia/iNaturalist – vor allem Giftigkeit und Blütezeit bitte kurz prüfen
-
-**KI-Auswertung auf dem Handy (experimentell)**
-- *Einstellungen → Steckbrief → KI-Auswertung auf dem Handy*: ein kleines Sprachmodell (LFM2.5 von Liquid AI) einmalig herunterladen – „Genauer“ (1,2 Mrd. Parameter, ca. 760–850 MB) oder „Klein & schnell“ (350 Mio., ca. 255–295 MB)
-- Läuft komplett auf dem Gerät mit [Transformers.js](https://huggingface.co/docs/transformers.js) – mit der Grafikkarte (WebGPU, Android 12+ mit Qualcomm-/ARM-Grafik), sonst deutlich langsamer mit dem Prozessor. In der Android-App sind Transformers.js und die Rechen-Laufzeit (ONNX Runtime Web) enthalten (beim Build heruntergeladen); die Web-Version lädt sie von jsDelivr. Das Modell kommt von Hugging Face und bleibt im App-Speicher
-- Nach der Internet-Suche füllt die schnelle Texterkennung die Felder sofort; danach fasst die KI Merkmale, Verwendung und Verwechslungen kurz zusammen und ergänzt Standort, Lebensform und Blütezeit, falls nichts gefunden wurde. Giftigkeit kommt immer aus der Texterkennung
-- Jede KI-Angabe wird gegen den passenden Abschnitt des Artikels geprüft (z. B. Verwechslungen nur aus „Verwechslung“/„Unterscheidung“); Erfundenes wird verworfen. Selbst Getipptes wird nie überschrieben, „Rückgängig“ nimmt auch die KI-Änderungen zurück
-- „Probelauf“ zeigt, wie lange das Modell auf dem eigenen Gerät braucht
 
 **Beispielbilder aus dem Internet**
 - Im Karten-Editor unter Fotos: **„Internet“** sucht zum eingegebenen botanischen (oder deutschen) Namen freie Bilder bei **iNaturalist** (geprüfte Pflanzenfotos) oder **Wikimedia Commons**
