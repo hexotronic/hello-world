@@ -44,24 +44,26 @@ const TOOLS = {
 };
 
 /**
- * Voreinstellungen. scales = Faktoren, die das Modell kann; speed = grobe Bilder/s auf einer RTX 2070 Super bei
- * 720×576 (nur für die erste Schätzung vor dem Start – danach zählt die gemessene Geschwindigkeit).
+ * Voreinstellungen. scales = Faktoren, die das Modell kann; speed = Bilder/s auf einer RTX 2070 Super bei 720×576
+ * (x4plus gemessen, die anderen geschätzt) – nur bis FluxPlayer auf dem eigenen PC gemessen hat (speeds.json).
  */
+/** Maximale Qualität: jedes Bild 8× (gedreht/gespiegelt) rechnen und mitteln – weniger Artefakte, 8× langsamer. */
+const TTA_FACTOR = 8;
 const PRESETS = {
   real: {
     label: 'Realfilm & Spiele (Real-ESRGAN x4plus)',
     description: 'Stärkstes Modell für echte Aufnahmen: entrauscht, entfernt Kompressionsblöcke, schärft deutlich. Langsam.',
-    tool: 'realesrgan', scales: [4], speed: 2.5
+    tool: 'realesrgan', scales: [4], speed: 0.6
   },
   fast: {
     label: 'Schnell (Real-ESRGAN AnimeVideo v3)',
     description: 'Kleines, schnelles Netz – für Anime gebaut, bei Realfilm glatter und etwas „gemalt“.',
-    tool: 'realesrgan', scales: [2, 3, 4], speed: 20
+    tool: 'realesrgan', scales: [2, 3, 4], speed: 12
   },
   anime: {
     label: 'Anime & Zeichentrick (Real-CUGAN)',
     description: 'Sehr saubere Linien und Flächen, zurückhaltendes Entrauschen.',
-    tool: 'realcugan', scales: [2, 3, 4], speed: 6
+    tool: 'realcugan', scales: [2, 3, 4], speed: 3
   }
 };
 
@@ -72,7 +74,7 @@ const ratio = (s) => { const m = /^(\d+)[:/](\d+)$/.exec(String(s || '')); retur
  * Was genau gerechnet wird (rein rechnerisch, testbar).
  * info: ffprobe-Ergebnis (parseProbe), opts: {preset, targetHeight, allFields, chunk}
  */
-function enhancePlan(info, opts = {}) {
+function enhancePlan(info, opts = {}, speeds = {}) {
   const v = info && info.video;
   if (!v || !v.width || !v.height) throw new Error('Kein Videobild in der Datei');
   const preset = PRESETS[opts.preset] ? opts.preset : 'fast';
@@ -94,24 +96,33 @@ function enhancePlan(info, opts = {}) {
   const duration = info.duration || 0;
   // ab einer Stelle (z. B. der aktuellen Wiedergabeposition) – das Ergebnis beginnt dann dort
   const startAt = opts.startAt > 0 && opts.startAt < duration - 1 ? Math.round(opts.startAt * 1000) / 1000 : 0;
-  const frames = Math.max(1, Math.round((duration - startAt) * fps));
+  // bis zu einer Stelle (Ausschnitt); 0 = bis zum Ende
+  const endAt = opts.endAt > startAt + 0.2 && opts.endAt < duration - 0.05 ? Math.round(opts.endAt * 1000) / 1000 : 0;
+  const frames = Math.max(1, Math.round(((endAt || duration) - startAt) * fps));
+  const tta = !!opts.maxQuality;
   // so viele Bilder je Block, dass hochgerechnete PNGs grob 1 GB belegen (mindestens 6, höchstens 240)
   const chunk = opts.chunk > 0 ? Math.round(opts.chunk) : Math.max(6, Math.min(240, Math.floor(1e9 / (upW * upH * 3 * 0.7))));
-  const model = p.tool === 'realcugan' ? `models-se/up${scale}x-conservative` : preset === 'real' ? 'realesrgan-x4plus' : `realesr-animevideov3-x${scale}`;
-  const estimate = frames / (p.speed * (720 * 576) / Math.max(1, v.width * v.height));
+  // Real-CUGAN „pro“ (bessere Details) gibt es für 2× und 3×
+  const cuganDir = tta && scale <= 3 ? 'models-pro' : 'models-se';
+  const model = p.tool === 'realcugan' ? `${cuganDir}/up${scale}x-conservative` : preset === 'real' ? 'realesrgan-x4plus' : `realesr-animevideov3-x${scale}`;
+  // Geschwindigkeit in Pixel/s der Quelle: auf diesem PC gemessen, sonst Vorgabe
+  const measured = speeds && speeds[preset] > 0 ? speeds[preset] : 0;
+  const pxRate = (measured || p.speed * 720 * 576) / (tta ? TTA_FACTOR : 1);
+  const estimate = frames * (v.width * v.height) / pxRate;
   return {
-    preset, tool: p.tool, model, scale, srcW: v.width, srcH: v.height, upW, upH, outW, outH,
-    deinterlace, allFields, fps, rate, frames, chunk, startAt, duration, estimateSeconds: Math.round(estimate)
+    preset, tool: p.tool, model, scale, srcW: v.width, srcH: v.height, upW, upH, outW, outH, tta, cuganDir,
+    deinterlace, allFields, fps, rate, frames, chunk, startAt, endAt, duration, estimateSeconds: Math.round(estimate),
+    estimateMeasured: !!measured, framesPerSecond: +(pxRate / (v.width * v.height)).toFixed(3)
   };
 }
 
 /** Argumente für den Upscaler (Ordner rein, Ordner raus, PNG). */
 function toolArgs(plan, toolDir, inDir, outDir) {
   if (plan.tool === 'realcugan') {
-    return ['-i', inDir, '-o', outDir, '-n', '0', '-s', String(plan.scale), '-m', path.join(toolDir, 'models-se'), '-f', 'png'];
+    return ['-i', inDir, '-o', outDir, '-n', '0', '-s', String(plan.scale), '-m', path.join(toolDir, plan.cuganDir || 'models-se'), '-f', 'png', ...(plan.tta ? ['-x'] : [])];
   }
   const name = plan.preset === 'real' ? 'realesrgan-x4plus' : 'realesr-animevideov3';
-  return ['-i', inDir, '-o', outDir, '-n', name, '-s', String(plan.scale), '-m', path.join(toolDir, 'models'), '-f', 'png'];
+  return ['-i', inDir, '-o', outDir, '-n', name, '-s', String(plan.scale), '-m', path.join(toolDir, 'models'), '-f', 'png', ...(plan.tta ? ['-x'] : [])];
 }
 
 /** FFmpeg: dekodieren (Deinterlacing, feste Bildrate) und als PNG-Folge auf stdout. */
@@ -120,6 +131,7 @@ function decodeArgs(file, plan) {
   if (plan.deinterlace) vf.push(`bwdif=mode=${plan.allFields ? 'send_field' : 'send_frame'}:parity=${plan.deinterlace}:deint=all`);
   vf.push(`fps=${plan.rate}`, 'format=rgb24');
   const seek = plan.startAt > 0 ? ['-ss', plan.startAt.toFixed(3)] : [];
+  if (plan.endAt > 0) seek.push('-t', (plan.endAt - plan.startAt).toFixed(3));
   return ['-hide_banner', '-loglevel', 'error', '-nostdin', ...seek, '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
     // passthrough: die Bildrate ist schon durch den fps-Filter fest – sonst füllt FFmpeg Zeitlücken mit Kopien
     '-vf', vf.join(','), '-fps_mode', 'passthrough', '-c:v', 'png', '-compression_level', '1', '-f', 'image2pipe', 'pipe:1'];
@@ -195,11 +207,12 @@ function ytdlpArgs(url, outTemplate, ffmpegDir, maxHeight) {
 const MKV_SUBS = ['subrip', 'ass', 'ssa', 'webvtt', 'hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'text'];
 
 /** FFmpeg: Segmente + Originalton/Untertitel/Kapitel -> MKV. */
-function muxArgs(listFile, file, out, streams, audioCopy = true, startAt = 0, videoOffset = 0) {
+function muxArgs(listFile, file, out, streams, audioCopy = true, startAt = 0, videoOffset = 0, endAt = 0) {
   const a = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
   if (videoOffset > 0.0005) a.push('-itsoffset', videoOffset.toFixed(3));
   a.push('-f', 'concat', '-safe', '0', '-i', listFile);
   if (startAt > 0) a.push('-ss', startAt.toFixed(3));
+  if (endAt > 0) a.push('-t', (endAt - startAt).toFixed(3));
   a.push('-i', file, '-map', '0:v:0', '-map', '1:a?');
   const convert = [];
   let si = 0;
@@ -210,7 +223,7 @@ function muxArgs(listFile, file, out, streams, audioCopy = true, startAt = 0, vi
     si++;
   }
   // allgemeine Angaben zuerst, die genauere (einzelner Untertitel) danach – bei FFmpeg gewinnt die spätere
-  a.push('-map', '1:t?', '-map_metadata', '1', '-map_chapters', startAt > 0 ? '-1' : '1', '-c:v', 'copy', '-c:s', 'copy', ...convert, '-c:t', 'copy');
+  a.push('-map', '1:t?', '-map_metadata', '1', '-map_chapters', startAt > 0 || endAt > 0 ? '-1' : '1', '-c:v', 'copy', '-c:s', 'copy', ...convert, '-c:t', 'copy');
   // ab einer Startstelle Ton neu kodieren: beim Kopieren mit -ss verschiebt FFmpeg sonst das Video um die Startzeit
   if (audioCopy && !(startAt > 0)) a.push('-c:a', 'copy'); else a.push('-c:a', 'aac', '-b:a', '256k');
   a.push('-f', 'matroska', out);
@@ -309,9 +322,17 @@ function lowPriority(proc) {
 }
 
 /** Zielname neben dem Original: „Name (verbessert 1440p).mkv“, bei Bedarf mit Nummer. */
+/** 754 s -> „12.34“, 3725 s -> „1.02.05“ (für Dateinamen, ohne Doppelpunkt) */
+function clock(t) {
+  const s = Math.max(0, Math.floor(t));
+  const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const sec = String(s % 60).padStart(2, '0');
+  return h ? `${h}.${String(m).padStart(2, '0')}.${sec}` : `${m}.${sec}`;
+}
+
 function outputPath(file, plan, fallbackDir, title) {
   const base = title ? safeName(title) : path.basename(file).replace(/\.[^.]+$/, '');
-  const name = (n) => `${base} (verbessert ${plan.outH}p${n > 1 ? ' ' + n : ''}).mkv`;
+  const range = plan.startAt > 0 || plan.endAt > 0 ? `, ${clock(plan.startAt)}–${clock(plan.endAt || plan.duration)}` : '';
+  const name = (n) => `${base} (verbessert ${plan.outH}p${range}${n > 1 ? ' ' + n : ''}).mkv`;
   // Internetvideos: in den Ausweichordner (Videos\FluxPlayer), Dateien: neben das Original
   let dir = title ? fallbackDir || os.tmpdir() : path.dirname(file);
   try { fs.accessSync(dir, fs.constants.W_OK); } catch (_) { dir = fallbackDir || os.tmpdir(); }
@@ -330,6 +351,26 @@ class Enhancer extends EventEmitter {
     this.outDir = outDir;
     this.job = null;
     this.downloading = null;
+    this.infoCache = new Map();
+    try { this.speeds = JSON.parse(fs.readFileSync(path.join(this.dir, 'speeds.json'), 'utf8')) || {}; } catch (_) { this.speeds = {}; }
+  }
+
+  /** gemessene Geschwindigkeit (Pixel/s der Quelle, ohne Maximal-Modus) merken – für realistische Dauer-Schätzungen */
+  recordSpeed(preset, pxPerSec) {
+    if (!(pxPerSec > 0)) return;
+    const old = this.speeds[preset];
+    this.speeds[preset] = old > 0 ? old * 0.5 + pxPerSec * 0.5 : pxPerSec;
+    try { fs.mkdirSync(this.dir, { recursive: true }); fs.writeFileSync(path.join(this.dir, 'speeds.json'), JSON.stringify(this.speeds)); } catch (_) { /* egal */ }
+  }
+
+  /** ffprobe-Ergebnis zwischenspeichern (die Zeilensprung-Prüfung dauert etwas) */
+  async probeCached(source, opts) {
+    let key = source;
+    if (!isUrl(source)) { try { const st = fs.statSync(source); key += '|' + st.size + '|' + st.mtimeMs; } catch (_) { /* egal */ } }
+    if (this.infoCache.has(key)) return this.infoCache.get(key);
+    const info = await this.media.probe(source, opts);
+    if (info && info.video) { this.infoCache.set(key, info); if (this.infoCache.size > 20) this.infoCache.delete(this.infoCache.keys().next().value); }
+    return info;
   }
 
   locate(tool) {
@@ -399,12 +440,12 @@ class Enhancer extends EventEmitter {
   async preview(source, opts = {}) {
     if (!this.media || !this.media.available) return null;
     if (isUrl(source)) {
-      const info = await Promise.race([this.media.probe(source, { deinterlace: false }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 15000))]);
-      if (!info || !info.video) return { web: !looksDirect(source), direct: looksDirect(source), title: titleFromUrl(source), error: looksDirect(source) ? 'Video-Adresse nicht erreichbar' : null };
-      return { info, plan: enhancePlan(info, opts), title: (info.title || titleFromUrl(source)) };
+      const info = await Promise.race([this.probeCached(source, { deinterlace: false }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 15000))]);
+      if (!info || !info.video) return { web: !looksDirect(source), direct: looksDirect(source), title: titleFromUrl(source), error: looksDirect(source) ? 'Video-Adresse nicht erreichbar' : null, speeds: this.speeds };
+      return { info, plan: enhancePlan(info, opts, this.speeds), title: (info.title || titleFromUrl(source)) };
     }
-    const info = await this.media.probe(source);
-    return { info, plan: enhancePlan(info, opts) };
+    const info = await this.probeCached(source);
+    return { info, plan: enhancePlan(info, opts, this.speeds) };
   }
 
   /** Auftrag starten (nur einer gleichzeitig). source: Datei oder Link; opts: {preset, targetHeight, allFields, chunk, startAt} */
@@ -427,8 +468,8 @@ class Enhancer extends EventEmitter {
       job.run().catch(() => {});
       return job.view();
     }
-    const info = await this.media.probe(file);
-    const plan = enhancePlan(info, { ...opts, chunk: opts.chunk || +process.env.FLUX_ENHANCE_CHUNK || 0 });
+    const info = await this.probeCached(file);
+    const plan = enhancePlan(info, { ...opts, chunk: opts.chunk || +process.env.FLUX_ENHANCE_CHUNK || 0 }, this.speeds);
     const exe = this.locate(plan.tool);
     if (!exe) throw new Error(TOOLS[plan.tool].name + ' ist noch nicht geladen');
     await this.media.pickEncoder();
@@ -455,7 +496,8 @@ class Enhancer extends EventEmitter {
     const parts = a.index.frags.filter((f) => f.time + f.dur > from && f.time < to);
     const chunks = parts.map((f) => a.buf.subarray(f.start, f.end));
     if (withInit) chunks.unshift(a.index.init);
-    const total = j.plan.duration > 0 ? Math.min(a.duration, j.plan.duration) : a.duration;
+    const end = j.plan.endAt > 0 ? j.plan.endAt : j.plan.duration;
+    const total = end > 0 ? Math.min(a.duration, end) : a.duration;
     return { data: Buffer.concat(chunks), end: parts.length ? Math.min(total, parts[parts.length - 1].time + parts[parts.length - 1].dur) : from, total };
   }
 
@@ -539,7 +581,7 @@ class Job {
       headStart: this.finished ? null : this.headStart(fps),
       finished: this.finished, error: this.error, cancelled: this.cancelled, url: this.url || null, title: this.title || null,
       plan: { preset: p.preset, scale: p.scale, src: `${p.srcW}×${p.srcH}`, out: `${p.outW}×${p.outH}`, deinterlace: p.deinterlace, allFields: p.allFields,
-        fps: p.fps, frames: p.frames, chunk: p.chunk, startAt: p.startAt, duration: p.duration, videoOffset: this.videoOffset }
+        fps: p.fps, frames: p.frames, chunk: p.chunk, startAt: p.startAt, endAt: p.endAt, duration: p.duration, videoOffset: this.videoOffset, tta: p.tta }
     };
   }
 
@@ -626,7 +668,7 @@ class Job {
     this.download = { fraction: 1 };
     // jetzt wie eine Datei: prüfen, planen, Ziel festlegen
     const info = await this.owner.media.probe(this.file);
-    this.plan = enhancePlan(info, this.opts);
+    this.plan = enhancePlan(info, this.opts, this.owner.speeds);
     this.output = outputPath(this.file, this.plan, this.owner.outDir, this.title);
     this.emit(true);
   }
@@ -752,11 +794,11 @@ class Job {
       fs.writeFileSync(list, segments.map((s) => `file '${s.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n');
       const streams = (await this.streams()).streams;
       try {
-        await this.spawn(ff, muxArgs(list, this.file, this.output, streams, true, p.startAt, this.videoOffset), { label: 'FFmpeg (Zusammenfügen)' }).done;
+        await this.spawn(ff, muxArgs(list, this.file, this.output, streams, true, p.startAt, this.videoOffset, p.endAt), { label: 'FFmpeg (Zusammenfügen)' }).done;
       } catch (e) {
         if (this.cancelled) throw e;
         // Ton lässt sich nicht unverändert übernehmen -> AAC, Untertitel weglassen
-        await this.spawn(ff, muxArgs(list, this.file, this.output, [], false, p.startAt, this.videoOffset), { label: 'FFmpeg (Zusammenfügen)' }).done;
+        await this.spawn(ff, muxArgs(list, this.file, this.output, [], false, p.startAt, this.videoOffset, p.endAt), { label: 'FFmpeg (Zusammenfügen)' }).done;
       }
       this.stage = 'Fertig';
       this.done = Math.max(this.done, this.decoded);
@@ -770,8 +812,19 @@ class Job {
       if (this.output) { try { fs.rmSync(this.output, { force: true }); } catch (_) { /* egal */ } }
       this.emit(true);
     } finally {
+      this.rememberSpeed();
       fs.rm(tmp, { recursive: true, force: true }, () => {});
     }
+  }
+
+  /** gemessene Geschwindigkeit fürs nächste Mal merken (auch bei Abbruch, wenn lange genug gemessen) */
+  rememberSpeed() {
+    const p = this.plan;
+    if (!p || !this.firstAt) return;
+    const secs = (Date.now() - this.firstAt) / 1000;
+    const frames = this.done - this.firstDone;
+    if (secs < 5 || frames < 5) return;
+    this.owner.recordSpeed(p.preset, (frames / secs) * p.srcW * p.srcH * (p.tta ? TTA_FACTOR : 1));
   }
 
   fail(e) {

@@ -8,7 +8,8 @@ const { execFileSync } = require('child_process');
 const a = process.argv.slice(2);
 const opt = {};
 for (let i = 0; i < a.length; i += 2) {
-  if (!/^-[ionsmfgtjx]$/.test(a[i]) || a[i + 1] === undefined) { process.stderr.write('unbekannte Option ' + a[i] + '\n'); process.exit(2); }
+  if (a[i] === '-x' || a[i] === '-v') { opt[a[i].slice(1)] = true; i--; continue; } // Schalter ohne Wert (TTA, ausführlich)
+  if (!/^-[ionsmfgtjc]$/.test(a[i]) || a[i + 1] === undefined) { process.stderr.write('unbekannte Option ' + a[i] + '\n'); process.exit(2); }
   opt[a[i].slice(1)] = a[i + 1];
 }
 const log = process.env.FAKE_NCNN_LOG;

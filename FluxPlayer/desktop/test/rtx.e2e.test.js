@@ -75,6 +75,14 @@ test('NVIDIA RTX Video', { timeout: 180000 }, async (t) => {
       assert.equal(on.chip, 'RTX Video');
       assert.equal(on.fg, 'Aus (RTX)');
       assert.match(on.panel, /NVIDIA App → System → Video/);
+      // Prüfliste: Treiber (simuliert 560.94), Vergrößerung, kein Weichzeichner über dem Video
+      await page.waitForFunction(() => /NVIDIA-Treiber 560,94/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
+      const diag = await page.evaluate(() => ({ text: document.querySelector('.diag').textContent, blur: getComputedStyle(document.querySelector('#panel')).backdropFilter, body: document.body.classList.contains('rtx') }));
+      console.log('Diagnose', diag);
+      assert.match(diag.text, /✓ NVIDIA-Treiber 560,94/);
+      assert.match(diag.text, /✓ Video 320×180 → angezeigt \d+×\d+ \(wird vergrößert\)/);
+      assert.equal(diag.blur, 'none', 'kein Weichzeichner über dem Video (sonst kein Overlay)');
+      assert.ok(diag.body);
       assert.match(on.stats, /NVIDIA RTX Video/);
       // Zoom 200 % -> Video-Element doppelt so groß
       await page.evaluate(() => { zoom.s = 2; updateRect(); });

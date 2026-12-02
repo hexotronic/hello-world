@@ -32,6 +32,25 @@ test('Planung: Faktor, Zielgröße, Seitenverhältnis, Halbbilder, Blöcke', () 
   const small = enhancePlan({ duration: 2, video: { width: 320, height: 240, fps: 30 } }, { preset: 'fast', targetHeight: 2160 });
   assert.deepEqual([small.scale, small.outH, small.outW, small.rate], [4, 960, 1280, '30'], 'mehr als 4× kann kein Modell – Ergebnis bleibt bei 4×');
   assert.throws(() => enhancePlan({ duration: 1, video: null }, {}), /Kein Videobild/);
+  // Ausschnitt, maximale Qualität, gemessene Geschwindigkeit
+  const cut = enhancePlan(sd, { preset: 'real', targetHeight: 1440, startAt: 2, endAt: 5 });
+  assert.deepEqual([cut.startAt, cut.endAt, cut.frames, cut.tta], [2, 5, 75, false]);
+  assert.equal(enhancePlan(sd, { startAt: 2, endAt: 1 }).endAt, 0, 'Ende vor dem Anfang -> bis zum Schluss');
+  assert.equal(cut.estimateSeconds, Math.round(75 / 0.6), 'x4plus: 0,6 Bilder/s bei 720×576 (RTX 2070 Super)');
+  assert.equal(cut.estimateMeasured, false);
+  const fast = enhancePlan(sd, { preset: 'real', startAt: 2, endAt: 5 }, { real: 720 * 576 * 1.5 });
+  assert.deepEqual([fast.estimateSeconds, fast.estimateMeasured, fast.framesPerSecond], [50, true, 1.5], 'auf diesem PC gemessen');
+  const max = enhancePlan(sd, { preset: 'real', startAt: 2, endAt: 5, maxQuality: true }, { real: 720 * 576 * 1.5 });
+  assert.equal(max.estimateSeconds, 400, 'maximale Qualität: 8× langsamer');
+  assert.ok(toolArgs(max, '/t', '/i', '/o').includes('-x'));
+  const cuganMax = enhancePlan(sd, { preset: 'anime', targetHeight: 1080, maxQuality: true });
+  assert.equal(cuganMax.model, 'models-pro/up2x-conservative');
+  assert.ok(toolArgs(cuganMax, '/t', '/i', '/o').includes(path.join('/t', 'models-pro')) && toolArgs(cuganMax, '/t', '/i', '/o').at(-1) === '-x');
+  assert.equal(enhancePlan(sd, { preset: 'anime', targetHeight: 2160, maxQuality: true }).model, 'models-se/up4x-conservative', 'Pro gibt es nur bis 3×');
+  const d = decodeArgs('in.mpg', cut);
+  assert.deepEqual(d.slice(d.indexOf('-ss'), d.indexOf('-ss') + 4), ['-ss', '2.000', '-t', '3.000']);
+  const m = muxArgs('/l.txt', 'in.mp4', '/o.mkv', [], true, 2, 0, 5);
+  assert.ok(m.join(' ').includes('-ss 2.000 -t 3.000 -i in.mp4') && m.join(' ').includes('-map_chapters -1'));
 });
 
 test('Kommandozeilen (Real-ESRGAN, Real-CUGAN, FFmpeg)', () => {
@@ -196,14 +215,30 @@ test('Vorschau während der Berechnung: Abschnitte, Ton, Vorsprung, Startstelle'
     assert.equal(done.error, null, done.error);
     assert.equal(done.segments, 10);
     assert.equal(done.headStart, null);
+    // Geschwindigkeit gemerkt -> nächste Schätzung „auf diesem PC gemessen“
+    assert.ok(en.speeds.fast > 0, 'Geschwindigkeit gemessen');
+    assert.ok(fs.existsSync(path.join(dir, 'enhance', 'speeds.json')));
+    assert.equal((await en.preview(src, { preset: 'fast', targetHeight: 240 })).plan.estimateMeasured, true);
+    assert.equal(new Enhancer(media, dir, dir).speeds.fast, en.speeds.fast, 'bleibt nach Neustart erhalten');
 
     // Ton-Index direkt prüfen
     const idx = fmp4Index(a.data.subarray(0, a.data.length));
     assert.ok(idx.frags.length >= 2 && idx.frags[0].time < 0.05 && idx.frags[1].time > idx.frags[0].time);
     assert.equal(idx.timescale, 48000);
 
-    // ab einer Stelle (z. B. aktuelle Wiedergabeposition): Ergebnis beginnt dort, Ton passend
+    // Ausschnitt von 0,8 bis 2,0 s mit maximaler Qualität: 30 Bilder, Name mit Zeitbereich, Upscaler mit -x
     delete process.env.FAKE_NCNN_DELAY_MS;
+    const fin = waitFor(en, (x) => x.finished);
+    const vc = await en.start(src, { preset: 'fast', targetHeight: 240, startAt: 0.8, endAt: 2, maxQuality: true });
+    assert.deepEqual([vc.plan.startAt, vc.plan.endAt, vc.plan.frames, vc.plan.tta], [0.8, 2, 30, true]);
+    const dc = await fin;
+    assert.equal(dc.error, null, dc.error);
+    assert.equal(path.basename(dc.output), 'Clip (verbessert 240p, 0.00–0.02).mkv');
+    const pc = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-count_frames', '-print_format', 'json', '-show_streams', '-show_format', dc.output]).toString());
+    assert.equal(+pc.streams.find((x) => x.codec_type === 'video').nb_read_frames, 30);
+    assert.ok(Math.abs(+pc.format.duration - 1.2) < 0.12, 'Dauer des Ausschnitts: ' + pc.format.duration);
+
+    // ab einer Stelle (z. B. aktuelle Wiedergabeposition): Ergebnis beginnt dort, Ton passend
     const v2 = await en.start(src, { preset: 'fast', targetHeight: 240, startAt: 2.4, chunk: 20 });
     assert.equal(v2.plan.startAt, 2.4);
     assert.equal(v2.plan.frames, 40);

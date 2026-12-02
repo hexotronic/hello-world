@@ -49,6 +49,23 @@ test('Video verbessern über die Oberfläche', { timeout: 240000 }, async (t) =>
     await page.click('#panel input[data-key="preset"][data-value="fast"]');
     await page.click('#panel [data-key="targetHeight"][data-value="1080"]');
     await page.waitForFunction(() => /Ergebnis: 1280×960/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
+    // Ausschnitt: von 0:00 bis 0:01 -> 25 Bilder, Dauer-Schätzung
+    await page.click('#panel [data-key="range"][data-value="cut"]');
+    await page.waitForSelector('#enh-from');
+    await page.fill('#enh-from', '0:00');
+    await page.dispatchEvent('#enh-from', 'change');
+    await page.fill('#enh-to', '0:01');
+    await page.dispatchEvent('#enh-to', 'change');
+    await page.waitForFunction(() => /0:01 = 25 Bilder/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
+    assert.match(await page.textContent('#panel-body'), /Dauer: .*Bilder\/s, geschätzt für eine RTX 2070 Super/);
+    await page.evaluate(() => { document.querySelector('#panel-body').scrollTop = 420; });
+    await page.screenshot({ path: path.join(os.tmpdir(), 'flux-enhance-cut.png') });
+    // Unsinn im Zeitfeld -> Hinweis
+    await page.fill('#enh-to', 'abc');
+    await page.dispatchEvent('#enh-to', 'change');
+    await page.waitForFunction(() => /Minuten:Sekunden/.test(document.querySelector('#panel-body').textContent));
+    await page.click('#panel [data-key="range"][data-value="all"]');
+    await page.waitForFunction(() => /Ergebnis: 1280×960, 0:02 = 50 Bilder/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-enhance-setup.png') });
     await page.click('#panel [data-act="enhance-start"]');
     await page.waitForFunction(() => /Bild \d+ von|Zusammenfügen|Fertig/.test(document.querySelector('#panel-body').textContent), null, { timeout: 30000 });

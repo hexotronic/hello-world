@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
 
 contextBridge.exposeInMainWorld('flux', {
-  app: { info: call('app:info'), gpu: call('gpu:info') },
+  app: { info: call('app:info'), gpu: call('gpu:info'), gpuDiag: call('gpu:diag') },
   settings: { get: call('settings:get'), set: call('settings:set') },
   window: { fullscreen: call('window:fullscreen'), title: call('window:title'), keepAwake: call('power:keepAwake') },
   dialogs: { openFiles: call('dialog:openFiles'), openSubtitle: call('dialog:openSubtitle'), openFolder: call('dialog:openFolder'), saveSnapshot: call('dialog:saveSnapshot') },

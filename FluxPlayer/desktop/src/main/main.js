@@ -399,6 +399,26 @@ handle('gpu:info', async () => {
   if (process.env.FLUX_FAKE_GPU) return gpuSummary([{ vendorId: 0x10de, active: true, deviceString: process.env.FLUX_FAKE_GPU }]);
   try { const i = await app.getGPUInfo('basic'); return gpuSummary(i.gpuDevice || []); } catch (_) { return gpuSummary([]); }
 });
+// Diagnose für „NVIDIA RTX Video“: Treiber, Overlays (DirectComposition), Hardware-Dekodierung je Codec
+handle('gpu:diag', async () => {
+  let info = {};
+  try { info = await app.getGPUInfo('complete'); } catch (_) { /* egal */ }
+  const devices = info.gpuDevice || [];
+  const nv = devices.find((d) => d.vendorId === 0x10de);
+  const fake = process.env.FLUX_FAKE_GPU;
+  const dv = fake ? (process.env.FLUX_FAKE_DRIVER || '32.0.15.6094') : nv ? String(nv.driverVersion || '') : '';
+  // Windows-Treiberversion 32.0.15.6094 -> NVIDIA 560.94
+  const parts = dv.split('.').map(Number);
+  const nvidiaDriver = parts.length === 4 && parts.every(Number.isFinite) ? ((parts[2] % 10) * 10000 + parts[3]) / 100 : null;
+  const ov = info.overlayInfo || (info.auxAttributes && info.auxAttributes.overlayInfo) || null;
+  const profiles = (info.videoDecodeAcceleratorSupportedProfile || []).map((p) => String(p.profile || '').toLowerCase());
+  let status = {};
+  try { status = app.getGPUFeatureStatus(); } catch (_) { /* egal */ }
+  return {
+    nvidiaDriver, overlays: ov ? { directComposition: ov.directComposition, supportsOverlays: ov.supportsOverlays, nv12: ov.nv12OverlaySupport } : null,
+    decodeProfiles: profiles, videoDecode: status.video_decode || null, compositing: status.gpu_compositing || null
+  };
+});
 handle('enhance:status', () => { media().refresh(); return enh().status(); });
 handle('enhance:plan', (source, opts) => enh().preview(source, opts || {}));
 handle('enhance:download', (tool) => enh().download(tool, (p) => { if (win) win.webContents.send('enhance:download-progress', { tool, p }); }));

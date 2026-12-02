@@ -42,6 +42,13 @@ button, input, select { font: inherit; color: inherit; }
 #stage.rtx { background: #000; overflow: hidden; }
 #stage.rtx #canvas { visibility: hidden; }
 #stage.rtx #video { inset: auto; object-fit: fill; }
+/* Weichzeichner über dem Video verhindert das Overlay (und damit die NVIDIA-Hochskalierung) */
+body.rtx #panel { backdrop-filter: none; }
+.cut-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.cut-row label { display: flex; gap: 6px; align-items: center; }
+.cut-row .field { width: 86px; }
+.diag { margin: 6px 0; font-size: 12.5px; line-height: 1.55; }
+.diag .ok { color: #5cc98a; } .diag .no { color: #ef6b6b; } .diag .q { color: var(--muted, #aaa); }
 #subs { position: absolute; left: 6%; right: 6%; bottom: var(--sub-bottom); text-align: center; pointer-events: none; font-size: calc(clamp(16px, 3.2vh, 40px) * var(--sub-scale)); font-weight: var(--sub-weight); color: var(--sub-color); text-shadow: var(--sub-shadow); white-space: pre-line; transition: bottom .2s; }
 #stage.controls-on #subs { bottom: max(var(--sub-bottom), calc(130px * var(--ui-scale))); }
 #subs span { background: var(--sub-bg); padding: 2px 8px; border-radius: 6px; }

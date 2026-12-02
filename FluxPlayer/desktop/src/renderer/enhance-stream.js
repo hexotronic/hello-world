@@ -39,7 +39,7 @@ class EnhanceStream {
     this.video.src = this.objUrl;
     await new Promise((resolve) => this.ms.addEventListener('sourceopen', resolve, { once: true }));
     const p = this.plan;
-    this.ms.duration = p.duration > 0 ? p.duration : this.start0 + p.frames / p.fps;
+    this.ms.duration = p.endAt > 0 ? p.endAt : p.duration > 0 ? p.duration : this.start0 + p.frames / p.fps;
     this.vsb = this.ms.addSourceBuffer('video/mp4; codecs="avc1.640033"');
     const t = Math.max(this.start0, Math.min(at || 0, this.job.ready - 0.5));
     const a = await this.api.audio(this.job.id, t, t + 10, true);

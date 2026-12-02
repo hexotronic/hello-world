@@ -227,7 +227,11 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   die eigene Pipeline, damit der NVIDIA-Treiber es mit seiner KI hochrechnet (RTX Video Super Resolution, ab RTX 20er-
   Serie; im Treiber unter NVIDIA App → System → Video einschalten, Qualität 1–4). Sehr gut bei Realfilm, aber ohne
   Frame-Generierung, FluxPlayer-Upscaler und Bildeinstellungen; Zoom und Seitenverhältnis gehen weiter. Ob der Treiber
-  greift, zeigt er selbst als Status an – das lässt sich nur auf einem PC mit RTX-Karte prüfen
+  greift, zeigt er selbst als Status an – das lässt sich nur auf einem PC mit RTX-Karte prüfen. 2.9.1: Chromium schaltet die
+  Hochskalierung nur für Videos ein, die als Overlay laufen; FluxPlayer entfernt dafür im RTX-Modus den Weichzeichner des
+  Menüs (der hätte das Overlay verhindert) und meldet sich nicht mehr für Bild-Rückrufe an. Eine Prüfliste im Upscaler-
+  Menü zeigt Treiberversion, ob das Video vergrößert wird (sonst bleibt der Status inaktiv), ob es im Bereich 360p–1440p
+  liegt und ob der Codec in Hardware dekodiert wird (AV1 nicht auf RTX 20)
 - **Video verbessern** (2.7, Menü): KI-Hochrechnung vorab statt in Echtzeit – für Netze, die selbst eine RTX 2070 Super
   nicht live schafft. Real-ESRGAN x4plus (Realfilm & Spiele, stark), Real-ESRGAN AnimeVideo v3 (schnell) oder Real-CUGAN
   (Anime); Zielauflösung 1080p/1440p/4K. FFmpeg dekodiert (alte Kameras mit Deinterlacing, wahlweise alle Halbbilder
@@ -243,6 +247,12 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   ansehen geht auch – das Bild hält dann an der Grenze des Berechneten an, statt Bilder zu überspringen. Spulen im
   berechneten Teil; ist alles fertig, wechselt der Player an derselben Stelle auf die fertige Datei. Auf Wunsch beginnt
   die Berechnung an der aktuellen Wiedergabeposition („Ab aktueller Stelle“) statt am Anfang
+- **Ausschnitt, maximale Qualität, echte Dauer** (2.10): nur einen Teil verbessern („Ausschnitt von – bis“ mit
+  „jetzt“-Knöpfen und Schnellwahl 10 s/30 s/2 min/10 min, Name mit Zeitbereich). „Maximale Qualität“ rechnet jedes Bild
+  8× (gedreht/gespiegelt, gemittelt; Real-CUGAN zusätzlich mit dem „Pro“-Modell) – weniger Artefakte, 8× langsamer, für
+  kurze Ausschnitte. Die Dauer vor dem Start rechnet mit der auf dem eigenen PC gemessenen Geschwindigkeit je Modell
+  (Vorgabe für x4plus nach einer Messung auf einer RTX 2070 Super: 0,6 Bilder/s bei 720×576); bei sehr langen Läufen
+  nennt das Panel, was Zeit spart (Ausschnitt, 25 statt 50 Bilder/s, „Schnell“) – die Zielauflösung ändert kaum etwas
 - **Video verbessern aus Links** (2.9): Link einfügen oder ein geöffnetes Internetvideo verwenden. Direkte Adressen
   (.mp4, .mkv, .webm, .m3u8-Streams, FluxLink) lädt FFmpeg unverändert, Webseiten wie YouTube lädt yt-dlp (bis 1080p,
   ≈ 17 MB, beim ersten Mal geladen, Unlicense; ein installiertes yt-dlp wird auch genutzt). Laden geht meist viel

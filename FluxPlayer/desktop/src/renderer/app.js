@@ -46,6 +46,9 @@ const zoom = { s: 1, x: 0, y: 0 };
 let isWin = false;
 let gpu = null; // {nvidia, rtx, name} – für „NVIDIA RTX Video“
 let rtxOn = false;
+let gpuDiag = null; // Treiber, Overlays, Hardware-Dekodierung (Diagnose für RTX Video)
+let currentInfo = null; // ffprobe-Ergebnis des aktuellen Videos (Codec für die Diagnose)
+let rvfcActive = false;
 let fwStatus = null; // Windows-Firewall: {state: ok|blocked|unknown, reason}
 
 async function refreshFirewall() {
@@ -79,7 +82,7 @@ async function refreshFirewall() {
   new ResizeObserver(startInsets).observe($('#top'));
   new ResizeObserver(startInsets).observe($('#controls'));
   startInsets();
-  if ('requestVideoFrameCallback' in V) V.requestVideoFrameCallback(onVideoFrame);
+  ensureRvfc();
   requestAnimationFrame(frame);
   bindEvents();
   customList = await flux.upscalers.list();
@@ -129,6 +132,8 @@ function applyRtx() {
   if (on === rtxOn) return;
   rtxOn = on;
   stage.classList.toggle('rtx', on);
+  document.body.classList.toggle('rtx', on);
+  if (on && !gpuDiag) flux.app.gpuDiag().then((d) => { gpuDiag = d; if (panel === 'upscaler') renderPanel(); }).catch(() => {});
   if (!on) { for (const k of ['left', 'top', 'width', 'height']) V.style[k] = ''; if (R) { R.markDiscontinuity(); R.resetContent(); } }
   updateRect();
 }
@@ -194,11 +199,13 @@ async function load(i, startPos) {
   stopStream();
   if (R) { R.markDiscontinuity(); R.resetContent(); }
   const seq = ++loadSeq;
+  currentInfo = null;
   let url = current.src;
   let compat = null;
   try {
     if (current.kind === 'file') {
       compat = await compatPlan(current.src);
+      currentInfo = compat.info;
       if (seq !== loadSeq) return;
       if (compat.plan.mode === 'needs-ffmpeg') return showNeedsFfmpeg();
       if (compat.plan.mode === 'native') url = await flux.files.url(current.src);
@@ -310,11 +317,18 @@ function prev() { if (V.currentTime > 5 || index <= 0) V.currentTime = 0; else l
 
 // ------------------------------------------------------------------ Bild & Takt
 function onVideoFrame(_now, meta) {
-  if (R && V.videoWidth && pipelineNeeded()) {
+  // RTX Video: keine Bild-Rückrufe, solange die eigene Pipeline ruht (das Video soll unberührt als Overlay laufen)
+  if (!pipelineNeeded()) { rvfcActive = false; return; }
+  if (R && V.videoWidth) {
     R.setVideoSize(V.videoWidth, V.videoHeight);
     R.ingest(V, meta.mediaTime);
   }
   dirty = true;
+  V.requestVideoFrameCallback(onVideoFrame);
+}
+function ensureRvfc() {
+  if (rvfcActive || !('requestVideoFrameCallback' in V) || !pipelineNeeded()) return;
+  rvfcActive = true;
   V.requestVideoFrameCallback(onVideoFrame);
 }
 
@@ -322,6 +336,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const playing = !V.paused && !V.ended && V.readyState >= 2;
   if (!R || !pipelineNeeded()) { updateAudio(playing); return updateUi(); }
+  if (!rvfcActive) ensureRvfc();
   if (!playing && !dirty) {
     // Spiegelung: auch bei Pause zwei Bilder pro Sekunde (spät verbundene Empfänger, Standbild bleibt aktuell)
     if (typeof mirror !== 'undefined' && mirror && now - mirror.last > 500) dirty = true; else return;
@@ -710,7 +725,14 @@ async function onAction(e) {
       case 'ffmpeg-download': await downloadFfmpeg(); break;
       case 'panel': openPanel(d.panel, d); break;
       case 'close-panel': closePanel(); break;
-      case 'enhance-opt': enhanceUi.opts = { ...enhanceOpts(), [d.key]: parseValue(d.value) }; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
+      case 'enhance-opt': {
+        const o = { ...enhanceOpts(), [d.key]: parseValue(d.value) };
+        // Ausschnitt neu gewählt: ab der aktuellen Stelle 2 Minuten vorschlagen
+        if (d.key === 'range' && d.value === 'cut' && !(o.to > o.from)) { o.from = Math.floor(localFile() === (current && current.src) ? V.currentTime : 0); o.to = o.from + 120; }
+        enhanceUi.opts = o; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
+      }
+      case 'enhance-now': { const o = { ...enhanceOpts() }; o[d.which] = Math.floor(V.currentTime); if (o.to <= o.from) o.to = o.from + 60; enhanceUi.opts = o; await refreshEnhancePreview(true); break; }
+      case 'enhance-quick': { const o = { ...enhanceOpts(), range: 'cut' }; o.from = Math.floor(o.from || V.currentTime || 0); o.to = o.from + +d.sec; enhanceUi.opts = o; await refreshEnhancePreview(true); break; }
       case 'enhance-start': await startEnhance(); break;
       case 'enhance-cancel': await flux.enhance.cancel(); break;
       case 'enhance-watch': watchEnhance(); break;
@@ -838,6 +860,11 @@ function onChange(e) {
   if (el.dataset.streamBool) streamAction('stream-bool', { key: el.dataset.streamBool, value: el.checked });
   if (el.dataset.streamNum) streamAction('stream-commit', {});
   if (el.id === 'dev-name') setS({ deviceName: el.value.trim().slice(0, 40) });
+  if (el.id === 'enh-from' || el.id === 'enh-to') {
+    const v = parseClock(el.value);
+    if (Number.isFinite(v)) { enhanceUi.opts = { ...enhanceOpts(), [el.id === 'enh-from' ? 'from' : 'to']: v }; refreshEnhancePreview(true); }
+    else { enhanceUi.msg = '✗ Zeit bitte als Minuten:Sekunden, z. B. 12:30'; renderPanel(); }
+  }
 }
 
 function onInput(e) {
@@ -1014,6 +1041,7 @@ function openPanel(name, d = {}) {
   $('#panel').hidden = false;
   if (name === 'network' || name === 'cast') flux.lan.devices().then((l) => { devices = l; renderPanel(); });
   if (name === 'enhance') { enhanceUi.msg = null; refreshEnhancePreview(true); }
+  if (name === 'upscaler' && rtxOn) flux.app.gpuDiag().then((x) => { gpuDiag = x; if (panel === 'upscaler') renderPanel(); }).catch(() => {});
   renderPanel();
   updateEnhanceChip();
   showControls();
@@ -1122,10 +1150,38 @@ function rtxHtml() {
     : 'Aus – FluxPlayer rechnet selbst (mit Frame-Generierung). An: der NVIDIA-Treiber übernimmt das Hochrechnen – sehr gut bei Realfilm, aber ohne Frame-Generierung.');
   if (gpu.rtx === false) h += `<div class="msg err">${esc(gpu.name || 'Diese NVIDIA-Karte')} hat keine Tensor-Kerne – RTX Video braucht eine GeForce RTX (20er-Serie oder neuer).</div>`;
   if (S.rtxVideo) {
-    h += `<div class="desc">Im Treiber einschalten: NVIDIA App → System → Video → „RTX Video Enhancement“ → Super Resolution (Qualität 4 für eine 2070 Super ausprobieren) – oder NVIDIA Systemsteuerung → Video → „Videobildeinstellungen anpassen“. ` +
-      `Ob es greift, zeigt dort während der Wiedergabe der Status („Aktiv“). Bleibt er inaktiv, das Fenster einmal auf Vollbild schalten (F). Bei Laptops muss FluxPlayer auf der NVIDIA-Grafik laufen (Windows-Grafikeinstellungen).</div>`;
+    h += rtxDiagHtml();
+    h += `<div class="desc">Im Treiber: NVIDIA App → System → Video → „RTX Video Enhancement“ → Super Resolution (Qualität 4 ausprobieren) – oder NVIDIA Systemsteuerung → Video → „Videobildeinstellungen anpassen“. ` +
+      `Den Status dort prüfen, während das Video läuft (nicht pausiert) und vergrößert angezeigt wird, am besten im Vollbild (F) und mit geschlossenem Menü. ` +
+      `Gegentest: ein YouTube-Video in Edge oder Chrome im Vollbild – bleibt der Status auch dort inaktiv, liegt es am Treiber bzw. an Windows (Treiber aktualisieren, nach dem Umschalten von Super Resolution den Player neu starten). Bei Laptops muss FluxPlayer auf der NVIDIA-Grafik laufen.</div>`;
   }
   return h;
+}
+
+/** Prüfliste, warum der NVIDIA-Treiber (nicht) hochrechnet – nach den Bedingungen in Chromium und im Treiber. */
+function rtxDiagHtml() {
+  const rows = [];
+  const row = (state, text) => rows.push(`<div><span class="${state === true ? 'ok' : state === false ? 'no' : 'q'}">${state === true ? '✓' : state === false ? '✗' : '?'}</span> ${text}</div>`);
+  const d = gpuDiag;
+  if (d && d.nvidiaDriver) row(d.nvidiaDriver >= 545.84, `NVIDIA-Treiber ${d.nvidiaDriver.toFixed(2).replace('.', ',')}` + (d.nvidiaDriver >= 545.84 ? '' : ' – für RTX-20-Karten mindestens 545.84 nötig'));
+  else row(null, 'NVIDIA-Treiberversion unbekannt');
+  if (d && d.overlays) row(d.overlays.directComposition !== false, d.overlays.supportsOverlays ? 'Hardware-Overlays verfügbar' : 'Overlays über Windows (DirectComposition)' + (d.overlays.directComposition === false ? ' – nicht verfügbar' : ''));
+  if (current && V.videoWidth) {
+    const r = V.getBoundingClientRect();
+    const dw = Math.round(r.width * devicePixelRatio); const dh = Math.round(r.height * devicePixelRatio);
+    const up = dh > V.videoHeight * 1.05;
+    row(up, `Video ${V.videoWidth}×${V.videoHeight} → angezeigt ${dw}×${dh}` + (up ? ' (wird vergrößert)' : ' – wird nicht vergrößert, dann bleibt RTX Video inaktiv (Fenster größer/Vollbild oder kleineres Video)'));
+    if (V.videoHeight > 1440 || V.videoHeight < 360) row(false, 'RTX Video arbeitet mit Videos zwischen 360p und 1440p');
+    const codec = stream && !(stream instanceof EnhanceStream) ? 'h264' : currentInfo && currentInfo.video ? currentInfo.video.codec : null;
+    if (codec && d && d.decodeProfiles && d.decodeProfiles.length) {
+      const key = { h264: 'h264', hevc: 'hevc', vp9: 'vp9', vp8: 'vp8', av1: 'av1' }[codec];
+      const hw = key ? d.decodeProfiles.some((p) => p.startsWith(key)) : false;
+      row(hw, `Codec ${codec.toUpperCase()}: ` + (hw ? 'Hardware-Dekodierung' : 'nur Software-Dekodierung – dann gibt es kein Overlay und keine NVIDIA-Hochskalierung' + (codec === 'av1' ? ' (AV1 kann erst die RTX-30-Serie)' : '')));
+    } else if (codec) row(codec === 'av1' ? false : null, `Codec ${codec.toUpperCase()}` + (codec === 'av1' ? ' – eine RTX 20 dekodiert AV1 nur in Software, dann greift RTX Video nicht' : ' (Hardware-Dekodierung nicht feststellbar)'));
+    else row(null, 'Codec unbekannt' + (mediaStatus && mediaStatus.available ? '' : ' (mit FFmpeg prüft FluxPlayer den Codec)'));
+  } else row(null, 'Ein Video abspielen, dann zeigt die Prüfung mehr');
+  if (S.mirrorTarget && typeof mirror !== 'undefined' && mirror) row(false, 'Während der Spiegelung rechnet FluxPlayer selbst – dort greift RTX Video nicht');
+  return `<div class="diag">${rows.join('')}</div>`;
 }
 
 function upscalerHtml() {
@@ -1199,7 +1255,7 @@ const isLink = (s) => /^https?:\/\//i.test(String(s || ''));
 function enhanceOpts() {
   if (!enhanceUi.opts) {
     const screenH = Math.round(screen.height * (window.devicePixelRatio || 1));
-    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, allFields: false, fromHere: false };
+    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, allFields: false, range: 'all', from: 0, to: 0, maxQuality: false };
   }
   return enhanceUi.opts;
 }
@@ -1207,7 +1263,19 @@ function enhanceOpts() {
 /** Optionen für den Hauptprozess (Startstelle = aktuelle Wiedergabeposition, wenn gewählt) */
 function enhanceRequest() {
   const o = enhanceOpts();
-  return { preset: o.preset, targetHeight: o.targetHeight, allFields: o.allFields, startAt: o.fromHere && !enhanceUi.link ? Math.floor(V.currentTime) : 0 };
+  const req = { preset: o.preset, targetHeight: o.targetHeight, allFields: o.allFields, maxQuality: !!o.maxQuality, startAt: 0, endAt: 0 };
+  if (o.range === 'here' && !enhanceUi.link) req.startAt = Math.floor(V.currentTime);
+  if (o.range === 'cut' && o.to > o.from) { req.startAt = o.from; req.endAt = o.to; }
+  return req;
+}
+
+/** „1:02:03“, „12:30“, „75“ oder „12,5“ -> Sekunden (NaN bei Unsinn) */
+function parseClock(text) {
+  const t = String(text || '').trim().replace(',', '.');
+  if (!t) return NaN;
+  const parts = t.split(':').map(Number);
+  if (parts.some((x) => !Number.isFinite(x) || x < 0) || parts.length > 3) return NaN;
+  return parts.reduce((acc, x) => acc * 60 + x, 0);
 }
 
 async function refreshEnhancePreview(force) {
@@ -1317,7 +1385,8 @@ function enhanceHtml() {
   if (j && !j.finished) {
     h += `<div class="sec">${esc(j.stage)}</div><progress max="1" value="${j.fraction}"></progress>` +
       `<div class="info">${Math.round(j.fraction * 100)} % · Bild ${j.done} von ${j.total}` + (j.fps > 0 ? ` · ${j.fps.toFixed(1).replace('.', ',')} Bilder/s · noch ${fmtSpan(j.eta)}` : ' · Geschwindigkeit wird gemessen …') + `</div>` +
-      `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI)` + (j.plan.deinterlace ? ` · Halbbilder getrennt${j.plan.allFields ? ' (50 Bilder/s)' : ''}` : '') + `<br>Ziel: ${esc(j.output)}</div>` +
+      `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI${j.plan.tta ? ', maximale Qualität' : ''})` + (j.plan.deinterlace ? ` · Halbbilder getrennt${j.plan.allFields ? ' (50 Bilder/s)' : ''}` : '') +
+      (j.plan.startAt || j.plan.endAt ? ` · Ausschnitt ${fmtTime(j.plan.startAt)}–${fmtTime(j.plan.endAt || j.plan.duration)}` : '') + `<br>Ziel: ${esc(j.output)}</div>` +
       `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
     h += `<div class="sec">Schon ansehen</div>`;
     if (!j.segments) h += `<div class="desc">Sobald der erste Abschnitt fertig ist, lässt sich das Video schon ansehen, während der Rest noch rechnet.</div>`;
@@ -1369,7 +1438,20 @@ function enhanceHtml() {
     h += `<label class="opt"><input type="radio" name="enh" data-act="enhance-opt" data-key="preset" data-value="${p.id}" ${o.preset === p.id ? 'checked' : ''}><div><div class="t">${esc(p.label)}</div><div class="desc">${esc(p.description)}${inst ? '' : ` Wird beim Start geladen (≈ 45 MB, ${esc(p.license)}).`}</div></div></label>`;
   }
   h += `<div class="sec">Zielauflösung</div><div class="chips">` + [[1080, '1080p'], [1440, '1440p'], [2160, '4K']].map(([v, l]) => chip(o.targetHeight === v, 'enhance-opt', `data-key="targetHeight" data-value="${v}"`, l)).join('') + `</div>`;
-  h += `<div class="sec">Ab wo</div><div class="chips">${chip(!o.fromHere || !!enhanceUi.link, 'enhance-opt', 'data-key="fromHere" data-value="false"', 'Ab Anfang')}${V.currentTime > 5 && !enhanceUi.link ? chip(o.fromHere, 'enhance-opt', 'data-key="fromHere" data-value="true"', 'Ab aktueller Stelle (' + fmtTime(V.currentTime) + ')') : ''}</div>`;
+  const here = !enhanceUi.link && current && current.src === file;
+  const range = o.range === 'here' && !here ? 'all' : o.range || 'all';
+  h += `<div class="sec">Abschnitt</div><div class="chips">${chip(range === 'all', 'enhance-opt', 'data-key="range" data-value="all"', 'Ganzes Video')}` +
+    (here && V.currentTime > 5 ? chip(range === 'here', 'enhance-opt', 'data-key="range" data-value="here"', 'Ab aktueller Stelle (' + fmtTime(V.currentTime) + ')') : '') +
+    chip(range === 'cut', 'enhance-opt', 'data-key="range" data-value="cut"', 'Ausschnitt (von – bis)') + `</div>`;
+  if (range === 'cut') {
+    h += `<div class="cut-row"><label>Von <input id="enh-from" class="field" type="text" value="${fmtTime(o.from || 0)}" spellcheck="false"></label>` +
+      (here ? `<button class="btn small" data-act="enhance-now" data-which="from" title="Aktuelle Wiedergabeposition">◷ jetzt</button>` : '') +
+      `<label>bis <input id="enh-to" class="field" type="text" value="${fmtTime(o.to || 0)}" spellcheck="false"></label>` +
+      (here ? `<button class="btn small" data-act="enhance-now" data-which="to" title="Aktuelle Wiedergabeposition">◷ jetzt</button>` : '') + `</div>` +
+      `<div class="chips">` + [[10, '10 s'], [30, '30 s'], [120, '2 min'], [600, '10 min']].map(([sec, l]) => chip(o.to - o.from === sec, 'enhance-quick', `data-sec="${sec}"`, (o.from ? 'ab ' + fmtTime(o.from) + ': ' : '') + l)).join('') + `</div>`;
+  }
+  h += `<div class="chips" style="margin-top:8px">${chip(!!o.maxQuality, 'enhance-opt', `data-key="maxQuality" data-value="${!o.maxQuality}"`, 'Maximale Qualität (8× langsamer)')}</div>` +
+    `<div class="desc">Jedes Bild wird 8× gerechnet (gedreht und gespiegelt) und gemittelt – weniger Artefakte und ruhigere Details${o.preset === 'anime' ? ', bei Real-CUGAN zusätzlich mit dem „Pro“-Modell (2× und 3×)' : ''}. Für kurze Ausschnitte.</div>`;
   h += `<div class="chips" style="margin-top:8px">${chip(!!enhanceUi.autoWatch, 'enhance-auto', `data-value="${!enhanceUi.autoWatch}"`, 'Gleich ansehen, sobald es ohne Pausen reicht')}</div>` +
     `<div class="desc">Fertige Abschnitte lassen sich schon ansehen, während der Rest noch rechnet. Ist das Netz schneller als das Video, geht es sofort; sonst rechnet FluxPlayer den nötigen Vorsprung aus der gemessenen Geschwindigkeit aus.</div>`;
   if (pv && pv.plan) {
@@ -1378,7 +1460,13 @@ function enhanceHtml() {
       h += `<div class="chips" style="margin-top:8px">${chip(!o.allFields, 'enhance-opt', 'data-key="allFields" data-value="false"', 'Halbbilder: 25 Bilder/s')}${chip(o.allFields, 'enhance-opt', 'data-key="allFields" data-value="true"', 'Alle Halbbilder: 50 Bilder/s')}</div>` +
         `<div class="desc">Zeilensprung erkannt (alte Kamera). 50 Bilder/s zeigt Bewegung genauer, braucht aber doppelt so lange – die Frame-Generierung macht auch 25 Bilder/s flüssig.</div>`;
     }
-    h += `<div class="info">Ergebnis: ${p.outW}×${p.outH}, ${p.frames} Bilder (${p.scale}× KI` + (p.outH < p.upH ? `, dann fein verkleinert` : '') + `) · grob geschätzt ${p.estimateSeconds < 60 ? 'unter 1 min' : fmtSpan(p.estimateSeconds)} auf einer RTX 2070 Super – genaue Restzeit nach dem Start</div>`;
+    const len = (p.endAt || p.duration) - p.startAt;
+    h += `<div class="info">Ergebnis: ${p.outW}×${p.outH}, ${fmtTime(len)} = ${p.frames} Bilder (${p.scale}× KI` + (p.outH < p.upH ? `, dann fein verkleinert` : '') + `)<br>` +
+      `Dauer: ${p.estimateSeconds < 60 ? 'unter 1 min' : 'ca. ' + fmtSpan(p.estimateSeconds)} (≈ ${String(p.framesPerSecond).replace('.', ',')} Bilder/s, ` +
+      (p.estimateMeasured ? 'auf diesem PC gemessen' : 'geschätzt für eine RTX 2070 Super – nach dem ersten Lauf misst FluxPlayer selbst') + `)</div>`;
+    if (p.estimateSeconds > 4 * 3600) {
+      h += `<div class="msg err">Sehr lang. Schneller: einen Ausschnitt wählen${p.allFields ? ', 25 statt 50 Bilder/s (halbe Zeit)' : ''}${p.tta ? ', ohne „Maximale Qualität“ (8× schneller)' : ''}${p.preset !== 'fast' ? ', oder „Schnell“ (um ein Vielfaches schneller)' : ''}. Die Zielauflösung ändert an der Rechenzeit kaum etwas.</div>`;
+    }
     if (p.srcH >= o.targetHeight) h += `<div class="desc">Das Video hat schon diese Auflösung – das Netz entrauscht und schärft dann nur.</div>`;
   }
   if (st && !st.ffmpeg) h += `<div class="msg">Dafür wird FFmpeg gebraucht (einmalig ≈ 90 MB).</div><button class="btn small" data-act="ffmpeg-download">FFmpeg laden</button>`;
