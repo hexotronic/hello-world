@@ -14,11 +14,11 @@ try { ({ _electron } = require('playwright')); } catch (_) { _electron = null; }
 const ELECTRON = process.env.FLUX_ELECTRON;
 const VIDEO = path.join(__dirname, 'fixtures', 'pan.webm');
 
-async function launch(env, dir) {
+async function launch(env, dir, userData) {
   const app = await _electron.launch({
     executablePath: ELECTRON,
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', process.env.FLUX_APP_DIR || path.join(__dirname, '..')],
-    env: { ...process.env, FLUX_USER_DATA: path.join(dir, 'ud-' + Math.random().toString(36).slice(2)), ...env }
+    env: { ...process.env, FLUX_USER_DATA: userData || path.join(dir, 'ud-' + Math.random().toString(36).slice(2)), ...env }
   });
   const page = await app.firstWindow();
   await page.waitForSelector('#start:not([hidden])');
@@ -36,6 +36,19 @@ test('NVIDIA RTX Video', { timeout: 180000 }, async (t) => {
       try {
         await page.evaluate(() => openPanel('upscaler'));
         assert.ok(!(await page.textContent('#panel-body')).includes('RTX Video'), 'ohne NVIDIA kein RTX-Schalter');
+      } finally { await app.close(); }
+    }
+    // Karte war schon einmal erkannt, beim Start meldet der GPU-Prozess sie nicht: RTX Video bleibt an
+    {
+      const ud = path.join(dir, 'ud-remembered');
+      fs.mkdirSync(ud, { recursive: true });
+      fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ rtxVideo: true, rtxGpu: 'NVIDIA GeForce RTX 2070 SUPER' }));
+      const { app, page } = await launch({}, dir, ud);
+      try {
+        const st = await page.evaluate(() => ({ remembered: gpu && gpu.remembered, rtx: document.querySelector('#stage').classList.contains('rtx'), setting: S.rtxVideo }));
+        assert.deepEqual(st, { remembered: true, rtx: true, setting: true }, 'zuletzt erkannte Karte gilt weiter');
+        await page.evaluate(() => openPanel('upscaler'));
+        assert.match(await page.textContent('#panel-body'), /zuletzt erkannt: NVIDIA GeForce RTX 2070 SUPER/);
       } finally { await app.close(); }
     }
     const { app, page } = await launch({ FLUX_FAKE_GPU: 'NVIDIA GeForce RTX 2070 SUPER' }, dir);
@@ -90,9 +103,17 @@ test('NVIDIA RTX Video', { timeout: 180000 }, async (t) => {
       assert.ok(Math.abs(z - on.rect[2] * 2) < 3, 'Zoom über die Größe des Video-Elements: ' + z);
       await page.evaluate(() => resetZoom());
       await page.screenshot({ path: path.join(os.tmpdir(), 'flux-rtx-on.png') });
-      // Chip „RTX Video“ schaltet zurück auf die eigene Pipeline
+      // Chip „RTX Video“ schaltet nicht mehr aus Versehen ab, sondern öffnet das Menü; dort bewusst ausschalten
       await page.evaluate(() => closePanel());
       await page.click('#chip-up');
+      const still = await page.evaluate(() => ({ rtx: document.querySelector('#stage').classList.contains('rtx'), setting: S.rtxVideo, panel: panel }));
+      assert.deepEqual(still, { rtx: true, setting: true, panel: 'upscaler' }, 'Chip lässt RTX Video an');
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => closePanel());
+      await page.keyboard.press('u');
+      assert.equal(await page.evaluate(() => S.rtxVideo), true, 'Taste U lässt RTX Video an');
+      await page.evaluate(() => openPanel('upscaler'));
+      await page.click('#panel input[data-set-bool="rtxVideo"]');
       const off = await page.evaluate(async () => {
         const s0 = R.seq;
         await new Promise((r) => setTimeout(r, 1500));

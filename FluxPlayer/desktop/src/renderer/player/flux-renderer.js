@@ -1162,6 +1162,12 @@ void main() {
 
     displayPass(sel, shown, generated) {
       const gl = this.gl;
+      if (generated && sel.b && this.motionMode && this.motionOk && !sel.b.flowValid && this.artifactMask > 0) {
+        // Bewegungsfeld fehlt gerade (z. B. Upscaler eben umgestellt): lieber das nähere Originalbild als
+        // eine Überblendung – die sieht wie ein Geisterbild aus
+        shown = sel.t < 0.5 ? sel.a : sel.b;
+        generated = false;
+      }
       const p = this.pDisplay;
       gl.useProgram(p);
       const r = this.screenRect();

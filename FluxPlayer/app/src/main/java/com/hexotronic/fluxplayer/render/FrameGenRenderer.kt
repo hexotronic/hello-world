@@ -1781,7 +1781,16 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         drawQuad()
     }
 
-    private fun displayPass(sel: Selection, shown: Slot, generated: Boolean, rect: FloatArray) {
+    private fun displayPass(sel: Selection, shownIn: Slot, generatedIn: Boolean, rect: FloatArray) {
+        var shown = shownIn
+        var generated = generatedIn
+        val nb = sel.b
+        if (generated && nb != null && mode.usesMotion && motionSupported && !nb.flowValid && artifactMask > 0) {
+            // Bewegungsfeld fehlt gerade (z. B. Upscaler eben umgestellt): lieber das nähere Originalbild als
+            // eine Überblendung – die sieht wie ein Geisterbild aus
+            shown = if (sel.t < 0.5f) sel.a else nb
+            generated = false
+        }
         GLES20.glUseProgram(progDisplay)
         GLES20.glUniform4f(uniform(progDisplay, "uRect"), rect[0], rect[1], rect[2], rect[3])
         val sroi = if (generated) sel.a.roi else shown.roi

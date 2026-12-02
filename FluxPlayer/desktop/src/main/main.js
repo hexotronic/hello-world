@@ -397,8 +397,14 @@ const enh = () => {
 // Grafikkarte (für den Modus „NVIDIA RTX Video“). FLUX_FAKE_GPU simuliert eine Karte in Tests.
 handle('gpu:info', async () => {
   if (process.env.FLUX_FAKE_GPU) return gpuSummary([{ vendorId: 0x10de, active: true, deviceString: process.env.FLUX_FAKE_GPU }]);
-  try { const i = await app.getGPUInfo('basic'); return gpuSummary(i.gpuDevice || []); } catch (_) { return gpuSummary([]); }
+  // „basic“ ist kurz nach dem Start manchmal noch leer – dann die vollständige Abfrage (wartet auf den GPU-Prozess)
+  for (const level of ['basic', 'complete']) {
+    try { const s = gpuSummary((await app.getGPUInfo(level)).gpuDevice || []); if (s.nvidia || level === 'complete') return s; } catch (_) { /* nächste Stufe */ }
+  }
+  return gpuSummary([]);
 });
+// GPU-Prozess neu gestartet oder Infos ergänzt (z. B. nach Treiber-Reset): Fenster neu prüfen lassen
+app.on('gpu-info-update', () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('gpu:changed'); });
 // Diagnose für „NVIDIA RTX Video“: Treiber, Overlays (DirectComposition), Hardware-Dekodierung je Codec
 handle('gpu:diag', async () => {
   let info = {};

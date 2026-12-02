@@ -46,6 +46,7 @@ const zoom = { s: 1, x: 0, y: 0 };
 let isWin = false;
 let gpu = null; // {nvidia, rtx, name} – für „NVIDIA RTX Video“
 let rtxOn = false;
+let gpuChangedTimer = null;
 let gpuDiag = null; // Treiber, Overlays, Hardware-Dekodierung (Diagnose für RTX Video)
 let currentInfo = null; // ffprobe-Ergebnis des aktuellen Videos (Codec für die Diagnose)
 let rvfcActive = false;
@@ -91,8 +92,7 @@ async function refreshFirewall() {
   renderStart();
   const info = await flux.app.info();
   isWin = info.platform === 'win32';
-  try { gpu = await flux.app.gpu(); } catch (_) { gpu = null; }
-  applyRtx();
+  await detectGpu();
   if (info.pending && info.pending.length) openPaths(info.pending);
   if (S.lanEnabled) refreshFirewall();
   showControls();
@@ -123,6 +123,26 @@ function applySettings() {
   updateChips();
   resizeCanvas();
   dirty = true;
+}
+
+/**
+ * Grafikkarte erkennen. Geht die Erkennung beim Start einmal leer aus (GPU-Prozess noch nicht bereit, Treiber-Reset),
+ * gilt die zuletzt erkannte NVIDIA-Karte weiter und es wird nachgeprüft – RTX Video schaltet sich dadurch nicht aus.
+ */
+let gpuRetry = 0;
+async function detectGpu() {
+  let g = null;
+  try { g = await flux.app.gpu(); } catch (_) { g = null; }
+  if (g && g.nvidia) {
+    gpuRetry = 0;
+    if (g.name !== S.rtxGpu) setS({ rtxGpu: g.name || 'NVIDIA' });
+  } else if (S.rtxGpu) {
+    g = { nvidia: true, rtx: /\bRTX\b/i.test(S.rtxGpu) ? true : null, name: S.rtxGpu, remembered: true };
+    if (gpuRetry < 5) setTimeout(detectGpu, 2000 * ++gpuRetry);
+  }
+  gpu = g;
+  applyRtx();
+  if (panel === 'upscaler') renderPanel();
 }
 
 /** NVIDIA RTX Video: an, wenn gewählt und eine NVIDIA-Karte da ist. */
@@ -557,6 +577,7 @@ function bindEvents() {
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
   flux.on('open-files', (files) => openPaths(files));
+  flux.on('gpu:changed', () => { clearTimeout(gpuChangedTimer); gpuChangedTimer = setTimeout(() => { gpuRetry = 0; detectGpu(); }, 500); });
   flux.on('enhance:progress', onEnhanceProgress);
   flux.enhance.status().then((st) => { enhanceUi.status = st; if (st.job) onEnhanceProgress(st.job); }).catch(() => {});
   flux.on('window:fullscreen', () => resizeCanvas());
@@ -646,7 +667,9 @@ function onKey(e) {
 }
 
 function toggleUpscaler() {
-  if (rtxOn) { setS({ rtxVideo: false }); feedback('RTX Video aus – FluxPlayer-Upscaler und Frame-Generierung wieder an', 2000); return; }
+  // RTX Video nicht mit einem Klick auf den Chip (oder U) abschalten – das passierte oft aus Versehen.
+  // Stattdessen das Upscaler-Menü öffnen, dort lässt es sich bewusst ausschalten.
+  if (rtxOn) { openPanel('upscaler'); feedback('NVIDIA RTX Video ist an – ausschalten hier im Menü', 2000); return; }
   setS({ upscalerEnabled: !S.upscalerEnabled });
   feedback(S.upscalerEnabled ? 'Upscaler an' + (S.upscalerAuto ? ' (automatisch)' : '') : 'Upscaler aus', 1200);
 }
@@ -676,6 +699,7 @@ function updateChips() {
   $('#chip-fg').classList.toggle('on', S.frameGenMode !== 'OFF');
   $('#chip-up').classList.toggle('on', !!S.upscalerEnabled || rtxOn);
   $('#chip-up').textContent = rtxOn ? 'RTX Video' : 'Upscale';
+  $('#chip-up').title = rtxOn ? 'NVIDIA RTX Video – Tippen = Einstellungen' : 'Tippen = an/aus, Rechtsklick = Einstellungen';
   if (rtxOn) { $('#chip-fg').textContent = 'Aus (RTX)'; $('#chip-fg').classList.remove('on'); }
   $('#chip-speed').textContent = speedLabel(V.playbackRate || 1);
 }
@@ -1170,6 +1194,7 @@ function rtxDiagHtml() {
   const rows = [];
   const row = (state, text) => rows.push(`<div><span class="${state === true ? 'ok' : state === false ? 'no' : 'q'}">${state === true ? '✓' : state === false ? '✗' : '?'}</span> ${text}</div>`);
   const d = gpuDiag;
+  if (gpu && gpu.remembered) row(null, `NVIDIA-Karte gerade nicht gemeldet – zuletzt erkannt: ${esc(gpu.name)} (wird nachgeprüft)`);
   if (d && d.nvidiaDriver) row(d.nvidiaDriver >= 545.84, `NVIDIA-Treiber ${d.nvidiaDriver.toFixed(2).replace('.', ',')}` + (d.nvidiaDriver >= 545.84 ? '' : ' – für RTX-20-Karten mindestens 545.84 nötig'));
   else row(null, 'NVIDIA-Treiberversion unbekannt');
   if (d && d.overlays) row(d.overlays.directComposition !== false, d.overlays.supportsOverlays ? 'Hardware-Overlays verfügbar' : 'Overlays über Windows (DirectComposition)' + (d.overlays.directComposition === false ? ' – nicht verfügbar' : ''));

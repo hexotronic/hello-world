@@ -13,6 +13,7 @@ const DEFAULTS = {
   audioSync: true,
   upscalerEnabled: true,
   rtxVideo: false, // NVIDIA RTX Video: Video direkt anzeigen, der Treiber rechnet mit KI hoch (ohne Frame-Gen/Upscaler)
+  rtxGpu: '', // zuletzt erkannte NVIDIA-Karte – falls die Erkennung beim Start einmal leer ausgeht, bleibt RTX Video an
   upscalerAuto: true,
   upscaleAiFilm: true, // Automatik: KI auch bei Filmen & Spielen (sonst nur Anime)
   upscaleContent: 'auto', // Automatik: 'auto' = Inhalt erkennen, 'film' = Film & Spiele, 'anime' = Anime & Zeichentrick
