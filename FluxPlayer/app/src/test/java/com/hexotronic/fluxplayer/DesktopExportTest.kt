@@ -75,7 +75,8 @@ class DesktopExportTest {
                 "FLUX_DATA",
                 "{\"modes\":[$modes],\"qualities\":[$qualities],\"upscalers\":[$upscalers],\"factors\":[$factors]," +
                     "\"aspects\":[$aspects],\"catalog\":[$catalog],\"sites\":[$sites]," +
-                    "\"autoReal\":[${UpscalerCatalog.AUTO_REAL.joinToString(",") { q(it) }}]}"
+                    "\"autoReal\":[${UpscalerCatalog.AUTO_REAL.joinToString(",") { q(it) }}]," +
+                    "\"autoAnimePlus\":[${UpscalerCatalog.AUTO_ANIME_PLUS.joinToString(",") { q(it) }}]}"
             )
         )
         val assets = File("src/main/assets")

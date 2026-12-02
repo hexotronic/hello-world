@@ -39,8 +39,13 @@ let cues = [];
 let hideTimer = null;
 let downloads = {};
 let catalogMsg = null;
+// „Video verbessern“ (KI-Hochrechnung vorab): letzter Stand des Auftrags, Vorschau und Auswahl
+let enhanceJob = null;
+const enhanceUi = { status: null, preview: null, previewFor: '', opts: null, dl: null, msg: null, hideDone: false };
 const zoom = { s: 1, x: 0, y: 0 };
 let isWin = false;
+let gpu = null; // {nvidia, rtx, name} – für „NVIDIA RTX Video“
+let rtxOn = false;
 let fwStatus = null; // Windows-Firewall: {state: ok|blocked|unknown, reason}
 
 async function refreshFirewall() {
@@ -83,6 +88,8 @@ async function refreshFirewall() {
   renderStart();
   const info = await flux.app.info();
   isWin = info.platform === 'win32';
+  try { gpu = await flux.app.gpu(); } catch (_) { gpu = null; }
+  applyRtx();
   if (info.pending && info.pending.length) openPaths(info.pending);
   if (S.lanEnabled) refreshFirewall();
   showControls();
@@ -109,10 +116,24 @@ function applySettings() {
   V.loop = S.loopMode === 'one';
   if (typeof applyTheme === 'function') applyTheme();
   updateVolume();
+  applyRtx();
   updateChips();
   resizeCanvas();
   dirty = true;
 }
+
+/** NVIDIA RTX Video: an, wenn gewählt und eine NVIDIA-Karte da ist. */
+function rtxActive() { return !!(S.rtxVideo && gpu && gpu.nvidia); }
+function applyRtx() {
+  const on = rtxActive();
+  if (on === rtxOn) return;
+  rtxOn = on;
+  stage.classList.toggle('rtx', on);
+  if (!on) { for (const k of ['left', 'top', 'width', 'height']) V.style[k] = ''; if (R) { R.markDiscontinuity(); R.resetContent(); } }
+  updateRect();
+}
+/** Braucht es die eigene Pipeline? (RTX Video: nur, solange gespiegelt wird – dort wird das Canvas gesendet) */
+function pipelineNeeded() { return !rtxOn || (typeof mirror !== 'undefined' && !!mirror); }
 
 function setS(patch) {
   Object.assign(S, patch);
@@ -279,7 +300,7 @@ function prev() { if (V.currentTime > 5 || index <= 0) V.currentTime = 0; else l
 
 // ------------------------------------------------------------------ Bild & Takt
 function onVideoFrame(_now, meta) {
-  if (R && V.videoWidth) {
+  if (R && V.videoWidth && pipelineNeeded()) {
     R.setVideoSize(V.videoWidth, V.videoHeight);
     R.ingest(V, meta.mediaTime);
   }
@@ -290,7 +311,7 @@ function onVideoFrame(_now, meta) {
 function frame(now) {
   requestAnimationFrame(frame);
   const playing = !V.paused && !V.ended && V.readyState >= 2;
-  if (!R) return updateUi();
+  if (!R || !pipelineNeeded()) { updateAudio(playing); return updateUi(); }
   if (!playing && !dirty) {
     // Spiegelung: auch bei Pause zwei Bilder pro Sekunde (spät verbundene Empfänger, Standbild bleibt aktuell)
     if (typeof mirror !== 'undefined' && mirror && now - mirror.last > 500) dirty = true; else return;
@@ -318,7 +339,12 @@ function updateUi() {
   $('#time-dur').textContent = fmtTime(V.duration);
   $('#play').textContent = V.paused ? '▶' : '⏸';
   showCue();
-  if (S.showStats && R) {
+  if (S.showStats && rtxOn) {
+    const q = V.getVideoPlaybackQuality ? V.getVideoPlaybackQuality() : null;
+    $('#stats').textContent = [`NVIDIA RTX Video: Video direkt angezeigt (${V.videoWidth}×${V.videoHeight} → ${Math.round(V.getBoundingClientRect().width * devicePixelRatio)}×${Math.round(V.getBoundingClientRect().height * devicePixelRatio)})`,
+      'Hochrechnen übernimmt der NVIDIA-Treiber (Status in der NVIDIA App bzw. Systemsteuerung)',
+      q ? `Bilder: ${q.totalVideoFrames} · ausgelassen ${q.droppedVideoFrames}` : ''].filter(Boolean).join('\n');
+  } else if (S.showStats && R) {
     const s = R.stats;
     $('#stats').textContent = [
       `Quelle ${s.source || '–'} · ${(s.srcFps || 0).toFixed(1)} fps  →  Ausgabe ${(s.outFps || 0).toFixed(0)} fps (${s.vsyncHz || '–'} Hz)`,
@@ -350,7 +376,7 @@ function updateAudio(playing) {
   if (!actx || !delayNode) return;
   const rate = V.playbackRate || 1;
   let target = 0;
-  if (S.audioSync && R && R.mode !== 'OFF' && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate);
+  if (S.audioSync && R && R.mode !== 'OFF' && !rtxOn && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate);
   target = Math.max(0, Math.min(2.95, target + (S.audioDelayMs || 0) / 1000)); // eigener Ton-Versatz
   if (Math.abs(delayNode.delayTime.value - target) > 0.004) delayNode.delayTime.setTargetAtTime(target, actx.currentTime, 0.05);
   const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1);
@@ -380,10 +406,16 @@ function baseRect() {
   return [(W - w) / 2 / W, (H - h) / 2 / H, (W + w) / 2 / W, (H + h) / 2 / H];
 }
 function updateRect() {
-  if (!R) return;
   const b = baseRect();
   const s = zoom.s;
-  R.displayRect = [0.5 + (b[0] - 0.5) * s + zoom.x, 0.5 + (b[1] - 0.5) * s + zoom.y, 0.5 + (b[2] - 0.5) * s + zoom.x, 0.5 + (b[3] - 0.5) * s + zoom.y];
+  const r = [0.5 + (b[0] - 0.5) * s + zoom.x, 0.5 + (b[1] - 0.5) * s + zoom.y, 0.5 + (b[2] - 0.5) * s + zoom.x, 0.5 + (b[3] - 0.5) * s + zoom.y];
+  if (rtxOn) {
+    // Video-Element selbst platzieren (Seitenverhältnis, Zoom, Verschieben) – keine CSS-Filter, damit es als Overlay läuft
+    V.style.left = (r[0] * 100) + '%'; V.style.top = (r[1] * 100) + '%';
+    V.style.width = ((r[2] - r[0]) * 100) + '%'; V.style.height = ((r[3] - r[1]) * 100) + '%';
+  }
+  if (!R) return;
+  R.displayRect = r;
   $('#chip-zoom').textContent = Math.round(s * 100) + ' %';
   dirty = true;
 }
@@ -499,6 +531,8 @@ function bindEvents() {
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
   flux.on('open-files', (files) => openPaths(files));
+  flux.on('enhance:progress', onEnhanceProgress);
+  flux.enhance.status().then((st) => { enhanceUi.status = st; if (st.job) onEnhanceProgress(st.job); }).catch(() => {});
   flux.on('window:fullscreen', () => resizeCanvas());
   flux.on('lan:devices', (list) => { devices = list; renderStart(); if (panel === 'network' || panel === 'cast') renderPanel(); });
   flux.on('lan:paired', (c) => { feedback(`${c.name} ist jetzt gekoppelt`, 2500); if (panel === 'network') renderPanel(); });
@@ -586,6 +620,7 @@ function onKey(e) {
 }
 
 function toggleUpscaler() {
+  if (rtxOn) { setS({ rtxVideo: false }); feedback('RTX Video aus – FluxPlayer-Upscaler und Frame-Generierung wieder an', 2000); return; }
   setS({ upscalerEnabled: !S.upscalerEnabled });
   feedback(S.upscalerEnabled ? 'Upscaler an' + (S.upscalerAuto ? ' (automatisch)' : '') : 'Upscaler aus', 1200);
 }
@@ -613,21 +648,29 @@ function updateChips() {
   const mode = D.modes.find((m) => m.id === S.frameGenMode);
   $('#chip-fg').textContent = mode ? mode.label.replace('Bewegungsinterpolation', 'Bewegung') : 'Aus';
   $('#chip-fg').classList.toggle('on', S.frameGenMode !== 'OFF');
-  $('#chip-up').classList.toggle('on', !!S.upscalerEnabled);
+  $('#chip-up').classList.toggle('on', !!S.upscalerEnabled || rtxOn);
+  $('#chip-up').textContent = rtxOn ? 'RTX Video' : 'Upscale';
+  if (rtxOn) { $('#chip-fg').textContent = 'Aus (RTX)'; $('#chip-fg').classList.remove('on'); }
   $('#chip-speed').textContent = speedLabel(V.playbackRate || 1);
 }
 
 async function snapshot() {
-  if (!R) return;
-  const img = R.snapshot();
-  if (!img) return;
   const cv = document.createElement('canvas');
-  let w = img.width; let h = img.height;
-  if (img.aspect) { const hh = Math.round(w / img.aspect); if (hh <= h) h = hh; else w = Math.round(h * img.aspect); }
-  const src = document.createElement('canvas'); src.width = img.width; src.height = img.height;
-  src.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
-  cv.width = w; cv.height = h;
-  cv.getContext('2d').drawImage(src, 0, 0, w, h);
+  if (rtxOn && V.videoWidth) {
+    // RTX Video: direkt aus dem Video (die eigene Pipeline ruht)
+    cv.width = V.videoWidth; cv.height = V.videoHeight;
+    cv.getContext('2d').drawImage(V, 0, 0);
+  } else {
+    if (!R) return;
+    const img = R.snapshot();
+    if (!img) return;
+    let w = img.width; let h = img.height;
+    if (img.aspect) { const hh = Math.round(w / img.aspect); if (hh <= h) h = hh; else w = Math.round(h * img.aspect); }
+    const src = document.createElement('canvas'); src.width = img.width; src.height = img.height;
+    src.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(src, 0, 0, w, h);
+  }
   const jpg = S.screenshotFormat === 'jpg';
   const data = jpg ? cv.toDataURL('image/jpeg', (S.screenshotQuality || 92) / 100) : cv.toDataURL('image/png');
   const file = await flux.dialogs.saveSnapshot(data, (current ? current.title : 'FluxPlayer') + (jpg ? '.jpg' : '.png'));
@@ -656,6 +699,12 @@ async function onAction(e) {
       case 'ffmpeg-download': await downloadFfmpeg(); break;
       case 'panel': openPanel(d.panel, d); break;
       case 'close-panel': closePanel(); break;
+      case 'enhance-opt': enhanceUi.opts = { ...enhanceOpts(), [d.key]: parseValue(d.value) }; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
+      case 'enhance-start': await startEnhance(); break;
+      case 'enhance-cancel': await flux.enhance.cancel(); break;
+      case 'enhance-play': if (enhanceJob && enhanceJob.output) { enhanceUi.hideDone = true; updateEnhanceChip(); closePanel(); openPaths([enhanceJob.output]); } break;
+      case 'enhance-reveal': if (enhanceJob && enhanceJob.output) flux.enhance.reveal(enhanceJob.output); break;
+      case 'enhance-new': enhanceJob = null; enhanceUi.hideDone = true; updateEnhanceChip(); renderPanel(); break;
       case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else playList([r], 0); break; }
       case 'set': setS({ [d.key]: parseValue(d.value) }); renderPanel(); break;
       case 'speed': setSpeed(+d.value); renderPanel(); break;
@@ -769,6 +818,7 @@ function onChange(e) {
   const el = e.target;
   if (el.dataset.setBool) setS({ [el.dataset.setBool]: el.checked });
   if (el.dataset.setBool === 'lanEnabled') setTimeout(renderPanel, 400);
+  if (el.dataset.setBool === 'rtxVideo') { renderPanel(); feedback(el.checked ? 'NVIDIA RTX Video an – der Treiber rechnet hoch' : 'RTX Video aus', 1600); }
   if (el.dataset.streamBool) streamAction('stream-bool', { key: el.dataset.streamBool, value: el.checked });
   if (el.dataset.streamNum) streamAction('stream-commit', {});
   if (el.id === 'dev-name') setS({ deviceName: el.value.trim().slice(0, 40) });
@@ -804,10 +854,22 @@ function onInput(e) {
 /** Automatik: erstes geladenes Realfilm-Modell (RAVU-Lite AR …) für Filme & Spiele an den Renderer geben. */
 async function updateRealModel() {
   if (!R) return;
+  await updateAnimePlus();
   const entry = (D.autoReal || []).map((id) => D.catalog.find((c) => c.id === id)).find((e) => e && customList.includes(e.fileName));
   if (!entry) { R.realModel = null; return; }
   if (R.realModel && R.realModel.file === entry.fileName) return;
   try { R.realModel = { name: entry.name, file: entry.fileName, text: await flux.upscalers.read(entry.fileName) }; } catch (_) { R.realModel = null; }
+  dirty = true;
+}
+
+/** Geladene schwere Anime-Netze (ArtCNN …) für die Automatik am PC. */
+async function updateAnimePlus() {
+  const list = (D.autoAnimePlus || []).map((id) => D.catalog.find((c) => c.id === id)).filter((e) => e && customList.includes(e.fileName));
+  const key = list.map((e) => e.fileName).join(',');
+  if (R.animePlusKey === key) return;
+  const out = [];
+  for (const e of list) { try { out.push({ id: e.id, name: e.name, text: await flux.upscalers.read(e.fileName) }); } catch (_) { /* fehlt */ } }
+  R.animePlus = out; R.animePlusKey = key; R.extFailed = {};
   dirty = true;
 }
 
@@ -927,7 +989,7 @@ function renderStart() {
 }
 
 // ------------------------------------------------------------------ Panels
-const TITLES = { menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden', stream: 'Übertragung (Live-Spiegelung)', appearance: 'Darstellung', playback: 'Wiedergabe & Untertitel' };
+const TITLES = { enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden', stream: 'Übertragung (Live-Spiegelung)', appearance: 'Darstellung', playback: 'Wiedergabe & Untertitel' };
 
 function openPanel(name, d = {}) {
   if (!d.keep) panelState = { browse: name === 'network' ? panelState.browse : null };
@@ -935,10 +997,12 @@ function openPanel(name, d = {}) {
   panel = name;
   $('#panel').hidden = false;
   if (name === 'network' || name === 'cast') flux.lan.devices().then((l) => { devices = l; renderPanel(); });
+  if (name === 'enhance') { enhanceUi.msg = null; refreshEnhancePreview(true); }
   renderPanel();
+  updateEnhanceChip();
   showControls();
 }
-function closePanel() { panel = null; $('#panel').hidden = true; panelState = {}; showControls(); }
+function closePanel() { panel = null; $('#panel').hidden = true; panelState = {}; updateEnhanceChip(); showControls(); }
 
 const sw = (key, title, desc) => `<label class="switch"><div class="grow"><div>${title}</div>${desc ? `<div class="desc">${desc}</div>` : ''}</div><input type="checkbox" data-set-bool="${key}" ${S[key] ? 'checked' : ''}></label>`;
 const chip = (on, act, attrs, label) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" ${attrs}>${label}</button>`;
@@ -954,6 +1018,7 @@ async function renderPanel() {
     case 'menu': h = menuHtml(); break;
     case 'framegen': h = framegenHtml(); break;
     case 'upscaler': h = upscalerHtml(); break;
+    case 'enhance': h = enhanceHtml(); break;
     case 'catalog': h = catalogHtml(); break;
     case 'picture': h = pictureHtml(); break;
     case 'speed': h = speedHtml(); break;
@@ -975,7 +1040,8 @@ function menuHtml() {
   const mode = D.modes.find((m) => m.id === S.frameGenMode);
   return `<div class="menu-group"><div class="mg-title">Bild & Bewegung</div>` +
     item('framegen', '◫', 'Frame-Generierung', mode ? mode.label : '') +
-    item('upscaler', '⤢', 'Upscaler', S.upscalerEnabled ? (S.upscalerAuto ? 'Automatisch' : (D.upscalers.find((u) => u.id === S.upscaler) || {}).label || S.customUpscaler) : 'Aus') +
+    item('upscaler', '⤢', 'Upscaler', rtxOn ? 'NVIDIA RTX Video' : S.upscalerEnabled ? (S.upscalerAuto ? 'Automatisch' : (D.upscalers.find((u) => u.id === S.upscaler) || {}).label || S.customUpscaler) : 'Aus') +
+    item('enhance', '✦', 'Video verbessern (KI, vorberechnet)', enhanceJob && !enhanceJob.finished ? Math.round(enhanceJob.fraction * 100) + ' %' : 'Real-ESRGAN, Real-CUGAN') +
     item('picture', '⌗', 'Bild, Zoom & Seitenverhältnis', Math.round(zoom.s * 100) + ' %') +
     item('speed', '⏱', 'Geschwindigkeit', speedLabel(V.playbackRate || 1)) + `</div>` +
     `<div class="menu-group"><div class="mg-title">Wiedergabe</div>` +
@@ -995,7 +1061,8 @@ function menuHtml() {
 }
 
 function framegenHtml() {
-  let h = `<div class="desc">Erzeugt Zwischenbilder bis zur Bildwiederholrate deines Monitors – flüssige Bewegung und Zeitlupe. Gleiche GPU-Shader wie FluxPlayer für Android.</div>`;
+  let h = rtxOn ? `<div class="msg">NVIDIA RTX Video ist an – das Video wird direkt angezeigt, Frame-Generierung ruht.</div><button class="btn small" data-act="set" data-key="rtxVideo" data-value="false">RTX Video ausschalten</button>` : '';
+  h += `<div class="desc">Erzeugt Zwischenbilder bis zur Bildwiederholrate deines Monitors – flüssige Bewegung und Zeitlupe. Gleiche GPU-Shader wie FluxPlayer für Android.</div>`;
   h += `<div class="sec">Modus</div>`;
   for (const m of D.modes) h += `<label class="opt"><input type="radio" name="fgm" data-act="set" data-key="frameGenMode" data-value="${m.id}" ${S.frameGenMode === m.id ? 'checked' : ''}><div><div class="t">${esc(m.label)}</div><div class="desc">${esc(m.description)}</div></div></label>`;
   h += `<div class="sec">Qualität der Bewegungsschätzung</div>`;
@@ -1032,8 +1099,23 @@ function downscalerHtml() {
     sw('downscaleToDisplay', 'Auf Anzeigegröße verkleinern', 'Videos, die größer sind als ihr Fenster (4K, kleines Fenster), vorab verkleinern');
 }
 
+function rtxHtml() {
+  if (!gpu || !gpu.nvidia) return '';
+  let h = `<div class="sec">NVIDIA RTX Video</div>` + sw('rtxVideo', 'RTX Video Super Resolution (Treiber-KI)', S.rtxVideo
+    ? 'An – das Video wird direkt angezeigt, der NVIDIA-Treiber rechnet es mit seiner KI hoch. Frame-Generierung, FluxPlayer-Upscaler und Bildeinstellungen ruhen.'
+    : 'Aus – FluxPlayer rechnet selbst (mit Frame-Generierung). An: der NVIDIA-Treiber übernimmt das Hochrechnen – sehr gut bei Realfilm, aber ohne Frame-Generierung.');
+  if (gpu.rtx === false) h += `<div class="msg err">${esc(gpu.name || 'Diese NVIDIA-Karte')} hat keine Tensor-Kerne – RTX Video braucht eine GeForce RTX (20er-Serie oder neuer).</div>`;
+  if (S.rtxVideo) {
+    h += `<div class="desc">Im Treiber einschalten: NVIDIA App → System → Video → „RTX Video Enhancement“ → Super Resolution (Qualität 4 für eine 2070 Super ausprobieren) – oder NVIDIA Systemsteuerung → Video → „Videobildeinstellungen anpassen“. ` +
+      `Ob es greift, zeigt dort während der Wiedergabe der Status („Aktiv“). Bleibt er inaktiv, das Fenster einmal auf Vollbild schalten (F). Bei Laptops muss FluxPlayer auf der NVIDIA-Grafik laufen (Windows-Grafikeinstellungen).</div>`;
+  }
+  return h;
+}
+
 function upscalerHtml() {
-  let h = sw('upscalerEnabled', 'Upscaler', S.upscalerEnabled ? 'An – Videos werden hochgerechnet und geschärft' : 'Aus – Bild wird nur von der GPU gefiltert');
+  let h = rtxHtml();
+  if (rtxOn) h += `<div class="desc" style="margin-top:10px">Die folgenden FluxPlayer-Einstellungen gelten wieder, sobald RTX Video aus ist.</div>`;
+  h += sw('upscalerEnabled', 'Upscaler', S.upscalerEnabled ? 'An – Videos werden hochgerechnet und geschärft' : 'Aus – Bild wird nur von der GPU gefiltert');
   h += `<div class="sec">Steuerung</div><div class="chips">${chip(S.upscalerAuto, 'set', 'data-key="upscalerAuto" data-value="true"', 'Automatisch')}${chip(!S.upscalerAuto, 'set', 'data-key="upscalerAuto" data-value="false"', 'Selbst bestimmen')}</div>`;
   if (S.upscalerAuto) {
     const ct = ['film', 'anime'].includes(S.upscaleContent) ? S.upscaleContent : 'auto';
@@ -1047,6 +1129,13 @@ function upscalerHtml() {
       ? `<div class="desc" style="color:var(--accent-text)">Filme & Spiele: ${esc(realEntry.name)} (natürlicher als Anime4K) · Anime: Anime4K</div>`
       : `<div class="desc">Tipp: ${esc(ravu ? ravu.name : 'RAVU-Lite AR')} laden – dann nimmt die Automatik bei Filmen & Spielen dieses Realfilm-Modell (wirkt natürlicher als Anime4K).</div>` +
         (ravu ? `<button class="btn small" data-act="catalog-download" data-id="${esc(ravu.id)}" ${downloads[ravu.id] ? 'disabled' : ''}>${downloads[ravu.id] ? 'Wird geladen…' : esc(ravu.name) + ' laden'}</button>` : '');
+    const plus = (D.autoAnimePlus || []).map((id) => D.catalog.find((c) => c.id === id)).filter(Boolean);
+    const plusInst = plus.filter((e) => customList.includes(e.fileName));
+    if (plusInst.length) h += `<div class="desc" style="color:var(--accent-text)">Starke Grafikkarte: Die Automatik geht bei Anime über KI VL hinaus bis ${esc(plusInst[plusInst.length - 1].name)}, wenn es ins Zeitbudget passt.</div>`;
+    else if (plus.length) {
+      h += `<div class="desc">Für starke PCs: ${esc(plus.map((e) => e.name).join(' und '))} laden – dann nimmt die Automatik bei Anime ein noch genaueres Netz als Anime4K, sobald die Grafikkarte es schafft (gemessen bis 45 dB statt 42,5 dB).</div><div style="display:flex;gap:8px;flex-wrap:wrap">` +
+        plus.map((e) => `<button class="btn small" data-act="catalog-download" data-id="${esc(e.id)}" ${downloads[e.id] ? 'disabled' : ''}>${downloads[e.id] ? 'Wird geladen…' : esc(e.name) + ' laden'}</button>`).join('') + `</div>`;
+    }
     if (S.upscaleAiFilm === false) {
       h += `<div class="sec">Inhalt</div><div class="chips">` +
         chip(ct === 'auto', 'set', 'data-key="upscaleContent" data-value="auto"', 'Automatisch erkennen') +
@@ -1067,11 +1156,147 @@ function upscalerHtml() {
     h += `<div class="desc">Eigene Faktoren von 1,1× bis 8×, z. B. 1,7× für 720p → 1224p. KI-Modelle rechnen je Durchgang 2×.</div>`;
   }
   h += `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary small" data-act="panel" data-panel="catalog">Weitere Upscaler herunterladen…</button><button class="btn small" data-act="custom-import">Datei laden…</button></div>`;
+  h += `<div class="sec">Beste Qualität: vorberechnen</div><div class="desc">Große KI-Netze (Real-ESRGAN, Real-CUGAN) sind für Echtzeit zu schwer. „Video verbessern“ rechnet die Datei einmal im Hintergrund hoch und speichert sie neu.</div>` +
+    `<button class="btn small" data-act="panel" data-panel="enhance">Video verbessern…</button>`;
   h += valueSlider('sharpness', 0, 100, 1);
   h += sw('zoomUpscale', 'Zoom-Ausschnitt hochrechnen', 'Beim Hineinzoomen nur den sichtbaren Teil bis 8× hochrechnen – schärfer und sparsamer');
   if (R && R.upscaleInfo && S.upscalerEnabled) h += `<div class="info">Aktuell: ${esc(R.upscaleInfo)}</div>`;
   h += downscalerHtml();
   h += `<div class="desc" style="margin-top:12px">Upscale-Chip: Klick = an/aus, Rechtsklick = diese Einstellungen. KI-Modelle: Anime4K von bloc97 (MIT-Lizenz).</div>`;
+  return h;
+}
+
+// ------------------------------------------------------------------ Video verbessern (KI, vorberechnet)
+const ipcMsg = (e) => String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+const fmtSpan = (sec) => {
+  const s = Math.max(0, Math.round(sec || 0));
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.round(s / 60) + ' min';
+  const h = Math.floor(s / 3600);
+  const m = Math.round((s % 3600) / 60);
+  return h + ' h' + (m ? ' ' + m + ' min' : '');
+};
+const localFile = () => (current && current.kind === 'file' ? current.src : null);
+
+function enhanceOpts() {
+  if (!enhanceUi.opts) {
+    const screenH = Math.round(screen.height * (window.devicePixelRatio || 1));
+    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, allFields: false };
+  }
+  return enhanceUi.opts;
+}
+
+async function refreshEnhancePreview(force) {
+  const file = localFile();
+  const key = file + '|' + JSON.stringify(enhanceOpts());
+  if (!file) { enhanceUi.preview = null; renderPanel(); return; }
+  if (!force && enhanceUi.previewFor === key) return;
+  enhanceUi.previewFor = key;
+  try {
+    enhanceUi.status = await flux.enhance.status();
+    enhanceUi.preview = await flux.enhance.plan(file, enhanceOpts());
+  } catch (e) { enhanceUi.preview = null; enhanceUi.msg = '✗ ' + ipcMsg(e); }
+  if (panel === 'enhance') renderPanel();
+}
+
+function onEnhanceProgress(v) {
+  const was = enhanceJob;
+  enhanceJob = v;
+  if (v.finished && (!was || !was.finished)) {
+    enhanceUi.hideDone = false;
+    if (!v.error && !v.cancelled) feedback('Video verbessert: ' + v.output.split(/[\\/]/).pop(), 4000);
+    else if (v.error) feedback('Video verbessern fehlgeschlagen', 3000);
+  }
+  updateEnhanceChip();
+  if (panel === 'enhance' || panel === 'menu') renderPanel();
+}
+
+function updateEnhanceChip() {
+  const c = $('#enhance-chip');
+  if (!c) return;
+  const j = enhanceJob;
+  const show = j && (!j.finished || (!j.cancelled && !enhanceUi.hideDone && panel !== 'enhance'));
+  c.hidden = !show;
+  if (!show) return;
+  c.textContent = !j.finished ? `✦ Verbessern ${Math.round(j.fraction * 100)} %` + (j.fps > 0 ? ` · noch ${fmtSpan(j.eta)}` : '')
+    : j.error ? '✦ Verbessern fehlgeschlagen' : '✦ Video verbessert – ansehen';
+  c.classList.toggle('err', !!j.error);
+}
+
+async function startEnhance() {
+  const file = localFile();
+  if (!file) return;
+  enhanceUi.msg = null;
+  const st = enhanceUi.status = await flux.enhance.status();
+  if (!st.ffmpeg) { enhanceUi.msg = '✗ Dafür wird FFmpeg gebraucht (einmalig ≈ 90 MB).'; renderPanel(); return; }
+  const preset = st.presets.find((p) => p.id === enhanceOpts().preset) || st.presets[0];
+  if (!st.tools[preset.tool]) {
+    if (!st.canDownload) { enhanceUi.msg = '✗ ' + preset.toolName + ' fehlt (Download nur unter Windows).'; renderPanel(); return; }
+    enhanceUi.dl = { name: preset.toolName, p: 0 };
+    renderPanel();
+    const off = flux.on('enhance:download-progress', (x) => { enhanceUi.dl = { name: preset.toolName, p: x.p }; if (panel === 'enhance') renderPanel(); });
+    try { await flux.enhance.download(preset.tool); } catch (e) { enhanceUi.msg = '✗ Download fehlgeschlagen: ' + ipcMsg(e); }
+    off();
+    enhanceUi.dl = null;
+    if (enhanceUi.msg) { renderPanel(); return; }
+  }
+  try {
+    enhanceJob = await flux.enhance.start(file, enhanceOpts());
+    enhanceUi.hideDone = false;
+  } catch (e) { enhanceUi.msg = '✗ ' + ipcMsg(e); }
+  updateEnhanceChip();
+  renderPanel();
+}
+
+function enhanceHtml() {
+  let h = `<div class="desc">Rechnet das Video einmal mit einem großen KI-Netz hoch und speichert es als neue Datei – viel besser als jeder Echtzeit-Upscaler, braucht aber Zeit auf der Grafikkarte (Vulkan, z. B. RTX 2070 Super). Danach läuft es mit Frame-Generierung wie jedes andere Video.</div>`;
+  const j = enhanceJob;
+  if (j && !j.finished) {
+    h += `<div class="sec">${esc(j.stage)}</div><progress max="1" value="${j.fraction}"></progress>` +
+      `<div class="info">${Math.round(j.fraction * 100)} % · Bild ${j.done} von ${j.total}` + (j.fps > 0 ? ` · ${j.fps.toFixed(1).replace('.', ',')} Bilder/s · noch ${fmtSpan(j.eta)}` : ' · Geschwindigkeit wird gemessen …') + `</div>` +
+      `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI)` + (j.plan.deinterlace ? ` · Halbbilder getrennt${j.plan.allFields ? ' (50 Bilder/s)' : ''}` : '') + `<br>Ziel: ${esc(j.output)}</div>` +
+      `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
+    return h;
+  }
+  if (j && j.finished) {
+    if (j.error) h += msgHtml('✗ ' + j.error);
+    else if (j.cancelled) h += msgHtml('Abgebrochen');
+    else {
+      h += `<div class="msg">Fertig: ${esc(j.output)}</div><div style="display:flex;gap:8px;margin:8px 0"><button class="btn primary small" data-act="enhance-play">Abspielen</button><button class="btn small" data-act="enhance-reveal">Im Ordner zeigen</button></div>`;
+    }
+    h += `<button class="btn small" data-act="enhance-new">Neues Video verbessern</button>`;
+    return h;
+  }
+  const file = localFile();
+  if (!file) return h + `<div class="msg">Öffne zuerst eine Videodatei von diesem PC – dann lässt sie sich hier verbessern.</div>`;
+  const o = enhanceOpts();
+  const st = enhanceUi.status;
+  const pv = enhanceUi.preview;
+  if (enhanceUi.previewFor !== file + '|' + JSON.stringify(o)) setTimeout(() => refreshEnhancePreview(false), 0);
+  if (pv && pv.info && pv.info.video) {
+    const v = pv.info.video;
+    h += `<div class="info">${esc(current.title)} · ${v.width}×${v.height} · ${(v.fps || 0).toFixed(2).replace('.', ',')} fps` + (v.interlaced ? ' · Halbbilder' : '') + ` · ${fmtTime(pv.info.duration)}</div>`;
+  }
+  h += `<div class="sec">Modell</div>`;
+  for (const p of (st && st.presets) || []) {
+    const inst = st.tools[p.tool];
+    h += `<label class="opt"><input type="radio" name="enh" data-act="enhance-opt" data-key="preset" data-value="${p.id}" ${o.preset === p.id ? 'checked' : ''}><div><div class="t">${esc(p.label)}</div><div class="desc">${esc(p.description)}${inst ? '' : ` Wird beim Start geladen (≈ 45 MB, ${esc(p.license)}).`}</div></div></label>`;
+  }
+  h += `<div class="sec">Zielauflösung</div><div class="chips">` + [[1080, '1080p'], [1440, '1440p'], [2160, '4K']].map(([v, l]) => chip(o.targetHeight === v, 'enhance-opt', `data-key="targetHeight" data-value="${v}"`, l)).join('') + `</div>`;
+  if (pv && pv.plan) {
+    const p = pv.plan;
+    if (p.deinterlace) {
+      h += `<div class="chips" style="margin-top:8px">${chip(!o.allFields, 'enhance-opt', 'data-key="allFields" data-value="false"', 'Halbbilder: 25 Bilder/s')}${chip(o.allFields, 'enhance-opt', 'data-key="allFields" data-value="true"', 'Alle Halbbilder: 50 Bilder/s')}</div>` +
+        `<div class="desc">Zeilensprung erkannt (alte Kamera). 50 Bilder/s zeigt Bewegung genauer, braucht aber doppelt so lange – die Frame-Generierung macht auch 25 Bilder/s flüssig.</div>`;
+    }
+    h += `<div class="info">Ergebnis: ${p.outW}×${p.outH}, ${p.frames} Bilder (${p.scale}× KI` + (p.outH < p.upH ? `, dann fein verkleinert` : '') + `) · grob geschätzt ${p.estimateSeconds < 60 ? 'unter 1 min' : fmtSpan(p.estimateSeconds)} auf einer RTX 2070 Super – genaue Restzeit nach dem Start</div>`;
+    if (p.srcH >= o.targetHeight) h += `<div class="desc">Das Video hat schon diese Auflösung – das Netz entrauscht und schärft dann nur.</div>`;
+  }
+  if (st && !st.ffmpeg) h += `<div class="msg">Dafür wird FFmpeg gebraucht (einmalig ≈ 90 MB).</div><button class="btn small" data-act="ffmpeg-download">FFmpeg laden</button>`;
+  if (enhanceUi.msg) h += msgHtml(enhanceUi.msg);
+  if (enhanceUi.dl) h += `<div class="desc">${esc(enhanceUi.dl.name)} wird geladen … ${Math.round(enhanceUi.dl.p * 100)} %</div><progress max="1" value="${enhanceUi.dl.p}"></progress>`;
+  else h += `<div style="margin-top:12px"><button class="btn primary" data-act="enhance-start" ${pv && pv.plan ? '' : 'disabled'}>Verbessern starten</button></div>`;
+  h += `<div class="desc" style="margin-top:12px">Gespeichert wird neben dem Original als „Name (verbessert ${pv && pv.plan ? pv.plan.outH : o.targetHeight}p).mkv“ mit Originalton und Untertiteln. Läuft im Hintergrund weiter, auch wenn du etwas anderes ansiehst.</div>`;
   return h;
 }
 
@@ -1088,7 +1313,7 @@ function catalogHtml() {
     h += `<div class="cat-item"><div class="top"><div class="grow"><b>${esc(e.name)}</b><div class="meta">${esc(e.speed)} · Aufwand ${esc(e.costLabel)} · ${e.sizeKb >= 1024 ? (e.sizeKb / 1024).toFixed(1).replace('.', ',') + ' MB' : e.sizeKb + ' KB'} · ${esc(e.license)}</div></div>${btn}</div><div class="desc">${esc(e.description)} Quelle: ${esc(e.project)}.</div></div>`;
   }
   h += `<div class="sec">Von einer Webseite laden</div><div class="url-row"><input id="cat-url" class="field" type="text" placeholder="Adresse eines .glsl/.hook-Shaders" spellcheck="false"><button class="btn" data-act="catalog-url" ${downloads.__url ? 'disabled' : ''}>Laden</button></div>`;
-  h += `<div class="desc">GitHub-Links (auch …/blob/…), Gists, GitLab, Codeberg und direkte Datei-Links. Compute-Shader (CuNNy, ArtCNN) laufen nicht.</div><div class="chips">` + D.sites.map((s) => `<button class="chip" data-act="site" data-url="${esc(s.url)}">${esc(s.name)}</button>`).join('') + `</div>`;
+  h += `<div class="desc">GitHub-Links (auch …/blob/…), Gists, GitLab, Codeberg und direkte Datei-Links. Compute-Shader (CuNNy, neue ArtCNN-Versionen) laufen nicht – ArtCNN steht oben als passende Version.</div><div class="chips">` + D.sites.map((s) => `<button class="chip" data-act="site" data-url="${esc(s.url)}">${esc(s.name)}</button>`).join('') + `</div>`;
   return h;
 }
 

@@ -211,7 +211,7 @@ object MpvHook {
         if (passes.any { it.hook != hook }) return "Shader mit mehreren Hook-Zielen werden nicht unterstützt."
         val unsupported = passes.flatMap { it.unsupported }.toSet()
         if (unsupported.isNotEmpty()) {
-            val compute = if ("COMPUTE" in unsupported) " – Compute-Shader (z. B. CuNNy, ArtCNN) laufen hier nicht" else ""
+            val compute = if ("COMPUTE" in unsupported) " – Compute-Shader (z. B. CuNNy, neue ArtCNN-Versionen) laufen hier nicht; ArtCNN gibt es im Katalog als passende Version" else ""
             return "Nicht unterstützte Direktiven: ${unsupported.joinToString()}$compute."
         }
         val texNames = shader.textures.map { it.name }.toSet()

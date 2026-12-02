@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
 
 contextBridge.exposeInMainWorld('flux', {
-  app: { info: call('app:info') },
+  app: { info: call('app:info'), gpu: call('gpu:info') },
   settings: { get: call('settings:get'), set: call('settings:set') },
   window: { fullscreen: call('window:fullscreen'), title: call('window:title'), keepAwake: call('power:keepAwake') },
   dialogs: { openFiles: call('dialog:openFiles'), openSubtitle: call('dialog:openSubtitle'), openFolder: call('dialog:openFolder'), saveSnapshot: call('dialog:saveSnapshot') },
@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('flux', {
   media: {
     status: call('media:status'), probe: call('media:probe'), open: call('media:open'), close: call('media:close'), download: call('media:download')
   },
+  enhance: {
+    status: call('enhance:status'), plan: call('enhance:plan'), download: call('enhance:download'), start: call('enhance:start'),
+    cancel: call('enhance:cancel'), reveal: call('enhance:reveal')
+  },
   screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state'), showBanner: () => ipcRenderer.send('screen:show-indicator') },
   remote: {
     connect: call('remote:connect'), open: call('remote:open'), close: call('remote:close'),
@@ -36,7 +40,7 @@ contextBridge.exposeInMainWorld('flux', {
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

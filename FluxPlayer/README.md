@@ -223,6 +223,23 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   sonst x264) in H.264 umgerechnet, Ton in AAC. Das Ergebnis läuft als fragmentiertes MP4 über MediaSource – Dauer,
   Spulen (FFmpeg startet ab der Zielstelle neu), Frame-Generierung, Upscaler und Zoom funktionieren wie gewohnt.
   FFmpeg wird genutzt, wenn es installiert ist, sonst einmalig auf Nachfrage geladen (≈ 90 MB, BtbN-Builds, GPL)
+- **NVIDIA RTX Video** (2.7, Upscaler-Einstellungen, nur mit NVIDIA-Karte): das Video wird direkt angezeigt statt über
+  die eigene Pipeline, damit der NVIDIA-Treiber es mit seiner KI hochrechnet (RTX Video Super Resolution, ab RTX 20er-
+  Serie; im Treiber unter NVIDIA App → System → Video einschalten, Qualität 1–4). Sehr gut bei Realfilm, aber ohne
+  Frame-Generierung, FluxPlayer-Upscaler und Bildeinstellungen; Zoom und Seitenverhältnis gehen weiter. Ob der Treiber
+  greift, zeigt er selbst als Status an – das lässt sich nur auf einem PC mit RTX-Karte prüfen
+- **Video verbessern** (2.7, Menü): KI-Hochrechnung vorab statt in Echtzeit – für Netze, die selbst eine RTX 2070 Super
+  nicht live schafft. Real-ESRGAN x4plus (Realfilm & Spiele, stark), Real-ESRGAN AnimeVideo v3 (schnell) oder Real-CUGAN
+  (Anime); Zielauflösung 1080p/1440p/4K. FFmpeg dekodiert (alte Kameras mit Deinterlacing, wahlweise alle Halbbilder
+  = 50 Bilder/s) und liefert PNG-Blöcke, der Upscaler (ncnn + Vulkan, ≈ 45 MB, beim ersten Start geladen) rechnet Block
+  für Block hoch, während FFmpeg den vorigen Block kodiert (Hardware-Encoder), nur wenige Blöcke liegen auf der Platte.
+  Ergebnis: „Name (verbessert 1440p).mkv“ neben dem Original mit Originalton, Untertiteln und Kapiteln; Fortschritt,
+  gemessene Geschwindigkeit und Restzeit, Abbrechen. Getestet wurde die ganze Kette mit einem Ersatzprogramm mit
+  derselben Kommandozeile – die echten Real-ESRGAN/Real-CUGAN-Programme liefen in der Testumgebung nicht
+- **ArtCNN** (2.7, Katalog, MIT): Anime-Netze in der passenden Fragment-Shader-Version (C4F8, C4F16, C4F16
+  Entrauschen+Schärfen, C4F32). Gemessen (Anime, 2×): C4F32 45,1 dB, C4F16 43,7 dB gegen 42,5 dB (KI VL) und 43,6 dB
+  (Anime4K UL); am echten Kamerafoto so natürlich wie RAVU. Am PC nimmt die Automatik geladene ArtCNN-Netze bei Anime
+  über KI VL hinaus, wenn die Grafikkarte sie im Zeitbudget schafft
 - **Deinterlacing über FFmpeg** (2.6): Zeilensprung wird beim Öffnen erkannt (Kennzeichnung der Datei, geprüft mit
   FFmpegs Bildanalyse *idet*; ungekennzeichnete Dateien wie alte AVIs nur bei eindeutigem Ergebnis). Solche Videos
   werden immer umgerechnet – auch H.264-MP4, das Chromium sonst direkt mit Kammstreifen abspielen würde: *bwdif*

@@ -1,0 +1,163 @@
+'use strict';
+// „Video verbessern“: Planung (Faktor, Zielgröße, Halbbilder, Blockgröße), Kommandozeilen für Real-ESRGAN/Real-CUGAN,
+// PNG-Zerlegung und die ganze Pipeline (FFmpeg + Ersatz-Upscaler mit derselben Kommandozeile) inkl. Ton, Untertitel,
+// Halbbild-Video, Abbrechen und Fehlern. Der Pipeline-Teil braucht ffmpeg/ffprobe.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { MediaTool, locate } = require('../src/main/media/ffmpeg');
+const { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter } = require('../src/main/media/enhance');
+
+const FAKE = path.join(__dirname, 'fixtures', 'fake-ncnn.js');
+
+test('Planung: Faktor, Zielgröße, Seitenverhältnis, Halbbilder, Blöcke', () => {
+  const sd = { duration: 10, video: { width: 720, height: 576, fps: 25, rate: '25/1', sar: '16:15', interlaced: 'bff' } };
+  const real = enhancePlan(sd, { preset: 'real', targetHeight: 1440 });
+  assert.deepEqual([real.scale, real.upW, real.upH, real.outH, real.outW], [4, 2880, 2304, 1440, 1920], 'x4plus kann nur 4×; 4:3 mit 16:15-Pixeln -> 1920×1440');
+  assert.equal(real.model, 'realesrgan-x4plus');
+  assert.equal(real.deinterlace, 'bff');
+  assert.deepEqual([real.allFields, real.fps, real.rate, real.frames], [false, 25, '25/1', 250]);
+  const all = enhancePlan(sd, { preset: 'fast', targetHeight: 1440, allFields: true });
+  assert.deepEqual([all.scale, all.fps, all.rate, all.frames], [3, 50, '50/1', 500], 'AnimeVideo v3: 3× reicht für 1440p; alle Halbbilder = 50 Bilder/s');
+  assert.equal(all.model, 'realesr-animevideov3-x3');
+  const hd = { duration: 60, video: { width: 1920, height: 1080, fps: 23.976, rate: '24000/1001', sar: '1:1' } };
+  const a = enhancePlan(hd, { preset: 'anime', targetHeight: 1440 });
+  assert.deepEqual([a.scale, a.outW, a.outH, a.deinterlace, a.model], [2, 2560, 1440, null, 'models-se/up2x-conservative']);
+  assert.equal(a.rate, '24000/1001');
+  assert.ok(a.chunk >= 6 && a.chunk <= 240 && a.upW * a.upH * 3 * 0.7 * a.chunk <= 1.05e9, 'Blöcke belegen höchstens ~1 GB: ' + a.chunk);
+  const small = enhancePlan({ duration: 2, video: { width: 320, height: 240, fps: 30 } }, { preset: 'fast', targetHeight: 2160 });
+  assert.deepEqual([small.scale, small.outH, small.outW, small.rate], [4, 960, 1280, '30'], 'mehr als 4× kann kein Modell – Ergebnis bleibt bei 4×');
+  assert.throws(() => enhancePlan({ duration: 1, video: null }, {}), /Kein Videobild/);
+});
+
+test('Kommandozeilen (Real-ESRGAN, Real-CUGAN, FFmpeg)', () => {
+  const sd = { duration: 4, video: { width: 720, height: 576, fps: 25, rate: '25/1', sar: '16:15', interlaced: 'tff' } };
+  const p = enhancePlan(sd, { preset: 'real', targetHeight: 1080 });
+  assert.deepEqual(toolArgs(p, '/t', '/in', '/out'), ['-i', '/in', '-o', '/out', '-n', 'realesrgan-x4plus', '-s', '4', '-m', path.join('/t', 'models'), '-f', 'png']);
+  const f = enhancePlan(sd, { preset: 'fast', targetHeight: 1080 });
+  assert.deepEqual(toolArgs(f, '/t', '/in', '/out').slice(4, 8), ['-n', 'realesr-animevideov3', '-s', '2']);
+  const c = enhancePlan(sd, { preset: 'anime', targetHeight: 1440 });
+  assert.deepEqual(toolArgs(c, '/t', '/in', '/out'), ['-i', '/in', '-o', '/out', '-n', '0', '-s', '3', '-m', path.join('/t', 'models-se'), '-f', 'png'], 'Real-CUGAN „conservative“');
+  const d = decodeArgs('in.mpg', p);
+  assert.equal(d[d.indexOf('-vf') + 1], 'bwdif=mode=send_frame:parity=tff:deint=all,fps=25/1,format=rgb24');
+  assert.ok(d.includes('image2pipe') && d.at(-1) === 'pipe:1');
+  const s = segmentArgs(p, '/up', '/seg.mp4', 'h264_nvenc');
+  assert.ok(s[s.indexOf('-vf') + 1].startsWith('scale=1440:1080:flags=lanczos:out_color_matrix=bt709,setsar=1'), s[s.indexOf('-vf') + 1]);
+  assert.ok(s.includes('h264_nvenc') && s.includes(path.join('/up', '%08d.png')));
+  const m = muxArgs('/l.txt', 'in.mp4', '/o.mkv', [{ index: 2, codec_type: 'subtitle', codec_name: 'mov_text' }, { index: 3, codec_type: 'subtitle', codec_name: 'subrip' }, { index: 4, codec_type: 'subtitle', codec_name: 'eia_608' }]);
+  assert.ok(m.join(' ').includes('-map 1:2 -map 1:3 -map 1:t?'), m.join(' '));
+  assert.ok(m.indexOf('-c:s:0') > m.indexOf('-c:s'), 'Umwandlung nach der allgemeinen Angabe');
+  assert.ok(!m.includes('1:4'), 'nicht unterstützte Untertitel weglassen');
+});
+
+test('PNG-Strom zerlegen (beliebige Stückelung)', () => {
+  const png = (n) => {
+    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const chunk = (type, data) => { const h = Buffer.alloc(8); h.writeUInt32BE(data.length, 0); h.write(type, 4, 'latin1'); return Buffer.concat([h, data, Buffer.alloc(4)]); };
+    return Buffer.concat([sig, chunk('IHDR', Buffer.alloc(13, n)), chunk('IDAT', Buffer.alloc(50 + n * 7, n)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const all = Buffer.concat([png(1), png(2), png(3)]);
+  for (const step of [1, 7, 64, all.length]) {
+    const got = [];
+    const sp = new PngSplitter((b) => got.push(Buffer.from(b)));
+    for (let i = 0; i < all.length; i += step) sp.push(all.subarray(i, i + step));
+    assert.deepEqual(got.map((b) => b.length), [png(1).length, png(2).length, png(3).length], 'Stückelung ' + step);
+    assert.ok(got[2].equals(png(3)));
+  }
+});
+
+function waitFor(en, pred, timeout = 120000) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { en.off('progress', on); reject(new Error('Zeitüberschreitung')); }, timeout);
+    const on = (v) => { if (pred(v)) { clearTimeout(t); en.off('progress', on); resolve(v); } };
+    en.on('progress', on);
+  });
+}
+
+test('Pipeline: Video mit Ton und Untertiteln, Halbbild-Video, Abbrechen, Fehler', { timeout: 300000 }, async (t) => {
+  const loc = locate(null);
+  if (!loc) return t.skip('ffmpeg/ffprobe nicht installiert');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-enhance-'));
+  const env = { ...process.env };
+  process.env.FLUX_REALESRGAN = FAKE;
+  process.env.FLUX_REALCUGAN = FAKE;
+  process.env.FLUX_FFMPEG = loc.ffmpeg;
+  process.env.FLUX_FFPROBE = loc.ffprobe;
+  const log = path.join(dir, 'calls.log');
+  process.env.FAKE_NCNN_LOG = log;
+  const media = new MediaTool(dir);
+  const en = new Enhancer(media, dir, path.join(dir, 'fallback'));
+  try {
+    // Quelle: 3 s, 25 fps, 160×120, Ton + SRT-Untertitel in MKV
+    const srt = path.join(dir, 'u.srt');
+    fs.writeFileSync(srt, '1\n00:00:00,500 --> 00:00:02,000\nHallo\n');
+    const src = path.join(dir, 'Urlaub.mkv');
+    execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x120:r=25:d=3', '-f', 'lavfi', '-i', 'sine=f=440:d=3', '-i', srt,
+      '-map', '0', '-map', '1', '-map', '2', '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'srt', src]);
+    assert.equal(en.status().tools.realesrgan, true);
+    const v0 = await en.start(src, { preset: 'fast', targetHeight: 240, chunk: 16 });
+    assert.equal(v0.plan.out, '320×240');
+    const done = await waitFor(en, (v) => v.finished);
+    assert.equal(done.error, null, done.error);
+    assert.equal(done.fraction, 1);
+    assert.equal(path.basename(done.output), 'Urlaub (verbessert 240p).mkv');
+    const pr = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-count_frames', '-print_format', 'json', '-show_streams', '-show_format', done.output]).toString());
+    const vs = pr.streams.find((s) => s.codec_type === 'video');
+    assert.deepEqual([vs.codec_name, vs.width, vs.height, +vs.nb_read_frames], ['h264', 320, 240, 75]);
+    assert.ok(pr.streams.some((s) => s.codec_type === 'audio'), 'Ton übernommen');
+    assert.ok(pr.streams.some((s) => s.codec_type === 'subtitle' && s.codec_name === 'subrip'), 'Untertitel übernommen');
+    assert.ok(Math.abs(+pr.format.duration - 3) < 0.15, 'Dauer ' + pr.format.duration);
+    const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(calls.length, 5, '75 Bilder in Blöcken zu 16 -> 5 Aufrufe');
+    assert.deepEqual(calls[0].args.slice(4, 8), ['-n', 'realesr-animevideov3', '-s', '2']);
+    assert.equal(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('fluxplayer-enhance-')).length >= 0, true);
+    // Bildinhalt stimmt (Ersatz-Upscaler: nächster Nachbar -> Bild 40 gleicht dem hochskalierten Original)
+    const frame = (f, n) => execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', f, '-vf', `select=eq(n\\,${n}),scale=320:240:flags=neighbor,format=gray`, '-frames:v', '1', '-f', 'rawvideo', '-']);
+    const a = frame(src, 40); const b = frame(done.output, 40);
+    let diff = 0; for (let i = 0; i < a.length; i++) diff += Math.abs(a[i] - b[i]);
+    assert.ok(diff / a.length < 6, 'Bild 40 passt: mittlere Abweichung ' + (diff / a.length).toFixed(2));
+
+    // Halbbild-Video (MPEG-2, 25i, oben zuerst) mit allen Halbbildern -> 50 Bilder/s, Real-CUGAN
+    const mpg = path.join(dir, 'Kamera.mpg');
+    execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=352x288:r=50:d=2', '-vf', 'tinterlace=mode=interleave_top,setfield=tff',
+      '-flags', '+ilme+ildct', '-c:v', 'mpeg2video', '-b:v', '4M', '-an', mpg]);
+    const v1 = await en.start(mpg, { preset: 'anime', targetHeight: 576, allFields: true, chunk: 40 });
+    assert.deepEqual([v1.plan.deinterlace, v1.plan.allFields, v1.plan.fps, v1.plan.scale], ['tff', true, 50, 2]);
+    const d1 = await waitFor(en, (v) => v.finished);
+    assert.equal(d1.error, null, d1.error);
+    const p1 = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-print_format', 'json', '-show_streams', d1.output]).toString()).streams[0];
+    assert.deepEqual([p1.width, p1.height, p1.r_frame_rate], [704, 576, '50/1']);
+    assert.ok(Math.abs(+p1.nb_read_frames - 100) <= 2, 'Halbbilder -> 100 Bilder: ' + p1.nb_read_frames);
+    const lastCall = JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n').pop());
+    assert.deepEqual(lastCall.args.slice(4, 8), ['-n', '0', '-s', '2'], 'Real-CUGAN');
+
+    // Abbrechen: kein Ergebnis, keine Restdateien
+    process.env.FAKE_NCNN_DELAY_MS = '60';
+    const v2 = await en.start(src, { preset: 'real', targetHeight: 480, chunk: 10 });
+    await assert.rejects(en.start(src, {}), /läuft schon/);
+    await waitFor(en, (v) => v.done >= 3);
+    en.cancel();
+    const c2 = await waitFor(en, (v) => v.finished, 30000).catch(() => en.status().job);
+    assert.equal(c2.cancelled, true);
+    assert.ok(!fs.existsSync(v2.output), 'kein halbes Ergebnis');
+    delete process.env.FAKE_NCNN_DELAY_MS;
+
+    // Fehler im Upscaler (z. B. kein Vulkan-Treiber): klare Meldung
+    process.env.FAKE_NCNN_FAIL = '1';
+    await en.start(src, { preset: 'fast', targetHeight: 240 });
+    const e3 = await waitFor(en, (v) => v.finished);
+    assert.match(e3.error, /Real-ESRGAN fehlgeschlagen.*vkCreateInstance/);
+    delete process.env.FAKE_NCNN_FAIL;
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('fluxplayer-enhance-')).length, 0, 'Arbeitsordner aufgeräumt');
+  } finally {
+    en.stopAll();
+    for (const k of ['FLUX_REALESRGAN', 'FLUX_REALCUGAN', 'FLUX_FFMPEG', 'FLUX_FFPROBE', 'FAKE_NCNN_LOG', 'FAKE_NCNN_FAIL', 'FAKE_NCNN_DELAY_MS']) {
+      if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

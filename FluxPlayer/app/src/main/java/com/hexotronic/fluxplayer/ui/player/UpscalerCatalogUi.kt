@@ -104,7 +104,7 @@ fun ColumnScope.UpscalerCatalogContent(
     Text(
         "GitHub-Links (auch …/blob/…), Gists, GitLab, Codeberg und direkte Datei-Links. Tipp: Im Browser auf einen " +
             "Shader-Link lange drücken → „Teilen“ → FluxPlayer. Unterstützt: mpv-Shader für MAIN/LUMA; Compute-Shader " +
-            "(z. B. CuNNy, ArtCNN) laufen hier nicht.",
+            "(z. B. CuNNy, neue ArtCNN-Versionen) laufen hier nicht – ArtCNN gibt es oben im Katalog als passende Version.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

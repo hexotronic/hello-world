@@ -142,6 +142,31 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
     assert.ok(up.floatTargets);
     assert.match(up.ai, /320×180 → 1280×720/);
     assert.ok(!/KI nicht verfügbar|KI-Fehler/.test(up.ai), up.ai);
+
+    // 2b) PC-Automatik über KI VL hinaus: geladenes schweres Netz (hier Anime4K S als Platzhalter) wird genommen,
+    //     wenn das Budget reicht; ein defektes Netz fällt auf KI VL zurück
+    const plus = await page.evaluate(() => {
+      const canvas = document.getElementById('c'); canvas.width = 320; canvas.height = 180;
+      const src = document.createElement('canvas'); src.width = 160; src.height = 90;
+      const ctx = src.getContext('2d'); ctx.fillStyle = '#9fd3f0'; ctx.fillRect(0, 0, 160, 90); ctx.fillStyle = '#123'; ctx.fillRect(40, 20, 50, 40);
+      const run = (models) => {
+        const r = new FluxRenderer(canvas, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: () => {} });
+        r.mode = 'OFF'; r.upscalerAuto = true; r.upscaler = 'EDGE'; r.contentType = 'anime';
+        r.animePlus = models;
+        r.upscaleBudgetMs = () => 1e6; // starke Grafikkarte
+        r.setVideoSize(160, 90);
+        for (let k = 0; k < 24; k++) { r.ingest(src, k / 30); r.render(k / 30 + 0.05, false, 1); }
+        return { chosen: r.autoChosen, info: r.upscaleInfo, ladder: r.animeLadder(), stats: r.stats.upscaler };
+      };
+      const text = FLUX_UPSCALERS['upscalers/Anime4K_Upscale_CNN_x2_S.glsl'] || Object.values(FLUX_UPSCALERS)[0];
+      return { ok: run([{ id: 'test-plus', name: 'Testnetz Plus', text }]), broken: run([{ id: 'kaputt', name: 'Kaputt', text: '//!HOOK MAIN\nkein shader' }]) };
+    });
+    console.log('PC-Automatik', plus);
+    assert.equal(plus.ok.chosen, 'EXT:test-plus', 'schweres Netz gewählt');
+    assert.match(plus.ok.info, /Testnetz Plus/);
+    assert.deepEqual(plus.ok.ladder, ['EDGE', 'AI_S', 'AI_M', 'AI_VL', 'EXT:test-plus']);
+    assert.equal(plus.broken.chosen, 'AI_VL', 'defektes Netz -> KI VL');
+    assert.deepEqual(plus.broken.ladder, ['EDGE', 'AI_S', 'AI_M', 'AI_VL']);
     assert.match(up.zoom, /Zoom-Ausschnitt/);
     assert.ok(up.snap && up.snap[0] > 0 && Math.abs(up.snap[2] - 16 / 9) < 0.05, 'Schnappschuss im Zoom: sichtbarer Bereich in 16:9');
     assert.deepEqual(up.down, [164, 92], 'Auf Anzeigegröße verkleinert (320×180 → drei 1,25er-Stufen, nicht kleiner als 160×90)');

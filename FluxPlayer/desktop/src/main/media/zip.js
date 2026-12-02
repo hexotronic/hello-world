@@ -41,11 +41,19 @@ function entryData(buf, e) {
   throw new Error('ZIP-Methode ' + e.method + ' wird nicht unterstützt');
 }
 
+/** Relativer Zielpfad ohne „..“, Laufwerk oder führenden Schrägstrich – sonst null. */
+function safeRelative(name) {
+  const parts = String(name).split(/[\\/]+/).filter((x) => x && x !== '.');
+  if (!parts.length || parts.some((x) => x === '..' || /^[a-z]:$/i.test(x) || x.includes(':'))) return null;
+  return parts.join(path.sep);
+}
+
 /**
  * Entpackt alle Einträge, für die pick(name) einen Zielnamen liefert (null = überspringen), nach dir.
- * Liefert die Liste der geschriebenen Dateien.
+ * Ohne opts.keepDirs landet alles flach in dir (nur der Dateiname zählt), mit keepDirs bleiben Unterordner
+ * erhalten (z. B. models/). Nie aus dem Zielordner heraus. Liefert die Liste der geschriebenen Dateien.
  */
-function extract(zipFile, dir, pick) {
+function extract(zipFile, dir, pick, opts = {}) {
   const buf = fs.readFileSync(zipFile);
   const out = [];
   fs.mkdirSync(dir, { recursive: true });
@@ -53,14 +61,17 @@ function extract(zipFile, dir, pick) {
     if (e.name.endsWith('/')) continue;
     const target = pick(e.name);
     if (!target) continue;
-    const safe = path.basename(target); // nie aus dem Zielordner heraus
+    const rel = opts.keepDirs ? safeRelative(target) : path.basename(String(target).replace(/\\/g, '/'));
+    if (!rel) continue;
     const data = entryData(buf, e);
     if (data.length !== e.size) throw new Error('ZIP-Eintrag unvollständig: ' + e.name);
-    const p = path.join(dir, safe);
+    const p = path.join(dir, rel);
+    if (!path.resolve(p).startsWith(path.resolve(dir) + path.sep)) continue;
+    fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, data);
     out.push(p);
   }
   return out;
 }
 
-module.exports = { readEntries, extract };
+module.exports = { readEntries, extract, safeRelative };

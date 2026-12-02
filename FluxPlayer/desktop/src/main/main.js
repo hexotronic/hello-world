@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { Settings } = require('./settings');
 const { MediaTool } = require('./media/ffmpeg');
+const { Enhancer, enhancePlan } = require('./media/enhance');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
@@ -338,7 +339,8 @@ function createWindow() {
 }
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport');
+// NvidiaVpSuperResolution: RTX Video Super Resolution des NVIDIA-Treibers für direkt angezeigte Videos (Modus „RTX Video“)
+app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport,NvidiaVpSuperResolution');
 
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
@@ -362,9 +364,16 @@ app.whenReady().then(async () => {
   createWindow();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (enhancer) enhancer.stopAll(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
 
 // ------------------------------------------------------------------ IPC
+/** NVIDIA-Karte vorhanden? RTX (Tensor-Kerne, ab 20er-Serie) laut Name; ohne Namen unbekannt (null). */
+function gpuSummary(devices) {
+  const nv = devices.find((d) => d.vendorId === 0x10de);
+  const name = nv ? String(nv.deviceString || '') : '';
+  return { nvidia: !!nv, rtx: nv ? (name ? /\bRTX\b/i.test(name) : null) : false, name, nvidiaActive: !!(nv && nv.active) };
+}
+
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args));
 
 // Kompatibilitätsmodus (AVI, WMV, FLV, TS, MPEG, AC3/DTS …) über FFmpeg
@@ -375,6 +384,31 @@ handle('media:probe', (file, opts) => (media().available ? media().probe(file, o
 handle('media:open', (file, plan) => media().open(file, plan));
 handle('media:close', (url) => media().close(url));
 handle('media:download', () => media().download((p) => { if (win) win.webContents.send('media:download-progress', p); }));
+
+// „Video verbessern“: KI-Hochrechnung vorab (Real-ESRGAN / Real-CUGAN über Vulkan)
+let enhancer = null;
+const enh = () => {
+  if (!enhancer) {
+    enhancer = new Enhancer(media(), app.getPath('userData'), path.join(app.getPath('videos'), 'FluxPlayer'));
+    enhancer.on('progress', (v) => { if (win) win.webContents.send('enhance:progress', v); });
+  }
+  return enhancer;
+};
+// Grafikkarte (für den Modus „NVIDIA RTX Video“). FLUX_FAKE_GPU simuliert eine Karte in Tests.
+handle('gpu:info', async () => {
+  if (process.env.FLUX_FAKE_GPU) return gpuSummary([{ vendorId: 0x10de, active: true, deviceString: process.env.FLUX_FAKE_GPU }]);
+  try { const i = await app.getGPUInfo('basic'); return gpuSummary(i.gpuDevice || []); } catch (_) { return gpuSummary([]); }
+});
+handle('enhance:status', () => { media().refresh(); return enh().status(); });
+handle('enhance:plan', async (file, opts) => {
+  if (!media().available) return null;
+  const info = await media().probe(file);
+  return { info, plan: enhancePlan(info, opts || {}) };
+});
+handle('enhance:download', (tool) => enh().download(tool, (p) => { if (win) win.webContents.send('enhance:download-progress', { tool, p }); }));
+handle('enhance:start', (file, opts) => enh().start(file, opts || {}));
+handle('enhance:cancel', () => enh().cancel());
+handle('enhance:reveal', (file) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); });
 
 handle('app:info', () => ({ version: VERSION, platform: process.platform, pending: pendingOpen.splice(0) }));
 handle('settings:get', () => settings.get());

@@ -107,9 +107,16 @@ async function main() {
     'Tasten: Leertaste Pause · ←/→ springen · ↑/↓ Lautstärke · +/− Geschwindigkeit · F Vollbild ·',
     '        Mausrad Zoom · Z Zoom zurück · G Frame-Gen-Modus · U Upscaler · I Statistik · S Schnappschuss',
     '',
-    'Einstellungen und Upscaler liegen in %APPDATA%\\FluxPlayer.',
+    'Beste Bildqualität am PC:',
+    '  - NVIDIA RTX Video (RTX 20er-Serie und neuer): Menü → Upscaler → „RTX Video Super Resolution“, dazu im Treiber',
+    '    NVIDIA App → System → Video → RTX Video Enhancement → Super Resolution einschalten.',
+    '  - Video verbessern: Menü → „Video verbessern (KI, vorberechnet)“ – lädt beim ersten Mal Real-ESRGAN bzw.',
+    '    Real-CUGAN (je ≈ 45 MB, ncnn/Vulkan) und speichert „Name (verbessert 1440p).mkv“ neben dem Original.',
+    '',
+    'Einstellungen, Upscaler und geladene Programme (FFmpeg, Real-ESRGAN, Real-CUGAN) liegen in %APPDATA%\\FluxPlayer.',
     'Lizenzen: Electron/Chromium (LICENSE, LICENSES.chromium.html), Anime4K (MIT, resources\\app\\src\\generated),',
-    'hls.js (Apache-2.0, resources\\app\\src\\renderer\\vendor).'
+    'hls.js (Apache-2.0, resources\\app\\src\\renderer\\vendor). Bei Bedarf geladen: FFmpeg (GPL), Real-ESRGAN (BSD-3),',
+    'Real-CUGAN ncnn (MIT), Upscaler aus dem Katalog (Lizenz jeweils im Katalog angegeben).'
   ].join('\r\n'));
 
   // 6) ZIP

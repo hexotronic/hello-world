@@ -38,10 +38,16 @@ button, input, select { font: inherit; color: inherit; }
 #stage.hide-cursor { cursor: none; }
 #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #000; }
+/* RTX Video: Video direkt (Hardware-Overlay, dort rechnet der NVIDIA-Treiber hoch), Canvas unsichtbar */
+#stage.rtx { background: #000; overflow: hidden; }
+#stage.rtx #canvas { visibility: hidden; }
+#stage.rtx #video { inset: auto; object-fit: fill; }
 #subs { position: absolute; left: 6%; right: 6%; bottom: var(--sub-bottom); text-align: center; pointer-events: none; font-size: calc(clamp(16px, 3.2vh, 40px) * var(--sub-scale)); font-weight: var(--sub-weight); color: var(--sub-color); text-shadow: var(--sub-shadow); white-space: pre-line; transition: bottom .2s; }
 #stage.controls-on #subs { bottom: max(var(--sub-bottom), calc(130px * var(--ui-scale))); }
 #subs span { background: var(--sub-bg); padding: 2px 8px; border-radius: 6px; }
 #feedback { z-index: 6; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); background: rgba(20, 20, 24, .85); color: var(--bar-text); padding: 12px 20px; border-radius: calc(var(--radius) + 2px); font-size: 18px; pointer-events: none; zoom: var(--ui-scale); }
+#enhance-chip { position: absolute; right: 12px; top: 60px; z-index: 6; background: rgba(20, 20, 24, .85); color: var(--bar-text); border: 1px solid rgba(255, 255, 255, .15); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; zoom: var(--ui-scale); }
+#enhance-chip.err { border-color: #c55; }
 #stats { position: absolute; left: 12px; top: 60px; margin: 0; background: rgba(0, 0, 0, .65); padding: 8px 10px; border-radius: 8px; font: 12px/1.45 Consolas, monospace; color: #dfe; pointer-events: none; }
 #loading { z-index: 6; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 12px; align-items: center; background: rgba(20, 20, 24, .8); color: var(--bar-text); padding: 12px 18px; border-radius: var(--radius); }
 .spinner { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }

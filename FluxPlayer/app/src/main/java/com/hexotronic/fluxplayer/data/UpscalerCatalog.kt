@@ -43,6 +43,8 @@ object UpscalerCatalog {
     private const val A4K = "https://raw.githubusercontent.com/bloc97/Anime4K/master/glsl/"
     private const val PRE = "https://raw.githubusercontent.com/bjin/mpv-prescalers/master/"
     private const val FSRCNNX = "https://github.com/igv/FSRCNN-TensorFlow/releases/download/1.1/"
+    /** Letzter Stand mit normalen Fragment-Shadern (neuere ArtCNN-Versionen sind Compute-Shader). */
+    private const val ARTCNN = "https://raw.githubusercontent.com/Artoriuz/ArtCNN/6304600fc27f388c1147740dda8704c85db9ca89/GLSL/"
 
     val ENTRIES: List<CatalogEntry> = listOf(
         CatalogEntry(
@@ -79,6 +81,27 @@ object UpscalerCatalog {
             "fsrcnnx-16", "FSRCNNX 16", CatalogGroup.REAL,
             "Größere FSRCNNX-Variante. Getestet: Kanten 35,5 dB, feine Texturen wie bikubisch.",
             10f, 241, "FSRCNN-TensorFlow (igv)", "GPL-3.0", FSRCNNX + "FSRCNNX_x2_16-0-4-1.glsl", "FSRCNNX_x2_16-0-4-1.glsl"
+        ),
+        CatalogEntry(
+            "artcnn-c4f8", "ArtCNN C4F8", CatalogGroup.ANIME,
+            "Kleines ArtCNN-Netz: saubere Linien, kaum Artefakte. Getestet: Anime-Kanten 40,3 dB.",
+            3.9f, 58, "ArtCNN (Artoriuz)", "MIT", ARTCNN + "ArtCNN_C4F8.glsl", "ArtCNN_C4F8.glsl"
+        ),
+        CatalogEntry(
+            "artcnn-c4f16", "ArtCNN C4F16", CatalogGroup.ANIME,
+            "Sehr originalgetreu, auch bei Fotos natürlich. Getestet: Anime-Kanten 43,7 dB (KI VL 42,5, Anime4K UL 43,6). " +
+                "Am PC nimmt die Automatik es bei Anime, wenn die Grafikkarte es schafft.",
+            13f, 205, "ArtCNN (Artoriuz)", "MIT", ARTCNN + "ArtCNN_C4F16.glsl", "ArtCNN_C4F16.glsl"
+        ),
+        CatalogEntry(
+            "artcnn-c4f16-ds", "ArtCNN C4F16 Entrauschen+Schärfen", CatalogGroup.ANIME,
+            "Wie C4F16, entfernt zusätzlich Rauschen und Blockartefakte und schärft deutlich – für Streams und alte Aufnahmen.",
+            13f, 205, "ArtCNN (Artoriuz)", "MIT", ARTCNN + "ArtCNN_C4F16_DS.glsl", "ArtCNN_C4F16_DS.glsl"
+        ),
+        CatalogEntry(
+            "artcnn-c4f32", "ArtCNN C4F32", CatalogGroup.ANIME,
+            "Bestes Netz im Katalog. Getestet: Anime-Kanten 45,1 dB. Für starke PCs (z. B. RTX 2070 Super bei 720p-Quellen in Echtzeit).",
+            46f, 778, "ArtCNN (Artoriuz)", "MIT", ARTCNN + "ArtCNN_C4F32.glsl", "ArtCNN_C4F32.glsl"
         ),
         CatalogEntry(
             "a4k-den-s", "Anime4K Entrauschen S", CatalogGroup.ANIME,
@@ -142,6 +165,7 @@ object UpscalerCatalog {
         CatalogSite("Anime4K", "https://github.com/bloc97/Anime4K/tree/master/glsl", "Anime-Upscaler (MIT)"),
         CatalogSite("mpv-prescalers", "https://github.com/bjin/mpv-prescalers", "RAVU und NNEDI3"),
         CatalogSite("FSRCNNX", "https://github.com/igv/FSRCNN-TensorFlow/releases", "Realfilm-Netze"),
+        CatalogSite("ArtCNN", "https://github.com/Artoriuz/ArtCNN", "Anime-Netze (MIT; im Katalog die Fragment-Versionen)"),
         CatalogSite("mpv User-Shader-Liste", "https://github.com/mpv-player/mpv/wiki/User-Scripts#user-shaders", "Weitere Shader (nicht alle laufen auf Android)")
     )
 
@@ -150,6 +174,12 @@ object UpscalerCatalog {
      * (Reihenfolge = Vorrang; RAVU-Lite AR wirkt auf echten Bildern am natürlichsten).
      */
     val AUTO_REAL: List<String> = listOf("ravu-lite-ar-r4", "ravu-lite-r3", "fsrcnnx-8")
+
+    /**
+     * Am PC: schwere Anime-Netze über KI VL hinaus, die die Automatik nimmt, wenn sie geladen sind und die Grafikkarte
+     * sie im Zeitbudget schafft (aufsteigend nach Aufwand).
+     */
+    val AUTO_ANIME_PLUS: List<String> = listOf("artcnn-c4f16", "artcnn-c4f32")
 
     /** Erstes geladenes Realfilm-Modell für die Automatik (Dateiname) oder null. */
     fun autoRealFile(installed: Collection<String>): String? =

@@ -62,7 +62,8 @@ function parseProbe(json) {
     duration: num(j.format && j.format.duration) || num(vs && vs.duration) || num(as && as.duration) || 0,
     format: j.format ? j.format.format_name : '',
     video: vs ? { codec: vs.codec_name, profile: vs.profile || '', level: num(vs.level), pixFmt: vs.pix_fmt || '', width: vs.width, height: vs.height,
-      fps: fps(vs.avg_frame_rate) || fps(vs.r_frame_rate), fieldOrder: vs.field_order || '' } : null,
+      fps: fps(vs.avg_frame_rate) || fps(vs.r_frame_rate), fieldOrder: vs.field_order || '',
+      rate: fps(vs.avg_frame_rate) ? vs.avg_frame_rate : fps(vs.r_frame_rate) ? vs.r_frame_rate : '', sar: vs.sample_aspect_ratio || '' } : null,
     audio: as ? { codec: as.codec_name, channels: as.channels || 2 } : null
   };
 }
@@ -332,4 +333,4 @@ function fetchFile(url, dest, progress, depth = 0) {
   });
 }
 
-module.exports = { MediaTool, locate, parseProbe, streamArgs, fieldParity, parseIdet, interlaceVerdict, mayBeInterlaced, ENCODERS, DOWNLOAD_URL };
+module.exports = { MediaTool, locate, parseProbe, streamArgs, fetchFile, run, fieldParity, parseIdet, interlaceVerdict, mayBeInterlaced, ENCODERS, DOWNLOAD_URL };

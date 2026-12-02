@@ -1,0 +1,510 @@
+'use strict';
+// „Video verbessern“: KI-Hochrechnung vorab statt in Echtzeit – mit Real-ESRGAN bzw. Real-CUGAN (ncnn + Vulkan,
+// läuft auf jeder Vulkan-Grafikkarte, z. B. RTX 2070 Super). Ablauf:
+//   FFmpeg dekodiert (ggf. mit Deinterlacing) und liefert PNG-Bilder über eine Pipe -> Blöcke zu je N Bildern
+//   -> der Upscaler rechnet einen Block hoch, während FFmpeg den vorigen Block zu einem Segment kodiert
+//   -> am Ende werden die Segmente mit Originalton, Untertiteln und Kapiteln zu einer MKV-Datei zusammengefügt.
+// Nur wenige Blöcke liegen gleichzeitig auf der Platte; die Pipe bremst FFmpeg, wenn der Upscaler nicht nachkommt.
+const { spawn, execFile } = require('child_process');
+const crypto = require('crypto');
+const EventEmitter = require('events');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zip = require('./zip');
+const { fetchFile } = require('./ffmpeg');
+
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+/** Upscaler-Programme (portable Windows-Builds mit Modellen, ≈ 45 MB je Paket). */
+const TOOLS = {
+  realesrgan: {
+    name: 'Real-ESRGAN',
+    exe: 'realesrgan-ncnn-vulkan',
+    url: 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip',
+    env: 'FLUX_REALESRGAN',
+    license: 'BSD-3-Clause (Real-ESRGAN, Tencent ncnn)'
+  },
+  realcugan: {
+    name: 'Real-CUGAN',
+    exe: 'realcugan-ncnn-vulkan',
+    url: 'https://github.com/nihui/realcugan-ncnn-vulkan/releases/download/20220728/realcugan-ncnn-vulkan-20220728-windows.zip',
+    env: 'FLUX_REALCUGAN',
+    license: 'MIT (realcugan-ncnn-vulkan, Real-CUGAN von bilibili)'
+  }
+};
+
+/**
+ * Voreinstellungen. scales = Faktoren, die das Modell kann; speed = grobe Bilder/s auf einer RTX 2070 Super bei
+ * 720×576 (nur für die erste Schätzung vor dem Start – danach zählt die gemessene Geschwindigkeit).
+ */
+const PRESETS = {
+  real: {
+    label: 'Realfilm & Spiele (Real-ESRGAN x4plus)',
+    description: 'Stärkstes Modell für echte Aufnahmen: entrauscht, entfernt Kompressionsblöcke, schärft deutlich. Langsam.',
+    tool: 'realesrgan', scales: [4], speed: 2.5
+  },
+  fast: {
+    label: 'Schnell (Real-ESRGAN AnimeVideo v3)',
+    description: 'Kleines, schnelles Netz – für Anime gebaut, bei Realfilm glatter und etwas „gemalt“.',
+    tool: 'realesrgan', scales: [2, 3, 4], speed: 20
+  },
+  anime: {
+    label: 'Anime & Zeichentrick (Real-CUGAN)',
+    description: 'Sehr saubere Linien und Flächen, zurückhaltendes Entrauschen.',
+    tool: 'realcugan', scales: [2, 3, 4], speed: 6
+  }
+};
+
+const even = (x) => Math.max(2, Math.round(x / 2) * 2);
+const ratio = (s) => { const m = /^(\d+)[:/](\d+)$/.exec(String(s || '')); return m && +m[1] > 0 && +m[2] > 0 ? +m[1] / +m[2] : 1; };
+
+/**
+ * Was genau gerechnet wird (rein rechnerisch, testbar).
+ * info: ffprobe-Ergebnis (parseProbe), opts: {preset, targetHeight, allFields, chunk}
+ */
+function enhancePlan(info, opts = {}) {
+  const v = info && info.video;
+  if (!v || !v.width || !v.height) throw new Error('Kein Videobild in der Datei');
+  const preset = PRESETS[opts.preset] ? opts.preset : 'fast';
+  const p = PRESETS[preset];
+  const target = Math.max(240, Math.min(4320, Math.round(opts.targetHeight || 1440)));
+  const need = target / v.height;
+  const scale = p.scales.find((s) => s >= need - 0.02) || p.scales[p.scales.length - 1];
+  const upW = v.width * scale;
+  const upH = v.height * scale;
+  const dar = (v.width * ratio(v.sar)) / v.height;
+  const outH = even(Math.min(target, upH));
+  const outW = even(outH * dar);
+  const deinterlace = v.interlaced === 'tff' || v.interlaced === 'bff' ? v.interlaced : null;
+  const allFields = !!(deinterlace && opts.allFields);
+  const baseFps = v.fps > 0 && v.fps < 400 ? v.fps : 25;
+  const fps = allFields ? baseFps * 2 : baseFps;
+  const m = /^(\d+)\/(\d+)$/.exec(v.rate || '');
+  const rate = m ? (allFields ? `${+m[1] * 2}/${m[2]}` : `${m[1]}/${m[2]}`) : String(+fps.toFixed(6));
+  const frames = Math.max(1, Math.round((info.duration || 0) * fps));
+  // so viele Bilder je Block, dass hochgerechnete PNGs grob 1 GB belegen (mindestens 6, höchstens 240)
+  const chunk = opts.chunk > 0 ? Math.round(opts.chunk) : Math.max(6, Math.min(240, Math.floor(1e9 / (upW * upH * 3 * 0.7))));
+  const model = p.tool === 'realcugan' ? `models-se/up${scale}x-conservative` : preset === 'real' ? 'realesrgan-x4plus' : `realesr-animevideov3-x${scale}`;
+  const estimate = frames / (p.speed * (720 * 576) / Math.max(1, v.width * v.height));
+  return {
+    preset, tool: p.tool, model, scale, srcW: v.width, srcH: v.height, upW, upH, outW, outH,
+    deinterlace, allFields, fps, rate, frames, chunk, estimateSeconds: Math.round(estimate)
+  };
+}
+
+/** Argumente für den Upscaler (Ordner rein, Ordner raus, PNG). */
+function toolArgs(plan, toolDir, inDir, outDir) {
+  if (plan.tool === 'realcugan') {
+    return ['-i', inDir, '-o', outDir, '-n', '0', '-s', String(plan.scale), '-m', path.join(toolDir, 'models-se'), '-f', 'png'];
+  }
+  const name = plan.preset === 'real' ? 'realesrgan-x4plus' : 'realesr-animevideov3';
+  return ['-i', inDir, '-o', outDir, '-n', name, '-s', String(plan.scale), '-m', path.join(toolDir, 'models'), '-f', 'png'];
+}
+
+/** FFmpeg: dekodieren (Deinterlacing, feste Bildrate) und als PNG-Folge auf stdout. */
+function decodeArgs(file, plan) {
+  const vf = [];
+  if (plan.deinterlace) vf.push(`bwdif=mode=${plan.allFields ? 'send_field' : 'send_frame'}:parity=${plan.deinterlace}:deint=all`);
+  vf.push(`fps=${plan.rate}`, 'format=rgb24');
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
+    // passthrough: die Bildrate ist schon durch den fps-Filter fest – sonst füllt FFmpeg Zeitlücken mit Kopien
+    '-vf', vf.join(','), '-fps_mode', 'passthrough', '-c:v', 'png', '-compression_level', '1', '-f', 'image2pipe', 'pipe:1'];
+}
+
+/** Hohe Qualität für das Ergebnis (wird ja nur einmal gerechnet). */
+function encoderArgs(encoder) {
+  switch (encoder) {
+    case 'h264_nvenc': return ['-c:v', 'h264_nvenc', '-preset', 'p6', '-tune', 'hq', '-rc', 'vbr', '-cq', '18', '-b:v', '0', '-profile:v', 'high'];
+    case 'h264_qsv': return ['-c:v', 'h264_qsv', '-global_quality', '18', '-profile:v', 'high'];
+    case 'h264_amf': return ['-c:v', 'h264_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', '17', '-qp_p', '19', '-profile:v', 'high'];
+    case 'h264_mf': return ['-c:v', 'h264_mf', '-rate_control', 'quality', '-quality', '95'];
+    default: return ['-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-profile:v', 'high'];
+  }
+}
+
+/** FFmpeg: hochgerechneten Block auf Zielgröße (Lanczos, quadratische Pixel, BT.709) kodieren. */
+function segmentArgs(plan, upDir, out, encoder) {
+  const hd = plan.outH >= 720;
+  const scale = `scale=${plan.outW}:${plan.outH}:flags=lanczos` + (hd ? ':out_color_matrix=bt709' : '');
+  const color = hd ? ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'] : [];
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-framerate', plan.rate, '-start_number', '1', '-i', path.join(upDir, '%08d.png'),
+    '-vf', `${scale},setsar=1,format=yuv420p`, ...encoderArgs(encoder), '-g', String(Math.max(12, Math.round(plan.fps * 2))), ...color,
+    '-an', '-f', 'mp4', out];
+}
+
+/** Untertitel, die Matroska ohne Umwandlung aufnimmt. */
+const MKV_SUBS = ['subrip', 'ass', 'ssa', 'webvtt', 'hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'text'];
+
+/** FFmpeg: Segmente + Originalton/Untertitel/Kapitel -> MKV. */
+function muxArgs(listFile, file, out, streams, audioCopy = true) {
+  const a = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-i', file,
+    '-map', '0:v:0', '-map', '1:a?'];
+  const convert = [];
+  let si = 0;
+  for (const s of streams.filter((x) => x.codec_type === 'subtitle')) {
+    if (MKV_SUBS.includes(s.codec_name)) a.push('-map', `1:${s.index}`);
+    else if (s.codec_name === 'mov_text') { a.push('-map', `1:${s.index}`); convert.push(`-c:s:${si}`, 'srt'); } // MP4-Untertitel -> SRT
+    else continue;
+    si++;
+  }
+  // allgemeine Angaben zuerst, die genauere (einzelner Untertitel) danach – bei FFmpeg gewinnt die spätere
+  a.push('-map', '1:t?', '-map_metadata', '1', '-map_chapters', '1', '-c:v', 'copy', '-c:s', 'copy', ...convert, '-c:t', 'copy');
+  if (audioCopy) a.push('-c:a', 'copy'); else a.push('-c:a', 'aac', '-b:a', '256k');
+  a.push('-f', 'matroska', out);
+  return a;
+}
+
+/** PNG-Bilder aus einem Byte-Strom herauslösen (Signatur … IEND). */
+class PngSplitter {
+  constructor(onImage) { this.onImage = onImage; this.parts = []; this.len = 0; }
+  push(chunk) {
+    this.parts.push(chunk);
+    this.len += chunk.length;
+    for (;;) {
+      if (this.len < 8) return;
+      const buf = this.parts.length === 1 ? this.parts[0] : Buffer.concat(this.parts, this.len);
+      this.parts = [buf];
+      if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('PNG-Strom beschädigt');
+      let pos = 8;
+      let end = -1;
+      while (pos + 8 <= buf.length) {
+        const n = buf.readUInt32BE(pos);
+        const type = buf.toString('latin1', pos + 4, pos + 8);
+        const next = pos + 12 + n;
+        if (next > buf.length) break;
+        pos = next;
+        if (type === 'IEND') { end = pos; break; }
+      }
+      if (end < 0) return;
+      const img = buf.subarray(0, end);
+      const rest = buf.subarray(end);
+      this.parts = rest.length ? [rest] : [];
+      this.len = rest.length;
+      this.onImage(img);
+    }
+  }
+}
+
+/** Kleine Warteschlange für die Fließband-Stufen. */
+class Queue {
+  constructor() { this.items = []; this.waiters = []; this.closed = false; }
+  push(x) { const w = this.waiters.shift(); if (w) w(x); else this.items.push(x); }
+  close() { this.closed = true; for (const w of this.waiters.splice(0)) w(null); }
+  get size() { return this.items.length; }
+  next() { return this.items.length ? Promise.resolve(this.items.shift()) : this.closed ? Promise.resolve(null) : new Promise((r) => this.waiters.push(r)); }
+}
+
+function countPng(dir) {
+  try { return fs.readdirSync(dir).filter((f) => f.endsWith('.png')).length; } catch (_) { return 0; }
+}
+
+function lowPriority(proc) {
+  try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (_) { /* egal */ }
+}
+
+/** Zielname neben dem Original: „Name (verbessert 1440p).mkv“, bei Bedarf mit Nummer. */
+function outputPath(file, plan, fallbackDir) {
+  const base = path.basename(file).replace(/\.[^.]+$/, '');
+  const name = (n) => `${base} (verbessert ${plan.outH}p${n > 1 ? ' ' + n : ''}).mkv`;
+  let dir = path.dirname(file);
+  try { fs.accessSync(dir, fs.constants.W_OK); } catch (_) { dir = fallbackDir || os.tmpdir(); }
+  fs.mkdirSync(dir, { recursive: true });
+  let n = 1;
+  while (fs.existsSync(path.join(dir, name(n)))) n++;
+  return path.join(dir, name(n));
+}
+
+class Enhancer extends EventEmitter {
+  /** media: MediaTool (FFmpeg + Encoder-Wahl), dataDir: userData, outDir: Ausweichordner für Ergebnisse */
+  constructor(media, dataDir, outDir) {
+    super();
+    this.media = media;
+    this.dir = path.join(dataDir, 'enhance');
+    this.outDir = outDir;
+    this.job = null;
+    this.downloading = null;
+  }
+
+  locate(tool) {
+    const t = TOOLS[tool];
+    if (!t) return null;
+    if (process.env[t.env]) return fs.existsSync(process.env[t.env]) ? process.env[t.env] : null;
+    const p = path.join(this.dir, tool, t.exe + EXE);
+    return fs.existsSync(p) ? p : null;
+  }
+
+  status() {
+    const tools = {};
+    for (const k of Object.keys(TOOLS)) tools[k] = !!this.locate(k);
+    return {
+      tools, downloading: this.downloading ? this.downloading.tool : null, ffmpeg: !!(this.media && this.media.available),
+      canDownload: process.platform === 'win32' || !!process.env.FLUX_ENHANCE_URL, job: this.job ? this.job.view() : null,
+      presets: Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label, description: p.description, tool: p.tool, toolName: TOOLS[p.tool].name, license: TOOLS[p.tool].license }))
+    };
+  }
+
+  /** Upscaler-Paket laden und nach userData/enhance/<tool> entpacken (Unterordner wie models/ bleiben). */
+  async download(tool, progress = () => {}) {
+    const t = TOOLS[tool];
+    if (!t) throw new Error('Unbekanntes Werkzeug');
+    if (this.downloading) return this.downloading.promise;
+    const run = (async () => {
+      const dest = path.join(this.dir, tool);
+      const tmp = path.join(os.tmpdir(), `fluxplayer-${tool}-${process.pid}.zip`);
+      try {
+        await fetchFile(process.env.FLUX_ENHANCE_URL || t.url, tmp, progress);
+        const entries = zip.readEntries(fs.readFileSync(tmp)).map((e) => e.name);
+        const exe = entries.find((n) => new RegExp('(^|/)' + t.exe + '(\\.exe)?$', 'i').test(n));
+        if (!exe) throw new Error(t.exe + ' nicht im Archiv');
+        const prefix = exe.slice(0, exe.length - path.posix.basename(exe).length); // Ordner im Archiv
+        fs.rmSync(dest, { recursive: true, force: true });
+        zip.extract(tmp, dest, (n) => (n.startsWith(prefix) && !/\.(mp4|jpg)$/i.test(n) ? n.slice(prefix.length) : null), { keepDirs: true });
+        if (process.platform !== 'win32') { try { fs.chmodSync(path.join(dest, t.exe), 0o755); } catch (_) { /* egal */ } }
+        if (!this.locate(tool)) throw new Error(t.name + ' nach dem Entpacken nicht gefunden');
+        return this.status();
+      } finally {
+        try { fs.unlinkSync(tmp); } catch (_) { /* egal */ }
+        this.downloading = null;
+      }
+    })();
+    this.downloading = { tool, promise: run };
+    return run;
+  }
+
+  /** Auftrag starten (nur einer gleichzeitig). opts: {preset, targetHeight, allFields, chunk} */
+  async start(file, opts = {}) {
+    if (this.job && !this.job.finished) throw new Error('Es läuft schon eine Verbesserung');
+    if (!this.media || !this.media.available) throw new Error('FFmpeg fehlt');
+    const info = await this.media.probe(file);
+    const plan = enhancePlan(info, opts);
+    const exe = this.locate(plan.tool);
+    if (!exe) throw new Error(TOOLS[plan.tool].name + ' ist noch nicht geladen');
+    await this.media.pickEncoder();
+    const job = new Job(this, file, plan, exe, outputPath(file, plan, this.outDir));
+    this.job = job;
+    job.run().catch(() => {});
+    return job.view();
+  }
+
+  cancel() { if (this.job && !this.job.finished) this.job.cancel(); return this.status(); }
+  stopAll() { this.cancel(); }
+}
+
+class Job {
+  constructor(owner, file, plan, exe, output) {
+    this.owner = owner;
+    this.id = crypto.randomBytes(6).toString('hex');
+    this.file = file;
+    this.plan = plan;
+    this.exe = exe;
+    this.output = output;
+    this.stage = 'Vorbereitung';
+    this.done = 0;
+    this.decoded = 0;
+    this.procs = new Set();
+    this.cancelled = false;
+    this.finished = false;
+    this.error = null;
+    this.started = Date.now();
+    this.firstAt = 0;
+    this.firstDone = 0;
+    this.lastEmit = 0;
+  }
+
+  view() {
+    const p = this.plan;
+    const total = Math.max(p.frames, this.decoded, this.done);
+    const elapsed = (Date.now() - (this.firstAt || this.started)) / 1000;
+    const fps = this.firstAt && elapsed > 0.5 ? (this.done - this.firstDone) / elapsed : 0;
+    return {
+      id: this.id, file: this.file, output: this.output, stage: this.stage, done: this.done, total,
+      fraction: this.finished && !this.error && !this.cancelled ? 1 : Math.min(0.999, this.done / total),
+      fps: +fps.toFixed(2), eta: fps > 0 ? Math.round((total - this.done) / fps) : p.estimateSeconds,
+      finished: this.finished, error: this.error, cancelled: this.cancelled,
+      plan: { preset: p.preset, scale: p.scale, src: `${p.srcW}×${p.srcH}`, out: `${p.outW}×${p.outH}`, deinterlace: p.deinterlace, allFields: p.allFields, fps: +p.fps.toFixed(3), frames: p.frames }
+    };
+  }
+
+  emit(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastEmit < 400) return;
+    this.lastEmit = now;
+    this.owner.emit('progress', this.view());
+  }
+
+  spawn(file, args, opts = {}) {
+    if (this.cancelled) throw new Error('Abgebrochen');
+    const proc = spawn(file, args, { windowsHide: true, stdio: ['ignore', opts.stdout ? 'pipe' : 'ignore', 'pipe'], cwd: opts.cwd });
+    this.procs.add(proc);
+    lowPriority(proc);
+    let err = '';
+    proc.stderr.on('data', (d) => { err = (err + d).slice(-3000); });
+    proc.done = new Promise((resolve, reject) => {
+      proc.on('error', (e) => { this.procs.delete(proc); reject(e); });
+      proc.on('close', (code) => {
+        this.procs.delete(proc);
+        if (this.cancelled) reject(new Error('Abgebrochen'));
+        else if (code === 0) resolve();
+        else reject(new Error((opts.label || path.basename(file)) + ' fehlgeschlagen (' + code + '): ' + (err.trim().split('\n').slice(-3).join(' ') || 'keine Meldung')));
+      });
+    });
+    return proc;
+  }
+
+  async run() {
+    const p = this.plan;
+    const ff = this.owner.media.loc.ffmpeg;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fluxplayer-enhance-'));
+    this.tmp = tmp;
+    const toUpscale = new Queue();
+    const toEncode = new Queue();
+    const segments = [];
+    const toolDir = path.dirname(this.exe);
+    let paused = false;
+    let writing = 0;
+    let chunk = null;
+    let k = 0;
+    try {
+      this.stage = 'Hochrechnen';
+      // 1) Dekodieren -> Blöcke aus PNG-Dateien (gebremst, wenn schon zwei Blöcke warten)
+      const dec = this.spawn(ff, decodeArgs(this.file, p), { stdout: true, label: 'FFmpeg (Dekodieren)' });
+      const maybePause = () => {
+        const full = toUpscale.size >= 2 || writing > 8;
+        if (full && !paused) { paused = true; dec.stdout.pause(); } else if (!full && paused) { paused = false; dec.stdout.resume(); }
+      };
+      this.resume = maybePause;
+      const closeChunk = () => {
+        if (!chunk || !chunk.count) return;
+        const c = chunk;
+        chunk = null;
+        c.ready = new Promise((r) => { c.flush = r; });
+        const check = () => { if (c.pending === 0) c.flush(); };
+        c.check = check;
+        check();
+        toUpscale.push(c);
+      };
+      const splitter = new PngSplitter((img) => {
+        if (!chunk) {
+          k++;
+          chunk = { k, inDir: path.join(tmp, `in-${k}`), upDir: path.join(tmp, `up-${k}`), count: 0, pending: 0 };
+          fs.mkdirSync(chunk.inDir);
+        }
+        const c = chunk;
+        c.count++;
+        c.pending++;
+        writing++;
+        this.decoded++;
+        fs.writeFile(path.join(c.inDir, String(c.count).padStart(8, '0') + '.png'), img, (e) => {
+          writing--;
+          c.pending--;
+          if (e && !this.error) this.fail(e);
+          if (c.check) c.check();
+          maybePause();
+        });
+        if (c.count >= p.chunk) closeChunk();
+        maybePause();
+      });
+      dec.stdout.on('data', (d) => { try { splitter.push(d); } catch (e) { this.fail(e); } });
+      const decoding = dec.done.then(() => { closeChunk(); toUpscale.close(); });
+      decoding.catch((e) => { this.fail(e); toUpscale.close(); });
+
+      // 2) Hochrechnen (Grafikkarte), Block für Block
+      const upscaling = (async () => {
+        for (;;) {
+          const c = await toUpscale.next();
+          maybePause();
+          if (!c) break;
+          await c.ready;
+          if (this.cancelled || this.error) break;
+          fs.mkdirSync(c.upDir);
+          const before = this.done;
+          const poll = setInterval(() => {
+            const n = countPng(c.upDir);
+            if (n > 0 && !this.firstAt) { this.firstAt = Date.now(); this.firstDone = before; }
+            this.done = before + Math.min(n, c.count);
+            this.emit();
+          }, 500);
+          try {
+            await this.spawn(this.exe, toolArgs(p, toolDir, c.inDir, c.upDir), { cwd: toolDir, label: TOOLS[p.tool].name }).done;
+          } finally { clearInterval(poll); }
+          const n = countPng(c.upDir);
+          if (n !== c.count) throw new Error(`${TOOLS[p.tool].name}: nur ${n} von ${c.count} Bildern hochgerechnet`);
+          if (!this.firstAt) { this.firstAt = Date.now(); this.firstDone = before; }
+          this.done = before + n;
+          fs.rmSync(c.inDir, { recursive: true, force: true });
+          this.emit();
+          toEncode.push(c);
+        }
+        toEncode.close();
+      })();
+      upscaling.catch((e) => { this.fail(e); toEncode.close(); });
+
+      // 3) Kodieren (CPU oder Hardware-Encoder), parallel zum nächsten Block
+      const encoding = (async () => {
+        for (;;) {
+          const c = await toEncode.next();
+          if (!c) break;
+          const seg = path.join(tmp, `seg-${String(c.k).padStart(5, '0')}.mp4`);
+          await this.spawn(ff, segmentArgs(p, c.upDir, seg, this.owner.media.encoder), { label: 'FFmpeg (Kodieren)' }).done;
+          fs.rmSync(c.upDir, { recursive: true, force: true });
+          segments.push(seg);
+        }
+      })();
+
+      await Promise.all([decoding, upscaling, encoding]);
+      if (this.error) throw new Error(this.error);
+      if (this.cancelled) throw new Error('Abgebrochen');
+      if (!segments.length) throw new Error('Keine Bilder dekodiert');
+
+      // 4) Zusammenfügen mit Originalton, Untertiteln und Kapiteln
+      this.stage = 'Zusammenfügen';
+      this.emit(true);
+      const list = path.join(tmp, 'segments.txt');
+      fs.writeFileSync(list, segments.map((s) => `file '${s.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n');
+      const streams = await this.streams();
+      try {
+        await this.spawn(ff, muxArgs(list, this.file, this.output, streams, true), { label: 'FFmpeg (Zusammenfügen)' }).done;
+      } catch (e) {
+        if (this.cancelled) throw e;
+        // Ton lässt sich nicht unverändert übernehmen -> AAC, Untertitel weglassen
+        await this.spawn(ff, muxArgs(list, this.file, this.output, [], false), { label: 'FFmpeg (Zusammenfügen)' }).done;
+      }
+      this.stage = 'Fertig';
+      this.done = Math.max(this.done, this.decoded);
+      this.finished = true;
+      this.emit(true);
+    } catch (e) {
+      if (!this.error && !this.cancelled) this.error = String(e.message || e);
+      this.finished = true;
+      this.stage = this.cancelled ? 'Abgebrochen' : 'Fehler';
+      for (const pr of this.procs) { try { pr.kill('SIGKILL'); } catch (_) { /* egal */ } }
+      try { fs.rmSync(this.output, { force: true }); } catch (_) { /* egal */ }
+      this.emit(true);
+    } finally {
+      fs.rm(tmp, { recursive: true, force: true }, () => {});
+    }
+  }
+
+  fail(e) {
+    if (this.error || this.cancelled) return;
+    this.error = String(e && e.message ? e.message : e);
+    for (const pr of this.procs) { try { pr.kill('SIGKILL'); } catch (_) { /* egal */ } }
+  }
+
+  cancel() {
+    this.cancelled = true;
+    for (const pr of this.procs) { try { pr.kill('SIGKILL'); } catch (_) { /* egal */ } }
+  }
+
+  /** Alle Streams der Quelle (für Untertitel). */
+  streams() {
+    return new Promise((resolve) => {
+      execFile(this.owner.media.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_streams', this.file], { windowsHide: true, maxBuffer: 8 << 20 }, (err, out) => {
+        try { resolve(err ? [] : JSON.parse(out).streams || []); } catch (_) { resolve([]); }
+      });
+    });
+  }
+}
+
+module.exports = { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, PRESETS, TOOLS };

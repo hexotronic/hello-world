@@ -28,6 +28,8 @@
   };
   const QUALITY_ORDER = ['PERFORMANCE', 'BALANCED', 'QUALITY', 'ULTRA'];
   const AI_MODES = { AI_S: 1, AI_M: 1, AI_L: 1, AI_VL: 1, AI_M_DENOISE: 1, CUSTOM: 1, REAL: 1 };
+  /** KI-Modus? „EXT:<id>“ = geladenes schweres Netz aus dem Katalog (PC-Automatik über KI VL hinaus) */
+  const isAiMode = (m) => !!AI_MODES[m] || String(m).startsWith('EXT:');
   const MODEL_ASSETS = {
     AI_S: 'upscalers/Anime4K_Upscale_CNN_x2_S.glsl', AI_M: 'upscalers/Anime4K_Upscale_CNN_x2_M.glsl',
     AI_L: 'upscalers/Anime4K_Upscale_CNN_x2_L.glsl', AI_VL: 'upscalers/Anime4K_Upscale_CNN_x2_VL.glsl',
@@ -142,7 +144,7 @@
         if (c === null || !this.calibrated(m)) {
           if (downgrade > 0) break;
           const prev = best === 'EDGE' ? 0 : (this.costs[best] || 0) * mp;
-          const growth = m === 'AI_VL' ? 3.5 : m === 'AI_M' ? 2.2 : 1;
+          const growth = m === 'AI_VL' ? 3.5 : m === 'AI_M' ? 2.2 : String(m).startsWith('EXT:') ? 2.5 : 1;
           if (best !== 'EDGE' && prev * growth > budget * 1.2) break;
           return m;
         }
@@ -227,6 +229,9 @@ void main() {
       this._deintRead = { at: 0, on: false };
       /** Geladenes Realfilm-Modell {name, text} für Filme & Spiele in der Automatik (null = Anime4K) */
       this.realModel = null; this.realFailed = null;
+      /** Schwere Anime-Netze aus dem Katalog [{id, name, text}] (aufsteigend nach Aufwand); die Automatik nimmt sie
+       * nach KI VL, wenn die Grafikkarte sie im Zeitbudget schafft (z. B. ArtCNN am PC) */
+      this.animePlus = []; this.extFailed = {};
       this.detector = new ContentDetector(); this.detectCount = 0;
       this.ai = null; this.aiFor = null; this.aiFailed = false;
       this.roiTex = null; this.roiFbo = null; this.roiW = 0; this.roiH = 0;
@@ -463,7 +468,7 @@ void main() {
         // KI bei Anime immer; bei Filmen/Spielen nur, wenn erlaubt (schärfer, feine Naturtexturen wirken leicht gemalt)
         const aiOk = this.floatTargets && !this.aiFailed && this.aiAllowed;
         this.autoChosen = needs ? this.calibrator.choose(this.upscaleBudgetMs(), aiOk, this.autoDowngrade, this.aiWorkMp(rs, this.targetSize(src[0], src[1])[0]),
-          this.useReal ? Calibrator.LADDER_REAL : Calibrator.LADDER) : 'EDGE';
+          this.useReal ? Calibrator.LADDER_REAL : this.animeLadder()) : 'EDGE';
       }
       this.ensureFrameTextures();
       if (this.flowFor !== this.activeQuality) this.allocateFlow();
@@ -559,7 +564,7 @@ void main() {
     }
 
     settingsKey() {
-      return [this.effectiveUpscaler(), this.sharpness, this.upscaleFactor, this.customShader ? this.customShader.name : '', this.realModel ? this.realModel.name : '', this.roi.join(',')].join('|');
+      return [this.effectiveUpscaler(), this.sharpness, this.upscaleFactor, this.customShader ? this.customShader.name : '', this.realModel ? this.realModel.name : '', this.roi.join(','), this.animePlus.map((m) => m.id).join('+')].join('|');
     }
 
     applySettingsIfChanged() {
@@ -785,7 +790,7 @@ void main() {
       const fullRoi = ZoomRoi.isFull(sroi);
       const rs = ZoomRoi.sourceSize(sroi, this.srcW, this.srcH);
       const upscaling = !fullRoi || this.frameW !== this.srcW || this.frameH !== this.srcH;
-      const isAi = !!AI_MODES[mode];
+      const isAi = isAiMode(mode);
       const workMp = isAi ? this.aiWorkMp(rs, this.frameW) : this.frameW * this.frameH / 1e6;
       this.lastWorkMp = workMp;
       let done = false;
@@ -801,6 +806,7 @@ void main() {
             console.warn('KI-Upscaler fehlgeschlagen', e);
             net.release(); this.ai = null; this.aiFor = null;
             if (mode === 'REAL') this.realFailed = this.realModel && this.realModel.name;
+            else if (mode.startsWith('EXT:')) this.extFailed[mode.slice(4)] = true;
             else if (mode !== 'CUSTOM') this.aiFailed = true;
             note = 'KI-Fehler → Kantenadaptiv';
           }
@@ -823,7 +829,7 @@ void main() {
       const cost = done || !isAi ? this.calibrator.cost(mode, workMp) : null;
       const budget = this.upscaleBudgetMs();
       let info = '';
-      if (this.upscalerAuto && mode !== 'OFF') info += `Automatisch${this.aiForFilm && this.contentType === 'auto' ? '' : ' (' + this.contentLabel + ')'}: ${UPSCALER_LABELS[mode] || mode} · `;
+      if (this.upscalerAuto && mode !== 'OFF') info += `Automatisch${this.aiForFilm && this.contentType === 'auto' ? '' : ' (' + this.contentLabel + ')'}: ${this.modeLabel(mode)} · `;
       if (mode === 'CUSTOM' && this.customShader) info += this.customShader.name + ' · ';
       if (mode === 'REAL' && this.realModel) info += this.realModel.name + ' · ';
       if (!fullRoi) info += 'Zoom-Ausschnitt ';
@@ -874,7 +880,19 @@ void main() {
       this.drawQuad();
     }
 
+    /** Anime-Leiter der Automatik: Anime4K bis VL, danach geladene schwere Netze (ArtCNN …) */
+    animeLadder() {
+      if (!this.animePlus.length) return Calibrator.LADDER;
+      return Calibrator.LADDER.concat(this.animePlus.filter((m) => !this.extFailed[m.id]).map((m) => 'EXT:' + m.id));
+    }
+
+    modeLabel(mode) {
+      if (String(mode).startsWith('EXT:')) { const m = this.animePlus.find((x) => 'EXT:' + x.id === mode); return m ? m.name : mode.slice(4); }
+      return UPSCALER_LABELS[mode] || mode;
+    }
+
     modelText(mode) {
+      if (String(mode).startsWith('EXT:')) { const m = this.animePlus.find((x) => 'EXT:' + x.id === mode); return m ? m.text : null; }
       if (mode === 'CUSTOM') return this.customShader ? this.customShader.text : null;
       if (mode === 'REAL') return this.realModel ? this.realModel.text : null;
       return this.assets[MODEL_ASSETS[mode]] || null;
@@ -901,6 +919,7 @@ void main() {
       } catch (e) {
         console.warn('KI-Upscaler kann nicht gebaut werden', e);
         if (mode === 'REAL') { this.realFailed = this.realModel && this.realModel.name; return null; } // dann wieder Anime4K
+        if (mode.startsWith('EXT:')) { this.extFailed[mode.slice(4)] = true; return null; } // dann KI VL
         this.onError(mode === 'CUSTOM' ? 'Eigener Upscaler läuft auf dieser Grafikkarte nicht – nutze Kantenadaptiv.' : 'KI-Upscaler wird nicht unterstützt – nutze Kantenadaptiv.');
         if (mode !== 'CUSTOM') this.aiFailed = true;
         return null;
@@ -1200,7 +1219,7 @@ void main() {
         flow: `${this.fineW}×${this.fineH}`,
         quality: QUALITIES[q] ? QUALITIES[q].label : q,
         boosted: q !== this.quality,
-        upscaler: this.upscaler === 'OFF' ? 'Aus' : (this.upscalerAuto ? 'Auto: ' : '') + (UPSCALER_LABELS[this.effectiveUpscaler()] || ''),
+        upscaler: this.upscaler === 'OFF' ? 'Aus' : (this.upscalerAuto ? 'Auto: ' : '') + this.modeLabel(this.effectiveUpscaler()),
         lagMs: Math.round(this.lastLag / Math.max(0.01, this.speed) * 1000),
         vsyncHz: Math.round(1000 / this.vsyncMs)
       };

@@ -137,7 +137,7 @@
     if (passes.some((p) => p.hook !== hook)) return 'Shader mit mehreren Hook-Zielen werden nicht unterstützt.';
     const unsupported = [...new Set(passes.flatMap((p) => p.unsupported))];
     if (unsupported.length) {
-      const compute = unsupported.includes('COMPUTE') ? ' – Compute-Shader (z. B. CuNNy, ArtCNN) laufen hier nicht' : '';
+      const compute = unsupported.includes('COMPUTE') ? ' – Compute-Shader (z. B. CuNNy, neue ArtCNN-Versionen) laufen hier nicht; ArtCNN gibt es im Katalog als passende Version' : '';
       return `Nicht unterstützte Direktiven: ${unsupported.join(', ')}${compute}.`;
     }
     const texNames = new Set(shader.textures.map((t) => t.name));

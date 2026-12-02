@@ -19,8 +19,8 @@ android {
         applicationId = "com.hexotronic.fluxplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "2.6.0"
+        versionCode = 25
+        versionName = "2.7.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
