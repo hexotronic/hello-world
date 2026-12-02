@@ -58,6 +58,20 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   Schlieren, dort minimal weniger flüssig; wirkt auch im Modus *Überblenden* (bewegte Kanten ohne Geisterbild).
   Gemessen (schnelles Objekt, 30 px/Bild): Mischpixel Überblenden 25 % → 0 %, Bewegung 18 % → 3 % (Stark 0,7 %);
   der rechnerische Abstand zur echten Mitte (PSNR) sinkt dabei um 1–2 dB
+- **Kantenschutz und Notbremse** (2.6, Teil des Artefakt-Schutzes): an Objektkanten mischt das grobe Bewegungsfeld
+  Objekt- und Hintergrundbewegung – daher die verschmierten Ränder („Halos“) um Figuren vor einem Schwenk. Dort probiert
+  die Anzeige jetzt die Vektoren der Nachbarschaft aus und nimmt den, bei dem beide Originalbilder übereinstimmen; nur
+  wo keiner passt (echte Verdeckung), kommt das nächste Originalbild. Scheitert die Bewegungsschätzung im großen Teil
+  des Bilds (sehr schnelle Drehung, Bewegungsunschärfe, Wiederholmuster), wird das ganze Zwischenbild durch das Original
+  ersetzt statt „Matsch“ zu zeigen. Gemessen: Tier vor Laub 26,7 → 27,2 dB ohne grobe Fehler, Figur vor Schwenk
+  22,1 → 22,2 dB (Halos weg), schnelles Objekt 306 → 9 Mischpixel
+- **Zeilensprung entfernen** (2.6, Standard an): Videos alter Camcorder, DV, DVD und 1080i bestehen aus zwei
+  Halbbildern verschiedener Zeitpunkte – bei Bewegung entstehen Kammstreifen, die die Frame-Generierung zusätzlich
+  verwirren. Eine GPU-Erkennung zählt bewegte Kämme (feststehende feine Muster wie kleine Schrift zählen nicht); wird
+  Zeilensprung erkannt, berechnet ein bewegungsadaptiver Deinterlacer die Zeilen des zweiten Halbbilds dort neu, wo
+  sie sich bewegen (kantengerichtet, ruhige Stellen behalten die volle Auflösung). Vollbild-Videos bleiben
+  pixelgenau unverändert. Gemessen (PAL-Kameraschwenk mit Text und feinen Linien): 20,0 dB → 26,8 dB gegen die
+  Vorlage. Windows mit FFmpeg trennt die Halbbilder noch besser über FFmpeg (siehe unten)
 - Statistik-Overlay (Quell-fps, Ausgabe-fps, Anteil generierter Bilder)
 
 **Upscaler** (einmal pro Videobild, nicht pro Display-Refresh)
@@ -209,6 +223,11 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   sonst x264) in H.264 umgerechnet, Ton in AAC. Das Ergebnis läuft als fragmentiertes MP4 über MediaSource – Dauer,
   Spulen (FFmpeg startet ab der Zielstelle neu), Frame-Generierung, Upscaler und Zoom funktionieren wie gewohnt.
   FFmpeg wird genutzt, wenn es installiert ist, sonst einmalig auf Nachfrage geladen (≈ 90 MB, BtbN-Builds, GPL)
+- **Deinterlacing über FFmpeg** (2.6): Zeilensprung wird beim Öffnen erkannt (Kennzeichnung der Datei, geprüft mit
+  FFmpegs Bildanalyse *idet*; ungekennzeichnete Dateien wie alte AVIs nur bei eindeutigem Ergebnis). Solche Videos
+  werden immer umgerechnet – auch H.264-MP4, das Chromium sonst direkt mit Kammstreifen abspielen würde: *bwdif*
+  macht aus jedem Halbbild ein eigenes Vollbild (25i → 50 echte Bilder/s, 30i → 60), danach arbeitet die
+  Frame-Generierung mit doppelt so vielen echten Bildern. Gemessen: 28,3 dB gegen die Vorlage (Kammbild 20,0 dB)
 - Videos und hochgerechnete Bilder bis 4K (3840 px; vorher wurde intern auf 1920 bzw. 2560 px begrenzt –
   1440p-/4K-Aufnahmen verloren dadurch Details, besonders im Zoom)
 - Frame-Generierung (Überblenden, Bewegung, Bewegung Pro, Qualitätsstufen, Zeitlupen-Boost, Ziel-fps),

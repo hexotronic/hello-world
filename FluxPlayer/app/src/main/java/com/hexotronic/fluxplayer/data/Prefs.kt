@@ -23,6 +23,10 @@ class Prefs(context: Context) {
     var artifactMask: Int
         get() = sp.getInt("frame_artifact_mask", 1).coerceIn(0, 2)
         set(v) = sp.edit().putInt("frame_artifact_mask", v.coerceIn(0, 2)).apply()
+    /** Zeilensprung (alte Camcorder, DV, DVD, 1080i) erkennen und Halbbilder trennen. */
+    var deinterlace: Boolean
+        get() = sp.getBoolean("deinterlace", true)
+        set(v) = putBool("deinterlace", v)
     var slowMoBoost: Boolean
         get() = sp.getBoolean("slowmo_boost", true)
         set(v) = putBool("slowmo_boost", v)

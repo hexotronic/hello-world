@@ -64,6 +64,7 @@ class PlayerUiState {
     var highRefresh by mutableStateOf(true)
     var slowMoBoost by mutableStateOf(true)
     var artifactMask by mutableIntStateOf(1)
+    var deinterlace by mutableStateOf(true)
     var upscaler by mutableStateOf(UpscalerMode.EDGE)
     var sharpness by mutableFloatStateOf(0.3f)
     /** 0 = automatisch, sonst frei gewählter Faktor. */
@@ -160,6 +161,7 @@ interface PlayerActions {
     fun setUpscalerEnabled(enabled: Boolean)
     fun setUpscalerAuto(auto: Boolean)
     fun setArtifactMask(level: Int)
+    fun setDeinterlace(on: Boolean)
     fun setUpscaleContent(type: String)
     fun setUpscaleAiFilm(on: Boolean)
     fun setZoomUpscale(enabled: Boolean)

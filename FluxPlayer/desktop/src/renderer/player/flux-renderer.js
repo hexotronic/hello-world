@@ -202,7 +202,7 @@ void main() {
       this.speed = 1;
       // Zustand
       this.videoW = 0; this.videoH = 0;
-      this.slots = Array.from({ length: SLOT_COUNT }, () => ({ tex: null, fbo: null, flowTex: null, flowFbo: null, bwdTex: null, bwdFbo: null, cutTex: null, cutFbo: null, roi: FULL.slice(), valid: false, flowValid: false, bwdValid: false, cutValid: false, linked: false, ts: 0, seq: 0 }));
+      this.slots = Array.from({ length: SLOT_COUNT }, () => ({ tex: null, fbo: null, flowTex: null, flowFbo: null, bwdTex: null, bwdFbo: null, cutTex: null, cutFbo: null, confTex: null, confFbo: null, confValid: false, roi: FULL.slice(), valid: false, flowValid: false, bwdValid: false, cutValid: false, linked: false, ts: 0, seq: 0 }));
       this.frameW = 0; this.frameH = 0; this.frameLevels = 1;
       this.srcTex = null; this.srcFbo = null; this.srcW = 0; this.srcH = 0; this.srcValid = false;
       this.videoTex = gl.createTexture();
@@ -218,6 +218,13 @@ void main() {
       this.aiForFilm = true;
       /** Artefakt-Schutz der Zwischenbilder (0 aus, 1 normal, 2 stark) */
       this.artifactMask = 1;
+      /** Zeilensprung (alte Camcorder, DV, DVD, 1080i) erkennen und Halbbilder trennen */
+      this.deinterlace = true;
+      // Deinterlacer: Rohbild im Wechsel (Bewegungsvergleich), Kamm-Anteil (Mipmap), Zustand 1×1 im Wechsel
+      this.raw = [{ tex: null, fbo: null }, { tex: null, fbo: null }]; this.rawIdx = 0; this.rawW = 0; this.rawH = 0; this.rawPrevValid = false;
+      this.comb = { tex: null, fbo: null }; this.deintOut = { tex: null, fbo: null };
+      this.deintState = [{ tex: null, fbo: null }, { tex: null, fbo: null }]; this.stateIdx = 0; this.deintReset = true;
+      this._deintRead = { at: 0, on: false };
       /** Geladenes Realfilm-Modell {name, text} für Filme & Spiele in der Automatik (null = Anime4K) */
       this.realModel = null; this.realFailed = null;
       this.detector = new ContentDetector(); this.detectCount = 0;
@@ -245,6 +252,14 @@ void main() {
       this.pUpscale = this.program(S.vs, S.upscale);
       this.pBlit = this.program(S.vs, S.blit);
       this.pCut = this.program(S.vs, S.cut);
+      this.pConf = S.conf ? this.program(S.vs, S.conf) : null;
+      try {
+        this.pComb = S.comb ? this.program(S.vs, S.comb) : null;
+        this.pDeintState = S.deintState ? this.program(S.vs, S.deintState) : null;
+        this.pDeint = S.deint ? this.program(S.vs, S.deint) : null;
+      } catch (e) {
+        this.pComb = this.pDeintState = this.pDeint = null;
+      }
       this.pMedian = this.program(S.vs, S.median);
       this.pBoundary = this.program(S.vs, S.boundary);
       this.pCoarse = {}; this.pRefine = {};
@@ -313,7 +328,7 @@ void main() {
       this.markDiscontinuity();
     }
     /** Neues Video: Inhalt neu erkennen. */
-    resetContent() { this.detector.reset(); this.detectCount = 0; }
+    resetContent() { this.detector.reset(); this.detectCount = 0; this.deintReset = true; }
     /** Anime/Zeichentrick (gewählt oder erkannt)? */
     get contentAnime() { return this.contentType === 'anime' || (this.contentType === 'auto' && this.detector.anime); }
     /** Darf die Automatik die KI nehmen? Bei Anime immer, bei Filmen/Spielen nur mit „KI auch bei Filmen & Spielen“. */
@@ -484,9 +499,9 @@ void main() {
       const [w, h] = this.targetSize(sw, sh);
       if (w === this.frameW && h === this.frameH && this.slots[0].tex) return;
       for (const s of this.slots) {
-        this.del(s.tex, s.fbo); this.del(s.cutTex, s.cutFbo);
-        s.tex = s.fbo = s.cutTex = s.cutFbo = null;
-        s.valid = s.flowValid = s.bwdValid = s.cutValid = false;
+        this.del(s.tex, s.fbo); this.del(s.cutTex, s.cutFbo); this.del(s.confTex, s.confFbo);
+        s.tex = s.fbo = s.cutTex = s.cutFbo = s.confTex = s.confFbo = null;
+        s.valid = s.flowValid = s.bwdValid = s.cutValid = s.confValid = false;
       }
       this.frameW = w; this.frameH = h;
       this.frameLevels = this.levelsFor(Math.max(w, h));
@@ -500,6 +515,7 @@ void main() {
       for (const s of this.slots) {
         s.tex = this.texture(w, h, this.frameLevels, true, true); s.fbo = this.fbo(s.tex);
         s.cutTex = this.texture(this.cutW, this.cutH, this.cutLevels, true, true); s.cutFbo = this.fbo(s.cutTex);
+        s.confTex = this.texture(this.cutW, this.cutH, this.cutLevels, true, true); s.confFbo = this.fbo(s.confTex);
       }
       this.lastIngest = null;
       this.displayed = null;
@@ -593,7 +609,7 @@ void main() {
       }
       if (prev && prev.roi.join(',') !== this.roi.join(',')) linked = false;
       const slot = this.pickSlot(prev);
-      this.copyVideoToSource();
+      this.copySource();
       this.srcValid = true;
       this.srcTs = ts;
       if (this.upscalerAuto && this.upscaler !== 'OFF' && this.contentType === 'auto' && (!this.aiForFilm || this.realModel)) {
@@ -602,7 +618,7 @@ void main() {
       }
       this.processInto(slot);
       slot.ts = ts; slot.seq = ++this.seq; slot.valid = true; slot.linked = linked;
-      slot.flowValid = slot.bwdValid = slot.cutValid = false;
+      slot.flowValid = slot.bwdValid = slot.cutValid = slot.confValid = false;
       if (linked && prev) {
         const dt = ts - prev.ts;
         this.interval = this.interval === 0 ? dt : this.interval * 0.8 + dt * 0.2;
@@ -616,16 +632,127 @@ void main() {
       this._sw.ingests++;
     }
 
-    copyVideoToSource() {
+    /** Deinterlacer anwendbar? (eingeschaltet, Shader da, Videohöhe wie bei Halbbild-Formaten bis 1080i) */
+    deintPossible() {
+      return !!(this.deinterlace && this.pDeint && this.pComb && this.pDeintState && this.videoH > 0 && this.videoH <= 1100);
+    }
+
+    /**
+     * Neues Videobild in die Quelltextur: direkt oder über den Deinterlacer. Halbbilder lassen sich nur in voller
+     * Zeilenzahl trennen – ist die Quelle auf Anzeigegröße verkleinert, wird erst in voller Größe getrennt, dann verkleinert.
+     */
+    copySource() {
       const gl = this.gl;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.srcFbo);
-      gl.viewport(0, 0, this.srcW, this.srcH);
+      if (!this.deintPossible()) {
+        this.copyVideoToSource();
+        if (this.raw[0].tex) this.releaseDeint();
+        this.rawPrevValid = false;
+        return;
+      }
+      const [bw, bh] = this.baseSourceSize();
+      const direct = this.srcW === bw && this.srcH === bh;
+      this.ensureDeint(bw, bh, !direct);
+      const cur = this.rawIdx;
+      const prev = 1 - cur;
+      this.copyVideoToSource(this.raw[cur].fbo, bw, bh);
+      // 1) Kamm-Anteil (je zwei Zeilen ein Wert, nur bewegte), Mittelwert per Mipmap
+      const ch = Math.max(1, bh >> 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.comb.fbo);
+      gl.viewport(0, 0, bw, ch);
+      gl.useProgram(this.pComb);
+      this.bind(0, this.raw[cur].tex);
+      this.bind(1, this.raw[prev].tex);
+      gl.uniform1i(this.u(this.pComb, 'uCur'), 0);
+      gl.uniform1i(this.u(this.pComb, 'uPrev'), 1);
+      gl.uniform1i(this.u(this.pComb, 'uPrevOn'), this.rawPrevValid ? 1 : 0);
+      this.drawQuad();
+      this.bind(0, this.comb.tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      // 2) Zustand mit Nachlauf
+      const next = 1 - this.stateIdx;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.deintState[next].fbo);
+      gl.viewport(0, 0, 1, 1);
+      gl.useProgram(this.pDeintState);
+      this.bind(0, this.comb.tex);
+      this.bind(1, this.deintState[this.stateIdx].tex);
+      gl.uniform1i(this.u(this.pDeintState, 'uComb'), 0);
+      gl.uniform1i(this.u(this.pDeintState, 'uState'), 1);
+      gl.uniform1i(this.u(this.pDeintState, 'uReset'), this.deintReset ? 1 : 0);
+      this.deintReset = false;
+      this.drawQuad();
+      this.stateIdx = next;
+      // 3) Halbbilder trennen -> Quelltextur (bzw. Zwischentextur in voller Größe, dann verkleinern)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, direct ? this.srcFbo : this.deintOut.fbo);
+      gl.viewport(0, 0, bw, bh);
+      gl.useProgram(this.pDeint);
+      this.bind(0, this.raw[cur].tex);
+      this.bind(1, this.raw[prev].tex);
+      this.bind(2, this.deintState[this.stateIdx].tex);
+      gl.uniform1i(this.u(this.pDeint, 'uCur'), 0);
+      gl.uniform1i(this.u(this.pDeint, 'uPrev'), 1);
+      gl.uniform1i(this.u(this.pDeint, 'uState'), 2);
+      gl.uniform1i(this.u(this.pDeint, 'uPrevOn'), this.rawPrevValid ? 1 : 0);
+      this.drawQuad();
+      if (!direct) this.copyVideoToSource(this.srcFbo, this.srcW, this.srcH, this.deintOut.tex, bw);
+      gl.activeTexture(gl.TEXTURE0);
+      this.rawPrevValid = true;
+      this.rawIdx = prev;
+    }
+
+    ensureDeint(w, h, needOut) {
+      if (this.rawW !== w || this.rawH !== h || !this.raw[0].tex) {
+        this.releaseDeint();
+        for (let i = 0; i < 2; i++) {
+          this.raw[i].tex = this.texture(w, h, 1, false, false); this.raw[i].fbo = this.fbo(this.raw[i].tex);
+          this.deintState[i].tex = this.texture(1, 1, 1, false, false); this.deintState[i].fbo = this.fbo(this.deintState[i].tex);
+        }
+        const ch = Math.max(1, h >> 1);
+        this.comb.tex = this.texture(w, ch, this.levelsFor(Math.max(w, ch)), true, true);
+        this.comb.fbo = this.fbo(this.comb.tex);
+        this.rawW = w; this.rawH = h;
+        this.rawPrevValid = false;
+        this.deintReset = true;
+      }
+      if (needOut && !this.deintOut.tex) { this.deintOut.tex = this.texture(w, h, 1, false, true); this.deintOut.fbo = this.fbo(this.deintOut.tex); }
+    }
+
+    releaseDeint() {
+      for (const r of this.raw.concat(this.deintState, [this.comb, this.deintOut])) { this.del(r.tex, r.fbo); r.tex = r.fbo = null; }
+      this.rawW = this.rawH = 0;
+    }
+
+    /**
+     * Zustand des Deinterlacers: {on, score} (Anteil gekämmter Stellen im letzten Bild). Liest 1 Pixel von der GPU –
+     * nur für Statistik/Tests, höchstens alle 400 ms (außer force).
+     */
+    deinterlaceState(force = false) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!force && now - this._deintRead.at < 400) return this._deintRead;
+      const gl = this.gl;
+      const st = this.deintState[this.stateIdx];
+      let r = { at: now, on: false, score: 0, level: 0 };
+      if (this.deintPossible() && st.fbo && this.rawPrevValid) {
+        const px = new Uint8Array(4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, st.fbo);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        r = { at: now, on: px[0] > 32, level: px[0] / 255, score: px[1] / 255 };
+      }
+      this._deintRead = r;
+      return r;
+    }
+
+    /** Videobild (oder eine andere Textur der Breite inW) nach target kopieren, beim Verkleinern mit 4 Abtastpunkten. */
+    copyVideoToSource(target, w = this.srcW, h = this.srcH, tex = this.videoTex, inW = this.videoW) {
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target || this.srcFbo);
+      gl.viewport(0, 0, w, h);
       gl.useProgram(this.pCopy);
-      this.bind(0, this.videoTex);
+      this.bind(0, tex);
       gl.uniform1i(this.u(this.pCopy, 'uTex'), 0);
-      gl.uniform2f(this.u(this.pCopy, 'uOutSize'), this.srcW, this.srcH);
-      const down = this.videoW > this.srcW * 1.3;
-      gl.uniform2f(this.u(this.pCopy, 'uOff'), down ? 0.25 / this.srcW : 0, down ? 0.25 / this.srcH : 0);
+      gl.uniform2f(this.u(this.pCopy, 'uOutSize'), w, h);
+      const down = inW > w * 1.3;
+      gl.uniform2f(this.u(this.pCopy, 'uOff'), down ? 0.25 / w : 0, down ? 0.25 / h : 0);
       this.drawQuad();
     }
 
@@ -907,6 +1034,23 @@ void main() {
         this.drawQuad();
       }
       if (forward) b.flowValid = true; else b.bwdValid = true;
+      if (forward && this.artifactMask > 0) this.computeConf(a, b);
+    }
+
+    /** Güte des Bewegungsfelds (für die Notbremse in der Anzeige), Mittelwert per Mipmap */
+    computeConf(a, b) {
+      if (!this.pConf || !b.confFbo || !b.flowTex) return;
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.confFbo);
+      gl.viewport(0, 0, this.cutW, this.cutH);
+      gl.useProgram(this.pConf);
+      this.bind(0, a.tex); this.bind(1, b.tex); this.bind(2, b.flowTex);
+      gl.uniform1i(this.u(this.pConf, 'uA'), 0); gl.uniform1i(this.u(this.pConf, 'uB'), 1);
+      gl.uniform1i(this.u(this.pConf, 'uFlow'), 2); gl.uniform1i(this.u(this.pConf, 'uLod'), this.cutLod);
+      this.drawQuad();
+      this.bind(0, b.confTex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      b.confValid = true;
     }
 
     // ------------------------------------------------------------------ Anzeige
@@ -1015,6 +1159,10 @@ void main() {
       const b = sel.b;
       const cutOn = generated && b && b.cutValid;
       this.bind(4, cutOn ? b.cutTex : shown.tex);
+      const confOn = generated && b && b.confValid && b.confTex;
+      this.bind(5, confOn ? b.confTex : shown.tex);
+      gl.uniform1i(this.u(p, 'uConf'), 5);
+      gl.uniform1i(this.u(p, 'uConfOn'), confOn ? 1 : 0);
       gl.uniform1i(this.u(p, 'uCutOn'), cutOn ? 1 : 0);
       if (!generated || !b) {
         this.bind(0, shown.tex); this.bind(1, shown.tex); this.bind(2, shown.flowTex || shown.tex); this.bind(3, shown.flowTex || shown.tex);

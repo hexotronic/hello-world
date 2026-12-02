@@ -371,7 +371,7 @@ const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args)
 let mediaTool = null;
 const media = () => mediaTool || (mediaTool = new MediaTool(app.getPath('userData')));
 handle('media:status', () => media().refresh());
-handle('media:probe', (file) => (media().available ? media().probe(file) : null));
+handle('media:probe', (file, opts) => (media().available ? media().probe(file, opts || {}) : null));
 handle('media:open', (file, plan) => media().open(file, plan));
 handle('media:close', (url) => media().close(url));
 handle('media:download', () => media().download((p) => { if (win) win.webContents.send('media:download-progress', p); }));

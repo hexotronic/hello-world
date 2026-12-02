@@ -97,6 +97,7 @@ function applySettings() {
     R.upscaler = S.upscalerEnabled ? S.upscaler : 'OFF';
     R.upscalerAuto = S.upscalerAuto;
     R.artifactMask = [0, 1, 2].includes(S.artifactMask) ? S.artifactMask : 1;
+    R.deinterlace = S.deinterlace !== false;
     R.contentType = ['film', 'anime'].includes(S.upscaleContent) ? S.upscaleContent : 'auto';
     R.aiForFilm = S.upscaleAiFilm !== false;
     R.upscaleFactor = S.upscaleFactor;
@@ -192,8 +193,10 @@ async function load(i, startPos) {
       stream = new TranscodeStream(V, base, compat.info, compat.plan, (m) => showError(m));
       stream.base = base;
       await stream.start(0);
-      feedback('Kompatibilitätsmodus: ' + (compat.plan.mode === 'remux' ? 'Video unverändert, Ton/Container umgewandelt'
-        : compat.plan.mode === 'audio' ? 'Ton umgewandelt' : 'wird beim Abspielen umgewandelt'), 2600);
+      const fps = compat.info && compat.info.video && compat.info.video.fps;
+      feedback(compat.plan.deinterlace ? 'Zeilensprung erkannt: Halbbilder werden getrennt' + (fps ? ` (${Math.round(fps * 2)} Bilder/s)` : '')
+        : 'Kompatibilitätsmodus: ' + (compat.plan.mode === 'remux' ? 'Video unverändert, Ton/Container umgewandelt'
+          : compat.plan.mode === 'audio' ? 'Ton umgewandelt' : 'wird beim Abspielen umgewandelt'), 2600);
     } catch (e) { return showError('Kompatibilitätsmodus fehlgeschlagen: ' + e.message); }
   } else if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
     hls = new Hls({ enableWorker: true });
@@ -218,9 +221,9 @@ async function load(i, startPos) {
 async function compatPlan(file) {
   if (!mediaStatus) mediaStatus = await flux.media.status();
   let info = null;
-  if (mediaStatus.available) { try { info = await flux.media.probe(file); } catch (_) { info = null; } }
+  if (mediaStatus.available) { try { info = await flux.media.probe(file, { deinterlace: S.deinterlace !== false }); } catch (_) { info = null; } }
   const canPlay = (m) => !!(window.MediaSource && MediaSource.isTypeSupported(m));
-  return { info, plan: TranscodePlan.plan(info, file, canPlay) };
+  return { info, plan: TranscodePlan.plan(info, file, canPlay, { deinterlace: S.deinterlace !== false }) };
 }
 
 function stopStream() {
@@ -322,8 +325,9 @@ function updateUi() {
       `Frame-Gen: ${s.active || '–'} · ${s.generatedPct || 0} % generiert · ${s.quality || ''}${s.boosted ? ' (Zeitlupen-Boost)' : ''}`,
       `Bild ${s.frame || '–'} · Fluss ${s.flow || '–'} · Verzögerung ${s.lagMs || 0} ms`,
       `Upscaler: ${s.upscaler || '–'}`,
+      stream && stream.plan.deinterlace ? 'Zeilensprung: FFmpeg trennt die Halbbilder' : R.deinterlace && R.deinterlaceState().on ? 'Zeilensprung: Halbbilder getrennt' : '',
       R.upscaleInfo
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
 }
 
@@ -1002,6 +1006,7 @@ function framegenHtml() {
   const am = [0, 1, 2].includes(S.artifactMask) ? S.artifactMask : 1;
   h += `<div class="sec">Artefakt-Schutz</div><div class="chips">` + [[0, 'Aus'], [1, 'Normal'], [2, 'Stark']].map(([v, l]) => chip(am === v, 'set', `data-key="artifactMask" data-value="${v}"`, l)).join('') +
     `</div><div class="desc">An unsicheren Stellen (schnelle Bewegung, Verdeckungen) das nächste Originalbild statt einer Überblendung zeigen – keine Doppelkonturen/Schlieren, dort minimal weniger flüssig.</div>`;
+  h += sw('deinterlace', 'Zeilensprung entfernen', 'Alte Camcorder, DV, DVD, 1080i: Halbbilder erkennen und trennen statt Kammstreifen. Mit FFmpeg (Kompatibilitätsmodus) entstehen daraus 50 echte Bilder/s.');
   h += sw('audioSync', 'Ton angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit, damit Lippen synchron bleiben');
   h += `<div class="sec">Ziel-Bildrate</div>` + valueChips('fpsCap', [[0, 'Monitor'], [30, '30 fps'], [48, '48'], [60, '60'], [72, '72'], [90, '90'], [120, '120'], [144, '144'], [165, '165'], [240, '240']]);
   h += `<div class="desc">„Monitor“ = so viele Bilder, wie der Bildschirm zeigt. Eigene Werte z. B. 75 für 75-Hz-Monitore oder 96 für 24-fps-Filme.</div>`;

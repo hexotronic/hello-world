@@ -364,6 +364,174 @@ internal object Shaders {
         """
     )
 
+    /**
+     * Güte eines Bewegungsfelds: verschiebt A und B um je die halbe Bewegung zur Bildmitte und vergleicht sie
+     * (auf der groben Stufe uLod). 1 = passt nicht. Der Mittelwert (oberste Mipmap) zeigt, ob die Schätzung im großen
+     * Teil des Bildes gescheitert ist (sehr schnelle Kameradrehung, Bewegungsunschärfe) – dann zeigt die Anzeige
+     * lieber das Originalbild als ein verschmiertes Zwischenbild.
+     */
+    val CONF_FS: String = es3(
+        "",
+        """
+        uniform sampler2D uA;
+        uniform sampler2D uB;
+        uniform sampler2D uFlow;
+        uniform int uLod;
+        out vec4 fragColor;
+
+        void main() {
+            vec2 sz = vec2(textureSize(uA, uLod));
+            vec2 uv = gl_FragCoord.xy / sz;
+            ivec2 fsz = textureSize(uFlow, 0);
+            vec2 f = unpackFlow(texelFetch(uFlow, clamp(ivec2(uv * vec2(fsz)), ivec2(0), fsz - ivec2(1)), 0));
+            float lod = float(uLod);
+            vec3 ca = textureLod(uA, uv + 0.5 * f, lod).rgb;
+            vec3 cb = textureLod(uB, uv - 0.5 * f, lod).rgb;
+            vec3 d = abs(ca - cb);
+            fragColor = vec4(smoothstep(0.08, 0.25, max(max(d.r, d.g), d.b)), 0.0, 0.0, 1.0);
+        }
+        """
+    )
+
+    /**
+     * Zeilensprung-Erkennung, Schritt 1: je zwei Zeilen ein Wert (Textur srcW × srcH/2). 1 = über vier Zeilen
+     * abwechselnd hell/dunkel mit deutlichem Sprung – der typische Kamm, wenn zwei Halbbilder verschiedener Zeitpunkte
+     * ineinander verschachtelt sind. Gezählt wird nur, was sich gegenüber dem vorigen Bild bewegt hat (Kämme
+     * entstehen nur durch Bewegung; feststehende feine Muster wie kleine Schrift lösen so keinen Fehlalarm aus).
+     * Der Mittelwert (oberste Mipmap) ist der Anteil gekämmter Stellen im Bild.
+     */
+    val COMB_FS: String = es3(
+        "",
+        """
+        uniform sampler2D uCur;
+        uniform sampler2D uPrev;
+        uniform int uPrevOn;
+        out vec4 fragColor;
+
+        float row(int x, int y, ivec2 lim) {
+            return lumaOf(texelFetch(uCur, ivec2(x, clamp(y, 0, lim.y)), 0).rgb);
+        }
+
+        float prevRow(int x, int y, ivec2 lim) {
+            return lumaOf(texelFetch(uPrev, ivec2(x, clamp(y, 0, lim.y)), 0).rgb);
+        }
+
+        void main() {
+            ivec2 lim = textureSize(uCur, 0) - ivec2(1);
+            ivec2 q = ivec2(gl_FragCoord.xy);
+            int x = min(q.x, lim.x);
+            int y = q.y * 2;
+            float a = row(x, y - 1, lim);
+            float b = row(x, y, lim);
+            float c = row(x, y + 1, lim);
+            float d = row(x, y + 2, lim);
+            float d1 = b - a;
+            float d2 = c - b;
+            float d3 = d - c;
+            float m = (d1 * d2 < 0.0 && d2 * d3 < 0.0) ? min(min(abs(d1), abs(d2)), abs(d3)) : 0.0;
+            float comb = smoothstep(0.04, 0.10, m);
+            if (uPrevOn == 1 && comb > 0.0) {
+                float mv = max(max(abs(b - prevRow(x, y, lim)), abs(c - prevRow(x, y + 1, lim))),
+                    max(abs(a - prevRow(x, y - 1, lim)), abs(d - prevRow(x, y + 2, lim))));
+                comb *= smoothstep(0.02, 0.05, mv);
+            }
+            fragColor = vec4(comb, 0.0, 0.0, 1.0);
+        }
+        """
+    )
+
+    /**
+     * Zeilensprung-Erkennung, Schritt 2 (1×1): Zustand 0..1 mit Nachlauf. Ein Bild mit deutlich vielen Kämmen schaltet
+     * sofort ein, danach klingt es über ~250 Bilder ab (ruhige Szenen in Halbbild-Videos haben kaum Kämme, sollen den
+     * Filter aber nicht ständig aus- und einschalten). g = gemessener Anteil (für Tests/Statistik).
+     */
+    val DEINT_STATE_FS: String = es3(
+        "",
+        """
+        uniform sampler2D uComb;
+        uniform sampler2D uState;
+        uniform int uReset;
+        out vec4 fragColor;
+
+        void main() {
+            float score = textureLod(uComb, vec2(0.5), 16.0).r;
+            float now = smoothstep(0.003, 0.008, score);
+            float prev = uReset == 1 ? 0.0 : texelFetch(uState, ivec2(0), 0).r;
+            fragColor = vec4(max(now, prev - 0.004), score, 0.0, 1.0);
+        }
+        """
+    )
+
+    /**
+     * Deinterlacer (bewegungsadaptiv, ein Bild pro Videobild): Zeilen mit gerader Nummer (ein Halbbild) bleiben.
+     * Die Zeilen des anderen Halbbilds werden nur dort neu berechnet, wo sie sich gegenüber dem vorigen Bild bewegt
+     * haben und einen Kamm bilden oder deutlich von der Schätzung aus dem eigenen Halbbild abweichen – ruhige Stellen
+     * behalten die volle Auflösung. Neu berechnet wird kantengerichtet (ELA, 5 Richtungen, 3er-Fenster), begrenzt auf
+     * den Bereich der Nachbarzeilen. Wirkt nur, solange die Erkennung (uState) Zeilensprung meldet.
+     */
+    val DEINT_FS: String = es3(
+        "",
+        """
+        uniform sampler2D uCur;
+        uniform sampler2D uPrev;
+        uniform sampler2D uState;
+        uniform int uPrevOn;
+        out vec4 fragColor;
+
+        vec3 px(sampler2D t, int x, int y, ivec2 lim) {
+            return texelFetch(t, clamp(ivec2(x, y), ivec2(0), lim), 0).rgb;
+        }
+
+        void main() {
+            ivec2 lim = textureSize(uCur, 0) - ivec2(1);
+            ivec2 p = ivec2(gl_FragCoord.xy);
+            vec3 c = texelFetch(uCur, p, 0).rgb;
+            float gate = smoothstep(0.0, 0.25, texelFetch(uState, ivec2(0), 0).r);
+            if (gate <= 0.0 || (p.y & 1) == 0) {
+                fragColor = vec4(c, 1.0);
+                return;
+            }
+            int yu = p.y + 1 <= lim.y ? p.y + 1 : p.y - 1;
+            int yd = p.y - 1;
+            vec3 up = px(uCur, p.x, yu, lim);
+            vec3 dn = px(uCur, p.x, yd, lim);
+            // Bewegung gegenüber dem vorigen Bild (je Farbkanal); ruhige Stellen behalten die volle Auflösung
+            float motion = 1.0;
+            if (uPrevOn == 1) {
+                vec3 m3 = max(abs(c - texelFetch(uPrev, p, 0).rgb),
+                    max(abs(up - px(uPrev, p.x, yu, lim)), abs(dn - px(uPrev, p.x, yd, lim))));
+                motion = smoothstep(0.015, 0.045, max(max(m3.r, m3.g), m3.b));
+            }
+            if (motion <= 0.0) {
+                fragColor = vec4(c, 1.0);
+                return;
+            }
+            // kantengerichtete Interpolation: Richtung mit dem kleinsten Unterschied über ein 3er-Fenster, senkrecht bevorzugt
+            vec3 sp = 0.5 * (up + dn);
+            float best = 1e9;
+            for (int k = -2; k <= 2; k++) {
+                float sad = 0.0;
+                for (int j = -1; j <= 1; j++) {
+                    sad += dot(abs(px(uCur, p.x + j + k, yu, lim) - px(uCur, p.x + j - k, yd, lim)), vec3(1.0));
+                }
+                sad += 0.06 * float(k * k);
+                if (sad < best) {
+                    best = sad;
+                    sp = 0.5 * (px(uCur, p.x + k, yu, lim) + px(uCur, p.x - k, yd, lim));
+                }
+            }
+            sp = clamp(sp, min(up, dn), max(up, dn));
+            // ersetzen, wo die Zeile einen Kamm bildet (springt gegenüber beiden Nachbarzeilen, je Farbkanal – auch
+            // reine Farbkämme) oder deutlich von der Schätzung aus dem eigenen Halbbild abweicht (schräge Kanten)
+            vec3 t3 = max(c - max(up, dn), min(up, dn) - c);
+            vec3 e3 = abs(c - sp);
+            float w = max(smoothstep(0.015, 0.05, max(max(t3.r, t3.g), t3.b)), smoothstep(0.05, 0.14, max(max(e3.r, e3.g), e3.b)));
+            w *= motion * gate;
+            fragColor = vec4(mix(c, sp, w), 1.0);
+        }
+        """
+    )
+
     /** Komponentenweiser 3x3-Median (entfernt Ausreißer im Bewegungsfeld). */
     val MEDIAN_FS: String = es3(
         "",
@@ -418,6 +586,9 @@ internal object Shaders {
         uniform int uPro;
         // Artefakt-Schutz an unsicheren Stellen: 0 = überblenden (alt), 1 = nächstes Originalbild, 2 = stark (früher)
         uniform int uMask;
+        // Güte des Bewegungsfelds (Mittelwert in der obersten Mipmap), siehe CONF_FS
+        uniform sampler2D uConf;
+        uniform int uConfOn;
         uniform int uCutOn;
         uniform vec4 uRoi;
         uniform vec4 uRect;
@@ -521,9 +692,31 @@ internal object Shaders {
                 }
                 vec3 ca = textureGrad(uA, uv + uT * f, gx, gy).rgb;
                 vec3 cb = textureGrad(uB, uv - (1.0 - uT) * f, gx, gy).rgb;
-                vec3 warped = mix(ca, cb, uT);
                 vec3 d = abs(ca - cb);
                 float diff = max(max(d.r, d.g), d.b);
+                if (uMask > 0 && diff > 0.04) {
+                    // Objektkanten: das grobe Bewegungsfeld mischt dort Objekt- und Hintergrundbewegung (Halos).
+                    // Vektoren aus der Nachbarschaft ausprobieren; es gilt der, bei dem beide Originalbilder
+                    // übereinstimmen. Passt keiner (echte Verdeckung), greift unten das Originalbild.
+                    vec2 st = 2.0 / vec2(textureSize(uFlow, 0));
+                    vec2 px = vec2(textureSize(uA, 0));
+                    for (int k = 0; k < 8; k++) {
+                        vec2 o = k == 0 ? vec2(-st.x, 0.0) : k == 1 ? vec2(st.x, 0.0) : k == 2 ? vec2(0.0, -st.y) : k == 3 ? vec2(0.0, st.y)
+                            : k == 4 ? vec2(-st.x, -st.y) : k == 5 ? vec2(st.x, -st.y) : k == 6 ? vec2(-st.x, st.y) : vec2(st.x, st.y);
+                        vec2 g = flowAt(uFlow, uv + o);
+                        if (length((g - f) * px) < 0.75) continue;
+                        vec3 ga = textureGrad(uA, uv + uT * g, gx, gy).rgb;
+                        vec3 gb = textureGrad(uB, uv - (1.0 - uT) * g, gx, gy).rgb;
+                        vec3 dg = abs(ga - gb);
+                        float dd = max(max(dg.r, dg.g), dg.b);
+                        if (dd < diff) {
+                            diff = dd;
+                            ca = ga;
+                            cb = gb;
+                        }
+                    }
+                }
+                vec3 warped = mix(ca, cb, uT);
                 float w = uMask == 2 ? smoothstep(0.07, 0.26, diff) : smoothstep(0.12, 0.40, diff);
                 c = warped;
                 if (w > 0.0) {
@@ -531,6 +724,12 @@ internal object Shaders {
                         : (uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb); // keine Doppelkonturen
                     c = mix(warped, plain, w);
                 }
+            }
+            if (uMode == 2 && uMask > 0 && uConfOn == 1 && cut <= 0.999) {
+                // Bewegungsschätzung im großen Teil des Bildes gescheitert -> Originalbild statt Matsch
+                float bad = textureLod(uConf, vec2(0.5), 16.0).r;
+                float g = uMask == 2 ? smoothstep(0.10, 0.25, bad) : smoothstep(0.18, 0.35, bad);
+                if (g > 0.0) c = mix(c, uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb, g);
             }
             if (cut > 0.0 && cut <= 0.999) {
                 c = mix(c, uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb, cut);

@@ -440,6 +440,8 @@ private fun FrameGenPage(p: Prefs) {
             }
             Hint("An unsicheren Stellen (schnelle Bewegung, Verdeckungen) das nächste Originalbild statt einer Überblendung zeigen – keine Doppelkonturen/Schlieren, dort minimal weniger flüssig.")
         }
+        var deint by remember { mutableStateOf(p.deinterlace) }
+        SwitchSetting("Zeilensprung entfernen", "Alte Camcorder, DV, DVD, 1080i: Halbbilder erkennen und trennen statt Kammstreifen (wirkt nur, wenn Kämme gefunden werden).", deint) { deint = it; p.deinterlace = it }
     }
     Group("Ziel-Bildrate") {
         Inset {

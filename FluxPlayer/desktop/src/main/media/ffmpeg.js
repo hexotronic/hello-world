@@ -16,10 +16,10 @@ const DOWNLOAD_URL = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/la
 /** Reihenfolge der H.264-Encoder: Grafikkarte (NVIDIA, Intel, AMD, Windows Media Foundation), dann CPU. */
 const ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libx264'];
 
-function run(file, args, timeout = 20000) {
+function run(file, args, timeout = 20000, wantErr = false) {
   return new Promise((resolve, reject) => {
     execFile(file, args, { timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) { err.stderr = String(stderr || ''); reject(err); } else resolve(String(stdout));
+      if (err) { err.stderr = String(stderr || ''); reject(err); } else resolve(String(wantErr ? stderr : stdout));
     });
   });
 }
@@ -61,9 +61,54 @@ function parseProbe(json) {
   return {
     duration: num(j.format && j.format.duration) || num(vs && vs.duration) || num(as && as.duration) || 0,
     format: j.format ? j.format.format_name : '',
-    video: vs ? { codec: vs.codec_name, profile: vs.profile || '', level: num(vs.level), pixFmt: vs.pix_fmt || '', width: vs.width, height: vs.height, fps: fps(vs.avg_frame_rate) || fps(vs.r_frame_rate) } : null,
+    video: vs ? { codec: vs.codec_name, profile: vs.profile || '', level: num(vs.level), pixFmt: vs.pix_fmt || '', width: vs.width, height: vs.height,
+      fps: fps(vs.avg_frame_rate) || fps(vs.r_frame_rate), fieldOrder: vs.field_order || '' } : null,
     audio: as ? { codec: as.codec_name, channels: as.channels || 2 } : null
   };
+}
+
+/** Halbbild-Reihenfolge aus ffprobe: 'tff', 'bff', 'progressive' oder '' (unbekannt). */
+function fieldParity(fieldOrder) {
+  const f = String(fieldOrder || '').toLowerCase();
+  if (f === 'tt' || f === 'tb') return 'tff';
+  if (f === 'bb' || f === 'bt') return 'bff';
+  return f === 'progressive' ? 'progressive' : '';
+}
+
+/** Zählung des idet-Filters (letzte „Multi frame detection“-Zeile). */
+function parseIdet(text) {
+  const lines = String(text || '').split('\n').filter((l) => /Multi frame detection/.test(l));
+  const m = lines.length && /TFF:\s*(\d+)\s+BFF:\s*(\d+)\s+Progressive:\s*(\d+)\s+Undetermined:\s*(\d+)/.exec(lines[lines.length - 1]);
+  return m ? { tff: Number(m[1]), bff: Number(m[2]), progressive: Number(m[3]), undetermined: Number(m[4]) } : null;
+}
+
+/**
+ * Zeilensprung (Halbbilder, z. B. alte Camcorder, DV, DVD, 1080i): 'tff'/'bff' oder null.
+ * Gekennzeichnete Dateien gelten als Zeilensprung, außer die Bildanalyse findet klar Vollbilder;
+ * ungekennzeichnete nur, wenn die Analyse eindeutig Kämme in fester Reihenfolge findet.
+ */
+function interlaceVerdict(flag, idet) {
+  const parity = fieldParity(flag);
+  if (parity === 'progressive') return null;
+  if (!idet) return parity || null;
+  const il = idet.tff + idet.bff;
+  const fromIdet = idet.tff >= idet.bff ? 'tff' : 'bff';
+  if (parity) {
+    if (idet.progressive > 3 * il && idet.progressive >= 30) return null;
+    // falsch gekennzeichnete Reihenfolge (kommt bei umgewandelten Aufnahmen vor): die Analyse gewinnt, wenn sie eindeutig ist
+    if (il >= 20 && fromIdet !== parity && Math.max(idet.tff, idet.bff) > 3 * Math.min(idet.tff, idet.bff)) return fromIdet;
+    return parity;
+  }
+  // echte Halbbilder haben eine feste Reihenfolge; gemischte Treffer kommen von feinen Mustern in Vollbildern
+  const dominant = Math.max(idet.tff, idet.bff) >= 4 * Math.min(idet.tff, idet.bff);
+  return il >= 10 && il > 2 * idet.progressive && dominant ? fromIdet : null;
+}
+
+/** Kann dieses Video überhaupt Halbbilder haben? (keine Web-Codecs, höchstens 1080 Zeilen, höchstens 30 Bilder/s) */
+function mayBeInterlaced(v) {
+  if (!v || fieldParity(v.fieldOrder) === 'progressive') return false;
+  if (['vp8', 'vp9', 'av1', 'theora', 'gif', 'png', 'apng', 'webp', 'bmp'].includes(v.codec)) return false;
+  return (!v.height || v.height <= 1100) && (!v.fps || v.fps <= 31);
 }
 
 /**
@@ -78,7 +123,9 @@ function streamArgs(file, plan, t, encoder) {
   if (plan.mode === 'audio') a.push('-vn');
   else if (plan.videoCopy) a.push('-c:v', 'copy');
   else {
-    a.push('-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p');
+    // Zeilensprung: jedes Halbbild wird ein eigenes Vollbild (25i -> 50 Bilder/s), bewegungsadaptiv (bwdif)
+    const deint = plan.deinterlace === 'tff' || plan.deinterlace === 'bff' ? `bwdif=mode=send_field:parity=${plan.deinterlace}:deint=all,` : '';
+    a.push('-vf', deint + 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p');
     switch (encoder) {
       case 'h264_nvenc': a.push('-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', '20', '-b:v', '0'); break;
       case 'h264_qsv': a.push('-c:v', 'h264_qsv', '-global_quality', '21'); break;
@@ -111,10 +158,25 @@ class MediaTool {
   status() { return { available: !!this.loc, source: this.loc ? this.loc.source : null, downloading: !!this.downloading, encoder: this.encoder, canDownload: process.platform === 'win32' }; }
   refresh() { this.loc = locate(this.dataDir); return this.status(); }
 
-  async probe(file) {
+  /** opts.deinterlace === false: Zeilensprung nicht prüfen (spart die Bildanalyse beim Öffnen). */
+  async probe(file, opts = {}) {
     if (!this.loc) return null;
     const out = await run(this.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file]);
-    return parseProbe(out);
+    const info = parseProbe(out);
+    if (opts.deinterlace !== false && mayBeInterlaced(info.video)) {
+      info.video.interlaced = interlaceVerdict(info.video.fieldOrder, await this.idet(file, info.duration));
+    }
+    return info;
+  }
+
+  /** Bildanalyse auf Halbbild-Kämme: bis zu 90 Bilder ab ~15 % der Laufzeit (dauert meist unter einer Sekunde). */
+  async idet(file, duration) {
+    const ss = duration > 30 ? Math.min(duration * 0.15, 120) : 0;
+    try {
+      const err = await run(this.loc.ffmpeg, ['-hide_banner', '-nostdin', ...(ss > 0 ? ['-ss', ss.toFixed(2)] : []), '-i', file,
+        '-map', '0:v:0', '-frames:v', '90', '-an', '-sn', '-dn', '-vf', 'idet', '-f', 'null', '-'], 15000, true);
+      return parseIdet(err);
+    } catch (_) { return null; }
   }
 
   /** Letztes Schlüsselbild bei oder vor t (Sekunden ab Dateianfang) – dort beginnt ein umverpackter Stream. */
@@ -270,4 +332,4 @@ function fetchFile(url, dest, progress, depth = 0) {
   });
 }
 
-module.exports = { MediaTool, locate, parseProbe, streamArgs, ENCODERS, DOWNLOAD_URL };
+module.exports = { MediaTool, locate, parseProbe, streamArgs, fieldParity, parseIdet, interlaceVerdict, mayBeInterlaced, ENCODERS, DOWNLOAD_URL };

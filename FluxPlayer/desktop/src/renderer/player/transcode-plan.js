@@ -32,26 +32,30 @@
   }
 
   /**
-   * info: Ergebnis von ffprobe ({duration, video:{codec, profile, level, pixFmt, width, height}, audio:{codec}}) oder null,
-   * canPlay(mime): z. B. MediaSource.isTypeSupported.
-   * Ergebnis: {mode: 'native'|'remux'|'transcode'|'needs-ffmpeg', mime, videoCopy, audio}
+   * info: Ergebnis von ffprobe ({duration, video:{codec, profile, level, pixFmt, width, height, interlaced}, audio:{codec}}) oder null,
+   * canPlay(mime): z. B. MediaSource.isTypeSupported, opts.deinterlace: false = Halbbilder nie trennen.
+   * Ergebnis: {mode: 'native'|'remux'|'transcode'|'needs-ffmpeg', mime, videoCopy, audio, deinterlace}
+   * Zeilensprung-Videos (alte Camcorder, DV, DVD, 1080i) werden immer umgerechnet: FFmpeg trennt die Halbbilder (25i -> 50p).
    */
-  function plan(info, file, canPlay = () => false) {
+  function plan(info, file, canPlay = () => false, opts = {}) {
     const e = extOf(file);
     if (!info) return { mode: NATIVE_EXT.includes(e) || !e ? 'native' : 'needs-ffmpeg' };
     const v = info.video;
     const a = info.audio;
+    const deinterlace = opts.deinterlace !== false && v && (v.interlaced === 'tff' || v.interlaced === 'bff') ? v.interlaced : null;
     const hevcOk = !!v && v.codec === 'hevc' && /^main$/i.test(v.profile || 'Main') && canPlay(HEVC_MIME);
     const videoNative = !v || NATIVE_VIDEO.includes(v.codec) && (v.codec !== 'h264' || h264Ok(v)) || hevcOk;
     const audioNative = !a || NATIVE_AUDIO.includes(a.codec);
-    if (NATIVE_EXT.includes(e) && videoNative && audioNative) return { mode: 'native' };
-    const videoCopy = !!v && (h264Ok(v) || hevcOk);
-    const vc = !v ? null : hevcOk ? 'hvc1.1.6.L120.90' : videoCopy ? avcCodec(v) : 'avc1.640029';
+    if (NATIVE_EXT.includes(e) && videoNative && audioNative && !deinterlace) return { mode: 'native' };
+    const videoCopy = !!v && !deinterlace && (h264Ok(v) || hevcOk);
+    // doppelte Bildrate nach dem Trennen: Level 4.2 (1080p50/60)
+    const vc = !v ? null : hevcOk && videoCopy ? 'hvc1.1.6.L120.90' : videoCopy ? avcCodec(v) : deinterlace ? 'avc1.64002A' : 'avc1.640029';
     const codecs = [vc, a ? 'mp4a.40.2' : null].filter(Boolean).join(', ');
     return {
       mode: !v ? 'audio' : videoCopy ? 'remux' : 'transcode',
       videoCopy,
       audio: !!a,
+      deinterlace,
       mime: (v ? 'video/mp4' : 'audio/mp4') + '; codecs="' + codecs + '"'
     };
   }

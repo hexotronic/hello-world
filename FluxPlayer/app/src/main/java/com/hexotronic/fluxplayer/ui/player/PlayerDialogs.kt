@@ -880,6 +880,7 @@ private fun FrameGenDialog(ui: PlayerUiState, actions: PlayerActions, close: () 
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        SwitchRow("Zeilensprung entfernen", "Alte Camcorder, DV, DVD, 1080i: Halbbilder erkennen und trennen statt Kammstreifen (wirkt nur, wenn Kämme gefunden werden).", ui.deinterlace) { actions.setDeinterlace(it) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         SectionTitle("Ziel-Bildrate (Ausgabe)")
         ValueChips(

@@ -46,7 +46,9 @@ data class RenderStats(
     val upscaleFactor: Float,
     val latencyMs: Int,
     val sourceWidth: Int = frameWidth,
-    val sourceHeight: Int = frameHeight
+    val sourceHeight: Int = frameHeight,
+    /** Zeilensprung erkannt und Halbbilder getrennt. */
+    val deinterlacing: Boolean = false
 )
 
 /**
@@ -94,6 +96,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var contentType: String = "auto"
     /** KI auch bei Filmen & Spielen (sonst nur bei Anime/Zeichentrick). */
     @Volatile var aiForFilm: Boolean = true
+    /** Zeilensprung (alte Camcorder, DV, DVD, 1080i) erkennen und Halbbilder trennen. */
+    @Volatile var deinterlace: Boolean = true
+    @Volatile private var deintResetPending = true
     private val detector = ContentDetector()
     private var detectCount = 0
     @Volatile private var contentResetPending = false
@@ -106,6 +111,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     /** Neues Video: Inhalt neu erkennen. */
     fun resetContent() {
         contentResetPending = true
+        deintResetPending = true
     }
 
     /** Anime/Zeichentrick (gewählt oder erkannt)? */
@@ -160,6 +166,25 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var progUpscale = 0
     private var progBoundary = 0
     private var progCut = 0
+    private var progConf = 0
+    // Deinterlacer: Rohbild (zwei im Wechsel, für den Bewegungsvergleich), Kamm-Anteil (Mipmap), Zustand (1×1, im Wechsel)
+    private var progComb = 0
+    private var progDeintState = 0
+    private var progDeint = 0
+    private val rawTex = IntArray(2)
+    private val rawFbo = IntArray(2)
+    private var rawIdx = 0
+    private var rawW = 0
+    private var rawH = 0
+    private var rawPrevValid = false
+    private var combTex = 0
+    private var combFbo = 0
+    private var deintOutTex = 0
+    private var deintOutFbo = 0
+    private val stateTex = IntArray(2)
+    private val stateFbo = IntArray(2)
+    private var stateIdx = 0
+    private val statePx: ByteBuffer by lazy { ByteBuffer.allocateDirect(4).order(java.nio.ByteOrder.nativeOrder()) }
     private var cutLod = 0
     private var cutW = 1
     private var cutH = 1
@@ -238,6 +263,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         var cutTex = 0
         var cutFbo = 0
         var cutValid = false
+        /** Güte des Bewegungsfelds zu diesem Bild (Mittelwert in der obersten Mipmap). */
+        var confTex = 0
+        var confFbo = 0
+        var confValid = false
         var roi: FloatArray = ZoomRoi.FULL
         var valid = false
         var flowValid = false
@@ -362,6 +391,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             } catch (e: Exception) {
                 0
             }
+            try {
+                progComb = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.COMB_FS)
+                progDeintState = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.DEINT_STATE_FS)
+                progDeint = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.DEINT_FS)
+            } catch (e: Exception) {
+                Log.w(TAG, "Deinterlacer nicht verfügbar", e)
+                progComb = 0; progDeintState = 0; progDeint = 0
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Basis-Shader fehlgeschlagen", e)
             listener?.onRendererError("OpenGL-Fehler: ${e.message}")
@@ -441,6 +478,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         // Der alte Kontext ist weg – IDs sind ungültig und werden nur vergessen.
         progCopy = 0; progDisplay = 0; progCoarse = 0; progRefine = 0; progMedian = 0; progUpscale = 0; progBoundary = 0
         progCut = 0
+        progConf = 0
+        progComb = 0; progDeintState = 0; progDeint = 0
+        rawTex.fill(0); rawFbo.fill(0); rawW = 0; rawH = 0; rawPrevValid = false
+        combTex = 0; combFbo = 0; deintOutTex = 0; deintOutFbo = 0; stateTex.fill(0); stateFbo.fill(0); deintResetPending = true
         progBlit = 0
         mirrorEgl = null // gehört zum alten Kontext; wird beim nächsten Bild neu angelegt
         mirrorFor = null
@@ -462,6 +503,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         for (s in slots) {
             s.tex = 0; s.fbo = 0; s.flowTex = 0; s.flowFbo = 0; s.bwdTex = 0; s.bwdFbo = 0
             s.cutTex = 0; s.cutFbo = 0; s.cutValid = false
+            s.confTex = 0; s.confFbo = 0; s.confValid = false
             s.valid = false; s.flowValid = false; s.bwdValid = false; s.linked = false
         }
         frameW = 0; frameH = 0
@@ -489,6 +531,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             progMedian = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.MEDIAN_FS)
             progBoundary = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.boundaryFs(0.02f))
             progCut = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.CUT_FS)
+            progConf = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.CONF_FS)
             true
         } catch (e: Exception) {
             Log.w(TAG, "Bewegungsschätzung nicht verfügbar – Überblendung als Rückfall", e)
@@ -711,8 +754,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         for (s in slots) {
             GlUtil.deleteFramebuffer(s.fbo); GlUtil.deleteTexture(s.tex)
             GlUtil.deleteFramebuffer(s.cutFbo); GlUtil.deleteTexture(s.cutTex)
+            GlUtil.deleteFramebuffer(s.confFbo); GlUtil.deleteTexture(s.confTex)
             s.fbo = 0; s.tex = 0; s.valid = false; s.flowValid = false; s.bwdValid = false
             s.cutFbo = 0; s.cutTex = 0; s.cutValid = false
+            s.confFbo = 0; s.confTex = 0; s.confValid = false
         }
         jobs.clear()
         frameW = w
@@ -732,6 +777,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             s.fbo = GlUtil.createFramebuffer(s.tex)
             s.cutTex = GlUtil.createStorageTexture(cutW, cutH, cutLevels, mipmapped = true, linear = true)
             s.cutFbo = GlUtil.createFramebuffer(s.cutTex)
+            s.confTex = GlUtil.createStorageTexture(cutW, cutH, cutLevels, mipmapped = true, linear = true)
+            s.confFbo = GlUtil.createFramebuffer(s.confTex)
         }
         lastIngest = null
         displayedSlot = null
@@ -884,7 +931,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         if (prev != null && !prev.roi.contentEquals(roi)) linked = false
         val slot = pickSlot(prev)
-        copyOesToSource()
+        copySource()
         srcValid = true
         srcTs = ts
         if (contentResetPending) {
@@ -904,6 +951,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         slot.flowValid = false
         slot.bwdValid = false
         slot.cutValid = false
+        slot.confValid = false
         if (linked && prev != null) {
             val dt = (ts - prev.ts).toDouble()
             intervalEmaNs = if (intervalEmaNs == 0.0) dt else intervalEmaNs * 0.8 + dt * 0.2
@@ -949,9 +997,124 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         detector.push(luma, w, h)
     }
 
-    private fun copyOesToSource() {
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, srcFbo)
-        GLES20.glViewport(0, 0, srcW, srcH)
+    /** Deinterlacer anwendbar? (eingeschaltet, Shader da, Videohöhe wie bei Halbbild-Formaten bis 1080i) */
+    private fun deintPossible(): Boolean =
+        deinterlace && progDeint != 0 && progComb != 0 && progDeintState != 0 && videoHeight in 1..1100
+
+    /**
+     * Neues Videobild in die Quelltextur: direkt oder über den Deinterlacer. Halbbilder lassen sich nur in voller
+     * Zeilenzahl trennen – ist die Quelle auf Anzeigegröße verkleinert, wird erst in voller Größe getrennt, dann verkleinert.
+     */
+    private fun copySource() {
+        val base = baseSourceSize()
+        val direct = srcW == base[0] && srcH == base[1]
+        if (!deintPossible() || !direct && progUpscale == 0) {
+            copyOesToSource()
+            if (rawTex[0] != 0 && !deintPossible()) releaseDeintTextures()
+            rawPrevValid = false
+            return
+        }
+        val bw = base[0]
+        val bh = base[1]
+        ensureDeintTextures(bw, bh, !direct)
+        val cur = rawIdx
+        val prev = 1 - cur
+        copyOesToSource(rawFbo[cur], bw, bh)
+        // 1) Kamm-Anteil (je zwei Zeilen ein Wert, nur bewegte), Mittelwert per Mipmap
+        val ch = max(1, bh / 2)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, combFbo)
+        GLES20.glViewport(0, 0, bw, ch)
+        GLES20.glUseProgram(progComb)
+        bindTexture(0, rawTex[cur])
+        bindTexture(1, rawTex[prev])
+        GLES20.glUniform1i(uniform(progComb, "uCur"), 0)
+        GLES20.glUniform1i(uniform(progComb, "uPrev"), 1)
+        GLES20.glUniform1i(uniform(progComb, "uPrevOn"), if (rawPrevValid) 1 else 0)
+        drawQuad()
+        bindTexture(0, combTex)
+        GLES30.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        // 2) Zustand mit Nachlauf (1×1, Wechselpuffer)
+        val next = 1 - stateIdx
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stateFbo[next])
+        GLES20.glViewport(0, 0, 1, 1)
+        GLES20.glUseProgram(progDeintState)
+        bindTexture(0, combTex)
+        bindTexture(1, stateTex[stateIdx])
+        GLES20.glUniform1i(uniform(progDeintState, "uComb"), 0)
+        GLES20.glUniform1i(uniform(progDeintState, "uState"), 1)
+        GLES20.glUniform1i(uniform(progDeintState, "uReset"), if (deintResetPending) 1 else 0)
+        deintResetPending = false
+        drawQuad()
+        stateIdx = next
+        // 3) Halbbilder trennen -> Quelltextur (bzw. Zwischentextur in voller Größe)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (direct) srcFbo else deintOutFbo)
+        GLES20.glViewport(0, 0, bw, bh)
+        GLES20.glUseProgram(progDeint)
+        bindTexture(0, rawTex[cur])
+        bindTexture(1, rawTex[prev])
+        bindTexture(2, stateTex[stateIdx])
+        GLES20.glUniform1i(uniform(progDeint, "uCur"), 0)
+        GLES20.glUniform1i(uniform(progDeint, "uPrev"), 1)
+        GLES20.glUniform1i(uniform(progDeint, "uState"), 2)
+        GLES20.glUniform1i(uniform(progDeint, "uPrevOn"), if (rawPrevValid) 1 else 0)
+        drawQuad()
+        if (!direct) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, srcFbo)
+            GLES20.glViewport(0, 0, srcW, srcH)
+            upscalePass(deintOutTex, srcW, srcH, 0, 0f)
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        rawPrevValid = true
+        rawIdx = prev
+    }
+
+    private fun ensureDeintTextures(w: Int, h: Int, needOut: Boolean) {
+        if (rawW != w || rawH != h || rawTex[0] == 0) {
+            releaseDeintTextures()
+            for (i in 0..1) {
+                rawTex[i] = GlUtil.createStorageTexture(w, h, 1, mipmapped = false, linear = false)
+                rawFbo[i] = GlUtil.createFramebuffer(rawTex[i])
+                stateTex[i] = GlUtil.createStorageTexture(1, 1, 1, mipmapped = false, linear = false)
+                stateFbo[i] = GlUtil.createFramebuffer(stateTex[i])
+            }
+            val ch = max(1, h / 2)
+            combTex = GlUtil.createStorageTexture(w, ch, levelsFor(max(w, ch)), mipmapped = true, linear = true)
+            combFbo = GlUtil.createFramebuffer(combTex)
+            rawW = w
+            rawH = h
+            rawPrevValid = false
+            deintResetPending = true
+        }
+        if (needOut && deintOutTex == 0) {
+            deintOutTex = GlUtil.createStorageTexture(w, h, 1, mipmapped = false, linear = true)
+            deintOutFbo = GlUtil.createFramebuffer(deintOutTex)
+        }
+    }
+
+    private fun releaseDeintTextures() {
+        for (i in 0..1) {
+            GlUtil.deleteFramebuffer(rawFbo[i]); GlUtil.deleteTexture(rawTex[i])
+            GlUtil.deleteFramebuffer(stateFbo[i]); GlUtil.deleteTexture(stateTex[i])
+        }
+        rawTex.fill(0); rawFbo.fill(0); stateTex.fill(0); stateFbo.fill(0)
+        GlUtil.deleteFramebuffer(combFbo); GlUtil.deleteTexture(combTex)
+        GlUtil.deleteFramebuffer(deintOutFbo); GlUtil.deleteTexture(deintOutTex)
+        combTex = 0; combFbo = 0; deintOutTex = 0; deintOutFbo = 0; rawW = 0; rawH = 0
+    }
+
+    /** Nur für die Statistik: Zustand des Deinterlacers lesen (1 Pixel). */
+    private fun readDeintState(): Boolean {
+        if (!deintPossible() || stateFbo[stateIdx] == 0 || !rawPrevValid) return false
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, stateFbo[stateIdx])
+        statePx.clear()
+        GLES20.glReadPixels(0, 0, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, statePx)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        return (statePx.get(0).toInt() and 0xff) > 32
+    }
+
+    private fun copyOesToSource(fbo: Int = srcFbo, w: Int = srcW, h: Int = srcH) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+        GLES20.glViewport(0, 0, w, h)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glUseProgram(progCopy)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -959,9 +1122,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GLES20.glUniform1i(uniform(progCopy, "uTex"), 0)
         GLES20.glUniformMatrix4fv(uniform(progCopy, "uTexMatrix"), 1, false, texMatrix, 0)
         val vw = videoWidth
-        val downscale = vw > 0 && vw > srcW * 1.3f
+        val downscale = vw > 0 && vw > w * 1.3f
         if (downscale) {
-            GLES20.glUniform2f(uniform(progCopy, "uOff"), 0.25f / srcW, 0.25f / srcH)
+            GLES20.glUniform2f(uniform(progCopy, "uOff"), 0.25f / w, 0.25f / h)
         } else {
             GLES20.glUniform2f(uniform(progCopy, "uOff"), 0f, 0f)
         }
@@ -1209,6 +1372,23 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     }
 
     /** Szenenwechsel-Wert des Paares (a, b): kleiner Pass + Mipmap, die Anzeige liest den Mittelwert. */
+    /** Nach der Vorwärts-Schätzung: wie gut passt das Bewegungsfeld? (für die Notbremse in der Anzeige) */
+    private fun computeConf(a: Slot, b: Slot) {
+        if (progConf == 0 || b.confFbo == 0 || b.flowTex == 0) return
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, b.confFbo)
+        GLES20.glViewport(0, 0, cutW, cutH)
+        GLES20.glUseProgram(progConf)
+        bindTexture(0, a.tex); bindTexture(1, b.tex); bindTexture(2, b.flowTex)
+        GLES20.glUniform1i(uniform(progConf, "uA"), 0)
+        GLES20.glUniform1i(uniform(progConf, "uB"), 1)
+        GLES20.glUniform1i(uniform(progConf, "uFlow"), 2)
+        GLES20.glUniform1i(uniform(progConf, "uLod"), cutLod)
+        drawQuad()
+        bindTexture(0, b.confTex)
+        GLES30.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        b.confValid = true
+    }
+
     private fun computeCut(a: Slot, b: Slot) {
         if (progCut == 0 || b.cutFbo == 0) return
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, b.cutFbo)
@@ -1292,6 +1472,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             drawQuad()
             if (!boundary) {
                 if (forward) b.flowValid = true else b.bwdValid = true
+                if (forward && artifactMask > 0) computeConf(a, b)
             }
         }
         if (boundary) {
@@ -1306,6 +1487,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 GLES20.glUniform1i(uniform(progBoundary, "uLod"), fl)
                 drawQuad()
                 if (forward) b.flowValid = true else b.bwdValid = true
+                if (forward && artifactMask > 0) computeConf(a, b)
             }
         }
     }
@@ -1614,7 +1796,11 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GLES20.glUniform1i(uniform(progDisplay, "uCut"), 4)
         GLES20.glUniform1i(uniform(progDisplay, "uPro"), if (mode == FrameGenMode.MOTION_PRO) 1 else 0)
         GLES20.glUniform1i(uniform(progDisplay, "uMask"), artifactMask)
+        GLES20.glUniform1i(uniform(progDisplay, "uConf"), 5)
         val b = sel.b
+        val confOn = generated && b != null && b.confValid && b.confTex != 0
+        bindTexture(5, if (confOn) b!!.confTex else shown.tex)
+        GLES20.glUniform1i(uniform(progDisplay, "uConfOn"), if (confOn) 1 else 0)
         val cutOn = generated && b != null && b.cutValid && b.cutTex != 0
         bindTexture(4, if (cutOn) b!!.cutTex else shown.tex)
         GLES20.glUniform1i(uniform(progDisplay, "uCutOn"), if (cutOn) 1 else 0)
@@ -1743,7 +1929,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                     frameW == srcW -> effectiveUpscaler().label + (if (sharpness > 0f) " (nur Schärfe)" else " (keine Vergrößerung nötig)")
                     else -> effectiveUpscaler().label
                 },
-                lastUpscaleFactor, (lastLagNs / 1_000_000L).toInt(), srcW, srcH
+                lastUpscaleFactor, (lastLagNs / 1_000_000L).toInt(), srcW, srcH, readDeintState()
             )
         )
         statsWindowStart = now

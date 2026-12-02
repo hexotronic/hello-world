@@ -1,6 +1,6 @@
 'use strict';
 // Kompatibilitätsmodus in der ganzen App: AVI (Xvid + MP3) abspielen, spulen, Frame-Generierung läuft;
-// ohne FFmpeg ein klarer Hinweis. Aufruf: FLUX_ELECTRON=<electron> xvfb-run node --test test/compat.e2e.test.js
+// Halbbild-Video einer alten Kamera wird erkannt und mit 50 Bildern/s abgespielt; ohne FFmpeg ein klarer Hinweis. Aufruf: FLUX_ELECTRON=<electron> xvfb-run node --test test/compat.e2e.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -68,6 +68,33 @@ test('AVI über den Kompatibilitätsmodus', { timeout: 240000 }, async (t) => {
     console.log('Frame-Generierung', stats.active, stats.generatedPct, stats.source);
     assert.ok(stats.generatedPct > 0, 'Zwischenbilder werden erzeugt');
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-compat-avi.png') });
+
+    // 3) alte Kamera (MPEG-2, Halbbilder, 25i): erkannt, Hinweis, FFmpeg trennt die Halbbilder -> 50 Bilder/s
+    const mpg = path.join(dir, 'Camcorder 1998.mpg');
+    execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=720x576:r=50:d=14', '-vf', 'tinterlace=mode=interleave_top,setfield=tff',
+      '-flags', '+ilme+ildct', '-c:v', 'mpeg2video', '-b:v', '6M', '-an', mpg]);
+    await page.evaluate(() => {
+      window.__fb = [];
+      new MutationObserver(() => window.__fb.push(document.querySelector('#feedback').textContent)).observe(document.querySelector('#feedback'), { childList: true, characterData: true, subtree: true });
+    });
+    await app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.send('open-files', [f]), mpg);
+    await page.waitForFunction(() => { const v = document.querySelector('#video'); return v.videoHeight === 576 && v.currentTime > 1.5 && v.currentTime < 7 && !v.paused; }, null, { timeout: 60000 });
+    // Bilder pro Sekunde Medienzeit laut Videodecoder (zählt auch Bilder, die die langsame Software-GPU auslässt)
+    const il = await page.evaluate(() => new Promise((resolve) => {
+      const v = document.querySelector('#video');
+      const q0 = v.getVideoPlaybackQuality().totalVideoFrames; const t0 = v.currentTime;
+      setTimeout(() => {
+        const q1 = v.getVideoPlaybackQuality().totalVideoFrames; const t1 = v.currentTime;
+        resolve({ fb: window.__fb, fps: (q1 - q0) / Math.max(0.01, t1 - t0), span: t1 - t0, h: v.videoHeight, title: document.querySelector('#title').textContent, err: !document.querySelector('#error').hidden, plan: stream && stream.plan.deinterlace });
+      }, 2500);
+    }));
+    console.log('Halbbild-Video', il);
+    assert.equal(il.err, false);
+    assert.equal(il.title, 'Camcorder 1998');
+    assert.ok(il.fb.some((x) => /Zeilensprung erkannt.*50 Bilder/.test(x)), 'Hinweis: ' + JSON.stringify(il.fb));
+    assert.equal(il.plan, 'tff');
+    assert.equal(il.h, 576);
+    assert.ok(il.fps > 42 && il.fps < 58, 'getrennte Halbbilder: ~50 Bilder/s statt 25, gemessen ' + il.fps.toFixed(1));
     assert.deepEqual(errors, []);
   } finally {
     await app.close();

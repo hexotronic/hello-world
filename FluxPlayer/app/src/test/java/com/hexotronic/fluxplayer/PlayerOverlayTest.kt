@@ -78,6 +78,7 @@ class PlayerOverlayTest {
         override fun setUpscalerEnabled(enabled: Boolean) {}
         override fun setUpscalerAuto(auto: Boolean) {}
         override fun setArtifactMask(level: Int) {}
+        override fun setDeinterlace(on: Boolean) {}
         override fun setUpscaleContent(type: String) {}
         override fun setUpscaleAiFilm(on: Boolean) {}
         override fun setZoomUpscale(enabled: Boolean) {}

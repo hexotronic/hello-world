@@ -105,7 +105,7 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
     });
     console.log('Artefakt-Schutz (Mischpixel)', mask);
     assert.ok(mask.BLEND0 > 500 && mask.BLEND1 < mask.BLEND0 * 0.05, 'Überblenden mit Schutz ohne Doppelkontur');
-    assert.ok(mask.MOTION1 <= mask.MOTION0, 'Bewegung mit Schutz nicht schlechter');
+    assert.ok(mask.MOTION1 < mask.MOTION0 * 0.3, 'Bewegung mit Schutz (Vektor-Auswahl an Kanten) deutlich sauberer');
 
     // 2) Upscaler: kantenadaptiv, KI S, Zoom-Ausschnitt, Downscaler
     const up = await page.evaluate(() => {

@@ -429,6 +429,7 @@ class PlayerActivity : ComponentActivity(),
         ui.frameGenFps = prefs.frameGenFps
         ui.slowMoBoost = prefs.slowMoBoost
         ui.artifactMask = prefs.artifactMask
+        ui.deinterlace = prefs.deinterlace
         ui.upscaler = prefs.upscaler
         ui.sharpness = prefs.sharpness
         ui.upscaleFactor = prefs.upscaleFactor
@@ -459,6 +460,7 @@ class PlayerActivity : ComponentActivity(),
         r.adjustments = ui.adjustments
         r.slowMoBoost = ui.slowMoBoost
         r.artifactMask = ui.artifactMask
+        r.deinterlace = ui.deinterlace
         r.upscaler = if (ui.upscalerEnabled) ui.upscaler else UpscalerMode.OFF
         r.upscalerAuto = ui.upscalerAuto
         r.contentType = ui.upscaleContent
@@ -1815,6 +1817,13 @@ class PlayerActivity : ComponentActivity(),
         ui.artifactMask = level
         prefs.artifactMask = level
         glView.renderer.artifactMask = level
+        glView.requestRender()
+    }
+
+    override fun setDeinterlace(on: Boolean) {
+        ui.deinterlace = on
+        prefs.deinterlace = on
+        glView.renderer.deinterlace = on
         glView.requestRender()
     }
 
