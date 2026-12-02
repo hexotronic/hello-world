@@ -255,7 +255,14 @@ test('Windows-Helfer: Ping und Abspielen', async () => {
   assert.deepEqual(last.msg, {
     action: 'play', player: 'vlc', playerPath: '', url: 'https://cdn.test/a.mp4', kind: 'video',
     title: 'Film  1  ', referer: 'https://seite.test/', userAgent: 'UA',
+    enhance: { superResolution: false, hdr: false, smoothMotion: false },
   });
+
+  // RTX-Einstellungen gehen als feste Schalter an den Helfer
+  browserMock.storage.onChanged.fire({ rtxSuperResolution: { newValue: true }, smoothMotion: { newValue: true } }, 'local');
+  await send({ type: 'native-play', url: 'https://cdn.test/a.mp4', kind: 'video' });
+  assert.deepEqual(native[native.length - 1].msg.enhance, { superResolution: true, hdr: false, smoothMotion: true });
+  browserMock.storage.onChanged.fire({ rtxSuperResolution: { newValue: false }, smoothMotion: { newValue: false } }, 'local');
 
   // YouTube-Link: keine fremden Header an den Player
   await send({ type: 'native-play', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', kind: 'page', referer: 'https://x.test/', userAgent: 'UA' });

@@ -420,6 +420,12 @@ async function nativePlay(msg) {
     // Bei YouTube-Links lädt der Player selbst – dort keine fremden Header mitschicken
     referer: isPage ? '' : String(msg.referer || ''),
     userAgent: isPage ? '' : String(msg.userAgent || ''),
+    // Bildverbesserung – der Helfer übersetzt das in Optionen für VLC bzw. mpv
+    enhance: {
+      superResolution: !!settings.rtxSuperResolution,
+      hdr: !!settings.rtxHdr,
+      smoothMotion: !!settings.smoothMotion,
+    },
   };
   try {
     const res = await browser.runtime.sendNativeMessage(NATIVE_HOST, payload);

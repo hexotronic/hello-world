@@ -52,6 +52,10 @@
     youtubeApp: 'same', // Android: 'same' = Standard-App, sonst Paketname (NewPipe …)
     desktopPlayer: 'vlc', // PC mit Windows-Helfer: 'vlc' | 'mpv' | 'custom'
     desktopPlayerPath: '',
+    // PC-Bildverbesserung über den Windows-Helfer (NVIDIA RTX)
+    rtxSuperResolution: false,
+    rtxHdr: false,
+    smoothMotion: false, // nur mpv: Bewegungsglättung (Überblenden, keine KI-Zwischenbilder)
   };
 
   /** Android-Apps, die YouTube-Links selbst abspielen. */

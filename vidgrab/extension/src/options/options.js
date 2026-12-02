@@ -20,6 +20,7 @@
   const desktopPathWrap = document.getElementById('desktop-path-wrap');
   const isAndroid = /Android/i.test(navigator.userAgent);
   document.getElementById('desktop-fieldset').hidden = isAndroid;
+  document.getElementById('rtx-fieldset').hidden = isAndroid;
   document.getElementById('helper-help').addEventListener('click', () => {
     browser.tabs.create({ url: browser.runtime.getURL('src/help/windows.html') });
   });
@@ -47,6 +48,9 @@
   desktopPlayer.value = s.desktopPlayer;
   if (desktopPlayer.value !== s.desktopPlayer) desktopPlayer.value = V.DEFAULT_SETTINGS.desktopPlayer;
   form.desktopPlayerPath.value = s.desktopPlayerPath || '';
+  form.rtxSuperResolution.checked = !!s.rtxSuperResolution;
+  form.rtxHdr.checked = !!s.rtxHdr;
+  form.smoothMotion.checked = !!s.smoothMotion;
   maxHeight.value = String(s.maxHeight);
   if (maxHeight.value !== String(s.maxHeight)) maxHeight.value = String(V.DEFAULT_SETTINGS.maxHeight);
   for (const r of form.querySelectorAll('input[name="launchMethod"]')) r.checked = r.value === s.launchMethod;
@@ -83,6 +87,9 @@
       youtubeApp: youtubeApp.value,
       desktopPlayer: desktopPlayer.value,
       desktopPlayerPath: form.desktopPlayerPath.value.trim(),
+      rtxSuperResolution: form.rtxSuperResolution.checked,
+      rtxHdr: form.rtxHdr.checked,
+      smoothMotion: form.smoothMotion.checked,
       launchMethod: checked ? checked.value : V.DEFAULT_SETTINGS.launchMethod,
       showOverlay: form.showOverlay.checked,
       maxHeight: Number(maxHeight.value) || 0,

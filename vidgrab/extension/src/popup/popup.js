@@ -156,8 +156,9 @@ async function playDesktop(item, url) {
     })
     .catch(() => null);
   if (res && res.ok) {
-    toast('Wird in ' + (res.player || desktopLabel()) + ' geöffnet …');
-    setTimeout(closeSelf, 700);
+    // Hinweis vom Helfer (z. B. „VLC zu alt für RTX“) etwas länger zeigen
+    toast(res.note ? res.note : 'Wird in ' + (res.player || desktopLabel()) + ' geöffnet …');
+    setTimeout(closeSelf, res.note ? 3000 : 700);
   } else {
     toast((res && res.error) || 'Konnte den Player nicht starten.');
   }

@@ -25,3 +25,8 @@ YouTube
 VLC lädt YouTube-Links mit eingebauten Skripten - das klappt nicht immer
 (VLC aktuell halten). Zuverlässiger: mpv mit yt-dlp (yt-dlp.exe in denselben
 Ordner wie mpv.exe legen) und in den VidGrab-Einstellungen "mpv" wählen.
+
+NVIDIA RTX
+In den VidGrab-Einstellungen "Bildverbesserung am PC (NVIDIA RTX)" einschalten:
+Super Resolution und HDR (VLC ab 3.0.21, mpv ab 0.38), Bewegungsglättung (nur mpv).
+In der NVIDIA App unter System -> Video die RTX-Video-Verbesserung aktivieren.

@@ -133,6 +133,26 @@ Chromium. Er läuft nur, wenn VidGrab ihn aufruft, und startet ausschließlich d
 (VLC, mpv oder eigenes Programm) mit Adresse, Titel, Referer und User-Agent. Entfernen: „Deinstallieren.bat“.
 Die Chromium-Variante hat dafür eine feste Erweiterungs-ID (`key` im Manifest).
 
+### Bildverbesserung mit NVIDIA RTX (PC)
+
+VidGrab → Einstellungen → „Bildverbesserung am PC (NVIDIA RTX)“ – der Windows-Helfer (ab 1.1) gibt die
+passenden Optionen an den Player weiter:
+
+| Einstellung | VLC (ab 3.0.21) | mpv (ab 0.38) |
+| --- | --- | --- |
+| RTX Video Super Resolution | `--vout=direct3d11 --d3d11-upscale-mode=super` | `--vf=d3d11vpp=format=nv12:scale=2:scaling-mode=nvidia` |
+| RTX Video HDR (SDR → HDR) | `--d3d11-hdr-mode=generate` | `…:nvidia-true-hdr` im selben Filter |
+| Bewegungsglättung | – | `--video-sync=display-resample --interpolation --tscale=oversample` |
+
+Voraussetzung: RTX-Grafikkarte, aktueller Treiber, in der NVIDIA App unter *System → Video* die
+RTX-Video-Verbesserung einschalten; für HDR muss Windows-HDR an sein. Bei älterem VLC startet der Helfer
+ohne diese Optionen und meldet das.
+
+**Frame Generation:** Echte KI-Zwischenbilder bietet NVIDIA für Videoplayer nicht an („Smooth Motion“
+wirkt nur in Spielen). Die Bewegungsglättung von mpv blendet Bilder passend zur Bildwiederholrate über –
+flüssiger, aber keine neuen Bilder. Für echte Zwischenbilder beim Abspielen gibt es Zusatzprogramme wie
+**Lossless Scaling** (Frame Generation für jedes Fenster) oder **SVP 4** (für mpv).
+
 ## Installation in Chromium (Chrome, Edge, Brave, Vivaldi …)
 
 `npm run build` erzeugt zusätzlich `dist/vidgrab-chromium-<version>.zip` (Manifest V3) und den entpackten

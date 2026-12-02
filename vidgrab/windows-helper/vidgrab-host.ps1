@@ -8,7 +8,7 @@
 # Wichtig: Dieses Skript darf nichts anderes auf die Standardausgabe schreiben.
 
 $ErrorActionPreference = 'Stop'
-$HelperVersion = '1.0'
+$HelperVersion = '1.1'
 
 $stdin = [Console]::OpenStandardInput()
 $stdout = [Console]::OpenStandardOutput()
@@ -120,6 +120,17 @@ function Start-Detached([string]$Exe, [string[]]$Arguments) {
   Start-Process -FilePath $Exe -ArgumentList $argLine
 }
 
+# VLC-Version aus der Datei lesen (z. B. 3.0.21); $null, wenn unbekannt.
+function Get-VlcVersion([string]$Exe) {
+  try {
+    $info = (Get-Item -LiteralPath $Exe).VersionInfo
+    $text = [string]$info.ProductVersion + ' ' + [string]$info.FileVersion
+    $m = [regex]::Match($text, '(\d+)[.,](\d+)[.,](\d+)')
+    if ($m.Success) { return [version]('{0}.{1}.{2}' -f $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value) }
+  } catch { }
+  return $null
+}
+
 function Invoke-Play($Msg) {
   $url = [string]$Msg.url
   if (-not (Test-WebUrl $url)) { return @{ ok = $false; error = 'Ungültige Video-Adresse.' } }
@@ -128,6 +139,12 @@ function Invoke-Play($Msg) {
   if ($referer -and -not (Test-WebUrl $referer)) { $referer = '' }
   $userAgent = Get-CleanText $Msg.userAgent 500
   $arguments = @()
+  $note = ''
+  # Bildverbesserung (NVIDIA RTX) – nur feste Schalter, keine freien Optionen aus dem Browser
+  $enhance = $Msg.enhance
+  $superResolution = [bool]($enhance -and $enhance.superResolution)
+  $rtxHdr = [bool]($enhance -and $enhance.hdr)
+  $smoothMotion = [bool]($enhance -and $enhance.smoothMotion)
 
   switch ([string]$Msg.player) {
     'mpv' {
@@ -136,6 +153,16 @@ function Invoke-Play($Msg) {
       if ($title) { $arguments += "--force-media-title=$title" }
       if ($referer) { $arguments += "--referrer=$referer" }
       if ($userAgent) { $arguments += "--user-agent=$userAgent" }
+      if ($superResolution -or $rtxHdr) {
+        # RTX Video über den D3D11-Videoprozessor (mpv ab 0.38)
+        $vpp = @()
+        if ($superResolution) { $vpp += 'format=nv12', 'scale=2', 'scaling-mode=nvidia' }
+        if ($rtxHdr) { $vpp += 'nvidia-true-hdr' }
+        $arguments += '--hwdec=d3d11va', '--vo=gpu-next', '--gpu-api=d3d11', ('--vf=d3d11vpp=' + ($vpp -join ':'))
+      }
+      if ($smoothMotion) {
+        $arguments += '--video-sync=display-resample', '--interpolation', '--tscale=oversample'
+      }
       $name = 'mpv'
     }
     'custom' {
@@ -151,13 +178,30 @@ function Invoke-Play($Msg) {
       if ($title) { $arguments += "--meta-title=$title" }
       if ($referer) { $arguments += "--http-referrer=$referer" }
       if ($userAgent) { $arguments += "--http-user-agent=$userAgent" }
+      if ($superResolution -or $rtxHdr) {
+        # Ältere VLC-Versionen brechen bei unbekannten Optionen ab -> erst ab 3.0.21 setzen
+        $vlcVersion = Get-VlcVersion $exe
+        if ($null -eq $vlcVersion -or $vlcVersion -ge [version]'3.0.21') {
+          $arguments += '--vout=direct3d11'
+          if ($superResolution) { $arguments += '--d3d11-upscale-mode=super' }
+          if ($rtxHdr) { $arguments += '--d3d11-hdr-mode=generate' }
+        } else {
+          $note = "VLC $vlcVersion ist zu alt für RTX Video (ab 3.0.21) – startet ohne Bildverbesserung."
+        }
+      }
+      if ($smoothMotion) {
+        if ($note) { $note += ' ' }
+        $note += 'Bewegungsglättung gibt es nur mit mpv.'
+      }
       $name = 'VLC'
     }
   }
 
   $arguments += $url
   Start-Detached $exe $arguments
-  return @{ ok = $true; player = $name }
+  $result = @{ ok = $true; player = $name }
+  if ($note) { $result.note = $note }
+  return $result
 }
 
 try {

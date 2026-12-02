@@ -69,6 +69,30 @@
       <button id="helper-help" class="btn" type="button">Windows-Helfer einrichten</button>
     </fieldset>
 
+    <fieldset id="rtx-fieldset">
+      <legend>Bildverbesserung am PC (NVIDIA RTX)</legend>
+      <label class="check">
+        <input type="checkbox" id="rtxSuperResolution" name="rtxSuperResolution">
+        <span>RTX Video Super Resolution <span class="hint">KI-Hochskalierung, schärfer bei niedriger Auflösung. VLC und mpv.</span></span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="rtxHdr" name="rtxHdr">
+        <span>RTX Video HDR <span class="hint">Macht aus normalem Video HDR. Windows-HDR muss eingeschaltet sein. VLC und mpv.</span></span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="smoothMotion" name="smoothMotion">
+        <span>Bewegungsglättung (nur mpv) <span class="hint">Passt die Bildfolge flüssig an den Monitor an (Überblenden) – keine echte Frame Generation.</span></span>
+      </label>
+      <details class="hint">
+        <summary>Voraussetzungen &amp; Frame Generation</summary>
+        <ul>
+          <li>NVIDIA-RTX-Grafikkarte, aktueller Treiber. In der NVIDIA App unter <b>System → Video</b> die RTX-Video-Verbesserung (Super Resolution / HDR) einschalten.</li>
+          <li>VLC ab Version 3.0.21 (ältere VLC-Versionen starten ohne diese Optionen), mpv ab 0.38.</li>
+          <li><b>Echte Frame Generation</b> (KI-Zwischenbilder) bietet NVIDIA für Videoplayer nicht an – „Smooth Motion“ wirkt nur in Spielen. Beim Abspielen geht das mit Zusatzprogrammen wie <b>Lossless Scaling</b> (Frame Generation für jedes Fenster) oder <b>SVP 4</b> (für mpv); fertige Dateien rechnet NVIDIA Broadcast hoch.</li>
+        </ul>
+      </details>
+    </fieldset>
+
     <fieldset>
       <legend>Qualität</legend>
       <label class="field">
