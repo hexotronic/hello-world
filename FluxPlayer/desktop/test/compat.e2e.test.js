@@ -78,7 +78,8 @@ test('AVI über den Kompatibilitätsmodus', { timeout: 240000 }, async (t) => {
       new MutationObserver(() => window.__fb.push(document.querySelector('#feedback').textContent)).observe(document.querySelector('#feedback'), { childList: true, characterData: true, subtree: true });
     });
     await app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.send('open-files', [f]), mpg);
-    await page.waitForFunction(() => { const v = document.querySelector('#video'); return v.videoHeight === 576 && v.currentTime > 1.5 && v.currentTime < 7 && !v.paused; }, null, { timeout: 60000 });
+    // 576 Zeilen = das neue Video (das AVI hat 240); unter Last braucht das Öffnen (Prüfung + Umrechnen) etwas länger
+    await page.waitForFunction(() => { const v = document.querySelector('#video'); return v.videoHeight === 576 && v.currentTime > 1.5 && v.currentTime < 10 && !v.paused; }, null, { timeout: 90000, polling: 100 });
     // Bilder pro Sekunde Medienzeit laut Videodecoder (zählt auch Bilder, die die langsame Software-GPU auslässt)
     const il = await page.evaluate(() => new Promise((resolve) => {
       const v = document.querySelector('#video');

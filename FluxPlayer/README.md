@@ -247,6 +247,11 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   ansehen geht auch – das Bild hält dann an der Grenze des Berechneten an, statt Bilder zu überspringen. Spulen im
   berechneten Teil; ist alles fertig, wechselt der Player an derselben Stelle auf die fertige Datei. Auf Wunsch beginnt
   die Berechnung an der aktuellen Wiedergabeposition („Ab aktueller Stelle“) statt am Anfang
+- **Bilder pro Sekunde frei wählbar** (2.11): beim Vorberechnen von 1 Bild/s bis zur Bildrate des Videos (bei
+  Halbbild-Videos bis zur doppelten = alle Halbbilder), mit Schieber, Zahlenfeld und Schnellwahl (wie das Video, Hälfte,
+  Drittel, alle Halbbilder). Weniger Bilder = entsprechend schneller fertig; die Frame-Generierung ergänzt beim
+  Abspielen die Zwischenbilder (unter etwa 10 Bildern/s wird schnelle Bewegung unsauber). Ersetzt den bisherigen
+  Schalter 25/50 Bilder/s
 - **Ausschnitt, maximale Qualität, echte Dauer** (2.10): nur einen Teil verbessern („Ausschnitt von – bis“ mit
   „jetzt“-Knöpfen und Schnellwahl 10 s/30 s/2 min/10 min, Name mit Zeitbereich). „Maximale Qualität“ rechnet jedes Bild
   8× (gedreht/gespiegelt, gemittelt; Real-CUGAN zusätzlich mit dem „Pro“-Modell) – weniger Artefakte, 8× langsamer, für

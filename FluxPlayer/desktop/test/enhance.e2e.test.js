@@ -66,6 +66,17 @@ test('Video verbessern über die Oberfläche', { timeout: 240000 }, async (t) =>
     await page.waitForFunction(() => /Minuten:Sekunden/.test(document.querySelector('#panel-body').textContent));
     await page.click('#panel [data-key="range"][data-value="all"]');
     await page.waitForFunction(() => /Ergebnis: 1280×960, 0:02 = 50 Bilder/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
+    // Bilder pro Sekunde frei wählbar: Zahlenfeld, Schieber, Schnellwahl
+    await page.fill('#enh-fps', '10');
+    await page.dispatchEvent('#enh-fps', 'change');
+    await page.waitForFunction(() => /0:02 = 20 Bilder/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
+    await page.evaluate(() => { const r = document.querySelector('#enh-fps-range'); r.value = '5'; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForFunction(() => /0:02 = 10 Bilder/.test(document.querySelector('#panel-body').textContent) && document.querySelector('#enh-fps').value === '5', null, { timeout: 10000 });
+    assert.equal(await page.getAttribute('#enh-fps-range', 'max'), '25');
+    await page.click('#panel [data-key="fps"][data-value="12.5"]');
+    await page.waitForFunction(() => /0:02 = 25 Bilder/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
+    await page.click('#panel [data-key="fps"][data-value="25"]');
+    await page.waitForFunction(() => /0:02 = 50 Bilder/.test(document.querySelector('#panel-body').textContent), null, { timeout: 10000 });
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-enhance-setup.png') });
     await page.click('#panel [data-act="enhance-start"]');
     await page.waitForFunction(() => /Bild \d+ von|Zusammenfügen|Fertig/.test(document.querySelector('#panel-body').textContent), null, { timeout: 30000 });

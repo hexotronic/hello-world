@@ -860,6 +860,11 @@ function onChange(e) {
   if (el.dataset.streamBool) streamAction('stream-bool', { key: el.dataset.streamBool, value: el.checked });
   if (el.dataset.streamNum) streamAction('stream-commit', {});
   if (el.id === 'dev-name') setS({ deviceName: el.value.trim().slice(0, 40) });
+  if (el.id === 'enh-fps-range' || el.id === 'enh-fps') {
+    const v = Number(String(el.value).replace(',', '.'));
+    if (Number.isFinite(v) && v > 0) { enhanceUi.opts = { ...enhanceOpts(), fps: v }; refreshEnhancePreview(true); }
+    else { enhanceUi.msg = '✗ Bilder pro Sekunde bitte als Zahl, z. B. 12'; renderPanel(); }
+  }
   if (el.id === 'enh-from' || el.id === 'enh-to') {
     const v = parseClock(el.value);
     if (Number.isFinite(v)) { enhanceUi.opts = { ...enhanceOpts(), [el.id === 'enh-from' ? 'from' : 'to']: v }; refreshEnhancePreview(true); }
@@ -869,6 +874,8 @@ function onChange(e) {
 
 function onInput(e) {
   const el = e.target;
+  // Schieber Bilder/s: Zahl sofort mitführen, übernommen wird beim Loslassen (change)
+  if (el.id === 'enh-fps-range' && $('#enh-fps')) $('#enh-fps').value = el.value;
   if (el.dataset.streamNum) streamInput(el);
   if (el.dataset.valueKey) valueInput(el);
   if (el.dataset.setNum) {
@@ -1255,7 +1262,7 @@ const isLink = (s) => /^https?:\/\//i.test(String(s || ''));
 function enhanceOpts() {
   if (!enhanceUi.opts) {
     const screenH = Math.round(screen.height * (window.devicePixelRatio || 1));
-    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, allFields: false, range: 'all', from: 0, to: 0, maxQuality: false };
+    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, fps: 0, range: 'all', from: 0, to: 0, maxQuality: false };
   }
   return enhanceUi.opts;
 }
@@ -1263,7 +1270,7 @@ function enhanceOpts() {
 /** Optionen für den Hauptprozess (Startstelle = aktuelle Wiedergabeposition, wenn gewählt) */
 function enhanceRequest() {
   const o = enhanceOpts();
-  const req = { preset: o.preset, targetHeight: o.targetHeight, allFields: o.allFields, maxQuality: !!o.maxQuality, startAt: 0, endAt: 0 };
+  const req = { preset: o.preset, targetHeight: o.targetHeight, fps: o.fps || 0, maxQuality: !!o.maxQuality, startAt: 0, endAt: 0 };
   if (o.range === 'here' && !enhanceUi.link) req.startAt = Math.floor(V.currentTime);
   if (o.range === 'cut' && o.to > o.from) { req.startAt = o.from; req.endAt = o.to; }
   return req;
@@ -1385,7 +1392,7 @@ function enhanceHtml() {
   if (j && !j.finished) {
     h += `<div class="sec">${esc(j.stage)}</div><progress max="1" value="${j.fraction}"></progress>` +
       `<div class="info">${Math.round(j.fraction * 100)} % · Bild ${j.done} von ${j.total}` + (j.fps > 0 ? ` · ${j.fps.toFixed(1).replace('.', ',')} Bilder/s · noch ${fmtSpan(j.eta)}` : ' · Geschwindigkeit wird gemessen …') + `</div>` +
-      `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI${j.plan.tta ? ', maximale Qualität' : ''})` + (j.plan.deinterlace ? ` · Halbbilder getrennt${j.plan.allFields ? ' (50 Bilder/s)' : ''}` : '') +
+      `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI${j.plan.tta ? ', maximale Qualität' : ''})` + (j.plan.deinterlace ? ' · Halbbilder getrennt' : '') + ` · ${String(Math.round(j.plan.fps * 100) / 100).replace('.', ',')} Bilder/s` +
       (j.plan.startAt || j.plan.endAt ? ` · Ausschnitt ${fmtTime(j.plan.startAt)}–${fmtTime(j.plan.endAt || j.plan.duration)}` : '') + `<br>Ziel: ${esc(j.output)}</div>` +
       `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
     h += `<div class="sec">Schon ansehen</div>`;
@@ -1456,16 +1463,21 @@ function enhanceHtml() {
     `<div class="desc">Fertige Abschnitte lassen sich schon ansehen, während der Rest noch rechnet. Ist das Netz schneller als das Video, geht es sofort; sonst rechnet FluxPlayer den nötigen Vorsprung aus der gemessenen Geschwindigkeit aus.</div>`;
   if (pv && pv.plan) {
     const p = pv.plan;
-    if (p.deinterlace) {
-      h += `<div class="chips" style="margin-top:8px">${chip(!o.allFields, 'enhance-opt', 'data-key="allFields" data-value="false"', 'Halbbilder: 25 Bilder/s')}${chip(o.allFields, 'enhance-opt', 'data-key="allFields" data-value="true"', 'Alle Halbbilder: 50 Bilder/s')}</div>` +
-        `<div class="desc">Zeilensprung erkannt (alte Kamera). 50 Bilder/s zeigt Bewegung genauer, braucht aber doppelt so lange – die Frame-Generierung macht auch 25 Bilder/s flüssig.</div>`;
-    }
+    // Bilder pro Sekunde: 1 … Videobildrate (bei Halbbildern bis zur doppelten)
+    const num = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
+    const fpsChips = [[p.baseFps, `Wie das Video (${num(p.baseFps)})`], [p.baseFps / 2, `Hälfte (${num(p.baseFps / 2)})`], [p.baseFps / 3, `Drittel (${num(p.baseFps / 3)})`]];
+    if (p.maxFps > p.baseFps) fpsChips.push([p.maxFps, `Alle Halbbilder (${num(p.maxFps)})`]);
+    h += `<div class="sec">Bilder pro Sekunde</div><div class="cut-row"><input id="enh-fps-range" type="range" min="1" max="${Math.floor(p.maxFps)}" step="1" value="${Math.round(p.fps)}" style="flex:1;min-width:140px">` +
+      `<input id="enh-fps" class="field" type="text" value="${num(p.fps)}" spellcheck="false" style="width:64px"><span class="meta">von 1 bis ${num(p.maxFps)}</span></div>` +
+      `<div class="chips">` + fpsChips.map(([v, l]) => chip(Math.abs(p.fps - v) < 0.01, 'enhance-opt', `data-key="fps" data-value="${Math.round(v * 1000) / 1000}"`, l)).join('') + `</div>` +
+      `<div class="desc">Weniger Bilder = entsprechend schneller fertig (die Hälfte ≈ halbe Zeit). Die Frame-Generierung rechnet beim Abspielen die Zwischenbilder dazu; unter etwa 10 Bildern/s wird schnelle Bewegung aber unsauber.` +
+      (p.deinterlace ? ' Zeilensprung erkannt (alte Kamera): mehr als ' + num(p.baseFps) + ' Bilder/s kommen aus den einzelnen Halbbildern.' : '') + `</div>`;
     const len = (p.endAt || p.duration) - p.startAt;
     h += `<div class="info">Ergebnis: ${p.outW}×${p.outH}, ${fmtTime(len)} = ${p.frames} Bilder (${p.scale}× KI` + (p.outH < p.upH ? `, dann fein verkleinert` : '') + `)<br>` +
       `Dauer: ${p.estimateSeconds < 60 ? 'unter 1 min' : 'ca. ' + fmtSpan(p.estimateSeconds)} (≈ ${String(p.framesPerSecond).replace('.', ',')} Bilder/s, ` +
       (p.estimateMeasured ? 'auf diesem PC gemessen' : 'geschätzt für eine RTX 2070 Super – nach dem ersten Lauf misst FluxPlayer selbst') + `)</div>`;
     if (p.estimateSeconds > 4 * 3600) {
-      h += `<div class="msg err">Sehr lang. Schneller: einen Ausschnitt wählen${p.allFields ? ', 25 statt 50 Bilder/s (halbe Zeit)' : ''}${p.tta ? ', ohne „Maximale Qualität“ (8× schneller)' : ''}${p.preset !== 'fast' ? ', oder „Schnell“ (um ein Vielfaches schneller)' : ''}. Die Zielauflösung ändert an der Rechenzeit kaum etwas.</div>`;
+      h += `<div class="msg err">Sehr lang. Schneller: einen Ausschnitt wählen${p.fps > 12 ? ', weniger Bilder pro Sekunde (z. B. ' + Math.round(p.fps / 2) + ' statt ' + Math.round(p.fps) + ' = halbe Zeit)' : ''}${p.tta ? ', ohne „Maximale Qualität“ (8× schneller)' : ''}${p.preset !== 'fast' ? ', oder „Schnell“ (um ein Vielfaches schneller)' : ''}. Die Zielauflösung ändert an der Rechenzeit kaum etwas.</div>`;
     }
     if (p.srcH >= o.targetHeight) h += `<div class="desc">Das Video hat schon diese Auflösung – das Netz entrauscht und schärft dann nur.</div>`;
   }

@@ -32,6 +32,16 @@ test('Planung: Faktor, Zielgröße, Seitenverhältnis, Halbbilder, Blöcke', () 
   const small = enhancePlan({ duration: 2, video: { width: 320, height: 240, fps: 30 } }, { preset: 'fast', targetHeight: 2160 });
   assert.deepEqual([small.scale, small.outH, small.outW, small.rate], [4, 960, 1280, '30'], 'mehr als 4× kann kein Modell – Ergebnis bleibt bei 4×');
   assert.throws(() => enhancePlan({ duration: 1, video: null }, {}), /Kein Videobild/);
+  // frei wählbare Bilder/s: 1 … Videobildrate, bei Halbbildern bis zur doppelten
+  const f12 = enhancePlan(sd, { preset: 'fast', fps: 12 });
+  assert.deepEqual([f12.fps, f12.rate, f12.frames, f12.allFields, f12.baseFps, f12.maxFps], [12, '12', 120, false, 25, 50]);
+  assert.equal(f12.estimateSeconds, Math.round(enhancePlan(sd, { preset: 'fast' }).estimateSeconds * 12 / 25), 'Rechenzeit sinkt mit');
+  const f40 = enhancePlan(sd, { preset: 'fast', fps: 40 });
+  assert.deepEqual([f40.fps, f40.allFields], [40, true], 'über 25: aus den Halbbildern');
+  assert.equal(decodeArgs('x', f40)[decodeArgs('x', f40).indexOf('-vf') + 1], 'bwdif=mode=send_field:parity=bff:deint=all,fps=40,format=rgb24');
+  assert.deepEqual([enhancePlan(sd, { fps: 500 }).fps, enhancePlan(sd, { fps: 0.2 }).fps], [50, 1], 'begrenzt auf 1 … 50');
+  const film = { duration: 10, video: { width: 1920, height: 1080, fps: 23.976, rate: '24000/1001' } };
+  assert.deepEqual([enhancePlan(film, { fps: 60 }).fps, enhancePlan(film, { fps: 60 }).rate], [23.976, '24000/1001'], 'ohne Halbbilder höchstens die Videobildrate');
   // Ausschnitt, maximale Qualität, gemessene Geschwindigkeit
   const cut = enhancePlan(sd, { preset: 'real', targetHeight: 1440, startAt: 2, endAt: 5 });
   assert.deepEqual([cut.startAt, cut.endAt, cut.frames, cut.tta], [2, 5, 75, false]);
@@ -225,6 +235,16 @@ test('Vorschau während der Berechnung: Abschnitte, Ton, Vorsprung, Startstelle'
     const idx = fmp4Index(a.data.subarray(0, a.data.length));
     assert.ok(idx.frags.length >= 2 && idx.frags[0].time < 0.05 && idx.frags[1].time > idx.frags[0].time);
     assert.equal(idx.timescale, 48000);
+
+    // nur 5 Bilder/s: 20 Bilder für 4 s, Ergebnis mit 5 Bildern/s, Ton vollständig
+    const fin5 = waitFor(en, (x) => x.finished);
+    await en.start(src, { preset: 'fast', targetHeight: 240, fps: 5 });
+    const d5 = await fin5;
+    assert.equal(d5.error, null, d5.error);
+    const p5 = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-count_frames', '-print_format', 'json', '-show_streams', '-show_format', d5.output]).toString());
+    const v5 = p5.streams.find((x) => x.codec_type === 'video');
+    assert.deepEqual([+v5.nb_read_frames, v5.r_frame_rate], [20, '5/1']);
+    assert.ok(Math.abs(+p5.format.duration - 4) < 0.25, 'Dauer bleibt: ' + p5.format.duration);
 
     // Ausschnitt von 0,8 bis 2,0 s mit maximaler Qualität: 30 Bilder, Name mit Zeitbereich, Upscaler mit -x
     delete process.env.FAKE_NCNN_DELAY_MS;

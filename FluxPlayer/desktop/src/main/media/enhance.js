@@ -72,7 +72,8 @@ const ratio = (s) => { const m = /^(\d+)[:/](\d+)$/.exec(String(s || '')); retur
 
 /**
  * Was genau gerechnet wird (rein rechnerisch, testbar).
- * info: ffprobe-Ergebnis (parseProbe), opts: {preset, targetHeight, allFields, chunk}
+ * info: ffprobe-Ergebnis (parseProbe), opts: {preset, targetHeight, fps, allFields, chunk, startAt, endAt, maxQuality}
+ * fps: gewünschte Bilder/s des Ergebnisses (1 … Videobildrate, bei Halbbildern bis zur doppelten); 0 = wie das Video
  */
 function enhancePlan(info, opts = {}, speeds = {}) {
   const v = info && info.video;
@@ -88,11 +89,19 @@ function enhancePlan(info, opts = {}, speeds = {}) {
   const outH = even(Math.min(target, upH));
   const outW = even(outH * dar);
   const deinterlace = v.interlaced === 'tff' || v.interlaced === 'bff' ? v.interlaced : null;
-  const allFields = !!(deinterlace && opts.allFields);
   const baseFps = v.fps > 0 && v.fps < 400 ? v.fps : 25;
-  const fps = allFields ? baseFps * 2 : baseFps;
+  const maxFps = deinterlace ? baseFps * 2 : baseFps;
+  // gewünschte Bildrate (weniger Bilder = entsprechend schneller; die Frame-Generierung ergänzt beim Abspielen)
+  let want = opts.fps > 0 ? Number(opts.fps) : deinterlace && opts.allFields ? maxFps : baseFps;
+  want = Math.max(1, Math.min(maxFps, want));
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  if (near(want, baseFps)) want = baseFps;
+  if (near(want, maxFps)) want = maxFps;
+  // mehr Bilder als Vollbilder gibt es nur aus den einzelnen Halbbildern
+  const allFields = !!deinterlace && want > baseFps;
+  const fps = want;
   const m = /^(\d+)\/(\d+)$/.exec(v.rate || '');
-  const rate = m ? (allFields ? `${+m[1] * 2}/${m[2]}` : `${m[1]}/${m[2]}`) : String(+fps.toFixed(6));
+  const rate = m && fps === baseFps ? `${m[1]}/${m[2]}` : m && fps === maxFps ? `${+m[1] * 2}/${m[2]}` : String(Math.round(fps * 1000) / 1000);
   const duration = info.duration || 0;
   // ab einer Stelle (z. B. der aktuellen Wiedergabeposition) – das Ergebnis beginnt dann dort
   const startAt = opts.startAt > 0 && opts.startAt < duration - 1 ? Math.round(opts.startAt * 1000) / 1000 : 0;
@@ -111,7 +120,7 @@ function enhancePlan(info, opts = {}, speeds = {}) {
   const estimate = frames * (v.width * v.height) / pxRate;
   return {
     preset, tool: p.tool, model, scale, srcW: v.width, srcH: v.height, upW, upH, outW, outH, tta, cuganDir,
-    deinterlace, allFields, fps, rate, frames, chunk, startAt, endAt, duration, estimateSeconds: Math.round(estimate),
+    deinterlace, allFields, fps, baseFps, maxFps, rate, frames, chunk, startAt, endAt, duration, estimateSeconds: Math.round(estimate),
     estimateMeasured: !!measured, framesPerSecond: +(pxRate / (v.width * v.height)).toFixed(3)
   };
 }
@@ -581,7 +590,7 @@ class Job {
       headStart: this.finished ? null : this.headStart(fps),
       finished: this.finished, error: this.error, cancelled: this.cancelled, url: this.url || null, title: this.title || null,
       plan: { preset: p.preset, scale: p.scale, src: `${p.srcW}×${p.srcH}`, out: `${p.outW}×${p.outH}`, deinterlace: p.deinterlace, allFields: p.allFields,
-        fps: p.fps, frames: p.frames, chunk: p.chunk, startAt: p.startAt, endAt: p.endAt, duration: p.duration, videoOffset: this.videoOffset, tta: p.tta }
+        fps: p.fps, baseFps: p.baseFps, maxFps: p.maxFps, frames: p.frames, chunk: p.chunk, startAt: p.startAt, endAt: p.endAt, duration: p.duration, videoOffset: this.videoOffset, tta: p.tta }
     };
   }
 
