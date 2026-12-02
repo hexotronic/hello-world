@@ -612,6 +612,24 @@ internal object Shaders {
             return mix(mix(f00, f10, fr.x), mix(f01, f11, fr.x), fr.y);
         }
 
+        float maxc(vec3 v) { return max(max(v.r, v.g), v.b); }
+        // Stillstand statt Bewegung? Nicht nur am Pixel prüfen (in feinen Texturen passt Stillstand dort oft zufällig),
+        // sondern an den vier Nachbarn: steht der Bildteil wirklich (Logo, HUD, Untertitel), passt er dort ebenfalls.
+        bool staticWins(vec2 uv, vec2 pa, vec2 pb, vec2 gx, vec2 gy) {
+            vec2 p = 1.0 / vec2(textureSize(uA, 0));
+            float sz = 0.0;
+            float sw = 0.0;
+            for (int i = 0; i < 4; i++) {
+                vec2 o = i == 0 ? vec2(p.x, 0.0) : i == 1 ? vec2(-p.x, 0.0) : i == 2 ? vec2(0.0, p.y) : vec2(0.0, -p.y);
+                sz += maxc(abs(textureGrad(uA, uv + o, gx, gy).rgb - textureGrad(uB, uv + o, gx, gy).rgb));
+                sw += maxc(abs(textureGrad(uA, pa + o, gx, gy).rgb - textureGrad(uB, pb + o, gx, gy).rgb));
+            }
+            return sz < 0.2 && sz + 0.04 < sw;
+        }
+        vec3 median3(vec3 a, vec3 b, vec3 c) {
+            return max(min(a, b), min(max(a, b), c));
+        }
+
         vec3 adjust(vec3 c) {
             c = (c - 0.5) * uAdj.y + 0.5 + uAdj.x;
             float l = lumaOf(c);
@@ -673,14 +691,26 @@ internal object Shaders {
                 vec3 cb = textureGrad(uB, xb, gx, gy).rgb;
                 float wA = (1.0 - uT) * (relA + 0.02);
                 float wB = uT * (relB + 0.02);
-                vec3 warped = (ca * wA + cb * wB) / (wA + wB);
                 vec3 d = abs(ca - cb);
                 float diff = max(max(d.r, d.g), d.b) * relA * relB;
+                vec3 a0 = textureGrad(uA, uv, gx, gy).rgb;
+                vec3 b0 = textureGrad(uB, uv, gx, gy).rgb;
+                if (uMask > 0) {
+                    // feststehende Teile (Logo, HUD, Untertitel) über bewegtem Hintergrund
+                    vec3 dz3 = abs(a0 - b0);
+                    float dz = max(max(dz3.r, dz3.g), dz3.b);
+                    if (dz < 0.05 && dz + 0.015 < diff && staticWins(uv, xa, xb, gx, gy)) { ca = a0; cb = b0; wA = 1.0 - uT; wB = uT; diff = dz; }
+                }
+                vec3 warped = (ca * wA + cb * wB) / (wA + wB);
+                if (uMask > 0) {
+                    // leicht uneinig (Drehung, Zoom): nicht halb-halb mischen, sondern zum näheren verschobenen Bild – keine Doppelkanten
+                    warped = mix(warped, uT < 0.5 ? ca : cb, smoothstep(0.06, 0.16, diff));
+                }
                 float w = uMask == 2 ? smoothstep(0.08, 0.30, diff) : smoothstep(0.15, 0.45, diff);
                 c = warped;
                 if (w > 0.0) {
-                    vec3 plain = uMask == 0 ? mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT)
-                        : (uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb); // keine Doppelkonturen
+                    // unsicher: Median aus vorwärts, rückwärts und nächstem Originalbild – ein echtes Bild statt Überblendung
+                    vec3 plain = uMask == 0 ? mix(a0, b0, uT) : median3(ca, cb, uT < 0.5 ? a0 : b0);
                     c = mix(warped, plain, w);
                 }
             } else {
@@ -694,7 +724,16 @@ internal object Shaders {
                 vec3 cb = textureGrad(uB, uv - (1.0 - uT) * f, gx, gy).rgb;
                 vec3 d = abs(ca - cb);
                 float diff = max(max(d.r, d.g), d.b);
-                if (uMask > 0 && diff > 0.04) {
+                if (uMask > 0) {
+                    // feststehende Teile (Logo, HUD, Untertitel) über bewegtem Hintergrund: oft „passt“ die Hintergrundbewegung
+                    // zufällig, weil beide Proben neben der dünnen Schrift landen – Stillstand gewinnt, wenn er deutlich besser passt
+                    vec3 za = textureGrad(uA, uv, gx, gy).rgb;
+                    vec3 zb = textureGrad(uB, uv, gx, gy).rgb;
+                    vec3 dz3 = abs(za - zb);
+                    float dz = max(max(dz3.r, dz3.g), dz3.b);
+                    if (dz < 0.05 && dz + 0.015 < diff && staticWins(uv, uv + uT * f, uv - (1.0 - uT) * f, gx, gy)) { diff = dz; ca = za; cb = zb; }
+                }
+                if (uMask > 0 && diff > 0.03) {
                     // Objektkanten: das grobe Bewegungsfeld mischt dort Objekt- und Hintergrundbewegung (Halos).
                     // Vektoren aus der Nachbarschaft ausprobieren; es gilt der, bei dem beide Originalbilder
                     // übereinstimmen. Passt keiner (echte Verdeckung), greift unten das Originalbild.
@@ -717,11 +756,17 @@ internal object Shaders {
                     }
                 }
                 vec3 warped = mix(ca, cb, uT);
+                if (uMask > 0) {
+                    // leicht uneinig (Drehung, Zoom): nicht halb-halb mischen, sondern zum näheren verschobenen Bild – keine Doppelkanten
+                    warped = mix(warped, uT < 0.5 ? ca : cb, smoothstep(0.06, 0.16, diff));
+                }
                 float w = uMask == 2 ? smoothstep(0.07, 0.26, diff) : smoothstep(0.12, 0.40, diff);
                 c = warped;
                 if (w > 0.0) {
-                    vec3 plain = uMask == 0 ? mix(textureGrad(uA, uv, gx, gy).rgb, textureGrad(uB, uv, gx, gy).rgb, uT)
-                        : (uT < 0.5 ? textureGrad(uA, uv, gx, gy).rgb : textureGrad(uB, uv, gx, gy).rgb); // keine Doppelkonturen
+                    vec3 a0 = textureGrad(uA, uv, gx, gy).rgb;
+                    vec3 b0 = textureGrad(uB, uv, gx, gy).rgb;
+                    // unsicher: Median aus vorwärts, rückwärts und nächstem Originalbild – ein echtes Bild statt Überblendung
+                    vec3 plain = uMask == 0 ? mix(a0, b0, uT) : median3(ca, cb, uT < 0.5 ? a0 : b0);
                     c = mix(warped, plain, w);
                 }
             }
