@@ -97,11 +97,39 @@ test('NVIDIA RTX Video', { timeout: 180000 }, async (t) => {
       assert.equal(diag.blur, 'none', 'kein Weichzeichner über dem Video (sonst kein Overlay)');
       assert.ok(diag.body);
       assert.match(on.stats, /NVIDIA RTX Video/);
-      // Zoom 200 % -> Video-Element doppelt so groß
-      await page.evaluate(() => { zoom.s = 2; updateRect(); });
-      const z = await page.evaluate(() => document.querySelector('#video').getBoundingClientRect().width);
-      assert.ok(Math.abs(z - on.rect[2] * 2) < 3, 'Zoom über die Größe des Video-Elements: ' + z);
-      await page.evaluate(() => resetZoom());
+      // Zoom 400 %: Element bleibt im Fenster (ein riesiges Overlay brachte den Treiber zum Absturz), gezeigt wird der
+      // Ausschnitt über object-view-box – Bildinhalt wie die vergrößerte Mitte des Videos
+      await page.evaluate(() => { closePanel(); setS({ showStats: false }); document.querySelector('#video').pause(); zoom.s = 4; updateRect(); stage.classList.remove('controls-on'); });
+      await page.waitForTimeout(400);
+      const z = await page.evaluate(() => {
+        const v = document.querySelector('#video'); const st = document.querySelector('#stage').getBoundingClientRect(); const r = v.getBoundingClientRect();
+        return { rect: [r.x - st.x, r.y - st.y, r.width, r.height], stage: [st.width, st.height], ovb: getComputedStyle(v).getPropertyValue('object-view-box'), vw: v.videoWidth, vh: v.videoHeight };
+      });
+      console.log('Zoom 400 %', z);
+      assert.ok(z.rect[0] >= -1 && z.rect[1] >= -1 && z.rect[2] <= z.stage[0] + 1 && z.rect[3] <= z.stage[1] + 1, 'Element nicht größer als das Fenster');
+      assert.match(z.ovb, /^inset\(/);
+      const shot = await page.screenshot({ clip: { x: z.rect[0] + 40, y: z.rect[1] + 40, width: z.rect[2] - 80, height: z.rect[3] - 80 } });
+      const cmp = await page.evaluate(async ({ png, z }) => {
+        const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+        const W = 64; const H = 36;
+        const a = document.createElement('canvas'); a.width = W; a.height = H; a.getContext('2d').drawImage(img, 0, 0, W, H);
+        // erwarteter Ausschnitt: gleiche Stelle im Video (Element-Rand je 40 px weggelassen)
+        const v = document.querySelector('#video'); const st = document.querySelector('#stage').getBoundingClientRect();
+        const r = [0.5 + (baseRect()[0] - 0.5) * 4, 0.5 + (baseRect()[1] - 0.5) * 4, 0.5 + (baseRect()[2] - 0.5) * 4, 0.5 + (baseRect()[3] - 0.5) * 4];
+        const fx = (px) => ((px / st.width) - r[0]) / (r[2] - r[0]) * v.videoWidth; const fy = (py) => ((py / st.height) - r[1]) / (r[3] - r[1]) * v.videoHeight;
+        const sx = fx(z.rect[0] + 40); const sy = fy(z.rect[1] + 40); const ex = fx(z.rect[0] + z.rect[2] - 40); const ey = fy(z.rect[1] + z.rect[3] - 40);
+        const b = document.createElement('canvas'); b.width = W; b.height = H; b.getContext('2d').drawImage(v, sx, sy, ex - sx, ey - sy, 0, 0, W, H);
+        const pa = a.getContext('2d').getImageData(0, 0, W, H).data; const pb = b.getContext('2d').getImageData(0, 0, W, H).data;
+        let d = 0; let dWrong = 0;
+        const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(v, 0, 0, W, H); const pc = c.getContext('2d').getImageData(0, 0, W, H).data;
+        for (let i = 0; i < pa.length; i += 4) for (let k = 0; k < 3; k++) { d += Math.abs(pa[i + k] - pb[i + k]); dWrong += Math.abs(pa[i + k] - pc[i + k]); }
+        return { diff: d / (W * H * 3), diffWhole: dWrong / (W * H * 3), a: a.toDataURL(), b: b.toDataURL() };
+      }, { png: shot.toString('base64'), z });
+      if (process.env.FLUX_DEBUG_DIR) { fs.writeFileSync(path.join(process.env.FLUX_DEBUG_DIR, 'zoom-a.png'), Buffer.from(cmp.a.split(',')[1], 'base64')); fs.writeFileSync(path.join(process.env.FLUX_DEBUG_DIR, 'zoom-b.png'), Buffer.from(cmp.b.split(',')[1], 'base64')); fs.writeFileSync(path.join(process.env.FLUX_DEBUG_DIR, 'zoom-shot.png'), shot); }
+      console.log('Ausschnitt-Vergleich', cmp.diff, cmp.diffWhole);
+      assert.ok(cmp.diff < 25 && cmp.diff < cmp.diffWhole * 0.6, `zeigt den vergrößerten Ausschnitt: ${cmp.diff} (ganzes Video ${cmp.diffWhole})`);
+      await page.evaluate(() => { resetZoom(); setS({ showStats: true }); document.querySelector('#video').play(); openPanel('upscaler'); });
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#video')).getPropertyValue('object-view-box')), 'none');
       await page.screenshot({ path: path.join(os.tmpdir(), 'flux-rtx-on.png') });
       // Chip „RTX Video“ schaltet nicht mehr aus Versehen ab, sondern öffnet das Menü; dort bewusst ausschalten
       await page.evaluate(() => closePanel());

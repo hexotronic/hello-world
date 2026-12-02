@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
 
 contextBridge.exposeInMainWorld('flux', {
-  app: { info: call('app:info'), gpu: call('gpu:info'), gpuDiag: call('gpu:diag') },
+  app: { info: call('app:info'), gpu: call('gpu:info'), gpuDiag: call('gpu:diag'), session: (s) => ipcRenderer.send('app:session', s), recover: call('app:recover'), relaunch: call('app:relaunch') },
   settings: { get: call('settings:get'), set: call('settings:set') },
   window: { fullscreen: call('window:fullscreen'), title: call('window:title'), keepAwake: call('power:keepAwake') },
   dialogs: { openFiles: call('dialog:openFiles'), openSubtitle: call('dialog:openSubtitle'), openFolder: call('dialog:openFolder'), saveSnapshot: call('dialog:saveSnapshot') },
@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld('flux', {
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

@@ -48,6 +48,12 @@ let gpu = null; // {nvidia, rtx, name} – für „NVIDIA RTX Video“
 let rtxOn = false;
 let rtxFg = null; // „RTX Video + Frame-Generierung“ (experimentell), siehe rtx-fg.js
 let rtxFgFailed = '';
+let rtxSuspended = false; // nach wiederholten Grafikabstürzen für diese Sitzung pausiert
+let glLost = false; // WebGL-Kontext verloren (Grafikprozess abgestürzt) – Video läuft solange direkt
+let glLostTimer = null;
+let gpuCrashAt = 0;
+let mediaRetries = 0;
+let sessionTick = 0;
 let gpuChangedTimer = null;
 let gpuDiag = null; // Treiber, Overlays, Hardware-Dekodierung (Diagnose für RTX Video)
 let currentInfo = null; // ffprobe-Ergebnis des aktuellen Videos (Codec für die Diagnose)
@@ -65,12 +71,14 @@ async function refreshFirewall() {
 // ------------------------------------------------------------------ Start
 (async function init() {
   S = await flux.settings.get();
+  C.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onGlLost(); });
+  C.addEventListener('webglcontextrestored', () => onGlRestored());
   try {
-    R = new FluxRenderer(C, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: (m) => feedback(m, 4000) });
+    R = newRenderer();
   } catch (e) {
     R = null;
     C.hidden = true;
-    showError('Grafikbeschleunigung nicht verfügbar – Video läuft ohne Frame-Generierung und Upscaler. (' + e.message + ')');
+    showError('Grafikbeschleunigung nicht verfügbar – Video läuft ohne Frame-Generierung und Upscaler. (' + e.message + ')', '<button class="btn" data-act="relaunch">FluxPlayer neu starten</button>');
   }
   V.volume = 1;
   applySettings();
@@ -94,11 +102,90 @@ async function refreshFirewall() {
   renderStart();
   const info = await flux.app.info();
   isWin = info.platform === 'win32';
+  // nach zwei Grafikabstürzen kurz hintereinander (z. B. Treiber-Reset durch RTX Video): RTX Video bis zum Neustart pausieren
+  rtxSuspended = !!S.rtxVideo && (info.gpuCrashes || 0) >= 2;
   await detectGpu();
-  if (info.pending && info.pending.length) openPaths(info.pending);
+  if (info.restore && info.restore.items && info.restore.items.length) restoreAfterCrash(info.restore);
+  else if (info.pending && info.pending.length) openPaths(info.pending);
   if (S.lanEnabled) refreshFirewall();
   showControls();
 })();
+
+// ------------------------------------------------------------------ Abstürze (Grafiktreiber/Oberfläche) überstehen
+function newRenderer() {
+  return new FluxRenderer(C, { shaders: FLUX_SHADERS, upscalers: FLUX_UPSCALERS, onError: (m) => { if (!glLost && !(R && R.gl && R.gl.isContextLost())) feedback(m, 4000); } });
+}
+/** Grafikprozess weg: eigene Pipeline aus, Video direkt zeigen, auf den neuen Kontext warten */
+function onGlLost() {
+  if (glLost) return;
+  glLost = true;
+  gpuCrashAt = Date.now();
+  R = null;
+  applyRtx(); // RTX + Frame-Gen braucht das Canvas – solange nur RTX Video
+  C.hidden = true;
+  feedback('Grafiktreiber wurde neu gestartet – das Video läuft weiter, die Frame-Generierung kommt gleich zurück', 3500);
+  watchVideoAfterCrash();
+  clearTimeout(glLostTimer);
+  // kommt kein Kontext zurück: Fenster neu laden (Wiedergabe wird an derselben Stelle fortgesetzt)
+  glLostTimer = setTimeout(() => { if (glLost) recoverWindow('gl'); }, 6000);
+}
+function onGlRestored() {
+  if (!glLost) return;
+  let r;
+  try { r = newRenderer(); } catch (_) { return; } // bleibt beim direkten Video; der Zeitgeber lädt das Fenster neu
+  R = r;
+  glLost = false;
+  clearTimeout(glLostTimer);
+  C.hidden = false;
+  applySettings();
+  (S.upscaler === 'CUSTOM' ? loadCustom() : updateRealModel()).catch(() => {});
+  ensureRvfc();
+  dirty = true;
+  feedback('Frame-Generierung wieder aktiv', 1500);
+}
+async function recoverWindow(reason) {
+  reportSession(true);
+  let ok = false;
+  try { ok = await flux.app.recover(reason); } catch (_) { ok = false; }
+  if (!ok) showError('Die Grafikbeschleunigung ist ausgefallen – das Video läuft ohne Frame-Generierung weiter. Ein Neustart holt sie zurück (das Video geht an derselben Stelle weiter).', '<button class="btn" data-act="relaunch">FluxPlayer neu starten</button>');
+}
+/** Nach einem Grafikabsturz hängt die Hardware-Dekodierung manchmal: dann das Video an derselben Stelle neu laden. */
+function watchVideoAfterCrash() {
+  if (!current) return;
+  const t0 = V.currentTime; const wasPlaying = !V.paused; const item = current;
+  setTimeout(() => {
+    if (current !== item) return;
+    if (V.error || (wasPlaying && !V.paused && Math.abs(V.currentTime - t0) < 0.2)) reloadMedia();
+  }, 2500);
+}
+function reloadMedia() {
+  if (!current || mediaRetries >= 2) return false;
+  mediaRetries++;
+  setTimeout(() => { mediaRetries = Math.max(0, mediaRetries - 1); }, 60000);
+  const t = V.currentTime || 0;
+  load(index, t, { exact: true, paused: V.paused && !V.error });
+  feedback('Video nach einem Grafikfehler an derselben Stelle neu geladen', 2200);
+  return true;
+}
+/** Aktueller Wiedergabestand (Liste, Position, Pause) – null bei „Video verbessern“-Vorschau */
+function sessionData() {
+  if (!current || current.kind === 'enhance') return null;
+  const plain = playlist.every((x) => x.kind !== 'enhance');
+  const items = (plain ? playlist : [current]).map(({ src, title, kind }) => ({ src, title, kind }));
+  return { items, index: plain ? index : 0, time: V.currentTime || 0, paused: V.paused };
+}
+/** Wiedergabestand an den Hauptprozess (für das Neuladen nach einem Absturz) */
+function reportSession(force) {
+  const t = performance.now();
+  if (!force && t - sessionTick < 2000) return;
+  sessionTick = t;
+  flux.app.session(sessionData());
+}
+function restoreAfterCrash(r) {
+  playList(r.items, Math.min(Math.max(0, r.index | 0), r.items.length - 1), r.time || 0, { exact: true, paused: !!r.paused });
+  if (!R) showError('Die Grafikbeschleunigung ist nach mehreren Grafikabstürzen ausgefallen – das Video läuft ohne Frame-Generierung weiter. Ein Neustart holt sie zurück (das Video geht an derselben Stelle weiter).', '<button class="btn" data-act="relaunch">FluxPlayer neu starten</button>');
+  feedback(r.reason === 'renderer' ? 'FluxPlayer war abgestürzt – an derselben Stelle fortgesetzt' : r.reason === 'relaunch' ? 'Neu gestartet – an derselben Stelle fortgesetzt' : 'Nach einem Grafikabsturz an derselben Stelle fortgesetzt', 3000);
+}
 
 function applySettings() {
   if (R) {
@@ -148,7 +235,7 @@ async function detectGpu() {
 }
 
 /** NVIDIA RTX Video: an, wenn gewählt und eine NVIDIA-Karte da ist. */
-function rtxActive() { return !!(S.rtxVideo && gpu && gpu.nvidia); }
+function rtxActive() { return !!(S.rtxVideo && gpu && gpu.nvidia && !rtxSuspended); }
 /** Frame-Generierung zusätzlich zu RTX Video (live kodiert, experimentell) gewünscht und möglich? */
 function rtxFgWanted() {
   return !!(rtxActive() && S.rtxFrameGen && S.frameGenMode !== 'OFF' && !rtxFgFailed && typeof RtxFrameGen !== 'undefined' && RtxFrameGen.supported());
@@ -165,10 +252,10 @@ function applyRtx() {
   if (fg && !rtxFg) {
     rtxFg = new RtxFrameGen(C, $('#rtxvideo'), {
       avcLevel: MirrorProtocol.avcLevel,
-      onError: (m) => { rtxFgFailed = m; feedback('RTX + Frame-Generierung geht hier nicht: ' + m + ' – nur RTX Video', 5000); applyRtx(); if (panel) renderPanel(); }
+      onError: (m) => { if (glLost || (R && R.gl && R.gl.isContextLost())) return; rtxFgFailed = m; feedback('RTX + Frame-Generierung geht hier nicht: ' + m + ' – nur RTX Video', 5000); applyRtx(); if (panel) renderPanel(); }
     });
     $('#rtxvideo').hidden = false;
-    for (const k of ['left', 'top', 'width', 'height']) V.style[k] = '';
+    clearPlacement(V);
     if (R) { R.markDiscontinuity(); R.resetContent(); }
   } else if (!fg && rtxFg) {
     rtxFg.destroy();
@@ -177,7 +264,7 @@ function applyRtx() {
     if (R) { R.markDiscontinuity(); R.resetContent(); }
   }
   if (on && !gpuDiag) flux.app.gpuDiag().then((d) => { gpuDiag = d; if (panel === 'upscaler') renderPanel(); }).catch(() => {});
-  if (!on && wasOn) { for (const k of ['left', 'top', 'width', 'height']) V.style[k] = ''; if (R) { R.markDiscontinuity(); R.resetContent(); } }
+  if (!on && wasOn) { clearPlacement(V); if (R) { R.markDiscontinuity(); R.resetContent(); } }
   resizeCanvas();
   ensureRvfc();
 }
@@ -223,13 +310,13 @@ function titleFromUrl(u) {
   try { const x = new URL(u); return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host).replace(/\.[^.]+$/, ''); } catch (_) { return u; }
 }
 
-function playList(items, i, start) {
+function playList(items, i, start, opts) {
   if (!items.length) return;
   playlist = items;
-  load(i, start);
+  load(i, start, opts);
 }
 
-async function load(i, startPos) {
+async function load(i, startPos, opts = {}) {
   if (i < 0 || i >= playlist.length) return;
   savePosition();
   index = i;
@@ -292,11 +379,14 @@ async function load(i, startPos) {
   }
   V.playbackRate = S.keepSpeed === false ? (S.defaultSpeed || 1) : (S.lastSpeed || 1);
   V.addEventListener('loadedmetadata', () => {
-    if (current.kind !== 'enhance' && resume > 1 && isFinite(V.duration) && resume < V.duration - 5) { V.currentTime = resume; feedback('Fortgesetzt bei ' + fmtTime(resume), 1800); }
+    if (current.kind !== 'enhance' && isFinite(V.duration) && (opts.exact ? resume > 0.05 && resume < V.duration : resume > 1 && resume < V.duration - 5)) {
+      V.currentTime = resume;
+      if (!opts.exact) feedback('Fortgesetzt bei ' + fmtTime(resume), 1800);
+    }
     updateRect();
   }, { once: true });
   ensureAudio();
-  V.play().catch(() => {});
+  if (opts.paused) V.pause(); else V.play().catch(() => {});
   addRecent(current);
   if (panel) renderPanel();
 }
@@ -410,6 +500,7 @@ window.markDirty = () => { dirty = true; };
 
 let uiTick = 0;
 function updateUi() {
+  reportSession(false);
   const t = performance.now();
   if (t - uiTick < 200) return;
   uiTick = t;
@@ -497,16 +588,30 @@ function updateRect() {
   const b = baseRect();
   const s = zoom.s;
   const r = [0.5 + (b[0] - 0.5) * s + zoom.x, 0.5 + (b[1] - 0.5) * s + zoom.y, 0.5 + (b[2] - 0.5) * s + zoom.x, 0.5 + (b[3] - 0.5) * s + zoom.y];
-  if (rtxOn) {
-    // Video-Element selbst platzieren (Seitenverhältnis, Zoom, Verschieben) – keine CSS-Filter, damit es als Overlay läuft
-    const el = rtxFg ? $('#rtxvideo') : V;
-    el.style.left = (r[0] * 100) + '%'; el.style.top = (r[1] * 100) + '%';
-    el.style.width = ((r[2] - r[0]) * 100) + '%'; el.style.height = ((r[3] - r[1]) * 100) + '%';
-  }
+  if (rtxOn) placeOverlay(rtxFg ? $('#rtxvideo') : V, r);
   if (!R) return;
   R.displayRect = rtxFg ? [0, 0, 1, 1] : r;
   $('#chip-zoom').textContent = Math.round(s * 100) + ' %';
   dirty = true;
+}
+/**
+ * RTX Video: das Video-Element selbst platzieren (Seitenverhältnis, Zoom, Verschieben) – keine CSS-Filter, damit es als
+ * Overlay läuft. Gezoomt wird über einen Ausschnitt (object-view-box), das Element ist nie größer als das Fenster:
+ * bei 400 % war es sonst 16-mal so groß wie der Bildschirm, und das riesige Overlay brachte den Grafiktreiber zum Absturz.
+ */
+function placeOverlay(el, r) {
+  const x0 = Math.max(0, r[0]); const y0 = Math.max(0, r[1]); const x1 = Math.min(1, r[2]); const y1 = Math.min(1, r[3]);
+  const w = r[2] - r[0]; const h = r[3] - r[1];
+  if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || w <= 0 || h <= 0) { el.style.width = el.style.height = '0'; return; }
+  el.style.left = (x0 * 100) + '%'; el.style.top = (y0 * 100) + '%';
+  el.style.width = ((x1 - x0) * 100) + '%'; el.style.height = ((y1 - y0) * 100) + '%';
+  const inset = [(y0 - r[1]) / h, (r[2] - x1) / w, (r[3] - y1) / h, (x0 - r[0]) / w];
+  if (inset.some((v) => v > 1e-5)) el.style.setProperty('object-view-box', 'inset(' + inset.map((v) => (Math.max(0, v) * 100).toFixed(4) + '%').join(' ') + ')');
+  else el.style.removeProperty('object-view-box');
+}
+function clearPlacement(el) {
+  for (const k of ['left', 'top', 'width', 'height']) el.style[k] = '';
+  el.style.removeProperty('object-view-box');
 }
 function zoomAt(f, px, py) {
   const s2 = Math.min(10, Math.max(0.25, zoom.s * f));
@@ -571,6 +676,8 @@ function bindEvents() {
   V.addEventListener('playing', () => { $('#loading').hidden = true; flux.window.keepAwake(true); showControls(); });
   V.addEventListener('canplay', () => { $('#loading').hidden = true; });
   V.addEventListener('pause', () => { flux.window.keepAwake(false); showControls(); savePosition(); dirty = true; });
+  // Wiedergabestand sofort melden (für das Fortsetzen nach einem Absturz)
+  for (const ev of ['loadeddata', 'play', 'pause', 'seeked']) V.addEventListener(ev, () => reportSession(true));
   V.addEventListener('ended', () => {
     savePosition();
     if (index + 1 < playlist.length) { if (S.autoNext !== false) next(); } else if (S.loopMode === 'all' && playlist.length) load(0, 0);
@@ -578,6 +685,8 @@ function bindEvents() {
   V.addEventListener('ratechange', () => { updateChips(); dirty = true; });
   V.addEventListener('error', () => {
     const code = V.error ? V.error.code : 0;
+    // Dekodierfehler mitten im Video oder kurz nach einem Grafikabsturz: an derselben Stelle neu laden
+    if ((Date.now() - gpuCrashAt < 20000 || (code === 3 && V.currentTime > 0.5)) && reloadMedia()) return;
     if (stream) return; // Kompatibilitätsmodus meldet eigene Fehler
     showError(code === 4 ? (mediaStatus && mediaStatus.available ? 'Dieses Video kann auch der Kompatibilitätsmodus nicht abspielen.'
       : 'Dieses Format kann der eingebaute Player nicht abspielen (z. B. AC3/DTS-Ton oder HEVC ohne Hardware-Unterstützung). Mit dem Kompatibilitätsmodus (FFmpeg) geht es.')
@@ -621,6 +730,16 @@ function bindEvents() {
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
   flux.on('open-files', (files) => openPaths(files));
+  flux.on('gpu:crashed', (d) => {
+    gpuCrashAt = Date.now();
+    if (!glLost) watchVideoAfterCrash();
+    if (rtxOn && d && d.recent >= 2 && !rtxSuspended) {
+      rtxSuspended = true;
+      applySettings();
+      feedback('Der Grafiktreiber ist kurz hintereinander abgestürzt – RTX Video ist bis zum Neustart pausiert (im Upscaler-Menü wieder einschaltbar)', 6000);
+      if (panel) renderPanel();
+    }
+  });
   flux.on('gpu:changed', () => { clearTimeout(gpuChangedTimer); gpuChangedTimer = setTimeout(() => { gpuRetry = 0; detectGpu(); }, 500); });
   flux.on('enhance:progress', onEnhanceProgress);
   flux.enhance.status().then((st) => { enhanceUi.status = st; if (st.job) onEnhanceProgress(st.job); }).catch(() => {});
@@ -789,6 +908,7 @@ async function onAction(e) {
       case 'fullscreen': flux.window.fullscreen(); break;
       case 'toggle-stats': setS({ showStats: !S.showStats }); break;
       case 'toggle-upscaler': toggleUpscaler(); break;
+      case 'relaunch': flux.app.relaunch(sessionData()); break;
       case 'dismiss-error': hideError(); if (!current) $('#start').hidden = false; break;
       case 'ffmpeg-download': await downloadFfmpeg(); break;
       case 'panel': openPanel(d.panel, d); break;
@@ -806,6 +926,7 @@ async function onAction(e) {
       case 'enhance-watch': watchEnhance(); break;
       case 'enhance-link': { const u = (($('#enh-url') || {}).value || '').trim(); if (isLink(u)) { enhanceUi.link = u; enhanceUi.msg = null; enhanceUi.preview = null; await refreshEnhancePreview(true); } else { enhanceUi.msg = '✗ Bitte eine Adresse mit http:// oder https:// einfügen.'; renderPanel(); } break; }
       case 'enhance-link-clear': enhanceUi.link = null; enhanceUi.preview = null; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
+      case 'rtx-resume': rtxSuspended = false; applySettings(); renderPanel(); feedback('RTX Video wieder an', 1400); break;
       case 'enhance-from-error': hideError(); enhanceUi.link = current && current.src; enhanceUi.preview = null; openPanel('enhance'); break;
       case 'enhance-auto': enhanceUi.autoWatch = d.value === 'true'; if (enhanceUi.autoWatch && enhanceJob && !enhanceJob.finished) onEnhanceProgress(enhanceJob); renderPanel(); break;
       case 'enhance-play': if (enhanceJob && enhanceJob.output) { enhanceUi.hideDone = true; updateEnhanceChip(); closePanel(); openPaths([enhanceJob.output]); } break;
@@ -1228,7 +1349,8 @@ function downscalerHtml() {
 
 function rtxHtml() {
   if (!gpu || !gpu.nvidia) return '';
-  let h = `<div class="sec">NVIDIA RTX Video</div>` + sw('rtxVideo', 'RTX Video Super Resolution (Treiber-KI)', S.rtxVideo
+  const paused = S.rtxVideo && rtxSuspended ? `<div class="msg err">RTX Video ist pausiert: der Grafiktreiber ist kurz hintereinander abgestürzt. <button class="btn small" data-act="rtx-resume">Wieder einschalten</button></div>` : '';
+  let h = `<div class="sec">NVIDIA RTX Video</div>` + paused + sw('rtxVideo', 'RTX Video Super Resolution (Treiber-KI)', S.rtxVideo
     ? 'An – das Video wird direkt angezeigt, der NVIDIA-Treiber rechnet es mit seiner KI hoch. Frame-Generierung, FluxPlayer-Upscaler und Bildeinstellungen ruhen.'
     : 'Aus – FluxPlayer rechnet selbst (mit Frame-Generierung). An: der NVIDIA-Treiber übernimmt das Hochrechnen – sehr gut bei Realfilm, aber ohne Frame-Generierung.');
   if (gpu.rtx === false) h += `<div class="msg err">${esc(gpu.name || 'Diese NVIDIA-Karte')} hat keine Tensor-Kerne – RTX Video braucht eine GeForce RTX (20er-Serie oder neuer).</div>`;

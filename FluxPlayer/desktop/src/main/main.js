@@ -321,6 +321,34 @@ function showIndicator({ from, control }) {
 ipcMain.on('indicator:hover', (e, on) => { if (indicatorWin && !indicatorWin.isDestroyed() && e.sender === indicatorWin.webContents && indicatorCtl) indicatorCtl.hover(!!on); });
 ipcMain.on('screen:show-indicator', (e) => { if (win && e.sender === win.webContents && indicatorCtl) indicatorCtl.ping(true); });
 
+// ------------------------------------------------------------------ Absturz-Wiederherstellung
+let playSession = null; // zuletzt gemeldeter Wiedergabestand (Liste, Position, Pause)
+let restoreSession = null; // nach einem Neuladen wiederherzustellen
+// „FluxPlayer neu starten“ nach wiederholten Grafikabstürzen: Stand über den Neustart retten (höchstens 2 min alt)
+const restoreFile = path.join(userData, 'restore.json');
+try {
+  const r = JSON.parse(fs.readFileSync(restoreFile, 'utf8'));
+  if (r && Array.isArray(r.items) && r.items.length && Date.now() - (r.at || 0) < 120000) restoreSession = r;
+} catch (_) { /* kein gespeicherter Stand */ }
+try { fs.unlinkSync(restoreFile); } catch (_) { /* nichts zu löschen */ }
+let recoverTimes = [];
+let gpuCrashTimes = [];
+function allowRecover() {
+  const now = Date.now();
+  recoverTimes = recoverTimes.filter((t) => now - t < 60000);
+  if (recoverTimes.length >= 3) return false; // Absturzschleife: lieber stehen lassen
+  recoverTimes.push(now);
+  return true;
+}
+const recentGpuCrashes = () => { const now = Date.now(); gpuCrashTimes = gpuCrashTimes.filter((t) => now - t < 180000); return gpuCrashTimes.length; };
+ipcMain.on('app:session', (e, s) => { if (win && e.sender === win.webContents) playSession = s && typeof s === 'object' ? s : null; });
+// Grafikprozess abgestürzt (Treiber-Reset, z. B. durch ein riesiges Overlay): Fenster informieren, es baut sich neu auf
+app.on('child-process-gone', (_e, d) => {
+  if (d.type !== 'GPU' || d.reason === 'clean-exit') return;
+  gpuCrashTimes.push(Date.now());
+  if (win && !win.isDestroyed()) win.webContents.send('gpu:crashed', { reason: d.reason, recent: recentGpuCrashes() });
+});
+
 // ------------------------------------------------------------------ Fenster
 function createWindow() {
   win = new BrowserWindow({
@@ -334,6 +362,13 @@ function createWindow() {
   win.on('closed', () => { win = null; });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Oberfläche abgestürzt (weißes Fenster): neu laden und an derselben Stelle weiterspielen – aber nicht endlos
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit') return;
+    if (!allowRecover()) return;
+    restoreSession = { ...(playSession || {}), reason: 'renderer' };
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 300);
+  });
   win.on('enter-full-screen', () => win.webContents.send('window:fullscreen', true));
   win.on('leave-full-screen', () => win.webContents.send('window:fullscreen', false));
 }
@@ -341,6 +376,9 @@ function createWindow() {
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // NvidiaVpSuperResolution: RTX Video Super Resolution des NVIDIA-Treibers für direkt angezeigte Videos (Modus „RTX Video“)
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport,NvidiaVpSuperResolution');
+// Nach einem Absturz des Grafiktreibers sperrt Chromium sonst WebGL für die App – die Frame-Generierung käme erst nach
+// einem Neustart zurück. Der Player stellt seinen Kontext selbst wieder her (webglcontextlost/-restored).
+app.disableDomainBlockingFor3DAPIs();
 
 const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
@@ -435,7 +473,20 @@ handle('enhance:segment', (id, i) => enh().segment(id, i));
 handle('enhance:audio', (id, from, to, withInit) => enh().audio(id, from, to, withInit));
 handle('enhance:reveal', (file) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); });
 
-handle('app:info', () => ({ version: VERSION, platform: process.platform, pending: pendingOpen.splice(0) }));
+handle('app:info', () => { const restore = restoreSession; restoreSession = null; return { version: VERSION, platform: process.platform, pending: pendingOpen.splice(0), restore, gpuCrashes: recentGpuCrashes() }; });
+// Oberfläche bekommt nach einem Grafikabsturz keinen WebGL-Kontext zurück: Fenster neu laden, Wiedergabe wiederherstellen
+handle('app:relaunch', (session) => {
+  const s = session && typeof session === 'object' ? session : playSession;
+  try { if (s && Array.isArray(s.items) && s.items.length) fs.writeFileSync(restoreFile, JSON.stringify({ ...s, reason: 'relaunch', at: Date.now() })); } catch (_) { /* ohne Fortsetzen neu starten */ }
+  setTimeout(() => { app.relaunch(); app.exit(0); }, 50);
+  return true;
+});
+handle('app:recover', (reason) => {
+  if (!win || win.isDestroyed() || !allowRecover()) return false;
+  restoreSession = { ...(playSession || {}), reason: String(reason || 'gpu') };
+  setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 100);
+  return true;
+});
 handle('settings:get', () => settings.get());
 handle('settings:set', (patch) => {
   const before = settings.get();
