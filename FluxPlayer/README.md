@@ -72,6 +72,16 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   sie sich bewegen (kantengerichtet, ruhige Stellen behalten die volle Auflösung). Vollbild-Videos bleiben
   pixelgenau unverändert. Gemessen (PAL-Kameraschwenk mit Text und feinen Linien): 20,0 dB → 26,8 dB gegen die
   Vorlage. Windows mit FFmpeg trennt die Halbbilder noch besser über FFmpeg (siehe unten)
+- **Weniger Geisterbilder** (2.12, beide Apps): wo die zwei verschobenen Bilder nur leicht uneins sind (Drehung, Zoom,
+  Ränder), wird nicht mehr halb-halb gemischt – das ergab die typischen Doppelkonturen –, sondern das nähere
+  verschobene Bild genommen; an unsicheren Stellen der Median aus vorwärts, rückwärts und nächstem Original. Logos,
+  Senderkennungen, Spielanzeigen und Untertitel über bewegtem Hintergrund werden als stehend erkannt (geprüft auch an
+  den Nachbarpixeln, damit feine bewegte Texturen nicht zufällig „stehen“). Fehlt das Bewegungsfeld kurz (z. B. direkt
+  nach dem Umschalten des Upscalers), kommt das nächste Originalbild statt einer Überblendung. Gemessen (Testszenen,
+  Artefakt-Schutz Normal): Drehung 23,6 % → 9,3 % Geisterpixel (25,7 → 27,9 dB), Verdeckung 24,8 % → 8,4 %
+  (27,2 → 31,6 dB), schneller Schwenk unverändert; Mittel über sechs Szenen +1,1 dB. Die Zeilensprung-Erkennung
+  braucht jetzt Belege aus mehreren Bildern – ein Schnitt oder feines Rauschen in schneller Bewegung schaltet das
+  Trennen der Halbbilder nicht mehr für Sekunden ein (das machte bewegte Stellen in normalen Videos weicher)
 - Statistik-Overlay (Quell-fps, Ausgabe-fps, Anteil generierter Bilder)
 
 **Upscaler** (einmal pro Videobild, nicht pro Display-Refresh)
@@ -232,6 +242,18 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   Menüs (der hätte das Overlay verhindert) und meldet sich nicht mehr für Bild-Rückrufe an. Eine Prüfliste im Upscaler-
   Menü zeigt Treiberversion, ob das Video vergrößert wird (sonst bleibt der Status inaktiv), ob es im Bereich 360p–1440p
   liegt und ob der Codec in Hardware dekodiert wird (AV1 nicht auf RTX 20)
+- **RTX Video bleibt an** (2.12): meldet der Grafikprozess die Karte beim Start einmal nicht (passiert kurz nach dem
+  Hochfahren oder nach einem Treiber-Reset), gilt die zuletzt erkannte NVIDIA-Karte weiter und FluxPlayer prüft nach,
+  statt RTX Video stillschweigend auszuschalten. Ein Klick auf den Chip „RTX Video“ (oder Taste U) öffnet jetzt das
+  Upscaler-Menü, statt RTX Video abzuschalten – ausgeschaltet wird bewusst mit dem Schalter dort
+- **RTX Video + Frame-Generierung** (2.12, experimentell, Schalter im Upscaler- bzw. Frame-Gen-Menü): RTX Video wirkt
+  nur auf echte Videos, nicht auf das Bild der Frame-Generierung. Darum erzeugt FluxPlayer die Zwischenbilder in
+  Originalgröße, kodiert sie live als H.264 mit dem Hardware-Encoder der Grafikkarte (hohe Bitrate, z. B. ≈ 37 Mbit/s
+  bei 1080p mit 120 Bildern/s) und spielt das Ergebnis über MediaSource als normales Video ab – das rechnet der
+  NVIDIA-Treiber hoch. Kosten: etwa 0,1–0,2 s Verzögerung (der Ton wird um die gemessene Verzögerung nachgezogen) und
+  ein kleiner Kodierverlust; Videos über 1440p werden dafür auf 1440p verkleinert. Getestet ist die Kette (Kodieren,
+  Verpacken, Abspielen, Tonausgleich) unter Linux mit Software-Encoder; ob der Treiber dieses Video hochrechnet, lässt
+  sich nur auf einem PC mit RTX-Karte sehen
 - **Video verbessern** (2.7, Menü): KI-Hochrechnung vorab statt in Echtzeit – für Netze, die selbst eine RTX 2070 Super
   nicht live schafft. Real-ESRGAN x4plus (Realfilm & Spiele, stark), Real-ESRGAN AnimeVideo v3 (schnell) oder Real-CUGAN
   (Anime); Zielauflösung 1080p/1440p/4K. FFmpeg dekodiert (alte Kameras mit Deinterlacing, wahlweise alle Halbbilder
