@@ -25,6 +25,15 @@ const TOOLS = {
     env: 'FLUX_REALESRGAN',
     license: 'BSD-3-Clause (Real-ESRGAN, Tencent ncnn)'
   },
+  ytdlp: {
+    name: 'yt-dlp',
+    exe: 'yt-dlp',
+    // eine einzelne Datei; immer die neueste Version (Videoseiten ändern sich oft)
+    url: 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe',
+    single: true,
+    env: 'FLUX_YTDLP',
+    license: 'Unlicense (yt-dlp)'
+  },
   realcugan: {
     name: 'Real-CUGAN',
     exe: 'realcugan-ncnn-vulkan',
@@ -135,6 +144,51 @@ function segmentArgs(plan, upDir, out, encoder) {
   return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-framerate', plan.rate, '-start_number', '1', '-i', path.join(upDir, '%08d.png'),
     '-vf', `${scale},setsar=1,format=yuv420p`, ...encoderArgs(encoder), '-g', String(Math.max(12, Math.round(plan.fps * 2))), ...color,
     '-an', '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', out];
+}
+
+const isUrl = (s) => /^https?:\/\//i.test(String(s || ''));
+/** Dateiendungen, bei denen ein Link direkt auf ein Video/einen Stream zeigt (sonst: Webseite -> yt-dlp). */
+const DIRECT_EXT = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mts', 'mpg', 'mpeg', 'vob', 'ogv', '3gp', 'm3u8', 'mpd'];
+function looksDirect(url) {
+  try {
+    const u = new URL(url);
+    const m = /\.([a-z0-9]+)$/i.exec(u.pathname);
+    return !!(m && DIRECT_EXT.includes(m[1].toLowerCase())) || /\/media\/[0-9a-f]{8,}/i.test(u.pathname);
+  } catch (_) { return false; }
+}
+
+/** Dateiname aus einem Titel (Windows-tauglich). */
+function safeName(title) {
+  const t = String(title || '').replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  return (t || 'Internetvideo').slice(0, 120);
+}
+
+/** Titel aus einer Video-Adresse (letzter Pfadteil ohne Endung). */
+function titleFromUrl(url) {
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x));
+    const generic = (x) => !x || /^(index|master|playlist|media|video|stream|manifest)$/i.test(x) || /^[0-9a-f]{16,}$/i.test(x);
+    const last = (parts.pop() || '').replace(/\.[a-z0-9]+$/i, '');
+    if (!generic(last)) return last;
+    const prev = parts.pop();
+    return prev && !generic(prev) ? prev : u.hostname;
+  } catch (_) { return 'Internetvideo'; }
+}
+
+/** FFmpeg: Video-Link (Datei oder Stream) unverändert in eine lokale MKV-Datei kopieren, Fortschritt über stdout. */
+function fetchArgs(url, out) {
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10',
+    '-i', url, '-map', '0:v:0', '-map', '0:a?', '-sn', '-dn', '-c', 'copy', '-f', 'matroska', '-progress', 'pipe:1', '-nostats', out];
+}
+
+/** yt-dlp: Video einer Webseite (YouTube & Co.) laden – höchstens maxHeight, Video + Ton als MKV. */
+function ytdlpArgs(url, outTemplate, ffmpegDir, maxHeight) {
+  const h = Math.max(240, Math.round(maxHeight || 1080));
+  return ['--no-playlist', '--no-warnings', '--newline', '--ffmpeg-location', ffmpegDir,
+    '-f', `bv*[height<=${h}]+ba/b[height<=${h}]/bv*+ba/b`, '--merge-output-format', 'mkv', '-o', outTemplate,
+    '--print', 'before_dl:FLUXTITLE %(title)s', '--print', 'after_move:FLUXFILE %(filepath)s',
+    '--progress', '--progress-template', 'download:FLUXPROG %(progress.downloaded_bytes)s %(progress.total_bytes,progress.total_bytes_estimate)s', url];
 }
 
 /** Untertitel, die Matroska ohne Umwandlung aufnimmt. */
@@ -255,10 +309,11 @@ function lowPriority(proc) {
 }
 
 /** Zielname neben dem Original: „Name (verbessert 1440p).mkv“, bei Bedarf mit Nummer. */
-function outputPath(file, plan, fallbackDir) {
-  const base = path.basename(file).replace(/\.[^.]+$/, '');
+function outputPath(file, plan, fallbackDir, title) {
+  const base = title ? safeName(title) : path.basename(file).replace(/\.[^.]+$/, '');
   const name = (n) => `${base} (verbessert ${plan.outH}p${n > 1 ? ' ' + n : ''}).mkv`;
-  let dir = path.dirname(file);
+  // Internetvideos: in den Ausweichordner (Videos\FluxPlayer), Dateien: neben das Original
+  let dir = title ? fallbackDir || os.tmpdir() : path.dirname(file);
   try { fs.accessSync(dir, fs.constants.W_OK); } catch (_) { dir = fallbackDir || os.tmpdir(); }
   fs.mkdirSync(dir, { recursive: true });
   let n = 1;
@@ -282,7 +337,14 @@ class Enhancer extends EventEmitter {
     if (!t) return null;
     if (process.env[t.env]) return fs.existsSync(process.env[t.env]) ? process.env[t.env] : null;
     const p = path.join(this.dir, tool, t.exe + EXE);
-    return fs.existsSync(p) ? p : null;
+    if (fs.existsSync(p)) return p;
+    if (tool === 'ytdlp') { // auch ein installiertes yt-dlp nutzen
+      for (const d of String(process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+        const q = path.join(d, t.exe + EXE);
+        try { if (fs.statSync(q).isFile()) return q; } catch (_) { /* weiter */ }
+      }
+    }
+    return null;
   }
 
   status() {
@@ -305,6 +367,13 @@ class Enhancer extends EventEmitter {
       const tmp = path.join(os.tmpdir(), `fluxplayer-${tool}-${process.pid}.zip`);
       try {
         await fetchFile(process.env.FLUX_ENHANCE_URL || t.url, tmp, progress);
+        if (t.single) {
+          fs.mkdirSync(dest, { recursive: true });
+          fs.copyFileSync(tmp, path.join(dest, t.exe + EXE));
+          if (process.platform !== 'win32') fs.chmodSync(path.join(dest, t.exe + EXE), 0o755);
+          if (!this.locate(tool)) throw new Error(t.name + ' nach dem Laden nicht gefunden');
+          return this.status();
+        }
         const entries = zip.readEntries(fs.readFileSync(tmp)).map((e) => e.name);
         const exe = entries.find((n) => new RegExp('(^|/)' + t.exe + '(\\.exe)?$', 'i').test(n));
         if (!exe) throw new Error(t.exe + ' nicht im Archiv');
@@ -323,10 +392,41 @@ class Enhancer extends EventEmitter {
     return run;
   }
 
-  /** Auftrag starten (nur einer gleichzeitig). opts: {preset, targetHeight, allFields, chunk} */
+  /**
+   * Vorschau der Planung: Datei oder Video-Link -> {info, plan}; Webseite (YouTube & Co.) -> {web: true}
+   * (Auflösung erst nach dem Laden bekannt).
+   */
+  async preview(source, opts = {}) {
+    if (!this.media || !this.media.available) return null;
+    if (isUrl(source)) {
+      const info = await Promise.race([this.media.probe(source, { deinterlace: false }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 15000))]);
+      if (!info || !info.video) return { web: !looksDirect(source), direct: looksDirect(source), title: titleFromUrl(source), error: looksDirect(source) ? 'Video-Adresse nicht erreichbar' : null };
+      return { info, plan: enhancePlan(info, opts), title: (info.title || titleFromUrl(source)) };
+    }
+    const info = await this.media.probe(source);
+    return { info, plan: enhancePlan(info, opts) };
+  }
+
+  /** Auftrag starten (nur einer gleichzeitig). source: Datei oder Link; opts: {preset, targetHeight, allFields, chunk, startAt} */
   async start(file, opts = {}) {
     if (this.job && !this.job.finished) throw new Error('Es läuft schon eine Verbesserung');
     if (!this.media || !this.media.available) throw new Error('FFmpeg fehlt');
+    if (isUrl(file)) {
+      // Link: erst laden (Datei/Stream per FFmpeg, Webseite per yt-dlp), dann wie eine Datei verbessern
+      const preset = PRESETS[opts.preset] ? opts.preset : 'fast';
+      const exe = this.locate(PRESETS[preset].tool);
+      if (!exe) throw new Error(TOOLS[PRESETS[preset].tool].name + ' ist noch nicht geladen');
+      const viaYtdlp = !looksDirect(file) && !(await this.media.probe(file, { deinterlace: false }).then((i) => !!(i && i.video)).catch(() => false));
+      if (viaYtdlp && !this.locate('ytdlp')) throw new Error('yt-dlp ist noch nicht geladen');
+      await this.media.pickEncoder();
+      const job = new Job(this, file, null, exe, null);
+      job.url = file;
+      job.viaYtdlp = viaYtdlp;
+      job.opts = { ...opts, preset, chunk: opts.chunk || +process.env.FLUX_ENHANCE_CHUNK || 0 };
+      this.job = job;
+      job.run().catch(() => {});
+      return job.view();
+    }
     const info = await this.media.probe(file);
     const plan = enhancePlan(info, { ...opts, chunk: opts.chunk || +process.env.FLUX_ENHANCE_CHUNK || 0 });
     const exe = this.locate(plan.tool);
@@ -420,6 +520,13 @@ class Job {
   }
 
   view() {
+    if (!this.plan) {
+      return {
+        id: this.id, file: this.url || this.file, url: this.url || null, output: this.output, stage: this.stage, done: 0, total: 0, fraction: 0, fps: 0, eta: null,
+        segments: 0, ready: 0, headStart: null, finished: this.finished, error: this.error, cancelled: this.cancelled, plan: null,
+        download: this.download || null, title: this.title || null
+      };
+    }
     const p = this.plan;
     const total = Math.max(p.frames, this.decoded, this.done);
     const elapsed = (Date.now() - (this.firstAt || this.started)) / 1000;
@@ -430,7 +537,7 @@ class Job {
       fps: +fps.toFixed(2), eta: fps > 0 ? Math.round((total - this.done) / fps) : p.estimateSeconds,
       segments: this.segments.length, ready: +(p.startAt + this.videoOffset + this.encodedFrames / p.fps).toFixed(3),
       headStart: this.finished ? null : this.headStart(fps),
-      finished: this.finished, error: this.error, cancelled: this.cancelled,
+      finished: this.finished, error: this.error, cancelled: this.cancelled, url: this.url || null, title: this.title || null,
       plan: { preset: p.preset, scale: p.scale, src: `${p.srcW}×${p.srcH}`, out: `${p.outW}×${p.outH}`, deinterlace: p.deinterlace, allFields: p.allFields,
         fps: p.fps, frames: p.frames, chunk: p.chunk, startAt: p.startAt, duration: p.duration, videoOffset: this.videoOffset }
     };
@@ -462,8 +569,69 @@ class Job {
     return proc;
   }
 
+  /** Link laden: Datei/Stream per FFmpeg (unverändert kopiert), Webseite per yt-dlp; danach planen. */
+  async fetchSource() {
+    const ff = this.owner.media.loc.ffmpeg;
+    this.stage = 'Video wird geladen';
+    this.download = { fraction: 0 };
+    this.emit(true);
+    if (this.viaYtdlp) {
+      const proc = this.spawn(this.owner.locate('ytdlp'), ytdlpArgs(this.url, path.join(this.tmp, 'quelle.%(ext)s'), path.dirname(ff), Math.min(1080, this.opts.targetHeight || 1080)),
+        { stdout: true, label: 'yt-dlp' });
+      let buf = '';
+      let file = null;
+      let part = 0;
+      let lastDone = 0;
+      proc.stdout.on('data', (d) => {
+        buf += d;
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop();
+        for (const l of lines) {
+          let m;
+          if ((m = /^FLUXTITLE (.*)$/.exec(l))) this.title = m[1].trim();
+          else if ((m = /^FLUXFILE (.*)$/.exec(l))) file = m[1].trim();
+          else if ((m = /^FLUXPROG (\d+) (\d+)/.exec(l))) {
+            const done = +m[1];
+            if (done < lastDone) part++; // Video, dann Ton
+            lastDone = done;
+            this.download = { fraction: Math.min(1, done / Math.max(1, +m[2])), part: part ? 'Ton' : 'Video' };
+            this.emit();
+          }
+        }
+      });
+      await proc.done;
+      if (!file) file = fs.readdirSync(this.tmp).map((f) => path.join(this.tmp, f)).find((f) => /^quelle\./.test(path.basename(f)) && !/\.part$/.test(f));
+      if (!file || !fs.existsSync(file)) throw new Error('yt-dlp hat kein Video geliefert');
+      this.file = file;
+    } else {
+      const info = await this.owner.media.probe(this.url, { deinterlace: false }).catch(() => null);
+      if (!info || !info.video) throw new Error('Unter dieser Adresse ist kein Video erreichbar');
+      this.title = info.title || titleFromUrl(this.url);
+      const out = path.join(this.tmp, 'quelle.mkv');
+      const proc = this.spawn(ff, fetchArgs(this.url, out), { stdout: true, label: 'FFmpeg (Laden)' });
+      let buf = '';
+      proc.stdout.on('data', (d) => {
+        buf += d;
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop();
+        for (const l of lines) {
+          const m = /^out_time_(?:us|ms)=(\d+)/.exec(l);
+          if (m && info.duration > 0) { this.download = { fraction: Math.min(1, +m[1] / 1e6 / info.duration) }; this.emit(); }
+        }
+      });
+      await proc.done;
+      this.file = out;
+    }
+    if (!this.title) this.title = titleFromUrl(this.url);
+    this.download = { fraction: 1 };
+    // jetzt wie eine Datei: prüfen, planen, Ziel festlegen
+    const info = await this.owner.media.probe(this.file);
+    this.plan = enhancePlan(info, this.opts);
+    this.output = outputPath(this.file, this.plan, this.owner.outDir, this.title);
+    this.emit(true);
+  }
+
   async run() {
-    const p = this.plan;
     const ff = this.owner.media.loc.ffmpeg;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fluxplayer-enhance-'));
     this.tmp = tmp;
@@ -475,7 +643,9 @@ class Job {
     let writing = 0;
     let chunk = null;
     let k = 0;
+    let p = this.plan;
     try {
+      if (this.url) { await this.fetchSource(); p = this.plan; }
       // Versatz des Videos gegenüber dem Dateianfang (z. B. Ton beginnt früher) – nur ohne Startstelle
       const meta = await this.streams();
       const vs = meta.streams.find((x) => x.codec_type === 'video' && !(x.disposition && x.disposition.attached_pic));
@@ -597,7 +767,7 @@ class Job {
       this.finished = true;
       this.stage = this.cancelled ? 'Abgebrochen' : 'Fehler';
       for (const pr of this.procs) { try { pr.kill('SIGKILL'); } catch (_) { /* egal */ } }
-      try { fs.rmSync(this.output, { force: true }); } catch (_) { /* egal */ }
+      if (this.output) { try { fs.rmSync(this.output, { force: true }); } catch (_) { /* egal */ } }
       this.emit(true);
     } finally {
       fs.rm(tmp, { recursive: true, force: true }, () => {});
@@ -628,4 +798,4 @@ class Job {
   }
 }
 
-module.exports = { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, mp4Boxes, fmp4Index, PRESETS, TOOLS };
+module.exports = { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, fetchArgs, ytdlpArgs, looksDirect, safeName, titleFromUrl, isUrl, PngSplitter, mp4Boxes, fmp4Index, PRESETS, TOOLS };

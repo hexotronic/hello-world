@@ -502,7 +502,8 @@ function bindEvents() {
     if (stream) return; // Kompatibilitätsmodus meldet eigene Fehler
     showError(code === 4 ? (mediaStatus && mediaStatus.available ? 'Dieses Video kann auch der Kompatibilitätsmodus nicht abspielen.'
       : 'Dieses Format kann der eingebaute Player nicht abspielen (z. B. AC3/DTS-Ton oder HEVC ohne Hardware-Unterstützung). Mit dem Kompatibilitätsmodus (FFmpeg) geht es.')
-      : code === 2 ? 'Netzwerkfehler beim Laden.' : 'Video kann nicht abgespielt werden.');
+      : code === 2 ? 'Netzwerkfehler beim Laden.' : 'Video kann nicht abgespielt werden.',
+    current && current.kind === 'url' && /^https?:/i.test(current.src) && isWin ? '<button class="btn" data-act="enhance-from-error">Mit „Video verbessern“ laden</button>' : '');
   });
   stage.addEventListener('mousemove', showControls);
   stage.addEventListener('dblclick', (e) => { if (e.target === C || e.target === stage) flux.window.fullscreen(); });
@@ -713,6 +714,9 @@ async function onAction(e) {
       case 'enhance-start': await startEnhance(); break;
       case 'enhance-cancel': await flux.enhance.cancel(); break;
       case 'enhance-watch': watchEnhance(); break;
+      case 'enhance-link': { const u = (($('#enh-url') || {}).value || '').trim(); if (isLink(u)) { enhanceUi.link = u; enhanceUi.msg = null; enhanceUi.preview = null; await refreshEnhancePreview(true); } else { enhanceUi.msg = '✗ Bitte eine Adresse mit http:// oder https:// einfügen.'; renderPanel(); } break; }
+      case 'enhance-link-clear': enhanceUi.link = null; enhanceUi.preview = null; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
+      case 'enhance-from-error': hideError(); enhanceUi.link = current && current.src; enhanceUi.preview = null; openPanel('enhance'); break;
       case 'enhance-auto': enhanceUi.autoWatch = d.value === 'true'; if (enhanceUi.autoWatch && enhanceJob && !enhanceJob.finished) onEnhanceProgress(enhanceJob); renderPanel(); break;
       case 'enhance-play': if (enhanceJob && enhanceJob.output) { enhanceUi.hideDone = true; updateEnhanceChip(); closePanel(); openPaths([enhanceJob.output]); } break;
       case 'enhance-reveal': if (enhanceJob && enhanceJob.output) flux.enhance.reveal(enhanceJob.output); break;
@@ -1188,7 +1192,9 @@ const fmtSpan = (sec) => {
   const m = Math.round((s % 3600) / 60);
   return h + ' h' + (m ? ' ' + m + ' min' : '');
 };
-const localFile = () => (current && current.kind === 'file' ? current.src : null);
+/** Quelle für „Video verbessern“: eingefügter Link, sonst die geöffnete Datei bzw. das geöffnete Internetvideo. */
+const localFile = () => enhanceUi.link || (current && (current.kind === 'file' || (current.kind === 'url' && /^https?:/i.test(current.src))) ? current.src : null);
+const isLink = (s) => /^https?:\/\//i.test(String(s || ''));
 
 function enhanceOpts() {
   if (!enhanceUi.opts) {
@@ -1201,7 +1207,7 @@ function enhanceOpts() {
 /** Optionen für den Hauptprozess (Startstelle = aktuelle Wiedergabeposition, wenn gewählt) */
 function enhanceRequest() {
   const o = enhanceOpts();
-  return { preset: o.preset, targetHeight: o.targetHeight, allFields: o.allFields, startAt: o.fromHere ? Math.floor(V.currentTime) : 0 };
+  return { preset: o.preset, targetHeight: o.targetHeight, allFields: o.allFields, startAt: o.fromHere && !enhanceUi.link ? Math.floor(V.currentTime) : 0 };
 }
 
 async function refreshEnhancePreview(force) {
@@ -1275,12 +1281,15 @@ async function startEnhance() {
   const st = enhanceUi.status = await flux.enhance.status();
   if (!st.ffmpeg) { enhanceUi.msg = '✗ Dafür wird FFmpeg gebraucht (einmalig ≈ 90 MB).'; renderPanel(); return; }
   const preset = st.presets.find((p) => p.id === enhanceOpts().preset) || st.presets[0];
-  if (!st.tools[preset.tool]) {
-    if (!st.canDownload) { enhanceUi.msg = '✗ ' + preset.toolName + ' fehlt (Download nur unter Windows).'; renderPanel(); return; }
-    enhanceUi.dl = { name: preset.toolName, p: 0 };
+  const need = [[preset.tool, preset.toolName]];
+  if (enhanceUi.preview && enhanceUi.preview.web) need.push(['ytdlp', 'yt-dlp']);
+  for (const [tool, name] of need) {
+    if (st.tools[tool]) continue;
+    if (!st.canDownload) { enhanceUi.msg = '✗ ' + name + ' fehlt (Download nur unter Windows).'; renderPanel(); return; }
+    enhanceUi.dl = { name, p: 0 };
     renderPanel();
-    const off = flux.on('enhance:download-progress', (x) => { enhanceUi.dl = { name: preset.toolName, p: x.p }; if (panel === 'enhance') renderPanel(); });
-    try { await flux.enhance.download(preset.tool); } catch (e) { enhanceUi.msg = '✗ Download fehlgeschlagen: ' + ipcMsg(e); }
+    const off = flux.on('enhance:download-progress', (x) => { enhanceUi.dl = { name, p: x.p }; if (panel === 'enhance') renderPanel(); });
+    try { await flux.enhance.download(tool); } catch (e) { enhanceUi.msg = '✗ Download fehlgeschlagen: ' + ipcMsg(e); }
     off();
     enhanceUi.dl = null;
     if (enhanceUi.msg) { renderPanel(); return; }
@@ -1297,6 +1306,14 @@ async function startEnhance() {
 function enhanceHtml() {
   let h = `<div class="desc">Rechnet das Video einmal mit einem großen KI-Netz hoch und speichert es als neue Datei – viel besser als jeder Echtzeit-Upscaler, braucht aber Zeit auf der Grafikkarte (Vulkan, z. B. RTX 2070 Super). Danach läuft es mit Frame-Generierung wie jedes andere Video.</div>`;
   const j = enhanceJob;
+  if (j && !j.finished && !j.plan) {
+    const f = j.download ? j.download.fraction : 0;
+    h += `<div class="sec">${esc(j.stage)}</div><progress max="1" value="${f}"></progress>` +
+      `<div class="info">${Math.round(f * 100)} %${j.download && j.download.part ? ' (' + esc(j.download.part) + ')' : ''}${j.title ? ' · ' + esc(j.title) : ''}</div>` +
+      `<div class="desc">${esc(j.url || '')}<br>Danach wird es verbessert – „Schon ansehen“ geht, sobald der erste Abschnitt fertig ist.</div>` +
+      `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
+    return h;
+  }
   if (j && !j.finished) {
     h += `<div class="sec">${esc(j.stage)}</div><progress max="1" value="${j.fraction}"></progress>` +
       `<div class="info">${Math.round(j.fraction * 100)} % · Bild ${j.done} von ${j.total}` + (j.fps > 0 ? ` · ${j.fps.toFixed(1).replace('.', ',')} Bilder/s · noch ${fmtSpan(j.eta)}` : ' · Geschwindigkeit wird gemessen …') + `</div>` +
@@ -1324,22 +1341,35 @@ function enhanceHtml() {
     return h;
   }
   const file = localFile();
-  if (!file) return h + `<div class="msg">Öffne zuerst eine Videodatei von diesem PC – dann lässt sie sich hier verbessern.</div>`;
+  const linkRow = `<div class="url-row" style="margin-top:6px"><input id="enh-url" class="field" type="text" placeholder="Link einfügen: YouTube & Co. oder Video-Adresse (.mp4, .m3u8)" spellcheck="false" value="${esc(enhanceUi.link || '')}"><button class="btn" data-act="enhance-link">Übernehmen</button></div>`;
+  h += `<div class="sec">Quelle</div>`;
+  if (!file) {
+    return h + `<div class="desc">Öffne eine Videodatei oder ein Internetvideo – oder füge einen Link ein.</div>` + linkRow + (enhanceUi.msg ? msgHtml(enhanceUi.msg) : '') +
+      `<div class="desc">Links werden zuerst geladen (Webseiten wie YouTube mit yt-dlp, direkte Adressen mit FFmpeg) und dann verbessert. Bitte nur Videos verwenden, die du herunterladen darfst.</div>`;
+  }
   const o = enhanceOpts();
   const st = enhanceUi.status;
   const pv = enhanceUi.preview;
   if (enhanceUi.previewFor !== file + '|' + JSON.stringify(o)) setTimeout(() => refreshEnhancePreview(false), 0);
+  const srcName = isLink(file) ? (pv && pv.title && !pv.web ? pv.title : file.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 70)) : (current && current.src === file ? current.title : baseName(file));
+  h += `<div class="info">${isLink(file) ? '🌐 ' : ''}${esc(srcName)}`;
   if (pv && pv.info && pv.info.video) {
     const v = pv.info.video;
-    h += `<div class="info">${esc(current.title)} · ${v.width}×${v.height} · ${(v.fps || 0).toFixed(2).replace('.', ',')} fps` + (v.interlaced ? ' · Halbbilder' : '') + ` · ${fmtTime(pv.info.duration)}</div>`;
+    h += ` · ${v.width}×${v.height} · ${(v.fps || 0).toFixed(2).replace('.', ',')} fps` + (v.interlaced ? ' · Halbbilder' : '') + ` · ${fmtTime(pv.info.duration)}`;
   }
+  h += `</div>`;
+  if (enhanceUi.link) h += `<button class="btn small" data-act="enhance-link-clear">✕ Link verwerfen</button>`;
+  else h += linkRow;
+  if (pv && pv.web) h += `<div class="desc">Webseite – das Video wird mit yt-dlp geladen (bis 1080p)${st && st.tools && !st.tools.ytdlp ? '; yt-dlp kommt beim Start dazu (≈ 17 MB, Unlicense)' : ''}. Auflösung und Dauer zeigen sich nach dem Laden. Bitte nur Videos verwenden, die du herunterladen darfst.</div>`;
+  else if (pv && pv.error) h += msgHtml('✗ ' + pv.error);
+  else if (isLink(file)) h += `<div class="desc">Wird zuerst geladen (FFmpeg, unverändert), dann verbessert – gespeichert unter Videos\\FluxPlayer.</div>`;
   h += `<div class="sec">Modell</div>`;
   for (const p of (st && st.presets) || []) {
     const inst = st.tools[p.tool];
     h += `<label class="opt"><input type="radio" name="enh" data-act="enhance-opt" data-key="preset" data-value="${p.id}" ${o.preset === p.id ? 'checked' : ''}><div><div class="t">${esc(p.label)}</div><div class="desc">${esc(p.description)}${inst ? '' : ` Wird beim Start geladen (≈ 45 MB, ${esc(p.license)}).`}</div></div></label>`;
   }
   h += `<div class="sec">Zielauflösung</div><div class="chips">` + [[1080, '1080p'], [1440, '1440p'], [2160, '4K']].map(([v, l]) => chip(o.targetHeight === v, 'enhance-opt', `data-key="targetHeight" data-value="${v}"`, l)).join('') + `</div>`;
-  h += `<div class="sec">Ab wo</div><div class="chips">${chip(!o.fromHere, 'enhance-opt', 'data-key="fromHere" data-value="false"', 'Ab Anfang')}${V.currentTime > 5 ? chip(o.fromHere, 'enhance-opt', 'data-key="fromHere" data-value="true"', 'Ab aktueller Stelle (' + fmtTime(V.currentTime) + ')') : ''}</div>`;
+  h += `<div class="sec">Ab wo</div><div class="chips">${chip(!o.fromHere || !!enhanceUi.link, 'enhance-opt', 'data-key="fromHere" data-value="false"', 'Ab Anfang')}${V.currentTime > 5 && !enhanceUi.link ? chip(o.fromHere, 'enhance-opt', 'data-key="fromHere" data-value="true"', 'Ab aktueller Stelle (' + fmtTime(V.currentTime) + ')') : ''}</div>`;
   h += `<div class="chips" style="margin-top:8px">${chip(!!enhanceUi.autoWatch, 'enhance-auto', `data-value="${!enhanceUi.autoWatch}"`, 'Gleich ansehen, sobald es ohne Pausen reicht')}</div>` +
     `<div class="desc">Fertige Abschnitte lassen sich schon ansehen, während der Rest noch rechnet. Ist das Netz schneller als das Video, geht es sofort; sonst rechnet FluxPlayer den nötigen Vorsprung aus der gemessenen Geschwindigkeit aus.</div>`;
   if (pv && pv.plan) {
@@ -1354,8 +1384,8 @@ function enhanceHtml() {
   if (st && !st.ffmpeg) h += `<div class="msg">Dafür wird FFmpeg gebraucht (einmalig ≈ 90 MB).</div><button class="btn small" data-act="ffmpeg-download">FFmpeg laden</button>`;
   if (enhanceUi.msg) h += msgHtml(enhanceUi.msg);
   if (enhanceUi.dl) h += `<div class="desc">${esc(enhanceUi.dl.name)} wird geladen … ${Math.round(enhanceUi.dl.p * 100)} %</div><progress max="1" value="${enhanceUi.dl.p}"></progress>`;
-  else h += `<div style="margin-top:12px"><button class="btn primary" data-act="enhance-start" ${pv && pv.plan ? '' : 'disabled'}>Verbessern starten</button></div>`;
-  h += `<div class="desc" style="margin-top:12px">Gespeichert wird neben dem Original als „Name (verbessert ${pv && pv.plan ? pv.plan.outH : o.targetHeight}p).mkv“ mit Originalton und Untertiteln. Läuft im Hintergrund weiter, auch wenn du etwas anderes ansiehst.</div>`;
+  else h += `<div style="margin-top:12px"><button class="btn primary" data-act="enhance-start" ${pv && (pv.plan || pv.web) ? '' : 'disabled'}>${isLink(file) ? 'Laden & verbessern' : 'Verbessern starten'}</button></div>`;
+  h += `<div class="desc" style="margin-top:12px">Gespeichert wird ${isLink(file) ? 'unter Videos\\FluxPlayer' : 'neben dem Original'} als „Name (verbessert ${pv && pv.plan ? pv.plan.outH : o.targetHeight}p).mkv“ mit Originalton${isLink(file) ? '' : ' und Untertiteln'}. Läuft im Hintergrund weiter, auch wenn du etwas anderes ansiehst.</div>`;
   return h;
 }
 

@@ -61,6 +61,7 @@ function parseProbe(json) {
   return {
     duration: num(j.format && j.format.duration) || num(vs && vs.duration) || num(as && as.duration) || 0,
     format: j.format ? j.format.format_name : '',
+    title: (j.format && j.format.tags && (j.format.tags.title || j.format.tags.TITLE)) || '',
     video: vs ? { codec: vs.codec_name, profile: vs.profile || '', level: num(vs.level), pixFmt: vs.pix_fmt || '', width: vs.width, height: vs.height,
       fps: fps(vs.avg_frame_rate) || fps(vs.r_frame_rate), fieldOrder: vs.field_order || '',
       rate: fps(vs.avg_frame_rate) ? vs.avg_frame_rate : fps(vs.r_frame_rate) ? vs.r_frame_rate : '', sar: vs.sample_aspect_ratio || '' } : null,

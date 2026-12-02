@@ -9,7 +9,8 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { MediaTool, locate } = require('../src/main/media/ffmpeg');
-const { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, fmp4Index } = require('../src/main/media/enhance');
+const { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, fmp4Index, looksDirect, safeName, titleFromUrl, ytdlpArgs, fetchArgs } = require('../src/main/media/enhance');
+const http = require('http');
 
 const FAKE = path.join(__dirname, 'fixtures', 'fake-ncnn.js');
 
@@ -220,6 +221,126 @@ test('Vorschau während der Berechnung: Abschnitte, Ton, Vorsprung, Startstelle'
   } finally {
     en.stopAll();
     for (const k of ['FLUX_REALESRGAN', 'FLUX_REALCUGAN', 'FLUX_FFMPEG', 'FLUX_FFPROBE', 'FAKE_NCNN_DELAY_MS']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Links: Erkennung, Namen, Kommandozeilen', () => {
+  assert.ok(looksDirect('https://cdn.example.com/clips/urlaub.mp4?sig=1'));
+  assert.ok(looksDirect('https://live.example.com/stream/master.m3u8'));
+  assert.ok(looksDirect('http://192.168.1.5:8765/media/0123456789abcdef0123'), 'FluxLink-Medien');
+  assert.ok(!looksDirect('https://www.youtube.com/watch?v=abc123'));
+  assert.ok(!looksDirect('https://vimeo.com/123456'));
+  assert.equal(safeName('Mein Video: Teil 1/2 *neu*?'), 'Mein Video Teil 1 2 neu');
+  assert.equal(safeName('  ...  '), 'Internetvideo');
+  assert.equal(titleFromUrl('https://x.org/clips/Urlaub%20am%20See.mp4'), 'Urlaub am See');
+  assert.equal(titleFromUrl('https://x.org/serie/folge-3/master.m3u8'), 'folge-3');
+  assert.equal(titleFromUrl('https://x.org/master.m3u8'), 'x.org');
+  const y = ytdlpArgs('https://www.youtube.com/watch?v=abc', '/t/quelle.%(ext)s', '/ff', 720);
+  assert.equal(y[y.indexOf('-f') + 1], 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b');
+  assert.ok(y.includes('--no-playlist') && y.includes('--merge-output-format') && y.at(-1) === 'https://www.youtube.com/watch?v=abc');
+  assert.ok(y.includes('after_move:FLUXFILE %(filepath)s'));
+  const f = fetchArgs('https://x/a.m3u8', '/t/q.mkv');
+  assert.deepEqual(f.slice(f.indexOf('-c'), f.indexOf('-c') + 2), ['-c', 'copy']);
+  assert.ok(f.includes('-reconnect') && f.at(-1) === '/t/q.mkv');
+});
+
+test('Links: Video-Datei, Stream (HLS) und Webseite (yt-dlp) verbessern', { timeout: 300000 }, async (t) => {
+  const loc = locate(null);
+  if (!loc) return t.skip('ffmpeg/ffprobe nicht installiert');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-enhance-url-'));
+  const web = path.join(dir, 'web');
+  fs.mkdirSync(path.join(web, 'folge-3'), { recursive: true });
+  const env = { ...process.env };
+  Object.assign(process.env, { FLUX_REALESRGAN: FAKE, FLUX_REALCUGAN: FAKE, FLUX_FFMPEG: loc.ffmpeg, FLUX_FFPROBE: loc.ffprobe,
+    FLUX_YTDLP: path.join(__dirname, 'fixtures', 'fake-ytdlp.js'), FAKE_YTDLP_LOG: path.join(dir, 'ytdlp.log') });
+  const src = path.join(web, 'Urlaub am See.mp4');
+  execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x120:r=25:d=3', '-f', 'lavfi', '-i', 'sine=f=440:d=3',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', src]);
+  execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', src, '-c', 'copy', '-f', 'hls', '-hls_time', '1', '-hls_playlist_type', 'vod', path.join(web, 'folge-3', 'master.m3u8')]);
+  const server = http.createServer((req, res) => {
+    const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (u === '/watch') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>Video</title><p>Seite'); }
+    const f = path.join(web, u);
+    if (!f.startsWith(web) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+    // wie ein echter Webserver mit Range-Anfragen (FFmpeg springt bei MP4 ans Dateiende zum Inhaltsverzeichnis)
+    const size = fs.statSync(f).size;
+    const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const a = +m[1]; const b = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+      res.writeHead(206, { 'Content-Length': b - a + 1, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes' });
+      return fs.createReadStream(f, { start: a, end: b }).pipe(res);
+    }
+    res.writeHead(200, { 'Content-Length': size, 'Accept-Ranges': 'bytes' });
+    fs.createReadStream(f).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const outDir = path.join(dir, 'Videos');
+  const media = new MediaTool(dir);
+  const en = new Enhancer(media, dir, outDir);
+  if (process.env.DEBUG_ENHANCE) en.on('progress', (v) => console.log('[enh]', v.stage, JSON.stringify(v.download), v.done, v.total, v.error || '', v.finished));
+  try {
+    const check = (file, frames) => {
+      const pr = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-count_frames', '-print_format', 'json', '-show_streams', file]).toString());
+      const v = pr.streams.find((x) => x.codec_type === 'video');
+      assert.deepEqual([v.width, v.height], [320, 240]);
+      assert.ok(Math.abs(+v.nb_read_frames - frames) <= 1, 'Bilder ' + v.nb_read_frames);
+      assert.ok(pr.streams.some((x) => x.codec_type === 'audio'), 'Ton dabei');
+    };
+    // 1) direkter Link
+    const pv = await en.preview(`${base}/Urlaub%20am%20See.mp4`, { preset: 'fast', targetHeight: 240 });
+    assert.equal(pv.plan.outH, 240);
+    const seen = [];
+    const rec = (x) => seen.push(x);
+    en.on('progress', rec);
+    const fin1 = waitFor(en, (x) => x.finished);
+    const v1 = await en.start(`${base}/Urlaub%20am%20See.mp4`, { preset: 'fast', targetHeight: 240 });
+    assert.equal(v1.plan, null, 'Plan erst nach dem Laden');
+    const d1 = await fin1;
+    en.off('progress', rec);
+    assert.ok(seen.some((x) => x.stage === 'Video wird geladen' && x.download), 'Ladefortschritt gemeldet');
+    assert.equal(d1.error, null, d1.error);
+    assert.equal(d1.output, path.join(outDir, 'Urlaub am See (verbessert 240p).mkv'));
+    check(d1.output, 75);
+    // 2) Stream (HLS)
+    const fin2 = waitFor(en, (x) => x.finished);
+    await en.start(`${base}/folge-3/master.m3u8`, { preset: 'anime', targetHeight: 240 });
+    const d2 = await fin2;
+    assert.equal(d2.error, null, d2.error);
+    assert.equal(path.basename(d2.output), 'folge-3 (verbessert 240p).mkv');
+    check(d2.output, 75);
+    // 3) Webseite -> yt-dlp (Titel als Dateiname)
+    assert.equal((await en.preview(`${base}/watch?v=abc123`, {})).web, true);
+    process.env.FAKE_YTDLP_SOURCE = src;
+    process.env.FAKE_YTDLP_TITLE = 'Mein Video: Teil 1/2';
+    const fin3 = waitFor(en, (x) => x.finished);
+    await en.start(`${base}/watch?v=abc123`, { preset: 'fast', targetHeight: 240 });
+    const d3 = await fin3;
+    assert.equal(d3.error, null, d3.error);
+    assert.equal(path.basename(d3.output), 'Mein Video Teil 1 2 (verbessert 240p).mkv');
+    check(d3.output, 75);
+    const call = JSON.parse(fs.readFileSync(path.join(dir, 'ytdlp.log'), 'utf8').trim().split('\n').pop());
+    assert.equal(call[call.indexOf('-f') + 1], 'bv*[height<=240]+ba/b[height<=240]/bv*+ba/b');
+    assert.equal(call.at(-1), `${base}/watch?v=abc123`);
+    // 4) yt-dlp-Fehler: Meldung kommt an
+    process.env.FAKE_YTDLP_FAIL = '1';
+    const fin4 = waitFor(en, (x) => x.finished);
+    await en.start(`${base}/watch?v=weg`, { preset: 'fast', targetHeight: 240 });
+    const d4 = await fin4;
+    assert.match(d4.error, /yt-dlp fehlgeschlagen.*Video unavailable/);
+    // 5) Link ohne Video
+    delete process.env.FAKE_YTDLP_FAIL;
+    const fin5 = waitFor(en, (x) => x.finished);
+    await en.start(`${base}/gibt-es-nicht.mp4`, { preset: 'fast', targetHeight: 240 });
+    const d5 = await fin5;
+    assert.match(d5.error, /kein Video erreichbar/);
+  } finally {
+    en.stopAll();
+    server.close();
+    for (const k of ['FLUX_REALESRGAN', 'FLUX_REALCUGAN', 'FLUX_FFMPEG', 'FLUX_FFPROBE', 'FLUX_YTDLP', 'FAKE_YTDLP_LOG', 'FAKE_YTDLP_SOURCE', 'FAKE_YTDLP_TITLE', 'FAKE_YTDLP_FAIL']) {
+      if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+    }
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

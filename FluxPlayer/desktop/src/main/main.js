@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { Settings } = require('./settings');
 const { MediaTool } = require('./media/ffmpeg');
-const { Enhancer, enhancePlan } = require('./media/enhance');
+const { Enhancer } = require('./media/enhance');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
@@ -389,7 +389,7 @@ handle('media:download', () => media().download((p) => { if (win) win.webContent
 let enhancer = null;
 const enh = () => {
   if (!enhancer) {
-    enhancer = new Enhancer(media(), app.getPath('userData'), path.join(app.getPath('videos'), 'FluxPlayer'));
+    enhancer = new Enhancer(media(), app.getPath('userData'), process.env.FLUX_OUT_DIR || path.join(app.getPath('videos'), 'FluxPlayer'));
     enhancer.on('progress', (v) => { if (win) win.webContents.send('enhance:progress', v); });
   }
   return enhancer;
@@ -400,11 +400,7 @@ handle('gpu:info', async () => {
   try { const i = await app.getGPUInfo('basic'); return gpuSummary(i.gpuDevice || []); } catch (_) { return gpuSummary([]); }
 });
 handle('enhance:status', () => { media().refresh(); return enh().status(); });
-handle('enhance:plan', async (file, opts) => {
-  if (!media().available) return null;
-  const info = await media().probe(file);
-  return { info, plan: enhancePlan(info, opts || {}) };
-});
+handle('enhance:plan', (source, opts) => enh().preview(source, opts || {}));
 handle('enhance:download', (tool) => enh().download(tool, (p) => { if (win) win.webContents.send('enhance:download-progress', { tool, p }); }));
 handle('enhance:start', (file, opts) => enh().start(file, opts || {}));
 handle('enhance:cancel', () => enh().cancel());

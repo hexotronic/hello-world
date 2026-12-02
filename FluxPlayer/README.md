@@ -243,6 +243,13 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   ansehen geht auch – das Bild hält dann an der Grenze des Berechneten an, statt Bilder zu überspringen. Spulen im
   berechneten Teil; ist alles fertig, wechselt der Player an derselben Stelle auf die fertige Datei. Auf Wunsch beginnt
   die Berechnung an der aktuellen Wiedergabeposition („Ab aktueller Stelle“) statt am Anfang
+- **Video verbessern aus Links** (2.9): Link einfügen oder ein geöffnetes Internetvideo verwenden. Direkte Adressen
+  (.mp4, .mkv, .webm, .m3u8-Streams, FluxLink) lädt FFmpeg unverändert, Webseiten wie YouTube lädt yt-dlp (bis 1080p,
+  ≈ 17 MB, beim ersten Mal geladen, Unlicense; ein installiertes yt-dlp wird auch genutzt). Laden geht meist viel
+  schneller als das Hochrechnen; danach läuft alles wie bei einer Datei – auch „Schon ansehen“. Ergebnis unter
+  Videos\FluxPlayer mit dem Titel des Videos als Dateinamen. Lässt sich ein Link nicht abspielen, bietet der Player
+  direkt „Mit Video verbessern laden“ an. Getestet mit lokalem Webserver (Datei, HLS) und einem Ersatz-yt-dlp mit
+  derselben Kommandozeile – echte Videoseiten waren in der Testumgebung nicht erreichbar
 - **ArtCNN** (2.7, Katalog, MIT): Anime-Netze in der passenden Fragment-Shader-Version (C4F8, C4F16, C4F16
   Entrauschen+Schärfen, C4F32). Gemessen (Anime, 2×): C4F32 45,1 dB, C4F16 43,7 dB gegen 42,5 dB (KI VL) und 43,6 dB
   (Anime4K UL); am echten Kamerafoto so natürlich wie RAVU. Am PC nimmt die Automatik geladene ArtCNN-Netze bei Anime

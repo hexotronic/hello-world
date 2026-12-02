@@ -145,3 +145,76 @@ test('Vorschau: schon ansehen, während gerechnet wird', { timeout: 300000 }, as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Links: Video-Adresse und Webseite (yt-dlp) laden und verbessern', { timeout: 300000 }, async (t) => {
+  const loc = locate(null);
+  if (!ELECTRON || !_electron || !fs.existsSync(ELECTRON)) return t.skip('FLUX_ELECTRON nicht gesetzt');
+  if (!loc) return t.skip('ffmpeg/ffprobe nicht installiert');
+  const http = require('http');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-enh-url-'));
+  const clip = path.join(dir, 'Konzert.mp4');
+  execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=2', '-f', 'lavfi', '-i', 'sine=f=330:d=2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', clip]);
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/watch') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>Seite</title>'); }
+    if (u.pathname !== '/Konzert.mp4') { res.writeHead(404); return res.end(); }
+    const size = fs.statSync(clip).size;
+    const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const a = +m[1]; const b = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+      res.writeHead(206, { 'Content-Length': b - a + 1, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4' });
+      return fs.createReadStream(clip, { start: a, end: b }).pipe(res);
+    }
+    res.writeHead(200, { 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4' });
+    fs.createReadStream(clip).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const outDir = path.join(dir, 'Videos');
+  const app = await _electron.launch({
+    executablePath: ELECTRON,
+    args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', process.env.FLUX_APP_DIR || path.join(__dirname, '..')],
+    env: { ...process.env, FLUX_USER_DATA: path.join(dir, 'ud'), FLUX_FFMPEG: loc.ffmpeg, FLUX_FFPROBE: loc.ffprobe, FLUX_OUT_DIR: outDir,
+      FLUX_REALESRGAN: path.join(__dirname, 'fixtures', 'fake-ncnn.js'), FLUX_REALCUGAN: path.join(__dirname, 'fixtures', 'fake-ncnn.js'),
+      FLUX_YTDLP: path.join(__dirname, 'fixtures', 'fake-ytdlp.js'), FAKE_YTDLP_SOURCE: clip, FAKE_YTDLP_TITLE: 'Live in Berlin: Zugabe' }
+  });
+  try {
+    const page = await app.firstWindow();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.waitForSelector('#start:not([hidden])');
+    await page.waitForFunction(() => typeof setS === 'function');
+    await page.evaluate(() => setS({ frameGenMode: 'OFF', muted: true }));
+    // ohne geöffnetes Video: Link einfügen
+    await page.evaluate(() => openPanel('enhance'));
+    await page.waitForSelector('#enh-url');
+    await page.fill('#enh-url', `${base}/Konzert.mp4`);
+    await page.click('#panel [data-act="enhance-link"]');
+    await page.waitForFunction(() => /Konzert · 320×240/.test(document.querySelector('#panel-body').textContent), null, { timeout: 20000 });
+    await page.click('#panel input[data-key="preset"][data-value="fast"]');
+    await page.click('#panel [data-key="targetHeight"][data-value="1080"]');
+    await page.waitForFunction(() => /Ergebnis: 1280×960/.test(document.querySelector('#panel-body').textContent));
+    assert.match(await page.textContent('#panel [data-act="enhance-start"]'), /Laden & verbessern/);
+    await page.click('#panel [data-act="enhance-start"]');
+    await page.waitForSelector('#panel [data-act="enhance-play"]', { timeout: 120000 });
+    assert.ok(fs.existsSync(path.join(outDir, 'Konzert (verbessert 960p).mkv')));
+    // Webseite -> yt-dlp, Titel als Dateiname
+    await page.click('#panel [data-act="enhance-new"]');
+    await page.click('#panel [data-act="enhance-link-clear"]');
+    await page.fill('#enh-url', `${base}/watch?v=xyz`);
+    await page.click('#panel [data-act="enhance-link"]');
+    await page.waitForFunction(() => /Webseite – das Video wird mit yt-dlp geladen/.test(document.querySelector('#panel-body').textContent), null, { timeout: 30000 });
+    await page.screenshot({ path: path.join(os.tmpdir(), 'flux-enhance-link.png') });
+    await page.click('#panel [data-act="enhance-start"]');
+    await page.waitForSelector('#panel [data-act="enhance-play"]', { timeout: 120000 });
+    assert.match(await page.textContent('#panel-body'), /Live in Berlin Zugabe \(verbessert 960p\)\.mkv/);
+    await page.click('#panel [data-act="enhance-play"]');
+    await page.waitForFunction(() => document.querySelector('#video').videoHeight === 960 && document.querySelector('#video').currentTime > 0.2, null, { timeout: 30000 });
+    assert.deepEqual(errors, []);
+  } finally {
+    await app.close();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
