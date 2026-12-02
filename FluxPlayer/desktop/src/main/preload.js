@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('flux', {
   },
   enhance: {
     status: call('enhance:status'), plan: call('enhance:plan'), download: call('enhance:download'), start: call('enhance:start'),
-    cancel: call('enhance:cancel'), reveal: call('enhance:reveal')
+    cancel: call('enhance:cancel'), reveal: call('enhance:reveal'), segment: call('enhance:segment'), audio: call('enhance:audio')
   },
   screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state'), showBanner: () => ipcRenderer.send('screen:show-indicator') },
   remote: {

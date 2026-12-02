@@ -206,7 +206,16 @@ async function load(i, startPos) {
   } catch (e) { return showError('Datei kann nicht geöffnet werden: ' + e.message); }
   if (seq !== loadSeq) return;
   const resume = startPos !== undefined ? startPos : (S.resume ? (S.positions || {})[current.src] || 0 : 0);
-  if (compat && compat.plan.mode !== 'native') {
+  if (current.kind === 'enhance') {
+    // Vorschau von „Video verbessern“: fertige Abschnitte, während der Rest noch rechnet
+    try {
+      stream = new EnhanceStream(V, current.job, flux.enhance, (m) => showError(m), (m) => feedback(m, 2200));
+      stream.base = null;
+      await stream.start(startPos || 0);
+      if (seq !== loadSeq) return;
+      feedback('Vorschau – der Rest wird noch berechnet', 2400);
+    } catch (e) { return showError('Vorschau fehlgeschlagen: ' + e.message); }
+  } else if (compat && compat.plan.mode !== 'native') {
     // Kompatibilitätsmodus: FFmpeg wandelt beim Abspielen um (Spulen startet ab der Zielstelle neu)
     try {
       const base = await flux.media.open(current.src, compat.plan);
@@ -229,7 +238,7 @@ async function load(i, startPos) {
   }
   V.playbackRate = S.keepSpeed === false ? (S.defaultSpeed || 1) : (S.lastSpeed || 1);
   V.addEventListener('loadedmetadata', () => {
-    if (resume > 1 && isFinite(V.duration) && resume < V.duration - 5) { V.currentTime = resume; feedback('Fortgesetzt bei ' + fmtTime(resume), 1800); }
+    if (current.kind !== 'enhance' && resume > 1 && isFinite(V.duration) && resume < V.duration - 5) { V.currentTime = resume; feedback('Fortgesetzt bei ' + fmtTime(resume), 1800); }
     updateRect();
   }, { once: true });
   ensureAudio();
@@ -278,6 +287,7 @@ async function downloadFfmpeg() {
 }
 
 function addRecent(item) {
+  if (item.kind === 'enhance') return; // Vorschau während der Berechnung
   if (item.kind === 'url' && /\/(cast|media)\//.test(item.src)) return; // FluxLink-Adressen sind kurzlebig
   const recent = (S.recent || []).filter((r) => r.src !== item.src);
   recent.unshift({ src: item.src, title: item.title, kind: item.kind });
@@ -285,7 +295,7 @@ function addRecent(item) {
 }
 
 function savePosition() {
-  if (!current || !isFinite(V.duration) || V.duration < 60) return;
+  if (!current || current.kind === 'enhance' || !isFinite(V.duration) || V.duration < 60) return;
   const pos = (V.currentTime > V.duration - 10) ? 0 : V.currentTime;
   const positions = { ...(S.positions || {}) };
   if (pos > 5) positions[current.src] = Math.round(pos); else delete positions[current.src];
@@ -702,6 +712,8 @@ async function onAction(e) {
       case 'enhance-opt': enhanceUi.opts = { ...enhanceOpts(), [d.key]: parseValue(d.value) }; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
       case 'enhance-start': await startEnhance(); break;
       case 'enhance-cancel': await flux.enhance.cancel(); break;
+      case 'enhance-watch': watchEnhance(); break;
+      case 'enhance-auto': enhanceUi.autoWatch = d.value === 'true'; if (enhanceUi.autoWatch && enhanceJob && !enhanceJob.finished) onEnhanceProgress(enhanceJob); renderPanel(); break;
       case 'enhance-play': if (enhanceJob && enhanceJob.output) { enhanceUi.hideDone = true; updateEnhanceChip(); closePanel(); openPaths([enhanceJob.output]); } break;
       case 'enhance-reveal': if (enhanceJob && enhanceJob.output) flux.enhance.reveal(enhanceJob.output); break;
       case 'enhance-new': enhanceJob = null; enhanceUi.hideDone = true; updateEnhanceChip(); renderPanel(); break;
@@ -1181,20 +1193,26 @@ const localFile = () => (current && current.kind === 'file' ? current.src : null
 function enhanceOpts() {
   if (!enhanceUi.opts) {
     const screenH = Math.round(screen.height * (window.devicePixelRatio || 1));
-    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, allFields: false };
+    enhanceUi.opts = { preset: R && R.contentAnime ? 'anime' : 'real', targetHeight: screenH >= 2000 ? 2160 : screenH >= 1400 ? 1440 : 1080, allFields: false, fromHere: false };
   }
   return enhanceUi.opts;
 }
 
+/** Optionen für den Hauptprozess (Startstelle = aktuelle Wiedergabeposition, wenn gewählt) */
+function enhanceRequest() {
+  const o = enhanceOpts();
+  return { preset: o.preset, targetHeight: o.targetHeight, allFields: o.allFields, startAt: o.fromHere ? Math.floor(V.currentTime) : 0 };
+}
+
 async function refreshEnhancePreview(force) {
   const file = localFile();
-  const key = file + '|' + JSON.stringify(enhanceOpts());
+  const key = file + '|' + JSON.stringify(enhanceOpts()); // ohne die laufende Position (sonst jede Sekunde neu prüfen)
   if (!file) { enhanceUi.preview = null; renderPanel(); return; }
   if (!force && enhanceUi.previewFor === key) return;
   enhanceUi.previewFor = key;
   try {
     enhanceUi.status = await flux.enhance.status();
-    enhanceUi.preview = await flux.enhance.plan(file, enhanceOpts());
+    enhanceUi.preview = await flux.enhance.plan(file, enhanceRequest());
   } catch (e) { enhanceUi.preview = null; enhanceUi.msg = '✗ ' + ipcMsg(e); }
   if (panel === 'enhance') renderPanel();
 }
@@ -1202,6 +1220,23 @@ async function refreshEnhancePreview(force) {
 function onEnhanceProgress(v) {
   const was = enhanceJob;
   enhanceJob = v;
+  const preview = stream instanceof EnhanceStream && stream.job.id === v.id ? stream : null;
+  if (preview) {
+    preview.update(v);
+    if (v.finished && !v.error && !v.cancelled) {
+      // fertig: nahtlos auf die fertige Datei wechseln (sie beginnt bei der Startstelle)
+      const pos = Math.max(0, V.currentTime - (v.plan.startAt || 0));
+      const wasPaused = V.paused;
+      playList([{ src: v.output, title: baseName(v.output), kind: 'file' }], 0, pos);
+      if (wasPaused) setTimeout(() => V.pause(), 300);
+    } else if (v.finished) {
+      stopStream();
+      showError(v.cancelled ? 'Verbessern abgebrochen – Vorschau beendet.' : 'Vorschau beendet: ' + v.error);
+    }
+  } else if (enhanceUi.autoWatch && !enhanceUi.watching && !v.finished && v.segments > 0 && v.headStart === 0) {
+    enhanceUi.watching = true;
+    watchEnhance();
+  }
   if (v.finished && (!was || !was.finished)) {
     enhanceUi.hideDone = false;
     if (!v.error && !v.cancelled) feedback('Video verbessert: ' + v.output.split(/[\\/]/).pop(), 4000);
@@ -1223,6 +1258,16 @@ function updateEnhanceChip() {
   c.classList.toggle('err', !!j.error);
 }
 
+/** Vorschau öffnen: fertige Abschnitte abspielen, während der Rest noch rechnet. */
+function watchEnhance() {
+  const j = enhanceJob;
+  if (!j || j.finished || !j.segments) return;
+  enhanceUi.watching = true;
+  closePanel();
+  const name = baseName(j.output);
+  playList([{ src: j.output, title: name + ' – Vorschau', kind: 'enhance', job: j }], 0, j.plan.startAt || 0);
+}
+
 async function startEnhance() {
   const file = localFile();
   if (!file) return;
@@ -1241,8 +1286,9 @@ async function startEnhance() {
     if (enhanceUi.msg) { renderPanel(); return; }
   }
   try {
-    enhanceJob = await flux.enhance.start(file, enhanceOpts());
+    enhanceJob = await flux.enhance.start(file, enhanceRequest());
     enhanceUi.hideDone = false;
+    enhanceUi.watching = false;
   } catch (e) { enhanceUi.msg = '✗ ' + ipcMsg(e); }
   updateEnhanceChip();
   renderPanel();
@@ -1256,6 +1302,16 @@ function enhanceHtml() {
       `<div class="info">${Math.round(j.fraction * 100)} % · Bild ${j.done} von ${j.total}` + (j.fps > 0 ? ` · ${j.fps.toFixed(1).replace('.', ',')} Bilder/s · noch ${fmtSpan(j.eta)}` : ' · Geschwindigkeit wird gemessen …') + `</div>` +
       `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI)` + (j.plan.deinterlace ? ` · Halbbilder getrennt${j.plan.allFields ? ' (50 Bilder/s)' : ''}` : '') + `<br>Ziel: ${esc(j.output)}</div>` +
       `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
+    h += `<div class="sec">Schon ansehen</div>`;
+    if (!j.segments) h += `<div class="desc">Sobald der erste Abschnitt fertig ist, lässt sich das Video schon ansehen, während der Rest noch rechnet.</div>`;
+    else {
+      const hs = j.headStart;
+      h += `<div class="desc">Fertig bis ${fmtTime(j.ready)}. ` + (hs === 0 ? 'Die Berechnung ist schnell genug – läuft ohne Pausen.'
+        : hs == null ? 'Geschwindigkeit wird gemessen …'
+          : `Ohne Pausen bis zum Ende ab in ca. ${fmtSpan(hs)} (Rechnen ist langsamer als das Video). Früher geht auch – dann hält das Bild an, bis der nächste Abschnitt fertig ist.`) + `</div>` +
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary small" data-act="enhance-watch">Jetzt ansehen</button>` +
+        (hs ? chip(!!enhanceUi.autoWatch, 'enhance-auto', `data-value="${!enhanceUi.autoWatch}"`, 'Automatisch starten, sobald es reicht') : '') + `</div>`;
+    }
     return h;
   }
   if (j && j.finished) {
@@ -1283,6 +1339,9 @@ function enhanceHtml() {
     h += `<label class="opt"><input type="radio" name="enh" data-act="enhance-opt" data-key="preset" data-value="${p.id}" ${o.preset === p.id ? 'checked' : ''}><div><div class="t">${esc(p.label)}</div><div class="desc">${esc(p.description)}${inst ? '' : ` Wird beim Start geladen (≈ 45 MB, ${esc(p.license)}).`}</div></div></label>`;
   }
   h += `<div class="sec">Zielauflösung</div><div class="chips">` + [[1080, '1080p'], [1440, '1440p'], [2160, '4K']].map(([v, l]) => chip(o.targetHeight === v, 'enhance-opt', `data-key="targetHeight" data-value="${v}"`, l)).join('') + `</div>`;
+  h += `<div class="sec">Ab wo</div><div class="chips">${chip(!o.fromHere, 'enhance-opt', 'data-key="fromHere" data-value="false"', 'Ab Anfang')}${V.currentTime > 5 ? chip(o.fromHere, 'enhance-opt', 'data-key="fromHere" data-value="true"', 'Ab aktueller Stelle (' + fmtTime(V.currentTime) + ')') : ''}</div>`;
+  h += `<div class="chips" style="margin-top:8px">${chip(!!enhanceUi.autoWatch, 'enhance-auto', `data-value="${!enhanceUi.autoWatch}"`, 'Gleich ansehen, sobald es ohne Pausen reicht')}</div>` +
+    `<div class="desc">Fertige Abschnitte lassen sich schon ansehen, während der Rest noch rechnet. Ist das Netz schneller als das Video, geht es sofort; sonst rechnet FluxPlayer den nötigen Vorsprung aus der gemessenen Geschwindigkeit aus.</div>`;
   if (pv && pv.plan) {
     const p = pv.plan;
     if (p.deinterlace) {

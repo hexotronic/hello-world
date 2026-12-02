@@ -236,6 +236,13 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   Ergebnis: „Name (verbessert 1440p).mkv“ neben dem Original mit Originalton, Untertiteln und Kapiteln; Fortschritt,
   gemessene Geschwindigkeit und Restzeit, Abbrechen. Getestet wurde die ganze Kette mit einem Ersatzprogramm mit
   derselben Kommandozeile – die echten Real-ESRGAN/Real-CUGAN-Programme liefen in der Testumgebung nicht
+- **Schon ansehen, während gerechnet wird** (2.8): fertige Abschnitte laufen sofort als Vorschau (MediaSource: Video
+  Abschnitt für Abschnitt, Ton als durchgehende AAC-Spur), mit Frame-Generierung wie jedes Video. Ist das Netz
+  schneller als das Video, läuft es ohne Pausen; sonst rechnet FluxPlayer aus der gemessenen Geschwindigkeit den
+  nötigen Vorsprung aus („ohne Pausen ab in ca. 12 min“) und startet auf Wunsch automatisch, sobald er reicht. Früher
+  ansehen geht auch – das Bild hält dann an der Grenze des Berechneten an, statt Bilder zu überspringen. Spulen im
+  berechneten Teil; ist alles fertig, wechselt der Player an derselben Stelle auf die fertige Datei. Auf Wunsch beginnt
+  die Berechnung an der aktuellen Wiedergabeposition („Ab aktueller Stelle“) statt am Anfang
 - **ArtCNN** (2.7, Katalog, MIT): Anime-Netze in der passenden Fragment-Shader-Version (C4F8, C4F16, C4F16
   Entrauschen+Schärfen, C4F32). Gemessen (Anime, 2×): C4F32 45,1 dB, C4F16 43,7 dB gegen 42,5 dB (KI VL) und 43,6 dB
   (Anime4K UL); am echten Kamerafoto so natürlich wie RAVU. Am PC nimmt die Automatik geladene ArtCNN-Netze bei Anime

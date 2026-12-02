@@ -408,6 +408,9 @@ handle('enhance:plan', async (file, opts) => {
 handle('enhance:download', (tool) => enh().download(tool, (p) => { if (win) win.webContents.send('enhance:download-progress', { tool, p }); }));
 handle('enhance:start', (file, opts) => enh().start(file, opts || {}));
 handle('enhance:cancel', () => enh().cancel());
+// Vorschau während der Berechnung: fertige Abschnitte und Ton
+handle('enhance:segment', (id, i) => enh().segment(id, i));
+handle('enhance:audio', (id, from, to, withInit) => enh().audio(id, from, to, withInit));
 handle('enhance:reveal', (file) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); });
 
 handle('app:info', () => ({ version: VERSION, platform: process.platform, pending: pendingOpen.splice(0) }));

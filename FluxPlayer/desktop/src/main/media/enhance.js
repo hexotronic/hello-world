@@ -82,14 +82,17 @@ function enhancePlan(info, opts = {}) {
   const fps = allFields ? baseFps * 2 : baseFps;
   const m = /^(\d+)\/(\d+)$/.exec(v.rate || '');
   const rate = m ? (allFields ? `${+m[1] * 2}/${m[2]}` : `${m[1]}/${m[2]}`) : String(+fps.toFixed(6));
-  const frames = Math.max(1, Math.round((info.duration || 0) * fps));
+  const duration = info.duration || 0;
+  // ab einer Stelle (z. B. der aktuellen Wiedergabeposition) – das Ergebnis beginnt dann dort
+  const startAt = opts.startAt > 0 && opts.startAt < duration - 1 ? Math.round(opts.startAt * 1000) / 1000 : 0;
+  const frames = Math.max(1, Math.round((duration - startAt) * fps));
   // so viele Bilder je Block, dass hochgerechnete PNGs grob 1 GB belegen (mindestens 6, höchstens 240)
   const chunk = opts.chunk > 0 ? Math.round(opts.chunk) : Math.max(6, Math.min(240, Math.floor(1e9 / (upW * upH * 3 * 0.7))));
   const model = p.tool === 'realcugan' ? `models-se/up${scale}x-conservative` : preset === 'real' ? 'realesrgan-x4plus' : `realesr-animevideov3-x${scale}`;
   const estimate = frames / (p.speed * (720 * 576) / Math.max(1, v.width * v.height));
   return {
     preset, tool: p.tool, model, scale, srcW: v.width, srcH: v.height, upW, upH, outW, outH,
-    deinterlace, allFields, fps, rate, frames, chunk, estimateSeconds: Math.round(estimate)
+    deinterlace, allFields, fps, rate, frames, chunk, startAt, duration, estimateSeconds: Math.round(estimate)
   };
 }
 
@@ -107,7 +110,8 @@ function decodeArgs(file, plan) {
   const vf = [];
   if (plan.deinterlace) vf.push(`bwdif=mode=${plan.allFields ? 'send_field' : 'send_frame'}:parity=${plan.deinterlace}:deint=all`);
   vf.push(`fps=${plan.rate}`, 'format=rgb24');
-  return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
+  const seek = plan.startAt > 0 ? ['-ss', plan.startAt.toFixed(3)] : [];
+  return ['-hide_banner', '-loglevel', 'error', '-nostdin', ...seek, '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
     // passthrough: die Bildrate ist schon durch den fps-Filter fest – sonst füllt FFmpeg Zeitlücken mit Kopien
     '-vf', vf.join(','), '-fps_mode', 'passthrough', '-c:v', 'png', '-compression_level', '1', '-f', 'image2pipe', 'pipe:1'];
 }
@@ -130,16 +134,19 @@ function segmentArgs(plan, upDir, out, encoder) {
   const color = hd ? ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'] : [];
   return ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-framerate', plan.rate, '-start_number', '1', '-i', path.join(upDir, '%08d.png'),
     '-vf', `${scale},setsar=1,format=yuv420p`, ...encoderArgs(encoder), '-g', String(Math.max(12, Math.round(plan.fps * 2))), ...color,
-    '-an', '-f', 'mp4', out];
+    '-an', '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', out];
 }
 
 /** Untertitel, die Matroska ohne Umwandlung aufnimmt. */
 const MKV_SUBS = ['subrip', 'ass', 'ssa', 'webvtt', 'hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'text'];
 
 /** FFmpeg: Segmente + Originalton/Untertitel/Kapitel -> MKV. */
-function muxArgs(listFile, file, out, streams, audioCopy = true) {
-  const a = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-i', file,
-    '-map', '0:v:0', '-map', '1:a?'];
+function muxArgs(listFile, file, out, streams, audioCopy = true, startAt = 0, videoOffset = 0) {
+  const a = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
+  if (videoOffset > 0.0005) a.push('-itsoffset', videoOffset.toFixed(3));
+  a.push('-f', 'concat', '-safe', '0', '-i', listFile);
+  if (startAt > 0) a.push('-ss', startAt.toFixed(3));
+  a.push('-i', file, '-map', '0:v:0', '-map', '1:a?');
   const convert = [];
   let si = 0;
   for (const s of streams.filter((x) => x.codec_type === 'subtitle')) {
@@ -149,10 +156,54 @@ function muxArgs(listFile, file, out, streams, audioCopy = true) {
     si++;
   }
   // allgemeine Angaben zuerst, die genauere (einzelner Untertitel) danach – bei FFmpeg gewinnt die spätere
-  a.push('-map', '1:t?', '-map_metadata', '1', '-map_chapters', '1', '-c:v', 'copy', '-c:s', 'copy', ...convert, '-c:t', 'copy');
-  if (audioCopy) a.push('-c:a', 'copy'); else a.push('-c:a', 'aac', '-b:a', '256k');
+  a.push('-map', '1:t?', '-map_metadata', '1', '-map_chapters', startAt > 0 ? '-1' : '1', '-c:v', 'copy', '-c:s', 'copy', ...convert, '-c:t', 'copy');
+  // ab einer Startstelle Ton neu kodieren: beim Kopieren mit -ss verschiebt FFmpeg sonst das Video um die Startzeit
+  if (audioCopy && !(startAt > 0)) a.push('-c:a', 'copy'); else a.push('-c:a', 'aac', '-b:a', '256k');
   a.push('-f', 'matroska', out);
   return a;
+}
+
+/** Oberste MP4-Boxen [{type, start, end}] */
+function mp4Boxes(buf, from = 0, to = buf.length) {
+  const out = [];
+  let pos = from;
+  while (pos + 8 <= to) {
+    let size = buf.readUInt32BE(pos);
+    const type = buf.toString('latin1', pos + 4, pos + 8);
+    if (size === 1) size = Number(buf.readBigUInt64BE(pos + 8));
+    else if (size === 0) size = to - pos;
+    if (size < 8 || pos + size > to) break;
+    out.push({ type, start: pos, end: pos + size });
+    pos += size;
+  }
+  return out;
+}
+
+/**
+ * Index eines fragmentierten MP4 (eine Spur): Init-Teil (ftyp+moov) und Fragmente (moof+mdat) mit Startzeit in
+ * Sekunden (aus tfdt / mdhd-Zeitbasis). Für die Ton-Spur der Vorschau.
+ */
+function fmp4Index(buf) {
+  const boxes = mp4Boxes(buf);
+  const moov = boxes.find((b) => b.type === 'moov');
+  const firstMoof = boxes.find((b) => b.type === 'moof');
+  if (!moov || !firstMoof) throw new Error('Kein fragmentiertes MP4');
+  const md = buf.indexOf('mdhd', moov.start, 'latin1');
+  const v1 = buf[md + 4] === 1;
+  const timescale = buf.readUInt32BE(md + 4 + 4 + (v1 ? 16 : 8));
+  const frags = [];
+  for (let i = 0; i < boxes.length; i++) {
+    if (boxes[i].type !== 'moof') continue;
+    const moof = boxes[i];
+    const mdat = boxes[i + 1] && boxes[i + 1].type === 'mdat' ? boxes[i + 1] : null;
+    const t = buf.indexOf('tfdt', moof.start, 'latin1');
+    if (t < 0 || t > moof.end || !mdat) continue;
+    const base = buf[t + 4] === 1 ? Number(buf.readBigUInt64BE(t + 8)) : buf.readUInt32BE(t + 8);
+    frags.push({ time: base / timescale, start: moof.start, end: mdat.end });
+  }
+  // letztes Fragment: so lang wie das vorige (genauer bräuchte es die Sample-Tabelle; für die Vorschau reicht das)
+  for (let i = 0; i < frags.length; i++) frags[i].dur = i + 1 < frags.length ? frags[i + 1].time - frags[i].time : i > 0 ? frags[i - 1].dur : 1;
+  return { init: buf.subarray(0, firstMoof.start), frags, timescale };
 }
 
 /** PNG-Bilder aus einem Byte-Strom herauslösen (Signatur … IEND). */
@@ -277,7 +328,7 @@ class Enhancer extends EventEmitter {
     if (this.job && !this.job.finished) throw new Error('Es läuft schon eine Verbesserung');
     if (!this.media || !this.media.available) throw new Error('FFmpeg fehlt');
     const info = await this.media.probe(file);
-    const plan = enhancePlan(info, opts);
+    const plan = enhancePlan(info, { ...opts, chunk: opts.chunk || +process.env.FLUX_ENHANCE_CHUNK || 0 });
     const exe = this.locate(plan.tool);
     if (!exe) throw new Error(TOOLS[plan.tool].name + ' ist noch nicht geladen');
     await this.media.pickEncoder();
@@ -285,6 +336,27 @@ class Enhancer extends EventEmitter {
     this.job = job;
     job.run().catch(() => {});
     return job.view();
+  }
+
+  /** Vorschau: fertig kodierter Abschnitt i (fragmentiertes MP4) samt Startzeit, oder null. */
+  segment(id, i) {
+    const j = this.job;
+    if (!j || j.id !== id || !j.segments[i]) return null;
+    const sg = j.segments[i];
+    try { return { start: sg.time, duration: sg.frames / j.plan.fps, data: fs.readFileSync(sg.file) }; } catch (_) { return null; }
+  }
+
+  /** Vorschau: Ton als fragmentiertes AAC (einmal erzeugt); Ausschnitt [from, to) in Sekunden, auf Wunsch mit Init-Teil. */
+  async audio(id, from, to, withInit) {
+    const j = this.job;
+    if (!j || j.id !== id) return null;
+    const a = await j.previewAudio();
+    if (!a) return { none: true };
+    const parts = a.index.frags.filter((f) => f.time + f.dur > from && f.time < to);
+    const chunks = parts.map((f) => a.buf.subarray(f.start, f.end));
+    if (withInit) chunks.unshift(a.index.init);
+    const total = j.plan.duration > 0 ? Math.min(a.duration, j.plan.duration) : a.duration;
+    return { data: Buffer.concat(chunks), end: parts.length ? Math.min(total, parts[parts.length - 1].time + parts[parts.length - 1].dur) : from, total };
   }
 
   cancel() { if (this.job && !this.job.finished) this.job.cancel(); return this.status(); }
@@ -310,6 +382,41 @@ class Job {
     this.firstAt = 0;
     this.firstDone = 0;
     this.lastEmit = 0;
+    /** fertig kodierte Abschnitte [{file, time, frames}] in Reihenfolge (für die Vorschau) */
+    this.segments = [];
+    this.encodedFrames = 0;
+    this.videoOffset = 0;
+    this.audioPromise = null;
+  }
+
+  /** Sekunden, bis die Vorschau ohne Pausen bis zum Ende läuft (0 = sofort), null = noch nicht gemessen. */
+  headStart(fps) {
+    const p = this.plan;
+    if (!(fps > 0)) return null;
+    const total = p.frames;
+    const ready = this.encodedFrames;
+    const ratio = fps / p.fps;
+    // Bild n wird ab jetzt nach (n - fertig)/fps gebraucht erst nach n/Bildrate abgespielt -> engste Stelle am Ende
+    const need = ratio >= 1.02 ? Math.min(total, p.chunk * 2) : total * (1 - ratio) * 1.1 + p.chunk;
+    return Math.max(0, Math.round((need - ready) / fps));
+  }
+
+  /** Ton der Quelle als fragmentiertes AAC (für die Vorschau), einmal erzeugt. */
+  previewAudio() {
+    if (this.audioPromise) return this.audioPromise;
+    this.audioPromise = (async () => {
+      const streams = await this.streams();
+      if (!streams.streams.some((x) => x.codec_type === 'audio')) return null;
+      const out = path.join(this.tmp, 'preview-audio.mp4');
+      await this.spawn(this.owner.media.loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', this.file, '-map', '0:a:0', '-vn', '-sn', '-dn',
+        '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-ar', '48000', '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '1000000', out],
+      { label: 'FFmpeg (Vorschau-Ton)', keep: true }).done;
+      const buf = fs.readFileSync(out);
+      const index = fmp4Index(buf);
+      return { buf, index, duration: index.frags.length ? index.frags[index.frags.length - 1].time + index.frags[index.frags.length - 1].dur : 0 };
+    })();
+    this.audioPromise.catch(() => {});
+    return this.audioPromise;
   }
 
   view() {
@@ -321,8 +428,11 @@ class Job {
       id: this.id, file: this.file, output: this.output, stage: this.stage, done: this.done, total,
       fraction: this.finished && !this.error && !this.cancelled ? 1 : Math.min(0.999, this.done / total),
       fps: +fps.toFixed(2), eta: fps > 0 ? Math.round((total - this.done) / fps) : p.estimateSeconds,
+      segments: this.segments.length, ready: +(p.startAt + this.videoOffset + this.encodedFrames / p.fps).toFixed(3),
+      headStart: this.finished ? null : this.headStart(fps),
       finished: this.finished, error: this.error, cancelled: this.cancelled,
-      plan: { preset: p.preset, scale: p.scale, src: `${p.srcW}×${p.srcH}`, out: `${p.outW}×${p.outH}`, deinterlace: p.deinterlace, allFields: p.allFields, fps: +p.fps.toFixed(3), frames: p.frames }
+      plan: { preset: p.preset, scale: p.scale, src: `${p.srcW}×${p.srcH}`, out: `${p.outW}×${p.outH}`, deinterlace: p.deinterlace, allFields: p.allFields,
+        fps: p.fps, frames: p.frames, chunk: p.chunk, startAt: p.startAt, duration: p.duration, videoOffset: this.videoOffset }
     };
   }
 
@@ -366,6 +476,11 @@ class Job {
     let chunk = null;
     let k = 0;
     try {
+      // Versatz des Videos gegenüber dem Dateianfang (z. B. Ton beginnt früher) – nur ohne Startstelle
+      const meta = await this.streams();
+      const vs = meta.streams.find((x) => x.codec_type === 'video' && !(x.disposition && x.disposition.attached_pic));
+      const starts = meta.streams.map((x) => Number(x.start_time)).filter((x) => Number.isFinite(x));
+      if (!p.startAt && vs && Number.isFinite(Number(vs.start_time)) && starts.length) this.videoOffset = Math.max(0, Math.min(5, Number(vs.start_time) - Math.min(...starts)));
       this.stage = 'Hochrechnen';
       // 1) Dekodieren -> Blöcke aus PNG-Dateien (gebremst, wenn schon zwei Blöcke warten)
       const dec = this.spawn(ff, decodeArgs(this.file, p), { stdout: true, label: 'FFmpeg (Dekodieren)' });
@@ -387,7 +502,7 @@ class Job {
       const splitter = new PngSplitter((img) => {
         if (!chunk) {
           k++;
-          chunk = { k, inDir: path.join(tmp, `in-${k}`), upDir: path.join(tmp, `up-${k}`), count: 0, pending: 0 };
+          chunk = { k, inDir: path.join(tmp, `in-${k}`), upDir: path.join(tmp, `up-${k}`), count: 0, pending: 0, first: this.decoded };
           fs.mkdirSync(chunk.inDir);
         }
         const c = chunk;
@@ -449,6 +564,9 @@ class Job {
           await this.spawn(ff, segmentArgs(p, c.upDir, seg, this.owner.media.encoder), { label: 'FFmpeg (Kodieren)' }).done;
           fs.rmSync(c.upDir, { recursive: true, force: true });
           segments.push(seg);
+          this.segments.push({ file: seg, time: p.startAt + this.videoOffset + c.first / p.fps, frames: c.count });
+          this.encodedFrames = c.first + c.count;
+          this.emit();
         }
       })();
 
@@ -462,13 +580,13 @@ class Job {
       this.emit(true);
       const list = path.join(tmp, 'segments.txt');
       fs.writeFileSync(list, segments.map((s) => `file '${s.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n');
-      const streams = await this.streams();
+      const streams = (await this.streams()).streams;
       try {
-        await this.spawn(ff, muxArgs(list, this.file, this.output, streams, true), { label: 'FFmpeg (Zusammenfügen)' }).done;
+        await this.spawn(ff, muxArgs(list, this.file, this.output, streams, true, p.startAt, this.videoOffset), { label: 'FFmpeg (Zusammenfügen)' }).done;
       } catch (e) {
         if (this.cancelled) throw e;
         // Ton lässt sich nicht unverändert übernehmen -> AAC, Untertitel weglassen
-        await this.spawn(ff, muxArgs(list, this.file, this.output, [], false), { label: 'FFmpeg (Zusammenfügen)' }).done;
+        await this.spawn(ff, muxArgs(list, this.file, this.output, [], false, p.startAt, this.videoOffset), { label: 'FFmpeg (Zusammenfügen)' }).done;
       }
       this.stage = 'Fertig';
       this.done = Math.max(this.done, this.decoded);
@@ -497,14 +615,17 @@ class Job {
     for (const pr of this.procs) { try { pr.kill('SIGKILL'); } catch (_) { /* egal */ } }
   }
 
-  /** Alle Streams der Quelle (für Untertitel). */
+  /** Alle Streams der Quelle (Untertitel, Ton, Startzeiten), einmal abgefragt. */
   streams() {
-    return new Promise((resolve) => {
-      execFile(this.owner.media.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_streams', this.file], { windowsHide: true, maxBuffer: 8 << 20 }, (err, out) => {
-        try { resolve(err ? [] : JSON.parse(out).streams || []); } catch (_) { resolve([]); }
+    if (!this.streamInfo) {
+      this.streamInfo = new Promise((resolve) => {
+        execFile(this.owner.media.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', this.file], { windowsHide: true, maxBuffer: 8 << 20 }, (err, out) => {
+          try { const j = err ? {} : JSON.parse(out); resolve({ streams: j.streams || [], format: j.format || {} }); } catch (_) { resolve({ streams: [], format: {} }); }
+        });
       });
-    });
+    }
+    return this.streamInfo;
   }
 }
 
-module.exports = { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, PRESETS, TOOLS };
+module.exports = { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, mp4Boxes, fmp4Index, PRESETS, TOOLS };

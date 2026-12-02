@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { MediaTool, locate } = require('../src/main/media/ffmpeg');
-const { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter } = require('../src/main/media/enhance');
+const { Enhancer, enhancePlan, toolArgs, decodeArgs, segmentArgs, muxArgs, PngSplitter, fmp4Index } = require('../src/main/media/enhance');
 
 const FAKE = path.join(__dirname, 'fixtures', 'fake-ncnn.js');
 
@@ -158,6 +158,68 @@ test('Pipeline: Video mit Ton und Untertiteln, Halbbild-Video, Abbrechen, Fehler
     for (const k of ['FLUX_REALESRGAN', 'FLUX_REALCUGAN', 'FLUX_FFMPEG', 'FLUX_FFPROBE', 'FAKE_NCNN_LOG', 'FAKE_NCNN_FAIL', 'FAKE_NCNN_DELAY_MS']) {
       if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
     }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Vorschau während der Berechnung: Abschnitte, Ton, Vorsprung, Startstelle', { timeout: 300000 }, async (t) => {
+  const loc = locate(null);
+  if (!loc) return t.skip('ffmpeg/ffprobe nicht installiert');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-enhance-pv-'));
+  const env = { ...process.env };
+  Object.assign(process.env, { FLUX_REALESRGAN: FAKE, FLUX_REALCUGAN: FAKE, FLUX_FFMPEG: loc.ffmpeg, FLUX_FFPROBE: loc.ffprobe, FAKE_NCNN_DELAY_MS: '40' });
+  const media = new MediaTool(dir);
+  const en = new Enhancer(media, dir, dir);
+  try {
+    const src = path.join(dir, 'Clip.mp4');
+    execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x120:r=25:d=4', '-f', 'lavfi', '-i', 'sine=f=440:d=4',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', src]);
+    const v = await en.start(src, { preset: 'fast', targetHeight: 240, chunk: 10 });
+    assert.equal(en.segment(v.id, 0), null, 'noch nichts fertig');
+    const mid = await waitFor(en, (x) => x.segments >= 2 && x.fps > 0);
+    assert.ok(mid.ready >= 0.8 - 0.01, 'berechnet bis ' + mid.ready);
+    assert.equal(typeof mid.headStart, 'number');
+    const s0 = en.segment(v.id, 0);
+    const s1 = en.segment(v.id, 1);
+    assert.equal(s0.data.toString('latin1', 4, 8), 'ftyp');
+    assert.ok(s0.data.includes(Buffer.from('moof')), 'fragmentiertes MP4');
+    assert.deepEqual([s0.start, +s0.duration.toFixed(2), +s1.start.toFixed(2)], [0, 0.4, 0.4]);
+    assert.equal(en.segment('falsch', 0), null);
+    const a = await en.audio(v.id, 0, 2, true);
+    assert.ok(a.data.includes(Buffer.from('moov')) && a.data.includes(Buffer.from('moof')), 'Ton mit Init-Teil');
+    assert.ok(a.end >= 2 && a.end < 3.2, 'Ton bis ' + a.end);
+    assert.ok(Math.abs(a.total - 4) < 0.1, 'Tonlänge ' + a.total);
+    const a2 = await en.audio(v.id, 2, 3, false);
+    assert.ok(!a2.data.includes(Buffer.from('moov')) && a2.data.length > 0);
+    const done = await waitFor(en, (x) => x.finished);
+    assert.equal(done.error, null, done.error);
+    assert.equal(done.segments, 10);
+    assert.equal(done.headStart, null);
+
+    // Ton-Index direkt prüfen
+    const idx = fmp4Index(a.data.subarray(0, a.data.length));
+    assert.ok(idx.frags.length >= 2 && idx.frags[0].time < 0.05 && idx.frags[1].time > idx.frags[0].time);
+    assert.equal(idx.timescale, 48000);
+
+    // ab einer Stelle (z. B. aktuelle Wiedergabeposition): Ergebnis beginnt dort, Ton passend
+    delete process.env.FAKE_NCNN_DELAY_MS;
+    const v2 = await en.start(src, { preset: 'fast', targetHeight: 240, startAt: 2.4, chunk: 20 });
+    assert.equal(v2.plan.startAt, 2.4);
+    assert.equal(v2.plan.frames, 40);
+    const firstSeg = await waitFor(en, (x) => x.segments >= 1);
+    assert.ok(Math.abs(en.segment(v2.id, 0).start - 2.4) < 0.001, 'Abschnitt beginnt bei 2,4 s');
+    void firstSeg;
+    const d2 = await waitFor(en, (x) => x.finished);
+    assert.equal(d2.error, null, d2.error);
+    const pr = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-count_frames', '-print_format', 'json', '-show_streams', '-show_format', d2.output]).toString());
+    assert.equal(+pr.streams.find((x) => x.codec_type === 'video').nb_read_frames, 40);
+    assert.ok(Math.abs(+pr.format.duration - 1.6) < 0.15, 'Dauer ab 2,4 s: ' + pr.format.duration);
+    assert.ok(pr.streams.some((x) => x.codec_type === 'audio'));
+    const vst = pr.streams.find((x) => x.codec_type === 'video').start_time;
+    assert.ok(Math.abs(+vst) < 0.1, 'Video beginnt mit dem Ton, nicht versetzt: ' + vst);
+  } finally {
+    en.stopAll();
+    for (const k of ['FLUX_REALESRGAN', 'FLUX_REALCUGAN', 'FLUX_FFMPEG', 'FLUX_FFPROBE', 'FAKE_NCNN_DELAY_MS']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
