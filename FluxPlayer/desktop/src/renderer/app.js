@@ -46,6 +46,8 @@ const zoom = { s: 1, x: 0, y: 0 };
 let isWin = false;
 let gpu = null; // {nvidia, rtx, name} – für „NVIDIA RTX Video“
 let rtxOn = false;
+let rtxFg = null; // „RTX Video + Frame-Generierung“ (experimentell), siehe rtx-fg.js
+let rtxFgFailed = '';
 let gpuChangedTimer = null;
 let gpuDiag = null; // Treiber, Overlays, Hardware-Dekodierung (Diagnose für RTX Video)
 let currentInfo = null; // ffprobe-Ergebnis des aktuellen Videos (Codec für die Diagnose)
@@ -104,7 +106,7 @@ function applySettings() {
     R.mode = S.frameGenMode;
     R.quality = S.frameGenQuality;
     R.slowMoBoost = S.slowMoBoost;
-    R.upscaler = S.upscalerEnabled ? S.upscaler : 'OFF';
+    R.upscaler = S.upscalerEnabled && !rtxFgWanted() ? S.upscaler : 'OFF'; // mit RTX Video rechnet der Treiber hoch
     R.upscalerAuto = S.upscalerAuto;
     R.artifactMask = [0, 1, 2].includes(S.artifactMask) ? S.artifactMask : 1;
     R.deinterlace = S.deinterlace !== false;
@@ -141,24 +143,48 @@ async function detectGpu() {
     if (gpuRetry < 5) setTimeout(detectGpu, 2000 * ++gpuRetry);
   }
   gpu = g;
-  applyRtx();
+  applySettings();
   if (panel === 'upscaler') renderPanel();
 }
 
 /** NVIDIA RTX Video: an, wenn gewählt und eine NVIDIA-Karte da ist. */
 function rtxActive() { return !!(S.rtxVideo && gpu && gpu.nvidia); }
+/** Frame-Generierung zusätzlich zu RTX Video (live kodiert, experimentell) gewünscht und möglich? */
+function rtxFgWanted() {
+  return !!(rtxActive() && S.rtxFrameGen && S.frameGenMode !== 'OFF' && !rtxFgFailed && typeof RtxFrameGen !== 'undefined' && RtxFrameGen.supported());
+}
 function applyRtx() {
   const on = rtxActive();
-  if (on === rtxOn) return;
+  const fg = on && rtxFgWanted() && !!R;
+  if (on === rtxOn && fg === !!rtxFg) return;
+  const wasOn = rtxOn;
   rtxOn = on;
   stage.classList.toggle('rtx', on);
   document.body.classList.toggle('rtx', on);
+  stage.classList.toggle('rtxfg', fg);
+  if (fg && !rtxFg) {
+    rtxFg = new RtxFrameGen(C, $('#rtxvideo'), {
+      avcLevel: MirrorProtocol.avcLevel,
+      onError: (m) => { rtxFgFailed = m; feedback('RTX + Frame-Generierung geht hier nicht: ' + m + ' – nur RTX Video', 5000); applyRtx(); if (panel) renderPanel(); }
+    });
+    $('#rtxvideo').hidden = false;
+    for (const k of ['left', 'top', 'width', 'height']) V.style[k] = '';
+    if (R) { R.markDiscontinuity(); R.resetContent(); }
+  } else if (!fg && rtxFg) {
+    rtxFg.destroy();
+    rtxFg = null;
+    $('#rtxvideo').hidden = true;
+    if (R) { R.markDiscontinuity(); R.resetContent(); }
+  }
   if (on && !gpuDiag) flux.app.gpuDiag().then((d) => { gpuDiag = d; if (panel === 'upscaler') renderPanel(); }).catch(() => {});
-  if (!on) { for (const k of ['left', 'top', 'width', 'height']) V.style[k] = ''; if (R) { R.markDiscontinuity(); R.resetContent(); } }
-  updateRect();
+  if (!on && wasOn) { for (const k of ['left', 'top', 'width', 'height']) V.style[k] = ''; if (R) { R.markDiscontinuity(); R.resetContent(); } }
+  resizeCanvas();
+  ensureRvfc();
 }
-/** Braucht es die eigene Pipeline? (RTX Video: nur, solange gespiegelt wird – dort wird das Canvas gesendet) */
-function pipelineNeeded() { return !rtxOn || (typeof mirror !== 'undefined' && !!mirror); }
+/** Braucht es die eigene Pipeline? (RTX Video: nur mit Frame-Generierung oder solange gespiegelt wird – dort wird das Canvas gesendet) */
+function pipelineNeeded() { return !rtxOn || !!rtxFg || (typeof mirror !== 'undefined' && !!mirror); }
+/** Kodiergröße für RTX + Frame-Gen (Originalgröße des Videos) */
+function rtxFgSize() { return V.videoWidth ? RtxFrameGen.encodeSize(V.videoWidth, V.videoHeight) : [C.width, C.height]; }
 
 function setS(patch) {
   Object.assign(S, patch);
@@ -168,8 +194,9 @@ function setS(patch) {
 
 function resizeCanvas() {
   const scale = (S.renderScale || 100) / 100;
-  const w = Math.max(16, Math.round(stage.clientWidth * devicePixelRatio * scale));
-  const h = Math.max(16, Math.round(stage.clientHeight * devicePixelRatio * scale));
+  let w = Math.max(16, Math.round(stage.clientWidth * devicePixelRatio * scale));
+  let h = Math.max(16, Math.round(stage.clientHeight * devicePixelRatio * scale));
+  if (rtxFg) [w, h] = rtxFgSize(); // Zwischenbilder in Originalgröße – hochrechnen macht der Treiber
   if (C.width !== w || C.height !== h) { C.width = w; C.height = h; }
   updateRect();
 }
@@ -356,6 +383,14 @@ function frame(now) {
   requestAnimationFrame(frame);
   const playing = !V.paused && !V.ended && V.readyState >= 2;
   if (!R || !pipelineNeeded()) { updateAudio(playing); return updateUi(); }
+  if (rtxFg) {
+    rtxFg.setPlaying(!V.paused && !V.ended); // kurzes Nachladen (readyState) ist keine Pause
+    if (V.videoWidth) {
+      const [ew, eh] = rtxFgSize();
+      if (C.width !== ew || C.height !== eh) resizeCanvas();
+      rtxFg.ensure(ew, eh, Math.round(Math.min(240, Math.max(24, 1000 / (R.vsyncMs || 16.7)))));
+    }
+  }
   if (!rvfcActive) ensureRvfc();
   if (!playing && !dirty) {
     // Spiegelung: auch bei Pause zwei Bilder pro Sekunde (spät verbundene Empfänger, Standbild bleibt aktuell)
@@ -365,6 +400,7 @@ function frame(now) {
   lastRender = now;
   dirty = false;
   R.render(V.currentTime, playing, V.playbackRate, now);
+  if (rtxFg) rtxFg.capture(now, playing);
   if (typeof mirrorCapture === 'function') mirrorCapture(now);
   updateAudio(playing);
   updateUi();
@@ -384,7 +420,7 @@ function updateUi() {
   $('#time-dur').textContent = fmtTime(V.duration);
   $('#play').textContent = V.paused ? '▶' : '⏸';
   showCue();
-  if (S.showStats && rtxOn) {
+  if (S.showStats && rtxOn && !rtxFg) {
     const q = V.getVideoPlaybackQuality ? V.getVideoPlaybackQuality() : null;
     $('#stats').textContent = [`NVIDIA RTX Video: Video direkt angezeigt (${V.videoWidth}×${V.videoHeight} → ${Math.round(V.getBoundingClientRect().width * devicePixelRatio)}×${Math.round(V.getBoundingClientRect().height * devicePixelRatio)})`,
       'Hochrechnen übernimmt der NVIDIA-Treiber (Status in der NVIDIA App bzw. Systemsteuerung)',
@@ -397,9 +433,16 @@ function updateUi() {
       `Bild ${s.frame || '–'} · Fluss ${s.flow || '–'} · Verzögerung ${s.lagMs || 0} ms`,
       `Upscaler: ${s.upscaler || '–'}`,
       stream && stream.plan.deinterlace ? 'Zeilensprung: FFmpeg trennt die Halbbilder' : R.deinterlace && R.deinterlaceState().on ? 'Zeilensprung: Halbbilder getrennt' : '',
-      R.upscaleInfo
+      rtxFg ? rtxFgStats() : R.upscaleInfo
     ].filter(Boolean).join('\n');
   }
+}
+
+function rtxFgStats() {
+  const x = rtxFg.stats();
+  if (x.state !== 'ready') return 'RTX + Frame-Gen: ' + (x.state === 'starting' ? 'startet …' : x.state);
+  return `RTX + Frame-Gen: ${x.size[0]}×${x.size[1]} live kodiert (${x.codec}, ${x.hardware ? 'Hardware' : 'Software'}) · ${x.fps} fps · ${x.mbps.toFixed(1)} Mbit/s · ` +
+    `Verzögerung ${x.delayMs} ms (Ton angeglichen)` + (x.skipped ? ` · ${x.skipped} ausgelassen` : '') + '\nHochrechnen übernimmt der NVIDIA-Treiber (RTX Video)';
 }
 
 // ------------------------------------------------------------------ Ton (Angleichung an die Bildverzögerung)
@@ -421,7 +464,7 @@ function updateAudio(playing) {
   if (!actx || !delayNode) return;
   const rate = V.playbackRate || 1;
   let target = 0;
-  if (S.audioSync && R && R.mode !== 'OFF' && !rtxOn && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate);
+  if (S.audioSync && R && R.mode !== 'OFF' && (!rtxOn || rtxFg) && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate + (rtxFg ? rtxFg.delay() : 0));
   target = Math.max(0, Math.min(2.95, target + (S.audioDelayMs || 0) / 1000)); // eigener Ton-Versatz
   if (Math.abs(delayNode.delayTime.value - target) > 0.004) delayNode.delayTime.setTargetAtTime(target, actx.currentTime, 0.05);
   const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1);
@@ -456,11 +499,12 @@ function updateRect() {
   const r = [0.5 + (b[0] - 0.5) * s + zoom.x, 0.5 + (b[1] - 0.5) * s + zoom.y, 0.5 + (b[2] - 0.5) * s + zoom.x, 0.5 + (b[3] - 0.5) * s + zoom.y];
   if (rtxOn) {
     // Video-Element selbst platzieren (Seitenverhältnis, Zoom, Verschieben) – keine CSS-Filter, damit es als Overlay läuft
-    V.style.left = (r[0] * 100) + '%'; V.style.top = (r[1] * 100) + '%';
-    V.style.width = ((r[2] - r[0]) * 100) + '%'; V.style.height = ((r[3] - r[1]) * 100) + '%';
+    const el = rtxFg ? $('#rtxvideo') : V;
+    el.style.left = (r[0] * 100) + '%'; el.style.top = (r[1] * 100) + '%';
+    el.style.width = ((r[2] - r[0]) * 100) + '%'; el.style.height = ((r[3] - r[1]) * 100) + '%';
   }
   if (!R) return;
-  R.displayRect = r;
+  R.displayRect = rtxFg ? [0, 0, 1, 1] : r;
   $('#chip-zoom').textContent = Math.round(s * 100) + ' %';
   dirty = true;
 }
@@ -700,7 +744,7 @@ function updateChips() {
   $('#chip-up').classList.toggle('on', !!S.upscalerEnabled || rtxOn);
   $('#chip-up').textContent = rtxOn ? 'RTX Video' : 'Upscale';
   $('#chip-up').title = rtxOn ? 'NVIDIA RTX Video – Tippen = Einstellungen' : 'Tippen = an/aus, Rechtsklick = Einstellungen';
-  if (rtxOn) { $('#chip-fg').textContent = 'Aus (RTX)'; $('#chip-fg').classList.remove('on'); }
+  if (rtxOn && !rtxFg) { $('#chip-fg').textContent = 'Aus (RTX)'; $('#chip-fg').classList.remove('on'); }
   $('#chip-speed').textContent = speedLabel(V.playbackRate || 1);
 }
 
@@ -881,6 +925,7 @@ function onChange(e) {
   if (el.dataset.setBool) setS({ [el.dataset.setBool]: el.checked });
   if (el.dataset.setBool === 'lanEnabled') setTimeout(renderPanel, 400);
   if (el.dataset.setBool === 'rtxVideo') { renderPanel(); feedback(el.checked ? 'NVIDIA RTX Video an – der Treiber rechnet hoch' : 'RTX Video aus', 1600); }
+  if (el.dataset.setBool === 'rtxFrameGen') { if (el.checked) rtxFgFailed = ''; applyRtx(); updateChips(); renderPanel(); feedback(el.checked ? 'RTX Video + Frame-Generierung (experimentell)' : 'Nur RTX Video', 1600); }
   if (el.dataset.streamBool) streamAction('stream-bool', { key: el.dataset.streamBool, value: el.checked });
   if (el.dataset.streamNum) streamAction('stream-commit', {});
   if (el.id === 'dev-name') setS({ deviceName: el.value.trim().slice(0, 40) });
@@ -1136,7 +1181,14 @@ function menuHtml() {
 }
 
 function framegenHtml() {
-  let h = rtxOn ? `<div class="msg">NVIDIA RTX Video ist an – das Video wird direkt angezeigt, Frame-Generierung ruht.</div><button class="btn small" data-act="set" data-key="rtxVideo" data-value="false">RTX Video ausschalten</button>` : '';
+  let h = '';
+  if (rtxOn && rtxFg) h = `<div class="msg">NVIDIA RTX Video + Frame-Generierung (experimentell): FluxPlayer erzeugt die Zwischenbilder, kodiert sie live und der NVIDIA-Treiber rechnet sie hoch.</div><button class="btn small" data-act="set" data-key="rtxFrameGen" data-value="false">Nur RTX Video (ohne Frame-Generierung)</button>`;
+  else if (rtxOn) {
+    h = `<div class="msg">NVIDIA RTX Video ist an – das Video wird direkt angezeigt, Frame-Generierung ruht.</div>` +
+      (rtxFgFailed ? `<div class="msg err">RTX + Frame-Generierung ging nicht: ${esc(rtxFgFailed)}</div>` : '') +
+      (typeof RtxFrameGen !== 'undefined' && RtxFrameGen.supported() && !rtxFgFailed && S.frameGenMode !== 'OFF' ? `<button class="btn small" data-act="set" data-key="rtxFrameGen" data-value="true">Frame-Generierung dazu (experimentell)</button> ` : '') +
+      `<button class="btn small" data-act="set" data-key="rtxVideo" data-value="false">RTX Video ausschalten</button>`;
+  }
   h += `<div class="desc">Erzeugt Zwischenbilder bis zur Bildwiederholrate deines Monitors – flüssige Bewegung und Zeitlupe. Gleiche GPU-Shader wie FluxPlayer für Android.</div>`;
   h += `<div class="sec">Modus</div>`;
   for (const m of D.modes) h += `<label class="opt"><input type="radio" name="fgm" data-act="set" data-key="frameGenMode" data-value="${m.id}" ${S.frameGenMode === m.id ? 'checked' : ''}><div><div class="t">${esc(m.label)}</div><div class="desc">${esc(m.description)}</div></div></label>`;
@@ -1181,6 +1233,11 @@ function rtxHtml() {
     : 'Aus – FluxPlayer rechnet selbst (mit Frame-Generierung). An: der NVIDIA-Treiber übernimmt das Hochrechnen – sehr gut bei Realfilm, aber ohne Frame-Generierung.');
   if (gpu.rtx === false) h += `<div class="msg err">${esc(gpu.name || 'Diese NVIDIA-Karte')} hat keine Tensor-Kerne – RTX Video braucht eine GeForce RTX (20er-Serie oder neuer).</div>`;
   if (S.rtxVideo) {
+    h += sw('rtxFrameGen', 'Frame-Generierung dazu (experimentell)', S.rtxFrameGen
+      ? 'An – FluxPlayer erzeugt die Zwischenbilder in Originalgröße, kodiert sie live (H.264, Grafikkarte) und gibt sie als Video an den Treiber, RTX Video rechnet hoch. Etwa 0,1–0,2 s Verzögerung (der Ton wird angeglichen), etwas Kodierverlust.'
+      : 'Aus – RTX Video zeigt das Video mit seiner Original-Bildrate. An: Zwischenbilder von FluxPlayer, Hochrechnen vom Treiber.');
+    if (S.rtxFrameGen && S.frameGenMode === 'OFF') h += `<div class="msg">Frame-Generierung ist auf „Aus“ – im Menü „Frame-Generierung“ einen Modus wählen.</div>`;
+    if (S.rtxFrameGen && rtxFgFailed) h += `<div class="msg err">Geht hier nicht: ${esc(rtxFgFailed)} – es läuft nur RTX Video.</div>`;
     h += rtxDiagHtml();
     h += `<div class="desc">Im Treiber: NVIDIA App → System → Video → „RTX Video Enhancement“ → Super Resolution (Qualität 4 ausprobieren) – oder NVIDIA Systemsteuerung → Video → „Videobildeinstellungen anpassen“. ` +
       `Den Status dort prüfen, während das Video läuft (nicht pausiert) und vergrößert angezeigt wird, am besten im Vollbild (F) und mit geschlossenem Menü. ` +

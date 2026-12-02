@@ -10,6 +10,7 @@
   <div id="stage" tabindex="0">
     <video id="video" crossorigin="anonymous" playsinline preload="auto"></video>
     <canvas id="canvas"></canvas>
+    <video id="rtxvideo" muted playsinline hidden></video>
     <div id="subs" aria-live="polite"></div>
     <div id="feedback" hidden></div>
     <pre id="stats" hidden></pre>
@@ -97,6 +98,8 @@
   <script src="player/transcode-plan.js"></script>
   <script src="transcode.js"></script>
   <script src="enhance-stream.js"></script>
+  <script src="player/fmp4.js"></script>
+  <script src="rtx-fg.js"></script>
   <script src="app.js"></script>
   <script src="settings-ui.js"></script>
   <script src="mirror.js"></script>

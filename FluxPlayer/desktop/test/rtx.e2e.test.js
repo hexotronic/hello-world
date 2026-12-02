@@ -126,3 +126,67 @@ test('NVIDIA RTX Video', { timeout: 180000 }, async (t) => {
     } finally { await app.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('NVIDIA RTX Video + Frame-Generierung (live kodiert)', { timeout: 180000 }, async (t) => {
+  if (!ELECTRON || !_electron || !fs.existsSync(ELECTRON)) return t.skip('FLUX_ELECTRON nicht gesetzt');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-rtxfg-'));
+  try {
+    const { app, page } = await launch({ FLUX_FAKE_GPU: 'NVIDIA GeForce RTX 2070 SUPER' }, dir);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    try {
+      await page.evaluate(() => setS({ frameGenMode: 'MOTION', aspect: 'FIT', showStats: true, loopMode: 'one', rtxVideo: true, rtxFrameGen: true }));
+      await app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.send('open-files', [f]), VIDEO);
+      await page.waitForFunction(() => rtxFg && rtxFg.stats().state === 'ready' && rtxFg.stats().shown > 10, null, { timeout: 40000 });
+      const res = await page.evaluate(async () => {
+        const w = document.querySelector('#rtxvideo');
+        const s0 = rtxFg.stats(); const i0 = R.seq; const t0 = performance.now();
+        await new Promise((r) => setTimeout(r, 3000));
+        const s1 = rtxFg.stats(); const sec = (performance.now() - t0) / 1000;
+        // Inhalt des sichtbaren (kodierten) Videos: nicht schwarz, mit Struktur
+        const c = document.createElement('canvas'); c.width = w.videoWidth; c.height = w.videoHeight;
+        const x = c.getContext('2d'); x.drawImage(w, 0, 0); const px = x.getImageData(0, 0, c.width, c.height).data;
+        let sum = 0; let sq = 0; const n = px.length / 4;
+        for (let i = 0; i < px.length; i += 4) { const l = (px[i] + px[i + 1] + px[i + 2]) / 3; sum += l; sq += l * l; }
+        const mean = sum / n;
+        const vr = w.getBoundingClientRect(); const st = document.querySelector('#stage').getBoundingClientRect();
+        return {
+          cls: [...document.querySelector('#stage').classList], viewHidden: w.hidden, viewPlaying: !w.paused, size: [w.videoWidth, w.videoHeight], canvas: [C.width, C.height],
+          srcVis: getComputedStyle(document.querySelector('#video')).visibility,
+          ingestFps: (R.seq - i0) / sec, generated: R.stats.generatedPct, encFps: (s1.encoded - s0.encoded) / sec, shownFps: (s1.shown - s0.shown) / sec,
+          stats: s1, mean, sd: Math.sqrt(Math.max(0, sq / n - mean * mean)), rect: [vr.width, vr.height], stage: [st.width, st.height],
+          lag: R.lag(), delay: rtxFg.delay(), upscaler: R.upscaler, chip: document.querySelector('#chip-fg').textContent,
+          statsText: document.querySelector('#stats').textContent
+        };
+      });
+      console.log('RTX + Frame-Gen', res);
+      assert.ok(res.cls.includes('rtx') && res.cls.includes('rtxfg'));
+      assert.equal(res.viewHidden, false);
+      assert.ok(res.viewPlaying, 'kodiertes Video läuft');
+      assert.deepEqual(res.size, [320, 180], 'Originalgröße – hochrechnen macht der Treiber');
+      assert.deepEqual(res.canvas, [320, 180]);
+      assert.equal(res.srcVis, 'hidden', 'Quellvideo verdeckt (nur ein Video im Overlay)');
+      assert.equal(res.upscaler, 'OFF', 'kein eigener Upscaler vor RTX Video');
+      // Software-GPU und Software-Encoder: hier nur wenige Bilder/s – auf einer RTX-Karte kodiert der Hardware-Encoder
+      assert.ok(res.ingestFps > 5, 'Quellbilder kommen trotz verdecktem Video an: ' + res.ingestFps);
+      assert.ok(res.generated > 0, 'Zwischenbilder werden erzeugt: ' + res.generated + ' %');
+      assert.ok(res.encFps > 4 && res.shownFps > 4, `kodiert ${res.encFps}/s, angezeigt ${res.shownFps}/s`);
+      assert.ok(res.mean > 20 && res.sd > 10, `Bild nicht schwarz/leer: ${res.mean} ± ${res.sd}`);
+      assert.ok(Math.abs(res.rect[0] - res.stage[0]) < 2 || Math.abs(res.rect[1] - res.stage[1]) < 2, 'füllt das Fenster');
+      assert.ok(res.delay > 0 && res.delay < 1, 'Verzögerung gemessen: ' + res.delay);
+      assert.notEqual(res.chip, 'Aus (RTX)');
+      assert.match(res.statsText, /RTX \+ Frame-Gen: 320×180 live kodiert/);
+      await page.screenshot({ path: path.join(os.tmpdir(), 'flux-rtxfg.png') });
+      // ausschalten -> nur RTX Video, eigene Pipeline ruht wieder
+      await page.evaluate(() => setS({ rtxFrameGen: false }));
+      const off = await page.evaluate(async () => {
+        await new Promise((r) => setTimeout(r, 300));
+        const s0 = R.seq;
+        await new Promise((r) => setTimeout(r, 1200));
+        return { cls: [...document.querySelector('#stage').classList], view: document.querySelector('#rtxvideo').hidden, seq: R.seq - s0, srcVis: getComputedStyle(document.querySelector('#video')).visibility, fg: rtxFg };
+      });
+      assert.deepEqual([off.cls.includes('rtx'), off.cls.includes('rtxfg'), off.view, off.seq, off.srcVis, off.fg], [true, false, true, 0, 'visible', null]);
+      assert.deepEqual(errors, []);
+    } finally { await app.close(); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

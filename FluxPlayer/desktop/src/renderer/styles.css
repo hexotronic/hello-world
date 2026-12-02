@@ -44,6 +44,10 @@ button, input, select { font: inherit; color: inherit; }
 #stage.rtx #video { inset: auto; object-fit: fill; }
 /* Weichzeichner über dem Video verhindert das Overlay (und damit die NVIDIA-Hochskalierung) */
 body.rtx #panel { backdrop-filter: none; }
+/* RTX Video + Frame-Generierung: sichtbar ist das live kodierte Video, das Quellvideo läuft verdeckt weiter */
+#rtxvideo { position: absolute; object-fit: fill; background: #000; }
+#rtxvideo[hidden] { display: none; }
+#stage.rtxfg #video { visibility: hidden; }
 .cut-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .cut-row label { display: flex; gap: 6px; align-items: center; }
 .cut-row .field { width: 86px; }

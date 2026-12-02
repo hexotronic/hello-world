@@ -455,9 +455,13 @@ internal object Shaders {
 
         void main() {
             float score = textureLod(uComb, vec2(0.5), 16.0).r;
-            float now = smoothstep(0.003, 0.008, score);
-            float prev = uReset == 1 ? 0.0 : texelFetch(uState, ivec2(0), 0).r;
-            fragColor = vec4(max(now, prev - 0.004), score, 0.0, 1.0);
+            // Anteil kämmender Pixel (Mittel über das Bild, 8 Bit): bewegte feine Texturen in Vollbild-Videos erreichen ~0,8 %
+            float now = smoothstep(0.008, 0.016, score);
+            vec4 st = uReset == 1 ? vec4(0.0) : texelFetch(uState, ivec2(0), 0);
+            // Beleg über mehrere Bilder (b): ein einzelnes auffälliges Bild (Schnitt, Sprung beim Spulen/Wiederholen,
+            // feines Rauschen in schneller Bewegung) schaltet nicht ein – echter Zeilensprung kämmt in jedem bewegten Bild
+            float ev = mix(st.b, now, 0.25);
+            fragColor = vec4(max(smoothstep(0.5, 0.8, ev), st.r - 0.004), score, ev, 1.0);
         }
         """
     )
