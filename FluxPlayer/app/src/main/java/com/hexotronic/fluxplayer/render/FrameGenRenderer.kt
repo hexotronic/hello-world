@@ -165,6 +165,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var progMedian = 0
     private var progUpscale = 0
     private var progBoundary = 0
+    private var progFill = 0
     private var progCut = 0
     private var progConf = 0
     // Deinterlacer: Rohbild (zwei im Wechsel, für den Bewegungsvergleich), Kamm-Anteil (Mipmap), Zustand (1×1, im Wechsel)
@@ -476,7 +477,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun forgetGlObjects() {
         // Der alte Kontext ist weg – IDs sind ungültig und werden nur vergessen.
-        progCopy = 0; progDisplay = 0; progCoarse = 0; progRefine = 0; progMedian = 0; progUpscale = 0; progBoundary = 0
+        progCopy = 0; progDisplay = 0; progCoarse = 0; progRefine = 0; progMedian = 0; progUpscale = 0; progBoundary = 0; progFill = 0
         progCut = 0
         progConf = 0
         progComb = 0; progDeintState = 0; progDeint = 0
@@ -521,8 +522,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GlUtil.deleteProgram(progRefine)
         GlUtil.deleteProgram(progMedian)
         GlUtil.deleteProgram(progBoundary)
+        GlUtil.deleteProgram(progFill)
         GlUtil.deleteProgram(progCut)
-        progCoarse = 0; progRefine = 0; progMedian = 0; progBoundary = 0; progCut = 0
+        progCoarse = 0; progRefine = 0; progMedian = 0; progBoundary = 0; progFill = 0; progCut = 0
         uniformCache.clear()
         builtQuality = q
         motionSupported = try {
@@ -530,6 +532,12 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             progRefine = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.refineFs(q.fineRadius, 0.010f, 0.015f))
             progMedian = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.MEDIAN_FS)
             progBoundary = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.boundaryFs(0.02f))
+            progFill = try {
+                GlUtil.buildProgram(Shaders.VS_ES3, Shaders.FILL_FS)
+            } catch (e: Exception) {
+                Log.w(TAG, "Auffüllen aufgedeckter Flächen nicht verfügbar", e)
+                0
+            }
             progCut = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.CUT_FS)
             progConf = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.CONF_FS)
             true
@@ -1462,22 +1470,26 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         val boundary = progBoundary != 0 && fineTmp2Fbo != 0 &&
             (activeParams.bidirectional || mode == FrameGenMode.MOTION_PRO)
+        // Aufgedeckte Flächen hinter schnell bewegten Objekten auffüllen (gegen Flecken), nur mit Artefaktschutz
+        val fill = progFill != 0 && fineTmp2Fbo != 0 && artifactMask > 0
+        val target = { if (forward) b.flowFbo else b.bwdFbo }
+        val finish = {
+            if (forward) b.flowValid = true else b.bwdValid = true
+            if (forward && artifactMask > 0) computeConf(a, b)
+        }
+        // Median -> [Grenzen] -> [Auffüllen, 2 Durchgänge] -> Ziel; Zwischenstände wechseln zwischen fineTmp2 und fineTmp
         job.passes.addLast {
-            val target = if (forward) b.flowFbo else b.bwdFbo
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (boundary) fineTmp2Fbo else target)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (boundary || fill) fineTmp2Fbo else target())
             GLES20.glViewport(0, 0, fineW, fineH)
             GLES20.glUseProgram(progMedian)
             bindTexture(0, fineTmpTex)
             GLES20.glUniform1i(uniform(progMedian, "uFlow"), 0)
             drawQuad()
-            if (!boundary) {
-                if (forward) b.flowValid = true else b.bwdValid = true
-                if (forward && artifactMask > 0) computeConf(a, b)
-            }
+            if (!boundary && !fill) finish()
         }
         if (boundary) {
             job.passes.addLast {
-                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (forward) b.flowFbo else b.bwdFbo)
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, if (fill) fineTmpFbo else target())
                 GLES20.glViewport(0, 0, fineW, fineH)
                 GLES20.glUseProgram(progBoundary)
                 bindTexture(0, searchIn.tex); bindTexture(1, grid.tex); bindTexture(2, fineTmp2Tex)
@@ -1486,8 +1498,29 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 GLES20.glUniform1i(uniform(progBoundary, "uPred"), 2)
                 GLES20.glUniform1i(uniform(progBoundary, "uLod"), fl)
                 drawQuad()
-                if (forward) b.flowValid = true else b.bwdValid = true
-                if (forward && artifactMask > 0) computeConf(a, b)
+                if (!fill) finish()
+            }
+        }
+        if (fill) {
+            // erster Durchgang -> anderer Zwischenspeicher, zweiter (reicht frisch gesetzte Vektoren weiter) -> Ziel
+            val firstIn = if (boundary) fineTmpTex else fineTmp2Tex
+            val midTex = if (boundary) fineTmp2Tex else fineTmpTex
+            val midFbo = if (boundary) fineTmp2Fbo else fineTmpFbo
+            job.passes.addLast {
+                GLES20.glViewport(0, 0, fineW, fineH)
+                GLES20.glUseProgram(progFill)
+                GLES20.glUniform1i(uniform(progFill, "uPrev"), 0)
+                GLES20.glUniform1i(uniform(progFill, "uCurr"), 1)
+                GLES20.glUniform1i(uniform(progFill, "uFlow"), 2)
+                GLES20.glUniform1i(uniform(progFill, "uLod"), fl)
+                bindTexture(0, searchIn.tex); bindTexture(1, grid.tex)
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, midFbo)
+                bindTexture(2, firstIn)
+                drawQuad()
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target())
+                bindTexture(2, midTex)
+                drawQuad()
+                finish()
             }
         }
     }

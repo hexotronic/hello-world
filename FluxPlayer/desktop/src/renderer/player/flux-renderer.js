@@ -22,7 +22,7 @@
   const QUALITIES = {
     PERFORMANCE: { fineLod: 4, coarseLod: 6, bidirectional: false, label: 'Leistung' },
     BALANCED: { fineLod: 3, coarseLod: 5, bidirectional: false, label: 'Ausgewogen' },
-    QUALITY: { fineLod: 2, coarseLod: 4, bidirectional: false, label: 'Qualität' },
+    QUALITY: { fineLod: 2, coarseLod: 5, bidirectional: false, label: 'Qualität' },
     ULTRA: { fineLod: 1, coarseLod: 5, bidirectional: true, label: 'Ultra' },
     CUSTOM: { fineLod: 2, coarseLod: 5, bidirectional: false, label: 'Eigene' }
   };
@@ -267,6 +267,8 @@ void main() {
       }
       this.pMedian = this.program(S.vs, S.median);
       this.pBoundary = this.program(S.vs, S.boundary);
+      // Verdeckungen auffüllen (aufgedeckte Bereiche ohne Treffer); fehlt der Shader, entfällt der Durchgang
+      try { this.pFill = S.fill ? this.program(S.vs, S.fill) : null; } catch (e) { this.pFill = null; }
       this.pCoarse = {}; this.pRefine = {};
       this.motionOk = true;
       this.activeQuality = null;
@@ -1036,20 +1038,39 @@ void main() {
         pred = outTex;
       }
       const boundary = QUALITIES[q].bidirectional || this.mode === 'MOTION_PRO';
+      const fill = !!this.pFill && this.artifactMask > 0;
       const target = forward ? b.flowFbo : b.bwdFbo;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, boundary ? this.fineTmp2Fbo : target);
+      // Median -> [Grenzen] -> [Verdeckungen auffüllen] -> Ziel (Zwischenstände wechseln zwischen fineTmp2 und fineTmp)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, boundary || fill ? this.fineTmp2Fbo : target);
       gl.viewport(0, 0, this.fineW, this.fineH);
       gl.useProgram(this.pMedian);
       this.bind(0, this.fineTmpTex);
       gl.uniform1i(this.u(this.pMedian, 'uFlow'), 0);
       this.drawQuad();
+      let last = this.fineTmp2Tex;
       if (boundary) {
         p = this.pBoundary;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fill ? this.fineTmpFbo : target);
         gl.viewport(0, 0, this.fineW, this.fineH);
         gl.useProgram(p);
         this.bind(0, searchIn.tex); this.bind(1, grid.tex); this.bind(2, this.fineTmp2Tex);
         gl.uniform1i(this.u(p, 'uPrev'), 0); gl.uniform1i(this.u(p, 'uCurr'), 1); gl.uniform1i(this.u(p, 'uPred'), 2); gl.uniform1i(this.u(p, 'uLod'), fl);
+        this.drawQuad();
+        last = this.fineTmpTex;
+      }
+      if (fill) {
+        // zwei Durchgänge: erster -> anderer Zwischenspeicher, zweiter (reicht frisch gesetzte Vektoren weiter) -> Ziel
+        p = this.pFill;
+        gl.useProgram(p);
+        gl.viewport(0, 0, this.fineW, this.fineH);
+        gl.uniform1i(this.u(p, 'uPrev'), 0); gl.uniform1i(this.u(p, 'uCurr'), 1); gl.uniform1i(this.u(p, 'uFlow'), 2); gl.uniform1i(this.u(p, 'uLod'), fl);
+        this.bind(0, searchIn.tex); this.bind(1, grid.tex);
+        const mid = last === this.fineTmpTex ? [this.fineTmp2Tex, this.fineTmp2Fbo] : [this.fineTmpTex, this.fineTmpFbo];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, mid[1]);
+        this.bind(2, last);
+        this.drawQuad();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        this.bind(2, mid[0]);
         this.drawQuad();
       }
       if (forward) b.flowValid = true; else b.bwdValid = true;

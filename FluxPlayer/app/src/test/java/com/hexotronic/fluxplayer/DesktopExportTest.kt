@@ -39,6 +39,7 @@ class DesktopExportTest {
             "deint" to q(Shaders.DEINT_FS),
             "median" to q(Shaders.MEDIAN_FS),
             "boundary" to q(Shaders.boundaryFs(0.02f)),
+            "fill" to q(Shaders.FILL_FS),
             "lumaIn" to q(Shaders.LUMA_IN_FS),
             "lumaCombine" to q(Shaders.LUMA_COMBINE_FS),
             "coarse" to obj(FrameGenQuality.entries.associate { it.name to q(Shaders.coarseFs(it.coarseRadius, 0.012f)) }),

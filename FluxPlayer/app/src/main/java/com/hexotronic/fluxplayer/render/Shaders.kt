@@ -228,6 +228,8 @@ internal object Shaders {
             tryCandidate(flowAtTexel(uPred, uv, ivec2(1, 0)), LAMBDA);
             tryCandidate(flowAtTexel(uPred, uv, ivec2(0, -1)), LAMBDA);
             tryCandidate(flowAtTexel(uPred, uv, ivec2(0, 1)), LAMBDA);
+            // Umgebung des Nullvektors: verhindert Einrasten auf Wiederholungen (Gitter, Muster) bei grober Vorhersage
+            tryCandidate(vec2(0.0), 0.03);
             if (uUseTemporal == 1) {
                 tryCandidate(flowAtTexel(uTemporal, uv, ivec2(0, 0)), LAMBDA * 0.5);
             }
@@ -573,6 +575,85 @@ internal object Shaders {
             s2(v4, v7); s2(v4, v2); s2(v6, v4);
             s2(v4, v2);
             fragColor = packFlow(v4);
+        }
+        """
+    )
+
+    /**
+     * Aufgedeckte Flächen auffüllen: hinter schnell bewegten Objekten (Personen, Arme) gibt es im Raster-Bild
+     * Pixel ohne Gegenstück im Suchbild. Die Suche liefert dort zufällige Vektoren, die Vordergrund-Textur
+     * als Fleck („Blob“) ins Zwischenbild kopieren. Erkennung: die Zielstelle x+f(x) wird bereits von einem
+     * Nachbarn mit eigenem, stimmigem Vektor beansprucht (doppelte Belegung). Ersatz: der Vektor des Nachbarn
+     * im Ring (Abstand FILL_DIST), dessen Farbe am besten passt und der selbst nicht doppelt belegt ist.
+     */
+    val FILL_FS: String = es3(
+        "#define FILL_DIST 6\n#define FILL_DC 0.10",
+        """
+        uniform sampler2D uPrev;
+        uniform sampler2D uCurr;
+        uniform sampler2D uFlow;
+        uniform int uLod;
+        out vec4 fragColor;
+
+        ivec2 gSz;
+        vec2 gPx;
+        vec2 gRing[8];
+
+        float maxc(vec3 v) { return max(max(v.r, v.g), v.b); }
+
+        vec2 fAt(ivec2 p) {
+            return unpackFlow(texelFetch(uFlow, clamp(p, ivec2(0), gSz - ivec2(1)), 0));
+        }
+
+        vec3 colAt(ivec2 p) {
+            return textureLod(uCurr, (vec2(clamp(p, ivec2(0), gSz - ivec2(1))) + 0.5) / vec2(gSz), float(uLod)).rgb;
+        }
+
+        ivec2 dirOf(int d) {
+            return d == 0 ? ivec2(1, 0) : d == 1 ? ivec2(-1, 0) : d == 2 ? ivec2(0, 1) : d == 3 ? ivec2(0, -1)
+                : d == 4 ? ivec2(1, 1) : d == 5 ? ivec2(-1, -1) : d == 6 ? ivec2(1, -1) : ivec2(-1, 1);
+        }
+
+        // Toleranz in Pixeln der vollen Auflösung
+        float tolOf(vec2 v) { return 3.0 + 0.15 * length(v * gPx); }
+
+        // Beansprucht ein Pixel mit einem der Ring-Vektoren (deutlich ungleich v) die Stelle, auf die v von p aus zeigt?
+        bool claimedBy(ivec2 p, vec2 v) {
+            for (int d = 0; d < 8; d++) {
+                vec2 u = gRing[d];
+                float tol = tolOf(u);
+                if (length((u - v) * gPx) < 2.0 * tol) continue;
+                ivec2 y = ivec2(floor(vec2(p) + 0.5 + (v - u) * vec2(gSz)));
+                if (y.x >= 0 && y.y >= 0 && y.x < gSz.x && y.y < gSz.y && length((fAt(y) - u) * gPx) < tol) return true;
+            }
+            return false;
+        }
+
+        void main() {
+            gSz = textureSize(uFlow, 0);
+            gPx = vec2(gSz * (1 << uLod));
+            ivec2 p = ivec2(gl_FragCoord.xy);
+            vec2 own = fAt(p);
+            for (int d = 0; d < 8; d++) gRing[d] = fAt(p + dirOf(d) * FILL_DIST);
+            if (!claimedBy(p, own)) {
+                fragColor = packFlow(own);
+                return;
+            }
+            vec3 me = colAt(p);
+            float best = 1e9;
+            vec2 bestV = own;
+            for (int d = 0; d < 8; d++) {
+                ivec2 q = p + dirOf(d) * FILL_DIST;
+                vec2 v = gRing[d];
+                if (length((v - own) * gPx) < 2.0 * tolOf(v)) continue;
+                if (claimedBy(q, v)) continue; // Nachbar ist selbst ein Fehltreffer
+                float dc = max(maxc(abs(colAt(p + dirOf(d) * (FILL_DIST / 2)) - me)), maxc(abs(colAt(q) - me)));
+                if (dc < best) {
+                    best = dc;
+                    bestV = v;
+                }
+            }
+            fragColor = packFlow(best < FILL_DC ? bestV : own);
         }
         """
     )

@@ -82,6 +82,16 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   (27,2 → 31,6 dB), schneller Schwenk unverändert; Mittel über sechs Szenen +1,1 dB. Die Zeilensprung-Erkennung
   braucht jetzt Belege aus mehreren Bildern – ein Schnitt oder feines Rauschen in schneller Bewegung schaltet das
   Trennen der Halbbilder nicht mehr für Sekunden ein (das machte bewegte Stellen in normalen Videos weicher)
+- **Keine Flecken bei schnellen Bewegungen** (2.13, beide Apps): läuft eine Person schnell durchs Bild oder schwingt die
+  Arme, wird hinter ihr Hintergrund frei, der im vorigen Bild verdeckt war. Für diese Pixel gibt es kein Gegenstück –
+  die Suche lieferte dort zufällige Vektoren, und das Zwischenbild klebte Stücke von Körper, Kleidung oder Haaren als
+  Fleck („Blob“) in den Hintergrund. Solche Vektoren werden jetzt erkannt (ihr Ziel ist schon von einem Nachbarn mit
+  stimmiger Bewegung belegt) und durch die Bewegung des farblich passenden Nachbarn ersetzt (Teil des Artefakt-Schutzes).
+  Zusätzlich sucht die Verfeinerung immer auch um „keine Bewegung“ (weniger Einrasten auf Muster wie Gitter oder Laub),
+  und „Qualität“ sucht so weit wie „Ausgewogen“ – vorher war die Reichweite bei Full HD für schnelle Schwenks zu kurz.
+  Gemessen (laufende Person vor Schwenk, Zwischenbild gegen die echte Mitte): 480×270 22,0 → 23,7 dB, mit
+  Bewegungsunschärfe 25,0 → 28,1 dB; Full HD 26,0 → 26,4 dB; schneller Schwenk in Full HD bei „Qualität“ 20,5 → 26,6 dB
+  (Geisterpixel 60 % → 6,5 %); die übrigen Testszenen gleich oder besser
 - Statistik-Overlay (Quell-fps, Ausgabe-fps, Anteil generierter Bilder)
 
 **Upscaler** (einmal pro Videobild, nicht pro Display-Refresh)
@@ -246,6 +256,15 @@ Doppeltippen links/rechts = ±10 s (Sprungweite einstellbar), Mitte = Pause, Bed
   Hochfahren oder nach einem Treiber-Reset), gilt die zuletzt erkannte NVIDIA-Karte weiter und FluxPlayer prüft nach,
   statt RTX Video stillschweigend auszuschalten. Ein Klick auf den Chip „RTX Video“ (oder Taste U) öffnet jetzt das
   Upscaler-Menü, statt RTX Video abzuschalten – ausgeschaltet wird bewusst mit dem Schalter dort
+- **Abstürze überstehen** (2.13, Windows): stürzt der Grafikprozess ab (Treiber-Reset, Speicher voll), holt FluxPlayer
+  den Grafikkontext zurück und spielt an derselben Stelle weiter, statt ein weißes oder schwarzes Bild zu zeigen; ein
+  hängendes Video wird neu geladen. Stürzt die Oberfläche ab, lädt das Fenster neu und setzt dasselbe Video an derselben
+  Stelle fort (pausiert bleibt pausiert). Nach zwei Grafikabstürzen in kurzer Zeit pausiert RTX Video (Knopf „Wieder
+  einschalten“ im Upscaler-Menü). Klappt die Wiederherstellung nicht, bietet die Fehlermeldung „FluxPlayer neu starten“ –
+  danach geht es mit derselben Wiedergabeliste an derselben Stelle weiter
+- **RTX Video mit Zoom** (2.13): beim Zoomen wurde das Video-Overlay selbst vergrößert – bei 400 % auf die 16-fache
+  Fläche des Fensters, was den Grafikprozess mit RTX Video abstürzen ließ. Jetzt bleibt das Overlay höchstens
+  fenstergroß und zeigt nur den sichtbaren Ausschnitt (CSS `object-view-box`), der Treiber rechnet weiter hoch
 - **RTX Video + Frame-Generierung** (2.12, experimentell, Schalter im Upscaler- bzw. Frame-Gen-Menü): RTX Video wirkt
   nur auf echte Videos, nicht auf das Bild der Frame-Generierung. Darum erzeugt FluxPlayer die Zwischenbilder in
   Originalgröße, kodiert sie live als H.264 mit dem Hardware-Encoder der Grafikkarte (hohe Bitrate, z. B. ≈ 37 Mbit/s

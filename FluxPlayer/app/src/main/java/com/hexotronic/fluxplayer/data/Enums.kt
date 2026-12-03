@@ -32,7 +32,7 @@ enum class FrameGenQuality(
 ) {
     PERFORMANCE("Leistung", "Schnell, für ältere Geräte", 4, 6, 4, 1, false),
     BALANCED("Ausgewogen", "Empfohlen für normale Wiedergabe", 3, 5, 5, 1, false),
-    QUALITY("Qualität", "Feineres Bewegungsfeld, braucht eine starke GPU", 2, 4, 6, 1, false),
+    QUALITY("Qualität", "Feineres Bewegungsfeld, braucht eine starke GPU", 2, 5, 5, 1, false),
     ULTRA(
         "Ultra (Zeitlupe)",
         "Halbe Auflösung, 4 Pyramidenstufen, bidirektional mit Verdeckungserkennung – sehr GPU-intensiv, ideal für Zeitlupe",
