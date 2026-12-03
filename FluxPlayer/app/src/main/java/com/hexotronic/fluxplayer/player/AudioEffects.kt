@@ -1,17 +1,20 @@
 package com.hexotronic.fluxplayer.player
 
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.os.Build
 import android.util.Log
 import com.hexotronic.fluxplayer.data.Prefs
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
-/** Equalizer und Lautstärke-Boost (bis 200 %) auf der Audio-Session des Players. */
+/** Equalizer, Lautstärke-Boost (bis 200 %) und Nachtmodus (Dynamik begrenzen) auf der Audio-Session des Players. */
 class AudioEffects(private val prefs: Prefs) {
 
     private var equalizer: Equalizer? = null
     private var loudness: LoudnessEnhancer? = null
+    private var dynamics: Any? = null // DynamicsProcessing (ab Android 9)
     private var sessionId = 0
     var boostPercent: Int = 100
         private set
@@ -44,6 +47,45 @@ class AudioEffects(private val prefs: Prefs) {
             null
         }
         setBoost(boostPercent)
+        applyNightMode()
+    }
+
+    // --- Nachtmodus: laute Stellen zusammendrücken, leise anheben (Kompressor + Begrenzer)
+    val nightModeSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
+    var nightMode: Boolean
+        get() = prefs.nightMode
+        set(v) {
+            prefs.nightMode = v
+            applyNightMode()
+        }
+
+    private fun applyNightMode() {
+        if (!nightModeSupported) return
+        val on = prefs.nightMode
+        var dp = dynamics as DynamicsProcessing?
+        if (!on) {
+            try { dp?.enabled = false } catch (_: Throwable) { }
+            return
+        }
+        if (dp == null && sessionId > 0) {
+            dp = try {
+                val cfg = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
+                    false, 0, true, 1, false, 0, true
+                ).build()
+                DynamicsProcessing(0, sessionId, cfg).also { p ->
+                    // ein Band über alles: ab −32 dB stark verdichten, danach +12 dB anheben (leise Stimmen lauter)
+                    p.setMbcBandAllChannelsTo(0, DynamicsProcessing.MbcBand(true, 20000f, 5f, 250f, 5f, -32f, 12f, -90f, 1f, 0f, 12f))
+                    p.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -3f, 0f))
+                }
+            } catch (e: Throwable) {
+                Log.w(TAG, "Nachtmodus nicht verfügbar", e)
+                null
+            }
+            dynamics = dp
+        }
+        try { dp?.enabled = true } catch (_: Throwable) { }
     }
 
     fun setBoost(percent: Int) {
@@ -123,8 +165,15 @@ class AudioEffects(private val prefs: Prefs) {
             loudness?.release()
         } catch (_: Throwable) {
         }
+        if (nightModeSupported) {
+            try {
+                (dynamics as DynamicsProcessing?)?.release()
+            } catch (_: Throwable) {
+            }
+        }
         equalizer = null
         loudness = null
+        dynamics = null
         sessionId = 0
     }
 

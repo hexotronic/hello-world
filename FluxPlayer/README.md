@@ -7,6 +7,46 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.0 – neues Layout und die meistgewünschten Player-Funktionen**
+
+Grundlage war eine Auswertung, was Nutzer an Video-Playern (VLC, MPV/MPC-HC, PotPlayer, Infuse, Plex, MX/Next
+Player u. a.) für unverzichtbar halten bzw. vermissen – Diskussionen auf Reddit, in Foren und Vergleichsartikeln
+([r/software: „Best video player for Windows“](https://www.reddit.com/r/software/comments/1i2h08a/best_video_player_for_windows/)
+(über einen Reddit-Spiegel gelesen), [VLC-Forum](https://forum.videolan.org/viewtopic.php?p=545087),
+[Beebom Windows](https://beebom.com/best-video-player-windows/), [Beebom Android](https://gadgets.beebom.com/guides/best-android-video-players),
+[AlternativeTo](https://alternativeto.net/software/vlc-media-player/), [Plex-Forum](https://forums.plex.tv/t/1-25x-1-5x-2x-speed-video-playback/872219),
+[Mozilla Connect](https://connect.mozilla.org/t5/ideas/picture-in-picture-play-speed-control/idi-p/51016),
+[Laracasts](https://laracasts.com/discuss/channels/site-improvements/hold-to-speed-up-shortcut-for-video-playback-youtube-style),
+[MediaDroid #250](https://github.com/Hawkynt/MediaDroid/issues/250), [Next Player](https://github.com/anilbeesetti/nextplayer),
+[uosc](https://github.com/tomasklaen/uosc), [awesome-mpv](https://github.com/stax76/awesome-mpv)). Am häufigsten genannt: Weiterschauen mit Vorschaubildern,
+Spuren/Untertitel pro Datei merken, Vorschau beim Spulen, Bild-für-Bild, Kapitel und „Intro überspringen“,
+Untertitel-Verzögerung per Taste, Nachtmodus/Lautstärke angleichen, Mini-Player, Tastenkürzel-Übersicht und eine
+aufgeräumte Oberfläche ohne verschachtelte Menüs.
+
+- **Windows – neues Layout**: Startseite als Bibliothek („Weiterschauen“-Karten mit Vorschaubild, Fortschritt und
+  Restzeit, Geräte im Netzwerk, „Zuletzt geöffnet“ mit „Fertig gesehen“-Haken, einzeln entfernbar);
+  aufgeräumte Steuerleiste; **Rechtsklick-Schnellmenü als Kachelgruppen** (Wiedergabe, Ton & Untertitel, Bild,
+  Fenster) mit Zurück-Navigation; **Einstellungen mit Kategorien und Suche** (Strg + , – Treffer springen direkt
+  zur Option und blinken kurz); Tastenkürzel-Übersicht (? / F1)
+- **Windows – neue Funktionen**: Vorschaubild über der Zeitleiste beim Zeigen/Ziehen; **Kapitel** (Marken auf der
+  Zeitleiste, Liste, Strg + ←/→) mit Knopf **„Intro überspringen“ / „Abspann überspringen“**; Untertitel neben
+  dem Video automatisch laden (Zeichensatz-Erkennung, z. B. Windows-1252-Umlaute) und **eingebettete Untertitel**
+  per FFmpeg; **zweite Untertitelzeile** (z. B. Original + Deutsch); Verzögerung mit Y/X und „zum
+  vorherigen/nächsten Satz ausrichten“; Tonspur wechseln (A); **Tonspur, Untertitel und Verzögerung pro Datei
+  merken**; Gehe zu Zeit (Strg + G, auch „45%“, „+30“, „1h20m“); 0–9 springt zu 0–90 %; **Bild für Bild** (, / .);
+  Maustaste halten = 2×; Mausrad = Lautstärke/Spulen/Zoom (wählbar); **Nachtmodus** (Dynamik-Kompressor) und
+  **Lautstärke angleichen**; Schlaf-Timer mit Anzeige; **Mini-Player** (Strg + M) und **Immer im Vordergrund**
+  (Strg + T); Zufallswiedergabe ohne Wiederholungen; Medientasten/Windows-Medienanzeige; Verlauf abschaltbar
+- **Android – neues Layout**: Kopfzeile mit Titel und Zusatzzeile („4 von 12 · 1080p“), Senden, Bild-in-Bild und
+  Schnellmenü; Mitte nur Wiedergabe-Knöpfe (in der Pause zusätzlich **„‹ Bild zurück“ / „Bild vor ›“**); unten
+  Zeitleiste, links die Bild-Schalter (Sperre, Tempo, Frame-Generierung, Upscaler), rechts Untertitel, Tonspur,
+  Liste, Ausrichtung; **Schnellmenü als Kachel-Raster** in Gruppen (Wiedergabe, Ton & Untertitel, Bild, Mehr) –
+  aktive Optionen farbig mit aktuellem Wert
+- **Android – neue Funktionen**: **Vorschaubild beim Spulen** (lokale Videos), **Weiterschauen**-Reihe in der
+  Videoliste (Vorschaubild, Fortschritt, „Noch 45 Min.“; lange drücken = entfernen), **„Gesehen“-Markierung**,
+  **Tonspur/Untertitel/Untertitel-Verzögerung pro Video merken**, **Bild für Bild**, **Nachtmodus** im Equalizer
+  (Dynamik-Kompressor, ab Android 9); beides in den Einstellungen abschaltbar (Wiedergabe → Allgemein)
+
 **Wiedergabe**
 - Engine: AndroidX Media3 (ExoPlayer) + FFmpeg-Erweiterung (nextlib)
   - Container: MP4, MKV, WebM, MOV, AVI, TS/M2TS, FLV, MPEG-PS, OGG, WAV … sowie WMV/ASF/RMVB über den FFmpeg-Demuxer
@@ -377,6 +417,8 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - Frame-Generierung kostet GPU-Leistung und Akku; bei schwachen Geräten „Leistung“ oder „Überblenden“ wählen.
 - Windows: Formatunterstützung wie Chromium (H.264, VP9, AV1, HEVC mit Hardware; MKV meist, AC3/DTS-Ton nicht);
   langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Für exotische Formate das Video ans Handy senden.
+- Android: Kapitel und „Intro überspringen“ fehlen (Media3 liefert keine Kapitelmarken), ebenso „Lautstärke
+  angleichen“; Vorschaubild beim Spulen nur für Dateien auf dem Gerät (nicht für Streams).
 - FluxLink braucht beide Geräte im selben Netz; Gast-WLANs mit „Client-Isolation“ blockieren die Verbindung.
 - Erreicht das Handy den PC nicht (Koppeln vom Handy scheitert, Live-Bild „nicht erreichbar“), blockiert fast immer
   die **Windows-Firewall** (WLAN als „Öffentliches Netzwerk“ eingestuft) oder ein **VPN**. Der PC zeigt das im

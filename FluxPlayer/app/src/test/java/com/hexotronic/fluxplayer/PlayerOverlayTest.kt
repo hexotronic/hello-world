@@ -119,7 +119,11 @@ class PlayerOverlayTest {
         override fun dismissChoices() {}
         override fun mediaInfo(): List<Pair<String, String>> = listOf("Allgemein" to "", "Titel" to "Test")
         override fun toggleRemainingTime() {}
+        override fun frameStep(dir: Int) { steps += dir }
+        override fun setNightMode(on: Boolean) { night = on }
     }
+    private var steps = 0
+    private var night = false
 
     @Test
     fun everyDialogAndOverlayStateRenders() {
@@ -142,11 +146,30 @@ class PlayerOverlayTest {
         rule.setContent { FluxTheme { PlayerOverlay(ui, actions) } }
         rule.waitForIdle()
         assertTrue(rule.onAllNodesWithText("Testvideo").fetchSemanticsNodes().isNotEmpty())
+        // Zusatzzeile oben, Bild-für-Bild in der Pause
+        assertTrue(rule.onAllNodesWithText("1 von 30", substring = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithText("Bild vor ›").performClick()
+        rule.onNodeWithText("‹ Bild zurück").performClick()
+        rule.onNodeWithText("Bild vor ›").performClick()
+        rule.runOnIdle { assertEquals(1, steps) }
+        rule.runOnIdle { ui.isPlaying = true }
+        rule.waitForIdle()
+        assertTrue("Bild-für-Bild nur in der Pause", rule.onAllNodesWithText("Bild vor ›").fetchSemanticsNodes().isEmpty())
+        rule.runOnIdle { ui.isPlaying = false }
 
         for (d in PlayerDialog.entries) {
             rule.runOnIdle { ui.dialog = d }
             rule.waitForIdle()
             assertTrue("Dialog $d", rule.onAllNodesWithText("Fertig").fetchSemanticsNodes().isNotEmpty())
+            if (d == PlayerDialog.MENU) {
+                for (g in listOf("Wiedergabe", "Ton & Untertitel", "Bild", "Mehr", "Bildschirmfoto", "A-B-Schleife")) {
+                    assertTrue("Menü: $g", rule.onAllNodesWithText(g).fetchSemanticsNodes().isNotEmpty())
+                }
+            }
+            if (d == PlayerDialog.EQUALIZER) {
+                rule.onNodeWithText("Nachtmodus (Dynamik angleichen)").performScrollTo().performClick()
+                rule.runOnIdle { assertTrue(night) }
+            }
             if (d == PlayerDialog.FRAME_GEN) {
                 assertTrue(rule.onAllNodesWithText("Bewegung Pro").fetchSemanticsNodes().isNotEmpty())
             }

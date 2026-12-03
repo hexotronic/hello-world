@@ -20,6 +20,10 @@ object Format {
         return txt + "x"
     }
 
+    /** Verzögerung kurz, z. B. „+0,25 s“ / „−1,5 s“ */
+    fun delay(ms: Long): String =
+        (if (ms < 0) "−" else "+") + String.format(Locale.GERMANY, "%.2f", abs(ms) / 1000.0).trimEnd('0').trimEnd(',') + " s"
+
     fun signedTime(ms: Long): String = (if (ms < 0) "−" else "+") + time(abs(ms))
 
     fun size(bytes: Long): String {

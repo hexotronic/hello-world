@@ -263,6 +263,21 @@ class Prefs(context: Context) {
         set(v) = putBool("sort_desc", v)
 
     // Equalizer
+    /** Nachtmodus: Dynamik begrenzen (laute Stellen leiser, Dialoge lauter). */
+    var nightMode: Boolean
+        get() = sp.getBoolean("night_mode", false)
+        set(v) = putBool("night_mode", v)
+
+    /** Untertitel, Tonspur und Untertitel-Versatz je Video merken. */
+    var rememberPerFile: Boolean
+        get() = sp.getBoolean("remember_per_file", true)
+        set(v) = putBool("remember_per_file", v)
+
+    /** Vorschaubild beim Spulen (lokale Videos). */
+    var seekPreview: Boolean
+        get() = sp.getBoolean("seek_preview", true)
+        set(v) = putBool("seek_preview", v)
+
     var eqEnabled: Boolean
         get() = sp.getBoolean("eq_enabled", false)
         set(v) = putBool("eq_enabled", v)

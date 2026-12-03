@@ -4,12 +4,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -24,25 +29,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -51,6 +55,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,6 +80,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -141,7 +147,7 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
 @Composable
 private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
     Box(Modifier.fillMaxSize()) {
-        // ---------------------------------------------------------- oben
+        // ---------------------------------------------------------- oben: Titel, Zusatzzeile, Senden / Bild-in-Bild / Schnellmenü
         Column(
             Modifier
                 .align(Alignment.TopCenter)
@@ -154,61 +160,75 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                 IconButton(onClick = { actions.close() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück", tint = Color.White)
                 }
-                Text(
-                    ui.title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f).basicMarquee()
-                )
-                IconButton(onClick = { actions.openDialog(PlayerDialog.AUDIO) }) {
-                    Icon(Icons.Rounded.Audiotrack, "Audiospur", tint = Color.White)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        ui.title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee()
+                    )
+                    val sub = buildList {
+                        if (ui.playlist.size > 1) add("${ui.currentIndex + 1} von ${ui.playlist.size}")
+                        val wh = ui.videoSize.substringBefore(' ').split('×').mapNotNull { it.toIntOrNull() }
+                        if (wh.size == 2) Format.resolution(wh[0], wh[1]).takeIf { it.isNotEmpty() }?.let { add(it) }
+                        if (ui.isLive) add("Live")
+                    }
+                    if (sub.isNotEmpty()) Text(sub.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1)
                 }
-                IconButton(onClick = { actions.openDialog(PlayerDialog.SUBTITLES) }) {
-                    Icon(Icons.Rounded.Subtitles, "Untertitel", tint = Color.White)
+                IconButton(onClick = { actions.openDialog(PlayerDialog.CAST) }) {
+                    Icon(Icons.Rounded.Cast, "An Gerät senden", tint = if (ui.remote != null) Accent else Color.White)
                 }
-                IconButton(onClick = { actions.openDialog(PlayerDialog.INFO) }) {
-                    Icon(Icons.Rounded.Info, "Info", tint = Color.White)
+                IconButton(onClick = { actions.enterPip() }) {
+                    Icon(Icons.Rounded.PictureInPictureAlt, "Bild-in-Bild", tint = Color.White)
                 }
                 IconButton(onClick = { actions.openDialog(PlayerDialog.MENU) }) {
-                    Icon(Icons.Rounded.MoreVert, "Mehr", tint = Color.White)
+                    Icon(Icons.Rounded.Tune, "Schnellmenü", tint = Color.White)
                 }
             }
             val badges = buildList {
-                if (ui.frameGenMode != FrameGenMode.OFF) add("FG: " + ui.frameGenMode.label)
-                if (ui.speed != 1f) add(Format.speed(ui.speed) + if (ui.slowMoMuted) " (stumm)" else "")
+                if (ui.slowMoMuted) add("Ton stumm (unter 0,1x)")
                 ui.stats?.let { if (it.boosted) add("Zeitlupen-Boost: " + it.qualityLabel) }
                 if (ui.abStart != null) add(if (ui.abEnd != null) "A-B aktiv" else "A gesetzt")
-                ui.sleepEndsAt?.let { add("Sleep " + Format.time((it - System.currentTimeMillis()).coerceAtLeast(0))) }
-                if (ui.sleepAtEnd) add("Sleep: Videoende")
+                ui.sleepEndsAt?.let { add("Schlaf-Timer " + Format.time((it - System.currentTimeMillis()).coerceAtLeast(0))) }
+                if (ui.sleepAtEnd) add("Schlaf-Timer: Videoende")
                 if (ui.zoomPercent != 100) add("Zoom ${ui.zoomPercent} %")
+                if (ui.nightMode) add("Nachtmodus")
             }
             if (badges.isNotEmpty()) {
-                Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.padding(start = 56.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     badges.forEach { Badge(it) }
                 }
             }
         }
 
-        // ---------------------------------------------------------- Mitte
-        Row(
-            Modifier.align(Alignment.Center),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            if (ui.playlist.size > 1) RoundIcon(Icons.Rounded.SkipPrevious, "Vorheriger", 48.dp) { actions.previous() }
-            if (ui.seekable) RoundIcon(Icons.Rounded.FastRewind, "Zurückspulen", 52.dp) { actions.seekBy(-ui.seekStepSeconds * 1000L) }
-            val playIcon = when {
-                ui.ended -> Icons.Rounded.Replay
-                ui.isPlaying -> Icons.Rounded.Pause
-                else -> Icons.Rounded.PlayArrow
+        // ---------------------------------------------------------- Mitte: Wiedergabe, in der Pause Bild für Bild
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                if (ui.playlist.size > 1) RoundIcon(Icons.Rounded.SkipPrevious, "Vorheriges Video", 48.dp) { actions.previous() }
+                if (ui.seekable) RoundIcon(Icons.Rounded.FastRewind, "Zurückspulen", 52.dp) { actions.seekBy(-ui.seekStepSeconds * 1000L) }
+                val playIcon = when {
+                    ui.ended -> Icons.Rounded.Replay
+                    ui.isPlaying -> Icons.Rounded.Pause
+                    else -> Icons.Rounded.PlayArrow
+                }
+                RoundIcon(playIcon, "Wiedergabe", 76.dp, highlight = true) { actions.togglePlay() }
+                if (ui.seekable) RoundIcon(Icons.Rounded.FastForward, "Vorspulen", 52.dp) { actions.seekBy(ui.seekStepSeconds * 1000L) }
+                if (ui.playlist.size > 1) RoundIcon(Icons.Rounded.SkipNext, "Nächstes Video", 48.dp) { actions.next() }
             }
-            RoundIcon(playIcon, "Wiedergabe", 76.dp, highlight = true) { actions.togglePlay() }
-            if (ui.seekable) RoundIcon(Icons.Rounded.FastForward, "Vorspulen", 52.dp) { actions.seekBy(ui.seekStepSeconds * 1000L) }
-            if (ui.playlist.size > 1) RoundIcon(Icons.Rounded.SkipNext, "Nächster", 48.dp) { actions.next() }
+            if (!ui.isPlaying && ui.seekable && !ui.ended && ui.hasVideo) {
+                Spacer(Modifier.size(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton("‹ Bild zurück") { actions.frameStep(-1) }
+                    PillButton("Bild vor ›") { actions.frameStep(1) }
+                }
+            }
         }
 
-        // ---------------------------------------------------------- unten
+        // ---------------------------------------------------------- unten: Zeitleiste, Bild-Schalter links, Spuren/Liste rechts
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -219,42 +239,51 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
         ) {
             SeekRow(ui, actions)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { actions.toggleLock() }) {
-                    Icon(Icons.Rounded.LockOpen, "Sperren", tint = Color.White)
-                }
-                IconButton(onClick = { actions.openDialog(PlayerDialog.ZOOM) }) {
-                    Icon(Icons.Rounded.AspectRatio, "Zoom & Seitenverhältnis", tint = Color.White)
-                }
-                FrameGenChip(ui) { actions.openDialog(PlayerDialog.FRAME_GEN) }
-                UpscalerToggle(ui, actions)
-                Surface(
-                    onClick = { actions.openDialog(PlayerDialog.SPEED) },
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.12f)
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Speed, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(Format.speed(ui.speed), color = Color.White, fontSize = 13.sp)
+                    IconButton(onClick = { actions.toggleLock() }) {
+                        Icon(Icons.Rounded.LockOpen, "Bedienung sperren", tint = Color.White)
                     }
+                    Surface(
+                        onClick = { actions.openDialog(PlayerDialog.SPEED) },
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.12f)
+                    ) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Speed, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(Format.speed(ui.speed), color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                    FrameGenChip(ui) { actions.openDialog(PlayerDialog.FRAME_GEN) }
+                    UpscalerToggle(ui, actions)
                 }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { actions.snapshot() }) {
-                    Icon(Icons.Rounded.PhotoCamera, "Schnappschuss", tint = Color.White)
+                IconButton(onClick = { actions.openDialog(PlayerDialog.SUBTITLES) }) {
+                    Icon(Icons.Rounded.Subtitles, "Untertitel", tint = Color.White)
+                }
+                IconButton(onClick = { actions.openDialog(PlayerDialog.AUDIO) }) {
+                    Icon(Icons.Rounded.Audiotrack, "Tonspur", tint = Color.White)
+                }
+                if (ui.playlist.size > 1) {
+                    IconButton(onClick = { actions.openDialog(PlayerDialog.PLAYLIST) }) {
+                        Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Wiedergabeliste", tint = Color.White)
+                    }
                 }
                 IconButton(onClick = { actions.openDialog(PlayerDialog.ORIENTATION) }) {
                     Icon(Icons.Rounded.ScreenRotation, "Ausrichtung", tint = Color.White)
                 }
-                IconButton(onClick = { actions.enterPip() }) {
-                    Icon(Icons.Rounded.PictureInPictureAlt, "Bild-in-Bild", tint = Color.White)
-                }
-                if (ui.playlist.size > 1) {
-                    IconButton(onClick = { actions.openDialog(PlayerDialog.PLAYLIST) }) {
-                        Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Playlist", tint = Color.White)
-                    }
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun PillButton(text: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
+        Text(text, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
     }
 }
 
@@ -264,6 +293,29 @@ private fun SeekRow(ui: PlayerUiState, actions: PlayerActions) {
     var scrubValue by remember { mutableFloatStateOf(0f) }
     val duration = ui.duration
     val shownPos = if (scrubbing) (scrubValue * duration).toLong() else ui.position
+    // Vorschau beim Ziehen: Bild (lokale Dateien) und Zeit über dem Finger
+    if (scrubbing && duration > 0) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(if (ui.previewImage != null) 118.dp else 34.dp)) {
+            val bubbleW = if (ui.previewImage != null) 172.dp else 76.dp
+            val trackStart = 72.dp
+            val trackW = (maxWidth - trackStart * 2).coerceAtLeast(1.dp)
+            val x = (trackStart + trackW * scrubValue - bubbleW / 2).coerceIn(0.dp, (maxWidth - bubbleW).coerceAtLeast(0.dp))
+            Surface(
+                Modifier.offset(x = x).width(bubbleW).align(Alignment.BottomStart),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Black.copy(alpha = 0.8f)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ui.previewImage?.let { img ->
+                        Image(img, null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.padding(4.dp).fillMaxWidth().height(88.dp).clip(RoundedCornerShape(7.dp)))
+                    }
+                    Text(Format.time(shownPos), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace, modifier = Modifier.padding(bottom = 4.dp, top = if (ui.previewImage == null) 4.dp else 0.dp))
+                }
+            }
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             Format.time(shownPos),

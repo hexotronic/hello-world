@@ -2,6 +2,8 @@ package com.hexotronic.fluxplayer.ui.player
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,18 +25,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -42,13 +47,14 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -67,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -76,26 +83,22 @@ import androidx.media3.common.Player
 import com.hexotronic.fluxplayer.data.AspectMode
 import com.hexotronic.fluxplayer.data.DecoderPreference
 import com.hexotronic.fluxplayer.data.FrameGenFps
-import com.hexotronic.fluxplayer.ui.common.CustomValueDialog
-import com.hexotronic.fluxplayer.ui.common.ValueChips
-import com.hexotronic.fluxplayer.ui.common.ValueSlider
-import com.hexotronic.fluxplayer.ui.common.ValueSpec
-import com.hexotronic.fluxplayer.ui.common.fmtValue
-import kotlin.math.abs
 import com.hexotronic.fluxplayer.data.FrameGenMode
 import com.hexotronic.fluxplayer.data.FrameGenQuality
 import com.hexotronic.fluxplayer.data.OrientationMode
 import com.hexotronic.fluxplayer.data.UpscaleFactor
 import com.hexotronic.fluxplayer.data.UpscalerMode
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.IconButton
-import androidx.compose.foundation.layout.Box
-import kotlin.math.exp
-import kotlin.math.ln
+import com.hexotronic.fluxplayer.ui.common.CustomValueDialog
+import com.hexotronic.fluxplayer.ui.common.ValueChips
+import com.hexotronic.fluxplayer.ui.common.ValueSlider
+import com.hexotronic.fluxplayer.ui.common.ValueSpec
+import com.hexotronic.fluxplayer.ui.common.fmtValue
 import com.hexotronic.fluxplayer.ui.theme.Accent
 import com.hexotronic.fluxplayer.util.Format
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 @Composable
@@ -259,54 +262,101 @@ private fun MenuItem(icon: ImageVector, title: String, value: String? = null, on
 
 // ------------------------------------------------------------------------------ Dialoge
 
+private class Tile(val icon: ImageVector, val label: String, val value: String? = null, val active: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+private fun TileGroup(title: String, tiles: List<Tile>) {
+    SectionTitle(title)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val cols = if (maxWidth > 440.dp) 4 else 3
+    Column {
+    tiles.chunked(cols).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { t ->
+                Surface(
+                    onClick = t.onClick,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (t.active) Accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.weight(1f).heightIn(min = 84.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(t.icon, null, tint = if (t.active) Accent else MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.size(4.dp))
+                        Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurface)
+                        t.value?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = if (t.active) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    }
+    }
+}
+
 @Composable
 private fun MenuDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
-    DialogFrame("Optionen", close) {
-        MenuItem(Icons.Rounded.AutoAwesome, "Frame-Generierung", ui.frameGenMode.label) { actions.openDialog(PlayerDialog.FRAME_GEN) }
-        MenuItem(
-            Icons.Rounded.AutoFixHigh, "Upscaler",
-            when {
-                !ui.upscalerEnabled -> "Aus"
-                ui.upscalerAuto -> "Automatisch"
-                else -> ui.upscaler.label
-            }
-        ) { actions.openDialog(PlayerDialog.UPSCALER) }
-        MenuItem(Icons.Rounded.Cast, "An Gerät senden", ui.remote?.let { "Läuft auf ${it.deviceName}" } ?: "PC (FluxPlayer für Windows), anderes Handy") {
-            actions.openDialog(PlayerDialog.CAST)
-        }
-        MenuItem(Icons.Rounded.AspectRatio, "Zoom & Seitenverhältnis", "${ui.aspect.label} · ${ui.zoomPercent} %") { actions.openDialog(PlayerDialog.ZOOM) }
-        MenuItem(Icons.Rounded.Audiotrack, "Audiospur") { actions.openDialog(PlayerDialog.AUDIO) }
-        MenuItem(Icons.Rounded.Subtitles, "Untertitel") { actions.openDialog(PlayerDialog.SUBTITLES) }
-        MenuItem(Icons.Rounded.HighQuality, "Videoqualität") { actions.openDialog(PlayerDialog.VIDEO_QUALITY) }
-        MenuItem(Icons.Rounded.Speed, "Wiedergabegeschwindigkeit", Format.speed(ui.speed)) { actions.openDialog(PlayerDialog.SPEED) }
-        MenuItem(Icons.Rounded.Tune, "Bildeinstellungen") { actions.openDialog(PlayerDialog.ADJUST) }
-        MenuItem(Icons.Rounded.Equalizer, "Equalizer & Lautstärke-Boost") { actions.openDialog(PlayerDialog.EQUALIZER) }
+    DialogFrame("Schnellmenü", close) {
         val ab = when {
             ui.abStart == null -> "A setzen"
             ui.abEnd == null -> "B setzen"
-            else -> "Aufheben"
+            else -> "aktiv"
         }
-        MenuItem(Icons.Rounded.Loop, "A-B-Wiederholung", ab) { actions.abRepeat() }
         val repeat = when (ui.repeatMode) {
             Player.REPEAT_MODE_ONE -> "Titel"
             Player.REPEAT_MODE_ALL -> "Alle"
             else -> "Aus"
         }
-        MenuItem(if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Wiederholen", repeat) { actions.cycleRepeat() }
-        MenuItem(Icons.Rounded.Shuffle, "Zufallswiedergabe", if (ui.shuffle) "An" else "Aus") { actions.toggleShuffle() }
         val sleep = when {
             ui.sleepAtEnd -> "Videoende"
             ui.sleepEndsAt != null -> Format.time((ui.sleepEndsAt!! - System.currentTimeMillis()).coerceAtLeast(0))
             else -> "Aus"
         }
-        MenuItem(Icons.Rounded.Bedtime, "Sleep-Timer", sleep) { actions.openDialog(PlayerDialog.SLEEP) }
-        MenuItem(Icons.Rounded.Headphones, "Hintergrundwiedergabe", if (ui.backgroundPlayback) "An" else "Aus") { actions.toggleBackground() }
-        MenuItem(Icons.Rounded.Memory, "Decoder", ui.decoder.label) { actions.openDialog(PlayerDialog.DECODER) }
-        MenuItem(Icons.Rounded.ScreenRotation, "Ausrichtung", ui.orientation.label) { actions.openDialog(PlayerDialog.ORIENTATION) }
-        if (ui.playlist.size > 1) {
-            MenuItem(Icons.AutoMirrored.Rounded.PlaylistPlay, "Playlist", "${ui.currentIndex + 1}/${ui.playlist.size}") { actions.openDialog(PlayerDialog.PLAYLIST) }
-        }
-        MenuItem(Icons.Rounded.Info, "Medieninformationen") { actions.openDialog(PlayerDialog.INFO) }
+        TileGroup("Wiedergabe", buildList {
+            add(Tile(Icons.Rounded.Speed, "Tempo", Format.speed(ui.speed), ui.speed != 1f) { actions.openDialog(PlayerDialog.SPEED) })
+            add(Tile(Icons.Rounded.Loop, "A-B-Schleife", ab, ui.abStart != null) { actions.abRepeat() })
+            add(Tile(if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Wiederholen", repeat,
+                ui.repeatMode != Player.REPEAT_MODE_OFF) { actions.cycleRepeat() })
+            add(Tile(Icons.Rounded.Shuffle, "Zufall", if (ui.shuffle) "An" else "Aus", ui.shuffle) { actions.toggleShuffle() })
+            add(Tile(Icons.Rounded.Bedtime, "Schlaf-Timer", sleep, ui.sleepAtEnd || ui.sleepEndsAt != null) { actions.openDialog(PlayerDialog.SLEEP) })
+            add(Tile(Icons.Rounded.Headphones, "Im Hintergrund", if (ui.backgroundPlayback) "An" else "Aus", ui.backgroundPlayback) { actions.toggleBackground() })
+            if (ui.playlist.size > 1) {
+                add(Tile(Icons.AutoMirrored.Rounded.PlaylistPlay, "Liste", "${ui.currentIndex + 1} von ${ui.playlist.size}") { actions.openDialog(PlayerDialog.PLAYLIST) })
+            }
+        })
+        TileGroup("Ton & Untertitel", listOf(
+            Tile(Icons.Rounded.Audiotrack, "Tonspur") { actions.openDialog(PlayerDialog.AUDIO) },
+            Tile(Icons.Rounded.Subtitles, "Untertitel", if (ui.subtitleDelayMs != 0L) Format.delay(ui.subtitleDelayMs) else null, ui.subtitleDelayMs != 0L) {
+                actions.openDialog(PlayerDialog.SUBTITLES)
+            },
+            Tile(Icons.Rounded.Equalizer, "Equalizer", if (ui.nightMode) "Nachtmodus" else null, ui.nightMode) { actions.openDialog(PlayerDialog.EQUALIZER) }
+        ))
+        TileGroup("Bild", listOf(
+            Tile(Icons.Rounded.AutoAwesome, "Frame-Gen", ui.frameGenMode.label, ui.frameGenMode != FrameGenMode.OFF) { actions.openDialog(PlayerDialog.FRAME_GEN) },
+            Tile(Icons.Rounded.AutoFixHigh, "Upscaler", when {
+                !ui.upscalerEnabled -> "Aus"
+                ui.upscalerAuto -> "Automatisch"
+                else -> ui.upscaler.label
+            }, ui.upscalerEnabled) { actions.openDialog(PlayerDialog.UPSCALER) },
+            Tile(Icons.Rounded.AspectRatio, "Zoom & Format", "${ui.aspect.label} · ${ui.zoomPercent} %", ui.zoomPercent != 100) { actions.openDialog(PlayerDialog.ZOOM) },
+            Tile(Icons.Rounded.Tune, "Bildwerte") { actions.openDialog(PlayerDialog.ADJUST) },
+            Tile(Icons.Rounded.HighQuality, "Qualität") { actions.openDialog(PlayerDialog.VIDEO_QUALITY) },
+            Tile(Icons.Rounded.PhotoCamera, "Bildschirmfoto") { close(); actions.snapshot() },
+            Tile(Icons.Rounded.ScreenRotation, "Ausrichtung", ui.orientation.label) { actions.openDialog(PlayerDialog.ORIENTATION) },
+            Tile(Icons.Rounded.Memory, "Decoder", ui.decoder.label) { actions.openDialog(PlayerDialog.DECODER) }
+        ))
+        TileGroup("Mehr", listOf(
+            Tile(Icons.Rounded.Cast, "An Gerät senden", ui.remote?.deviceName, ui.remote != null) { actions.openDialog(PlayerDialog.CAST) },
+            Tile(Icons.Rounded.Info, "Medien-Infos") { actions.openDialog(PlayerDialog.INFO) }
+        ))
+        Text(
+            "Tipp: Doppeltippen links/rechts spult, lange drücken = schneller, wischen = Helligkeit/Lautstärke. In der Pause: Bild für Bild über die Knöpfe in der Mitte.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -997,7 +1047,7 @@ private fun EqualizerDialog(ui: PlayerUiState, actions: PlayerActions, close: ()
     val presets = remember { fx.presets() }
     val (minL, maxL) = remember { fx.levelRange() }
     LaunchedEffect(preset) { levels = fx.bandLevels() }
-    DialogFrame("Equalizer & Boost", close) {
+    DialogFrame("Equalizer, Nachtmodus & Boost", close) {
         if (!fx.available) {
             Text("Der Equalizer ist auf diesem Gerät für diese Wiedergabe nicht verfügbar.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1038,6 +1088,16 @@ private fun EqualizerDialog(ui: PlayerUiState, actions: PlayerActions, close: ()
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+        SectionTitle("Nachtmodus")
+        if (fx.nightModeSupported) {
+            SwitchRow(
+                "Nachtmodus (Dynamik angleichen)",
+                "Leise Dialoge lauter, Explosionen und Musik leiser – für Kopfhörer oder spät abends.",
+                ui.nightMode
+            ) { actions.setNightMode(it) }
+        } else {
+            Text("Ab Android 9 verfügbar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SectionTitle("Lautstärke-Boost: ${boost.roundToInt()} %")
         Slider(

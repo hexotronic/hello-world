@@ -67,7 +67,12 @@ import com.hexotronic.fluxplayer.data.DecoderPreference
 import com.hexotronic.fluxplayer.data.FrameGenFps
 import com.hexotronic.fluxplayer.data.FrameGenMode
 import com.hexotronic.fluxplayer.data.FrameGenQuality
+import com.hexotronic.fluxplayer.data.FileState
+import com.hexotronic.fluxplayer.data.FileStateStore
 import com.hexotronic.fluxplayer.data.HistoryStore
+import com.hexotronic.fluxplayer.data.TrackKey
+import com.hexotronic.fluxplayer.player.SeekPreview
+import androidx.compose.ui.graphics.asImageBitmap
 import com.hexotronic.fluxplayer.data.MediaEntry
 import com.hexotronic.fluxplayer.data.MediaRepository
 import com.hexotronic.fluxplayer.data.OrientationMode
@@ -107,6 +112,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity(),
@@ -149,6 +155,10 @@ class PlayerActivity : ComponentActivity(),
 
     private lateinit var prefs: Prefs
     private lateinit var history: HistoryStore
+    private lateinit var fileStates: FileStateStore
+    private var seekPreview: SeekPreview? = null
+    /** Für dieses Video wurden die gemerkten Spuren schon wiederhergestellt */
+    private var restoredFor: String? = null
     private lateinit var player: ExoPlayer
     private lateinit var glView: VideoSurfaceView
     private lateinit var subtitleView: SubtitleView
@@ -244,7 +254,13 @@ class PlayerActivity : ComponentActivity(),
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         history = HistoryStore(this)
+        fileStates = FileStateStore(this)
         effects = AudioEffects(prefs)
+        ui.nightMode = prefs.nightMode
+        seekPreview = SeekPreview(this) { ms, bmp ->
+            ui.previewImage = bmp?.asImageBitmap()
+            ui.previewMs = ms
+        }
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         volumeControlStream = AudioManager.STREAM_MUSIC
         setupWindow()
@@ -337,6 +353,8 @@ class PlayerActivity : ComponentActivity(),
         if (com.hexotronic.fluxplayer.lan.LanManager.controlHandler === lanControl) com.hexotronic.fluxplayer.lan.LanManager.controlHandler = null
         if (com.hexotronic.fluxplayer.lan.LanManager.statusProvider === lanStatus) com.hexotronic.fluxplayer.lan.LanManager.statusProvider = null
         saveHistory()
+        seekPreview?.release()
+        seekPreview = null
         player.removeListener(playerListener)
         player.removeAnalyticsListener(analyticsListener)
         val keep = isChangingConfigurations || (keepPlayingInBackground && player.isPlaying)
@@ -637,6 +655,7 @@ class PlayerActivity : ComponentActivity(),
         val start = index.coerceIn(0, list.lastIndex)
         triedFfmpegExtractor.clear()
         triedSoftwareDecoder = false
+        restoredFor = null
         ui.error = null
         ui.ended = false
         ui.abStart = null
@@ -699,7 +718,8 @@ class PlayerActivity : ComponentActivity(),
         val title = item.mediaMetadata.title?.toString() ?: item.mediaId
         val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         val pos = if (ui.ended) 0L else player.currentPosition
-        history.save(item.mediaId, title, pos, dur)
+        val watched = ui.ended || (dur > 30000 && pos > dur - maxOf(10000L, dur / 25))
+        history.save(item.mediaId, title, pos, dur, watched)
         lastHistorySave = System.currentTimeMillis()
     }
 
@@ -787,6 +807,11 @@ class PlayerActivity : ComponentActivity(),
             ui.hasVideo = tracks.isEmpty || tracks.containsType(C.TRACK_TYPE_VIDEO)
             ui.subtitleDelaySupported = textOffsetRenderer() != null
             updateContentFrameRate()
+            val id = player.currentMediaItem?.mediaId
+            if (id != null && id != restoredFor && !tracks.isEmpty) {
+                restoredFor = id
+                restoreFileState(id)
+            }
         }
 
         override fun onCues(cueGroup: CueGroup) {
@@ -1265,10 +1290,13 @@ class PlayerActivity : ComponentActivity(),
 
     override fun scrubStart() {
         hideJob?.cancel()
+        ui.previewImage = null
+        ui.previewMs = -1L
         player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
     }
 
     override fun scrub(ms: Long) {
+        if (prefs.seekPreview) player.currentMediaItem?.localConfiguration?.uri?.let { seekPreview?.request(it, ms) }
         val now = System.currentTimeMillis()
         if (isLocalMedia() && now - lastLiveSeek > 150) {
             lastLiveSeek = now
@@ -1348,6 +1376,48 @@ class PlayerActivity : ComponentActivity(),
             b.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group, index))
         }
         player.trackSelectionParameters = b.build()
+        ui.tracksVersion++
+        rememberTrack(type, option)
+    }
+
+    // ------------------------------------------------------------------ je Video merken (Tonspur, Untertitel, Versatz)
+    @Suppress("UNCHECKED_CAST")
+    private fun formatOf(o: TrackOption): MediaFormat = (o.key as Pair<TrackGroup, Int>).let { (g, i) -> g.getFormat(i) }
+
+    private fun rememberTrack(type: Int, option: TrackOption?) {
+        if (!prefs.rememberPerFile) return
+        val id = player.currentMediaItem?.mediaId ?: return
+        if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) return
+        val key = option?.let { o ->
+            val f = formatOf(o)
+            TrackKey.of(f.language, f.label, tracks(type).indexOfFirst { it.key == o.key })
+        }
+        fileStates.update(id) { st ->
+            if (type == C.TRACK_TYPE_AUDIO) st.copy(audio = key) else st.copy(text = key, textOff = key == null)
+        }
+    }
+
+    private fun restoreFileState(id: String) {
+        if (!prefs.rememberPerFile) return
+        val st = fileStates.get(id) ?: FileState()
+        fun pick(type: Int, key: String?) {
+            val list = tracks(type)
+            val i = TrackKey.find(key, list.map { formatOf(it).let { f -> f.language to f.label } })
+            if (i >= 0 && !list[i].selected) {
+                @Suppress("UNCHECKED_CAST")
+                val (group, index) = list[i].key as Pair<TrackGroup, Int>
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group, index)).build()
+            }
+        }
+        pick(C.TRACK_TYPE_AUDIO, st.audio)
+        if (st.textOff) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        } else pick(C.TRACK_TYPE_TEXT, st.text)
+        textOffsetRenderer()?.let { r ->
+            r.syncOffsetMilliseconds = st.subDelayMs
+            ui.subtitleDelayMs = st.subDelayMs
+        }
         ui.tracksVersion++
     }
 
@@ -1458,6 +1528,7 @@ class PlayerActivity : ComponentActivity(),
         val r = textOffsetRenderer() ?: return
         r.syncOffsetMilliseconds = ms
         ui.subtitleDelayMs = ms
+        if (prefs.rememberPerFile) player.currentMediaItem?.mediaId?.let { id -> fileStates.update(id) { it.copy(subDelayMs = ms) } }
     }
 
     override fun setSubtitleScale(scale: Float) {
@@ -2149,6 +2220,24 @@ class PlayerActivity : ComponentActivity(),
             out += "Ausgabe" to String.format(Locale.GERMANY, "%.1f fps (%d %% generiert)", s.outputFps, s.generatedPercent)
         }
         return out
+    }
+
+    override fun frameStep(dir: Int) {
+        if (!ui.seekable || player.mediaItemCount == 0) return
+        player.pause()
+        val fps = player.videoFormat?.frameRate?.takeIf { it > 1f } ?: 25f
+        val step = (1000f / fps).roundToLong().coerceAtLeast(1L)
+        val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
+        player.setSeekParameters(SeekParameters.EXACT)
+        player.seekTo((player.currentPosition + dir * step).coerceIn(0L, dur))
+        showFeedback(FeedbackKind.INFO, if (dir > 0) "Ein Bild vor" else "Ein Bild zurück", autoHideMs = 600)
+        userInteracted()
+    }
+
+    override fun setNightMode(on: Boolean) {
+        effects.nightMode = on
+        ui.nightMode = on
+        showFeedback(FeedbackKind.VOLUME, if (on) "Nachtmodus an" else "Nachtmodus aus", autoHideMs = 1000)
     }
 
     override fun toggleRemainingTime() {

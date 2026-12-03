@@ -125,6 +125,10 @@ class PlayerUiState {
     var videoSize by mutableStateOf("")
     var seekStepSeconds by mutableIntStateOf(10)
     var hasVideo by mutableStateOf(true)
+    /** Vorschaubild über der Zeitleiste beim Ziehen (nur lokale Dateien) */
+    var previewImage by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var previewMs by mutableLongStateOf(-1L)
+    var nightMode by mutableStateOf(false)
 }
 
 /** Aktionen, die das Overlay auslösen kann (implementiert von der PlayerActivity). */
@@ -204,4 +208,7 @@ interface PlayerActions {
     fun dismissChoices()
     fun mediaInfo(): List<Pair<String, String>>
     fun toggleRemainingTime()
+    /** Pausieren und ein Bild vor (+1) / zurück (−1) */
+    fun frameStep(dir: Int)
+    fun setNightMode(on: Boolean)
 }

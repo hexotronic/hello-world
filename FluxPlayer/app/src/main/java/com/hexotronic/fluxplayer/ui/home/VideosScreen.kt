@@ -7,9 +7,11 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +26,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -162,6 +166,19 @@ fun VideosScreen() {
     var searching by rememberSaveable { mutableStateOf(false) }
 
     val folders = remember(videos) { MediaRepository.folders(videos) }
+    // „Weiterschauen“: angefangene Videos, die es noch gibt (neueste zuerst)
+    val byUri = remember(videos) { videos.associateBy { it.uri.toString() } }
+    val continueList = remember(videos, history) {
+        history.values.filter { it.inProgress && it.uri in byUri }.sortedByDescending { it.lastPlayed }.take(12).mapNotNull { h -> byUri[h.uri]?.let { it to h } }
+    }
+    val header: (@Composable () -> Unit)? = if (continueList.isEmpty()) null else {
+        {
+            ContinueRow(continueList, onRemove = { uri ->
+                historyStore.remove(uri)
+                history = history - uri
+            })
+        }
+    }
     val openFolder = folders.firstOrNull { it.id == openFolderId }
     BackHandler(enabled = openFolder != null || searching) {
         if (searching) {
@@ -211,8 +228,8 @@ fun VideosScreen() {
                 VideoList(list, history)
             }
             openFolder != null -> VideoList(MediaRepository.sort(openFolder.videos, sort, desc), history)
-            showFolders -> FolderList(folders) { openFolderId = it.id }
-            else -> VideoList(MediaRepository.sort(videos, sort, desc), history)
+            showFolders -> FolderList(folders, header) { openFolderId = it.id }
+            else -> VideoList(MediaRepository.sort(videos, sort, desc), history, header)
         }
     }
 }
@@ -254,8 +271,12 @@ private fun EmptyHint() {
 }
 
 @Composable
-private fun FolderList(folders: List<VideoFolder>, onOpen: (VideoFolder) -> Unit) {
+private fun FolderList(folders: List<VideoFolder>, header: (@Composable () -> Unit)? = null, onOpen: (VideoFolder) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        if (header != null) {
+            item(key = "header") { header() }
+            item(key = "folders-title") { ListTitle("Ordner") }
+        }
         items(folders, key = { it.id }) { f ->
             Row(
                 Modifier.fillMaxWidth().clickable { onOpen(f) }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -282,9 +303,13 @@ private fun FolderList(folders: List<VideoFolder>, onOpen: (VideoFolder) -> Unit
 }
 
 @Composable
-private fun VideoList(list: List<VideoItem>, history: Map<String, HistoryEntry>) {
+private fun VideoList(list: List<VideoItem>, history: Map<String, HistoryEntry>, header: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        if (header != null) {
+            item(key = "header") { header() }
+            item(key = "videos-title") { ListTitle("Alle Videos") }
+        }
         items(list.size, key = { list[it].id }) { index ->
             val v = list[index]
             VideoRow(v, history[v.uri.toString()]) {
@@ -322,7 +347,15 @@ private fun VideoRow(v: VideoItem, h: HistoryEntry?, onClick: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                 }
             }
-            if (h != null && h.progress > 0.01f) {
+            if (h != null && h.watched) {
+                Surface(
+                    color = Accent,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                ) {
+                    Icon(Icons.Rounded.Check, "Gesehen", tint = Color.White, modifier = Modifier.padding(2.dp).size(14.dp))
+                }
+            } else if (h != null && h.progress > 0.01f) {
                 LinearProgressIndicator(
                     progress = { h.progress },
                     modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp),
@@ -337,6 +370,80 @@ private fun VideoRow(v: VideoItem, h: HistoryEntry?, onClick: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             val meta = listOf(Format.resolution(v.width, v.height), Format.size(v.size)).filter { it.isNotEmpty() }
             Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when {
+                h?.watched == true -> Text("Gesehen", style = MaterialTheme.typography.bodySmall, color = Accent)
+                h != null && h.inProgress -> Text(leftLabel(h, v.durationMs), style = MaterialTheme.typography.bodySmall, color = Accent)
+            }
         }
     }
 }
+
+@Composable
+private fun ListTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+    )
+}
+
+private fun leftLabel(h: HistoryEntry, fallbackDuration: Long): String {
+    val dur = if (h.duration > 0) h.duration else fallbackDuration
+    if (dur <= 0) return "Bei " + Format.time(h.position)
+    val min = ((dur - h.position).coerceAtLeast(0) / 60_000.0).let { kotlin.math.round(it).toLong() }
+    return when {
+        min < 1 -> "Noch unter 1 Min."
+        min < 60 -> "Noch $min Min."
+        else -> "Noch ${min / 60} Std. ${min % 60} Min."
+    }
+}
+
+/** Waagerechte Reihe „Weiterschauen“ mit Vorschaubild, Fortschritt und Restzeit. Lange drücken = entfernen. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ContinueRow(entries: List<Pair<VideoItem, HistoryEntry>>, onRemove: (String) -> Unit) {
+    val context = LocalContext.current
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth()) {
+        ListTitle("Weiterschauen")
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(entries, key = { it.second.uri }) { (v, h) ->
+                val thumb by produceState(initialValue = ThumbCache.peek(v.uri.toString()), v.uri) {
+                    if (value == null) value = withContext(Dispatchers.IO) { ThumbCache.load(context, v) }
+                }
+                Box {
+                    Column(
+                        Modifier
+                            .width(176.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .combinedClickable(
+                                onClick = { PlayerActivity.playEntries(context, listOf(MediaEntry(v.uri.toString(), v.name)), 0) },
+                                onLongClick = { menuFor = h.uri }
+                            )
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            thumb?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                            Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.Center)) {
+                                Icon(Icons.Rounded.PlayArrow, "Weiterschauen", tint = Color.White, modifier = Modifier.padding(6.dp).size(26.dp))
+                            }
+                            LinearProgressIndicator(
+                                progress = { h.progress },
+                                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp),
+                                color = Accent,
+                                trackColor = Color.Black.copy(alpha = 0.4f)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(v.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(leftLabel(h, v.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(expanded = menuFor == h.uri, onDismissRequest = { menuFor = null }) {
+                        DropdownMenuItem(text = { Text("Aus „Weiterschauen“ entfernen") }, onClick = { menuFor = null; onRemove(h.uri) })
+                    }
+                }
+            }
+        }
+    }
+}
+
