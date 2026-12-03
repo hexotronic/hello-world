@@ -71,7 +71,29 @@ const DEFAULTS = {
   remoteTrusted: [], // Geräte {id, name}, die diesen PC ohne Nachfrage fernsteuern dürfen
   shareControl: true, // „Steuerung erlauben“ beim Teilen des eigenen Bildschirms (Standard an)
   shareBannerSec: 5, // Leiste „wird geteilt/gesteuert“: so lange sichtbar (beim Start und bei neuer Verbindung); 0 = immer
-  stream: {} // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
+  stream: {}, // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
+  // 3.0: Bibliothek, Bedienung, Ton, Untertitel (aus Nutzerwünschen)
+  winBounds: null, // Fenstergröße/-position beim letzten Schließen
+  wheelAction: 'volume', // Mausrad über dem Video: volume | zoom | seek (Strg+Rad zoomt immer)
+  holdSpeed: 2, // Maustaste auf dem Video gedrückt halten = so schnell (0 = aus)
+  rightClickMenu: true, // Rechtsklick auf das Video öffnet das Schnellmenü
+  rememberPerFile: true, // Untertitel, Tonspur, Untertitel-Versatz und Seitenverhältnis je Video merken
+  fileState: {}, // src -> {subDelayMs, sub, audio, aspect, aspectCustom}
+  history: true, // „Weiterschauen“ und „Zuletzt geöffnet“ führen
+  watched: {}, // src -> Zeitpunkt (fertig gesehen)
+  subAuto: true, // Untertitel neben dem Video automatisch laden
+  subLangs: 'de,en', // bevorzugte Sprachen (Untertitel und Tonspur)
+  sub2Size: 85, // zweiter Untertitel (oben), Größe in %
+  eqOn: false,
+  eqPreset: 'flat',
+  eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  nightMode: false, // leise Stellen lauter, laute leiser (Dynamikkompression)
+  normalize: false, // Lautstärke zwischen Videos angleichen
+  snapshotMode: 'folder', // folder = direkt in Bilder\FluxPlayer, ask = Speichern-Dialog
+  seekPreview: true, // Vorschaubild an der Zeitleiste
+  showRemaining: false, // Zeitanzeige: Restzeit statt Gesamtdauer
+  skipIntro: true, // Knopf „Intro überspringen“ bei passenden Kapiteln
+  shuffle: false
 };
 
 /** Einstellungen als JSON-Datei im Benutzerordner. */

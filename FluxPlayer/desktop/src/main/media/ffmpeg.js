@@ -65,9 +65,21 @@ function parseProbe(json) {
     video: vs ? { codec: vs.codec_name, profile: vs.profile || '', level: num(vs.level), pixFmt: vs.pix_fmt || '', width: vs.width, height: vs.height,
       fps: fps(vs.avg_frame_rate) || fps(vs.r_frame_rate), fieldOrder: vs.field_order || '',
       rate: fps(vs.avg_frame_rate) ? vs.avg_frame_rate : fps(vs.r_frame_rate) ? vs.r_frame_rate : '', sar: vs.sample_aspect_ratio || '' } : null,
-    audio: as ? { codec: as.codec_name, channels: as.channels || 2 } : null
+    audio: as ? { codec: as.codec_name, channels: as.channels || 2 } : null,
+    // alle Ton- und Untertitelspuren (Auswahl im Player) und Kapitel
+    tracks: {
+      audio: streams.filter((s) => s.codec_type === 'audio').map((s, n) => ({ index: s.index, n, codec: s.codec_name, channels: s.channels || 0,
+        lang: tag(s, 'language'), title: tag(s, 'title'), default: !!(s.disposition && s.disposition.default) })),
+      subs: streams.filter((s) => s.codec_type === 'subtitle').map((s, n) => ({ index: s.index, n, codec: s.codec_name,
+        lang: tag(s, 'language'), title: tag(s, 'title'), forced: !!(s.disposition && s.disposition.forced), default: !!(s.disposition && s.disposition.default),
+        text: TEXT_SUBS.includes(s.codec_name) }))
+    },
+    chapters: (j.chapters || []).map((c) => ({ start: num(c.start_time) || 0, end: num(c.end_time) || 0, title: tag(c, 'title') }))
+      .filter((c) => c.end > c.start)
   };
 }
+const TEXT_SUBS = ['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text', 'microdvd', 'subviewer', 'sami'];
+function tag(s, k) { const t = s.tags || {}; return String(t[k] || t[k.toUpperCase()] || ''); }
 
 /** Halbbild-Reihenfolge aus ffprobe: 'tff', 'bff', 'progressive' oder '' (unbekannt). */
 function fieldParity(fieldOrder) {
@@ -121,7 +133,7 @@ function mayBeInterlaced(v) {
 function streamArgs(file, plan, t, encoder) {
   const a = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
   if (t > 0) a.push('-ss', t.toFixed(3));
-  a.push('-i', file, '-map', '0:v:0?', '-map', '0:a:0?', '-sn', '-dn');
+  a.push('-i', file, '-map', '0:v:0?', '-map', `0:a:${Math.max(0, Math.floor(Number(plan.audioIndex) || 0))}?`, '-sn', '-dn');
   if (plan.mode === 'audio') a.push('-vn');
   else if (plan.videoCopy) a.push('-c:v', 'copy');
   else {
@@ -163,7 +175,7 @@ class MediaTool {
   /** opts.deinterlace === false: Zeilensprung nicht prüfen (spart die Bildanalyse beim Öffnen). */
   async probe(file, opts = {}) {
     if (!this.loc) return null;
-    const out = await run(this.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file]);
+    const out = await run(this.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-show_chapters', file]);
     const info = parseProbe(out);
     if (opts.deinterlace !== false && mayBeInterlaced(info.video)) {
       info.video.interlaced = interlaceVerdict(info.video.fieldOrder, await this.idet(file, info.duration));

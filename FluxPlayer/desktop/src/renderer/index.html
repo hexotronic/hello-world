@@ -11,66 +11,94 @@
     <video id="video" crossorigin="anonymous" playsinline preload="auto"></video>
     <canvas id="canvas"></canvas>
     <video id="rtxvideo" muted playsinline hidden></video>
+    <div id="subs2" class="subs-top" aria-live="polite"></div>
     <div id="subs" aria-live="polite"></div>
     <div id="feedback" hidden></div>
+    <div id="toast" hidden><span class="toast-text"></span><button class="btn small" data-act="toast-action"></button><button class="icon" data-act="toast-close" data-ic="close" title="Schließen"></button></div>
     <pre id="stats" hidden></pre>
     <button id="enhance-chip" hidden data-act="panel" data-panel="enhance"></button>
+    <button id="skip-btn" hidden data-act="skip-chapter" data-ic="ff"><span>Intro überspringen</span></button>
     <div id="loading" hidden><div class="spinner"></div><span>Wird geladen…</span></div>
     <div id="error" hidden><div class="err-text"></div><div class="err-btns"><span class="err-extra"></span><button class="btn" data-act="dismiss-error">OK</button></div></div>
 
     <section id="start">
+      <nav class="lib-nav">
+        <div class="brand"><span class="logo" data-ic="play"></span><span class="lbl">FluxPlayer</span></div>
+        <button class="nav-item on" data-act="lib-top" data-ic="home"><span class="lbl">Start</span></button>
+        <button class="nav-item" data-act="open-files" data-ic="folderOpen"><span class="lbl">Datei öffnen</span></button>
+        <button class="nav-item" data-act="open-folder" data-ic="library"><span class="lbl">Ordner abspielen</span></button>
+        <button class="nav-item" data-act="panel" data-panel="network" data-ic="phone"><span class="lbl">Netzwerk &amp; Handy</span></button>
+        <button class="nav-item" data-act="panel" data-panel="cast" data-ic="cast"><span class="lbl">Senden &amp; Fernsteuern</span></button>
+        <button class="nav-item" data-act="panel" data-panel="enhance" data-ic="sparkle"><span class="lbl">Video verbessern</span></button>
+        <div class="spacer"></div>
+        <button class="nav-item" data-act="panel" data-panel="keys" data-ic="keyboard"><span class="lbl">Tastenkürzel</span></button>
+        <button class="nav-item" data-act="settings" data-panel="menu" data-ic="settings"><span class="lbl">Einstellungen</span></button>
+      </nav>
       <div class="start-scroll">
       <div class="start-inner">
-        <h1><span class="logo">▶</span> FluxPlayer</h1>
-        <p class="sub">Frame-Generierung · Upscaler · Zoom · FluxLink</p>
-        <div class="start-actions">
-          <button class="btn primary" data-act="open-files">Datei öffnen…</button>
-          <button class="btn" data-act="panel" data-panel="network">Netzwerk &amp; Handy</button>
-          <button class="btn" data-act="panel" data-panel="cast">Bildschirm teilen &amp; Fernsteuern</button>
-          <button class="btn" data-act="panel" data-panel="menu" title="Einstellungen">⚙ Einstellungen</button>
+        <div class="hero">
+          <h1>Was möchtest du ansehen?</h1>
+          <p class="sub">Video hierher ziehen oder öffnen – Frame-Generierung, Upscaler und Untertitel laufen automatisch.</p>
+          <div class="start-actions">
+            <button class="btn primary big" data-act="open-files" data-ic="folderOpen"><span>Datei öffnen</span></button>
+            <button class="btn big" data-act="open-folder" data-ic="library"><span>Ordner abspielen</span></button>
+          </div>
+          <form id="url-form" class="url-row">
+            <input id="url-input" type="text" placeholder="Video- oder Stream-Adresse einfügen (https://…/video.mp4, .m3u8)" spellcheck="false">
+            <button class="btn" type="submit">Abspielen</button>
+          </form>
         </div>
-        <form id="url-form" class="url-row">
-          <input id="url-input" type="text" placeholder="Video- oder Stream-Adresse (https://…/video.mp4, .m3u8)" spellcheck="false">
-          <button class="btn" type="submit">Abspielen</button>
-        </form>
+        <div id="continue"></div>
         <div id="start-devices"></div>
         <div id="recent"></div>
-        <p class="hint">Tipp: Dateien einfach ins Fenster ziehen. Leertaste = Pause, ←/→ = Springen, Mausrad = Zoom, F = Vollbild.</p>
+        <p class="hint">Tipp: <b>Leertaste</b> Pause · <b>←/→</b> springen · <b>Mausrad</b> Lautstärke · <b>Strg+Mausrad</b> Zoom · <b>F</b> Vollbild · <b>Rechtsklick</b> Schnellmenü · <b>?</b> alle Tastenkürzel</p>
       </div>
       </div>
     </section>
 
     <header id="top" class="bar">
-      <div id="title"></div>
+      <button class="icon" data-act="close-media" data-ic="back" title="Zur Startseite"></button>
+      <div class="title-box"><div id="title"></div><div id="title-sub"></div></div>
       <div class="spacer"></div>
+      <button id="sleep-badge" class="chip" data-act="panel" data-panel="sleep" data-ic="moon" hidden><span></span></button>
       <button id="live-badge" class="chip live" data-act="panel" data-panel="cast" hidden>● LIVE</button>
-      <button class="icon" data-act="panel" data-panel="cast" title="An Gerät senden / Spiegeln">⇪ <span class="lbl">Senden</span></button>
-      <button class="icon" data-act="panel" data-panel="network" title="Netzwerk (FluxLink)">⌁ <span class="lbl">Netzwerk</span></button>
-      <button class="icon" data-act="toggle-stats" title="Statistik">ⓘ</button>
-      <button class="icon" data-act="open-files" title="Datei öffnen">📂</button>
+      <button class="icon" data-act="panel" data-panel="cast" data-ic="cast" title="An Gerät senden / Spiegeln"><span class="lbl">Senden</span></button>
+      <button class="icon" data-act="panel" data-panel="network" data-ic="wifi" title="Netzwerk (FluxLink)"><span class="lbl">Netzwerk</span></button>
+      <button class="icon" id="btn-pin" data-act="on-top" data-ic="pin" title="Immer im Vordergrund (Strg+T)"></button>
+      <button class="icon" data-act="panel" data-panel="info" data-ic="info" title="Medien-Info"></button>
+      <button class="icon" data-act="open-files" data-ic="folderOpen" title="Datei öffnen (Strg+O)"></button>
     </header>
 
     <footer id="controls" class="bar">
-      <div class="seek-row">
-        <span id="time-cur">0:00</span>
-        <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position">
-        <span id="time-dur">0:00</span>
+      <div id="seekbar" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="sb-track"><div class="sb-buf"></div><div class="sb-ab" hidden></div><div class="sb-played"></div><div class="sb-marks"></div></div>
+        <div class="sb-knob"></div>
+        <div id="seek-pop" hidden><canvas id="seek-thumb" width="192" height="108"></canvas><div class="sp-chap"></div><div class="sp-time"></div></div>
       </div>
       <div class="btn-row">
-        <button class="icon" data-act="prev" title="Vorheriges (Bild auf)">⏮</button>
-        <button class="icon" data-act="back" title="Zurück (←)">↺</button>
-        <button class="icon big" id="play" data-act="toggle" title="Abspielen/Pause (Leertaste)">▶</button>
-        <button class="icon" data-act="fwd" title="Vor (→)">↻</button>
-        <button class="icon" data-act="next" title="Nächstes (Bild ab)">⏭</button>
-        <button class="icon" data-act="mute" id="mute" title="Ton (M)">🔊</button>
-        <input id="volume" type="range" min="0" max="200" value="100" aria-label="Lautstärke">
+        <button class="icon" data-act="prev" data-ic="prev" title="Vorheriges (Bild auf)"></button>
+        <button class="icon seekbtn" data-act="back" data-ic="replay" title="Zurück (←)"><span class="num"></span></button>
+        <button class="icon big mini-keep" id="play" data-act="toggle" data-ic="play" title="Abspielen/Pause (Leertaste)"></button>
+        <button class="icon seekbtn" data-act="fwd" data-ic="forward" title="Vor (→)"><span class="num"></span></button>
+        <button class="icon" data-act="next" data-ic="next" title="Nächstes (Bild ab)"></button>
+        <div class="vol-grp">
+          <button class="icon" data-act="mute" id="mute" data-ic="vol" title="Ton (M) – Mausrad = Lautstärke"></button>
+          <input id="volume" type="range" min="0" max="200" value="100" aria-label="Lautstärke">
+        </div>
+        <button id="time" class="time mini-keep" data-act="time-mode" title="Klick: Restzeit / Gesamtdauer"><span id="time-cur">0:00</span><span class="sep"> / </span><span id="time-dur">0:00</span></button>
+        <span id="chapter-name"></span>
         <div class="spacer"></div>
         <button class="chip" id="chip-speed" data-act="panel" data-panel="speed">1×</button>
         <button class="chip" id="chip-fg" data-act="panel" data-panel="framegen">Bewegung</button>
         <button class="chip" id="chip-up" data-act="toggle-upscaler" title="Tippen = an/aus, Rechtsklick = Einstellungen">Upscale</button>
         <button class="chip" id="chip-zoom" data-act="panel" data-panel="picture">100 %</button>
-        <button class="icon" data-act="panel" data-panel="menu" title="Menü">☰</button>
-        <button class="icon" data-act="fullscreen" title="Vollbild (F)">⛶</button>
+        <button class="icon" id="btn-subs" data-act="panel" data-panel="subs" data-ic="subs" title="Untertitel (V)"></button>
+        <button class="icon" id="btn-audio" data-act="panel" data-panel="audio" data-ic="audio" title="Ton, Tonspur &amp; Equalizer (A)"></button>
+        <button class="icon" id="btn-list" data-act="panel" data-panel="playlist" data-ic="playlist" title="Wiedergabeliste (Strg+L)"></button>
+        <button class="icon" data-act="panel" data-panel="menu" data-ic="tune" title="Schnellmenü (Rechtsklick)"></button>
+        <button class="icon" data-act="settings" data-ic="settings" title="Einstellungen (Strg+,)"></button>
+        <button class="icon mini-keep" id="btn-mini" data-act="mini" data-ic="mini" title="Mini-Player (Strg+M)"></button>
+        <button class="icon" id="btn-full" data-act="fullscreen" data-ic="full" title="Vollbild (F)"></button>
       </div>
     </footer>
 
@@ -80,9 +108,16 @@
       <div id="mirror-info" class="kv-box floating" hidden></div>
     </section>
 
+    <div id="scrim" hidden data-act="close-panel"></div>
     <aside id="panel" hidden>
-      <div class="panel-head"><h2 id="panel-title"></h2><button class="icon" data-act="close-panel" title="Schließen (Esc)">✕</button></div>
-      <div id="panel-body"></div>
+      <nav id="panel-nav" hidden>
+        <div class="pn-search"><span data-ic="search"></span><input id="settings-search" type="text" placeholder="Einstellungen suchen …" spellcheck="false" autocomplete="off"></div>
+        <div id="pn-list"></div>
+      </nav>
+      <div class="panel-main">
+        <div class="panel-head"><button class="icon" id="panel-back" data-act="panel-back" data-ic="back" title="Zurück" hidden></button><h2 id="panel-title"></h2><button class="icon" data-act="close-panel" data-ic="close" title="Schließen (Esc)"></button></div>
+        <div id="panel-body"></div>
+      </div>
     </aside>
   </div>
 
@@ -95,12 +130,16 @@
   <script src="player/mirror-protocol.js"></script>
   <script src="player/remote-protocol.js"></script>
   <script src="player/ui-theme.js"></script>
+  <script src="player/features.js"></script>
   <script src="player/transcode-plan.js"></script>
   <script src="transcode.js"></script>
   <script src="enhance-stream.js"></script>
   <script src="player/fmp4.js"></script>
   <script src="rtx-fg.js"></script>
+  <script src="icons.js"></script>
   <script src="app.js"></script>
+  <script src="player-ui.js"></script>
+  <script src="library.js"></script>
   <script src="settings-ui.js"></script>
   <script src="mirror.js"></script>
   <script src="remote.js"></script>

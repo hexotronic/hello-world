@@ -38,11 +38,18 @@ test('Darstellung und eigene Werte', { timeout: 240000 }, async (t) => {
       await page.waitForTimeout(150);
     }
 
-    // Darstellung
-    await page.click('#start [data-panel="menu"]');
-    await page.waitForSelector('#panel-body .menu-group');
-    await page.screenshot({ path: path.join(os.tmpdir(), 'flux-ui-menu.png') });
-    await page.click('#panel-body [data-panel="appearance"]');
+    // Einstellungen (großer Dialog mit Kategorien) über die Startseite öffnen -> Darstellung
+    await page.click('#start .lib-nav [data-act="settings"]');
+    await page.waitForSelector('#panel.wide #pn-list .pn-item[data-cat="appearance"]');
+    await page.screenshot({ path: path.join(os.tmpdir(), 'flux-ui-settings.png') });
+    await page.click('#pn-list .pn-item[data-cat="appearance"]');
+    await page.waitForSelector('#pn-list .pn-item.on[data-cat="appearance"]');
+    // Suche in den Einstellungen
+    await page.fill('#settings-search', 'akzent');
+    await page.waitForSelector('#pn-list [data-act="settings-hit"]');
+    assert.match(await page.textContent('#pn-list'), /Akzentfarbe/);
+    await page.fill('#settings-search', '');
+    await page.waitForSelector('#pn-list .pn-item[data-cat="playback"]');
     await page.click('#panel-body [data-act="theme-base"][data-value="light"]');
     assert.equal(await cssVar('--bg'), '#f4f4f6');
     assert.ok(await page.evaluate(() => document.body.classList.contains('theme-light')));
@@ -113,14 +120,20 @@ test('Darstellung und eigene Werte', { timeout: 240000 }, async (t) => {
     await custom('zoom', '137');
     assert.equal(await page.evaluate(() => Math.round(zoom.s * 100)), 137);
 
-    // Wiedergabe & Untertitel
-    await page.evaluate(() => openPanel('playback'));
+    // Wiedergabe, Untertitel, Ton (Kategorien im Einstellungs-Dialog)
+    await page.evaluate(() => openSettings('playback'));
     await custom('seekStep', '7');
     assert.equal(await page.evaluate(() => S.seekStep), 7);
     await page.click('#panel-body [data-act="set"][data-key="loopMode"][data-value="one"]');
     assert.equal(await page.evaluate(() => document.querySelector('#video').loop), true);
+    await page.click('#pn-list .pn-item[data-cat="audio"]');
     await custom('volumeMax', '300');
     assert.equal(await page.evaluate(() => document.querySelector('#volume').max), '300');
+    await custom('audioDelayMs', '120');
+    assert.equal(await page.evaluate(() => S.audioDelayMs), 120);
+    await page.click('#panel-body [data-act="eq-preset"][data-id="voice"]');
+    assert.deepEqual(await page.evaluate(() => [S.eqOn, S.eqPreset, S.eqGains[6]]), [true, 'voice', 5]);
+    await page.click('#pn-list .pn-item[data-cat="subs"]');
     await custom('subSize', '150');
     assert.equal(await cssVar('--sub-scale'), '1.5');
     await page.click('#panel-body [data-act="set"][data-key="subColor"][data-value="#ffe14d"]');
@@ -129,46 +142,60 @@ test('Darstellung und eigene Werte', { timeout: 240000 }, async (t) => {
     assert.equal(await page.evaluate(() => S.subDelayMs), 0, 'ms auf 50er-Schritte gerundet');
     await custom('subDelayMs', '-750');
     assert.equal(await page.evaluate(() => S.subDelayMs), -750);
-    await custom('audioDelayMs', '120');
-    assert.equal(await page.evaluate(() => S.audioDelayMs), 120);
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-ui-playback.png') });
 
-    // Steuerleiste: kompakt, ohne Beschriftung, Ausblendzeit
-    await page.evaluate(() => openPanel('appearance'));
+    // Steuerleiste: kompakt (Darstellung), Ausblendzeit und Mausrad (Bedienung)
+    await page.click('#pn-list .pn-item[data-cat="appearance"]');
     await page.click('#panel-body [data-act="set"][data-key="controlSize"][data-value="compact"]');
+    await page.click('#pn-list .pn-item[data-cat="controls"]');
     await custom('controlsHide', '5');
+    await page.click('#panel-body [data-act="set"][data-key="wheelAction"][data-value="seek"]');
+    assert.equal(await page.evaluate(() => S.wheelAction), 'seek');
     assert.equal(await page.evaluate(() => [document.body.classList.contains('controls-compact'), S.controlsHideMs].join()), 'true,5000');
 
-    // Kleines Fenster: Startseite bleibt komplett erreichbar und zwischen den Leisten, nichts ragt hinaus
-    await page.evaluate(() => {
-      closePanel();
-      closeMedia(); // zurück zur Startseite
-      setS({ controlSize: 'normal', recent: Array.from({ length: 15 }, (_, i) => ({ src: 'E:\\videos\\Ordner mit langem Namen\\Aufnahme ' + i + '.mp4', title: 'Aufnahme ' + i, kind: 'file' })) });
-      renderStart();
-    });
-    for (const [w, h, scale] of [[1050, 560, 100], [520, 380, 100], [520, 380, 140]]) {
+    // Kleines Fenster: Steuerleiste passt (mit Video), Startseite bleibt komplett erreichbar
+    await page.evaluate(() => { closePanel(); setS({ controlSize: 'normal', wheelAction: 'volume' }); });
+    const sizes = [[1050, 560, 100], [520, 380, 100], [520, 380, 140]];
+    const resize = async ([w, h, scale]) => {
       await page.evaluate((sc) => setS({ uiScale: sc }), scale);
       await app.evaluate(({ BrowserWindow }, [w, h]) => { const b = BrowserWindow.getAllWindows()[0]; b.setMinimumSize(200, 200); b.setContentSize(w, h); }, [w, h]);
       await page.waitForTimeout(400);
       await page.mouse.move(w / 2, h / 2);
+      await page.mouse.move(w / 2 + 5, h / 2 + 5);
+    };
+    for (const sz of sizes) {
+      await resize(sz);
+      const m = await page.evaluate(() => {
+        const row = document.querySelector('#controls .btn-row');
+        const vis = [...row.children].filter((e) => e.offsetParent);
+        return { overflow: Math.max(...vis.map((e) => e.getBoundingClientRect().right)) - innerWidth, play: !!document.querySelector('#play').offsetParent };
+      });
+      assert.ok(m.overflow <= 1 && m.play, `${sz.join('/')}: Steuerleiste passt ins Fenster ${JSON.stringify(m)}`);
+    }
+    await page.evaluate(() => {
+      closeMedia(); // zurück zur Startseite
+      setS({ recent: Array.from({ length: 15 }, (_, i) => ({ src: 'E:\\videos\\Ordner mit langem Namen\\Aufnahme ' + i + '.mp4', title: 'Aufnahme ' + i, kind: 'file' })) });
+      renderStart();
+    });
+    for (const sz of sizes) {
+      await resize(sz);
       const m = await page.evaluate(() => {
         const r = (s) => document.querySelector(s).getBoundingClientRect();
         const sc = document.querySelector('.start-scroll');
         sc.scrollTop = 0;
         const first = r('#start h1');
-        const top = r('#top').bottom, ctr = r('#controls').top, box = r('.start-scroll');
+        const box = r('.start-scroll');
         sc.scrollTop = 1e6;
         const last = r('#start .hint');
         sc.scrollTop = 0;
-        const row = document.querySelector('#controls .btn-row');
-        return { firstTop: first.top, firstLeft: first.left, top, ctr, boxTop: box.top, boxBottom: box.bottom, lastBottom: last.bottom,
-          ctrlOverflow: Math.max(...[...row.children].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().right)) - innerWidth };
+        const nav = r('#start .lib-nav');
+        return { firstTop: first.top, firstLeft: first.left, boxTop: box.top, boxBottom: box.bottom, lastBottom: last.bottom, h: innerHeight, w: innerWidth, navRight: nav.right, ctrl: !!document.querySelector('#controls').offsetParent && getComputedStyle(document.querySelector('#controls')).visibility !== 'hidden' };
       });
-      const tag = `${w}×${h} @${scale} %`;
-      assert.ok(m.boxTop >= m.top - 1 && m.boxBottom <= m.ctr + 1, `${tag}: Scrollbereich zwischen den Leisten ${JSON.stringify(m)}`);
-      assert.ok(m.firstTop >= m.boxTop - 1 && m.firstLeft >= 0, `${tag}: Überschrift sichtbar ${JSON.stringify(m)}`);
+      const tag = `${sz[0]}×${sz[1]} @${sz[2]} %`;
+      assert.ok(m.boxTop >= -1 && m.boxBottom <= m.h + 1, `${tag}: Scrollbereich im Fenster ${JSON.stringify(m)}`);
+      assert.ok(m.firstTop >= m.boxTop - 1 && m.firstLeft >= m.navRight - 1, `${tag}: Überschrift sichtbar ${JSON.stringify(m)}`);
       assert.ok(m.lastBottom <= m.boxBottom + 1, `${tag}: Listenende erreichbar ${JSON.stringify(m)}`);
-      assert.ok(m.ctrlOverflow <= 1, `${tag}: Steuerleiste passt ins Fenster ${JSON.stringify(m)}`);
+      assert.ok(!m.ctrl, `${tag}: keine Steuerleiste auf der Startseite`);
     }
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-ui-small.png') });
     assert.deepEqual(errors, []);

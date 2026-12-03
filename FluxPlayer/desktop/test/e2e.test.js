@@ -55,16 +55,18 @@ test('FluxPlayer-App Ende-zu-Ende', { timeout: 240000 }, async (t) => {
 
     await page.evaluate(() => setS({ upscalerEnabled: true }));
     // Panels öffnen (keine Fehler)
-    for (const p of ['menu', 'framegen', 'upscaler', 'catalog', 'picture', 'speed', 'cast', 'network']) {
+    for (const p of ['menu', 'framegen', 'upscaler', 'catalog', 'picture', 'speed', 'cast', 'network', 'subs', 'audio', 'playlist', 'chapters', 'sleep', 'info', 'keys', 'goto']) {
       await page.evaluate((name) => openPanel(name), p);
       await page.waitForTimeout(150);
       assert.ok((await page.textContent('#panel-body')).length > 20, 'Panel ' + p);
     }
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-e2e-network.png') });
-    // Zoom per Mausrad
+    // Zoom per Strg+Mausrad (Mausrad allein = Lautstärke)
     await page.evaluate(() => closePanel());
     await page.mouse.move(640, 360);
+    await page.keyboard.down('Control');
     for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Control');
     await page.waitForTimeout(400);
     const zoomed = await page.evaluate(() => ({ zoom: Math.round(zoom.s * 100), info: R.upscaleInfo }));
     console.log('Zoom', zoomed);

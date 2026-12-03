@@ -1,12 +1,13 @@
 'use strict';
 // FluxPlayer für Windows – Hauptprozess (Fenster, Einstellungen, FluxLink, Dateien, Downloads)
-const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker, desktopCapturer, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker, desktopCapturer, screen, clipboard, nativeImage } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Settings } = require('./settings');
 const { MediaTool } = require('./media/ffmpeg');
 const { Enhancer } = require('./media/enhance');
+const extras = require('./player-extras');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
@@ -350,14 +351,27 @@ app.on('child-process-gone', (_e, d) => {
 });
 
 // ------------------------------------------------------------------ Fenster
+let windowModes = null;
+let boundsTimer = null;
 function createWindow() {
+  windowModes = new extras.WindowModes(screen);
+  // zuletzt benutzte Fenstergröße und -position (nur wenn noch auf einem Bildschirm)
+  const saved = extras.restoreBounds(settings.get('winBounds'), screen);
   win = new BrowserWindow({
-    width: 1280, height: 760, minWidth: 640, minHeight: 400, backgroundColor: '#000000', title: 'FluxPlayer',
+    width: saved ? saved.width : 1280, height: saved ? saved.height : 760, ...(saved && saved.x !== undefined ? { x: saved.x, y: saved.y } : {}),
+    minWidth: 640, minHeight: 400, backgroundColor: '#000000', title: 'FluxPlayer',
     icon: path.join(__dirname, '../../build/icon.png'),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   Menu.setApplicationMenu(null);
+  if (saved && saved.max) win.maximize();
+  const saveBounds = () => {
+    clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => { if (win && !win.isDestroyed() && !win.isFullScreen()) settings.set({ winBounds: windowModes.boundsToSave(win) }); }, 600);
+  };
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, saveBounds);
+  win.on('close', () => { if (!win.isFullScreen()) settings.set({ winBounds: windowModes.boundsToSave(win) }); });
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   win.on('closed', () => { win = null; });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -376,6 +390,8 @@ function createWindow() {
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // NvidiaVpSuperResolution: RTX Video Super Resolution des NVIDIA-Treibers für direkt angezeigte Videos (Modus „RTX Video“)
 app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport,NvidiaVpSuperResolution');
+// Tonspuren wählbar (video.audioTracks) – mehrsprachige MKV/MP4
+app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
 // Nach einem Absturz des Grafiktreibers sperrt Chromium sonst WebGL für die App – die Frame-Generierung käme erst nach
 // einem Neustart zurück. Der Player stellt seinen Kontext selbst wieder her (webglcontextlost/-restored).
 app.disableDomainBlockingFor3DAPIs();
@@ -502,6 +518,11 @@ handle('power:keepAwake', (on) => {
   if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
   if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
 });
+handle('dialog:openFolderVideos', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return { dir: r.filePaths[0], files: extras.listVideos(r.filePaths[0], TranscodePlan.VIDEO_EXT) };
+});
 handle('dialog:openFiles', async () => {
   const r = await dialog.showOpenDialog(win, {
     properties: ['openFile', 'multiSelections'],
@@ -510,9 +531,44 @@ handle('dialog:openFiles', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 handle('dialog:openSubtitle', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Untertitel', extensions: ['srt', 'vtt'] }] });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Untertitel', extensions: extras.SUB_EXT }] });
   if (r.canceled || !r.filePaths[0]) return null;
-  return { name: path.basename(r.filePaths[0]), text: fs.readFileSync(r.filePaths[0], 'utf8') };
+  return extras.readSubtitle(r.filePaths[0]);
+});
+// Player-Extras: Untertitel neben dem Video, eingebettete Untertitel, Ordner, Vorschaubilder, Schnappschüsse, Mini-Player
+const thumbs = new extras.Thumbs(path.join(userData, 'thumbs'));
+handle('files:subtitlesFor', (file) => (isFile(String(file)) ? extras.findSubtitles(String(file)) : []));
+handle('files:readSubtitle', (file) => extras.readSubtitle(String(file)));
+handle('files:listVideos', (dir) => extras.listVideos(String(dir), TranscodePlan.VIDEO_EXT));
+handle('media:extractSubtitle', (file, index, codec) => {
+  if (!media().available) throw new Error('Eingebettete Untertitel brauchen den Kompatibilitätsmodus (FFmpeg)');
+  return extras.extractSubtitle(media().loc.ffmpeg, String(file), index, codec);
+});
+handle('thumbs:save', (key, dataUrl) => thumbs.save(key, dataUrl));
+handle('thumbs:get', (keys) => thumbs.get(keys));
+handle('thumbs:remove', (key) => thumbs.remove(key));
+handle('snapshot:save', (dataUrl, name) => {
+  const dir = path.join(app.getPath('pictures'), 'FluxPlayer');
+  fs.mkdirSync(dir, { recursive: true });
+  const safe = String(name || 'FluxPlayer.png').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120);
+  const ext = path.extname(safe) || '.png';
+  let file = path.join(dir, path.basename(safe, ext) + ext);
+  for (let i = 2; fs.existsSync(file) && i < 1000; i++) file = path.join(dir, `${path.basename(safe, ext)} (${i})${ext}`);
+  fs.writeFileSync(file, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
+  return file;
+});
+handle('clipboard:image', (dataUrl) => { clipboard.writeImage(nativeImage.createFromDataURL(String(dataUrl))); return true; });
+handle('shell:showItem', (file) => { if (fs.existsSync(String(file))) shell.showItemInFolder(String(file)); });
+handle('window:mini', (on, aspect) => {
+  const r = windowModes.setMini(win, !!on, Number(aspect));
+  if (win) win.webContents.send('window:mini', r);
+  return r;
+});
+handle('window:onTop', (on) => {
+  if (!win) return false;
+  if (windowModes.mini) return true; // der Mini-Player bleibt oben
+  win.setAlwaysOnTop(!!on, on ? 'floating' : undefined);
+  return win.isAlwaysOnTop();
 });
 handle('dialog:openFolder', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });

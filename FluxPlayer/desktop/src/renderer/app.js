@@ -1,5 +1,5 @@
 'use strict';
-/* global FluxRenderer, FLUX_SHADERS, FLUX_DATA, FLUX_UPSCALERS, MpvHook, Hls, flux */
+/* global FluxRenderer, FLUX_SHADERS, FLUX_DATA, FLUX_UPSCALERS, MpvHook, Hls, flux, PlayerFeatures, ic, setIcon, hydrateIcons */
 // FluxPlayer für Windows – Oberfläche
 
 const $ = (s) => document.querySelector(s);
@@ -70,6 +70,9 @@ async function refreshFirewall() {
 
 // ------------------------------------------------------------------ Start
 (async function init() {
+  // erst weiter, wenn alle Skripte geladen sind (player-ui.js, library.js, settings-ui.js …)
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  hydrateIcons();
   S = await flux.settings.get();
   C.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onGlLost(); });
   C.addEventListener('webglcontextrestored', () => onGlRestored());
@@ -84,18 +87,11 @@ async function refreshFirewall() {
   applySettings();
   resizeCanvas();
   new ResizeObserver(() => { resizeCanvas(); dirty = true; }).observe(stage);
-  // Startseite nur zwischen den Leisten scrollen lassen (Leistenhöhe hängt von Größe/Darstellung ab)
-  const startInsets = () => {
-    const st = $('#start');
-    st.style.setProperty('--start-top', Math.ceil($('#top').getBoundingClientRect().height) + 'px');
-    st.style.setProperty('--start-bottom', Math.ceil($('#controls').getBoundingClientRect().height) + 'px');
-  };
-  new ResizeObserver(startInsets).observe($('#top'));
-  new ResizeObserver(startInsets).observe($('#controls'));
-  startInsets();
   ensureRvfc();
   requestAnimationFrame(frame);
   bindEvents();
+  initPlayerUi();
+  showLibrary(true);
   customList = await flux.upscalers.list();
   if (S.upscaler === 'CUSTOM') await loadCustom(); else await updateRealModel();
   devices = await flux.lan.devices();
@@ -208,6 +204,7 @@ function applySettings() {
   V.loop = S.loopMode === 'one';
   if (typeof applyTheme === 'function') applyTheme();
   updateVolume();
+  applyAudioFx();
   applyRtx();
   updateChips();
   resizeCanvas();
@@ -313,6 +310,8 @@ function titleFromUrl(u) {
 function playList(items, i, start, opts) {
   if (!items.length) return;
   playlist = items;
+  played = new Set(); // Zufallswiedergabe neu beginnen (player-ui.js)
+  shuffleHistory = [];
   load(i, start, opts);
 }
 
@@ -322,12 +321,11 @@ async function load(i, startPos, opts = {}) {
   index = i;
   current = playlist[i];
   hideError();
-  $('#start').hidden = true;
+  showLibrary(false);
+  resetMediaState();
   $('#loading').hidden = false;
   $('#title').textContent = current.title;
   flux.window.title(current.title);
-  cues = [];
-  $('#subs').innerHTML = '';
   zoom.s = 1; zoom.x = 0; zoom.y = 0;
   if (hls) { hls.destroy(); hls = null; }
   stopStream();
@@ -343,6 +341,7 @@ async function load(i, startPos, opts = {}) {
       if (seq !== loadSeq) return;
       if (compat.plan.mode === 'needs-ffmpeg') return showNeedsFfmpeg();
       if (compat.plan.mode === 'native') url = await flux.files.url(current.src);
+      else compat.plan.audioIndex = audioIndexFor(current.src, opts); // gewählte Tonspur (FFmpeg wandelt nur eine um)
     }
   } catch (e) { return showError('Datei kann nicht geöffnet werden: ' + e.message); }
   if (seq !== loadSeq) return;
@@ -381,9 +380,10 @@ async function load(i, startPos, opts = {}) {
   V.addEventListener('loadedmetadata', () => {
     if (current.kind !== 'enhance' && isFinite(V.duration) && (opts.exact ? resume > 0.05 && resume < V.duration : resume > 1 && resume < V.duration - 5)) {
       V.currentTime = resume;
-      if (!opts.exact) feedback('Fortgesetzt bei ' + fmtTime(resume), 1800);
+      if (!opts.exact) toast('Fortgesetzt bei ' + fmtTime(resume), { label: 'Von vorn', act: 'restart', ms: 6000 });
     }
     updateRect();
+    onMediaReady(seq, opts);
   }, { once: true });
   ensureAudio();
   if (opts.paused) V.pause(); else V.play().catch(() => {});
@@ -431,7 +431,7 @@ async function downloadFfmpeg() {
 }
 
 function addRecent(item) {
-  if (item.kind === 'enhance') return; // Vorschau während der Berechnung
+  if (item.kind === 'enhance' || S.history === false) return; // Vorschau während der Berechnung
   if (item.kind === 'url' && /\/(cast|media)\//.test(item.src)) return; // FluxLink-Adressen sind kurzlebig
   const recent = (S.recent || []).filter((r) => r.src !== item.src);
   recent.unshift({ src: item.src, title: item.title, kind: item.kind });
@@ -439,7 +439,9 @@ function addRecent(item) {
 }
 
 function savePosition() {
-  if (!current || current.kind === 'enhance' || !isFinite(V.duration) || V.duration < 60) return;
+  if (!current || current.kind === 'enhance' || !isFinite(V.duration)) return;
+  noteProgress(); // Vorschaubild, Dauer, „fertig gesehen“ (player-ui.js)
+  if (V.duration < 60) return;
   const pos = (V.currentTime > V.duration - 10) ? 0 : V.currentTime;
   const positions = { ...(S.positions || {}) };
   if (pos > 5) positions[current.src] = Math.round(pos); else delete positions[current.src];
@@ -449,8 +451,6 @@ function savePosition() {
   flux.settings.set({ positions });
 }
 
-function next() { if (index + 1 < playlist.length) load(index + 1); }
-function prev() { if (V.currentTime > 5 || index <= 0) V.currentTime = 0; else load(index - 1); }
 
 // ------------------------------------------------------------------ Bild & Takt
 function onVideoFrame(_now, meta) {
@@ -484,7 +484,7 @@ function frame(now) {
   if (!rvfcActive) ensureRvfc();
   if (!playing && !dirty) {
     // Spiegelung: auch bei Pause zwei Bilder pro Sekunde (spät verbundene Empfänger, Standbild bleibt aktuell)
-    if (typeof mirror !== 'undefined' && mirror && now - mirror.last > 500) dirty = true; else return;
+    if (typeof mirror !== 'undefined' && mirror && now - mirror.last > 500) dirty = true; else { updateUi(); return; } // Zeit/Untertitel auch in der Pause (max. 5×/s)
   }
   if (S.fpsCap > 0 && playing && now - lastRender < 1000 / S.fpsCap - 2) return;
   lastRender = now;
@@ -504,13 +504,10 @@ function updateUi() {
   const t = performance.now();
   if (t - uiTick < 200) return;
   uiTick = t;
-  if (!seeking) {
-    $('#seek').value = isFinite(V.duration) && V.duration > 0 ? Math.round(V.currentTime / V.duration * 1000) : 0;
-    $('#time-cur').textContent = fmtTime(V.currentTime);
-  }
-  $('#time-dur').textContent = fmtTime(V.duration);
-  $('#play').textContent = V.paused ? '▶' : '⏸';
+  updateSeekUi();
+  setIcon($('#play'), V.paused ? 'play' : 'pause');
   showCue();
+  tickFeatures();
   if (S.showStats && rtxOn && !rtxFg) {
     const q = V.getVideoPlaybackQuality ? V.getVideoPlaybackQuality() : null;
     $('#stats').textContent = [`NVIDIA RTX Video: Video direkt angezeigt (${V.videoWidth}×${V.videoHeight} → ${Math.round(V.getBoundingClientRect().width * devicePixelRatio)}×${Math.round(V.getBoundingClientRect().height * devicePixelRatio)})`,
@@ -536,20 +533,59 @@ function rtxFgStats() {
     `Verzögerung ${x.delayMs} ms (Ton angeglichen)` + (x.skipped ? ` · ${x.skipped} ausgelassen` : '') + '\nHochrechnen übernimmt der NVIDIA-Treiber (RTX Video)';
 }
 
-// ------------------------------------------------------------------ Ton (Angleichung an die Bildverzögerung)
+// ------------------------------------------------------------------ Ton: Angleichung an die Bildverzögerung, Equalizer, Nachtmodus, Pegel
+// Video -> Verzögerung -> 10-Band-EQ -> Kompressor (Nachtmodus) -> Pegelangleich -> Lautstärke -> Ausgabe
 let actx = null;
 let delayNode = null;
 let gainNode = null;
+let eqNodes = [];
+let compNode = null;
+let agcNode = null;
+let analyser = null;
+let agcBuf = null;
+let agcValue = 1;
+let agcTick = 0;
 function ensureAudio() {
   if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
   try {
     actx = new AudioContext();
     const src = actx.createMediaElementSource(V);
     delayNode = actx.createDelay(3);
+    eqNodes = PlayerFeatures.EQ_BANDS.map((f, i, all) => {
+      const b = actx.createBiquadFilter();
+      b.type = i === 0 ? 'lowshelf' : i === all.length - 1 ? 'highshelf' : 'peaking';
+      b.frequency.value = f;
+      b.Q.value = 1.1;
+      b.gain.value = 0;
+      return b;
+    });
+    compNode = actx.createDynamicsCompressor();
+    agcNode = actx.createGain();
     gainNode = actx.createGain();
-    src.connect(delayNode).connect(gainNode).connect(actx.destination);
+    analyser = actx.createAnalyser();
+    analyser.fftSize = 2048;
+    agcBuf = new Float32Array(analyser.fftSize);
+    let n = src.connect(delayNode);
+    for (const b of eqNodes) n = n.connect(b);
+    n.connect(compNode).connect(agcNode).connect(gainNode).connect(actx.destination);
+    delayNode.connect(analyser); // Pegel vor EQ und Kompressor messen
+    applyAudioFx();
     updateVolume();
   } catch (_) { actx = null; }
+}
+/** Equalizer und Nachtmodus übernehmen (wirkt sofort) */
+function applyAudioFx() {
+  if (!actx) return;
+  const g = PlayerFeatures.eqGains(S.eqOn ? S.eqGains : null);
+  eqNodes.forEach((b, i) => b.gain.setTargetAtTime(g[i], actx.currentTime, 0.03));
+  // Nachtmodus: laute Stellen stark zusammendrücken, der Kompressor hebt den Rest automatisch an; aus = durchlässig
+  const night = !!S.nightMode;
+  compNode.threshold.value = night ? -34 : 0;
+  compNode.knee.value = night ? 16 : 0;
+  compNode.ratio.value = night ? 6 : 1;
+  compNode.attack.value = 0.004;
+  compNode.release.value = 0.3;
+  if (!S.normalize) { agcValue = 1; agcNode.gain.setTargetAtTime(1, actx.currentTime, 0.05); }
 }
 function updateAudio(playing) {
   if (!actx || !delayNode) return;
@@ -558,14 +594,27 @@ function updateAudio(playing) {
   if (S.audioSync && R && R.mode !== 'OFF' && (!rtxOn || rtxFg) && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate + (rtxFg ? rtxFg.delay() : 0));
   target = Math.max(0, Math.min(2.95, target + (S.audioDelayMs || 0) / 1000)); // eigener Ton-Versatz
   if (Math.abs(delayNode.delayTime.value - target) > 0.004) delayNode.delayTime.setTargetAtTime(target, actx.currentTime, 0.05);
-  const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1);
+  const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1) * sleepFade();
   if (Math.abs(gainNode.gain.value - g) > 0.001) gainNode.gain.setTargetAtTime(g, actx.currentTime, 0.02);
+  // Lautstärke angleichen: Pegel messen und langsam nachregeln
+  const now = performance.now();
+  if (S.normalize && playing && now - agcTick > 200) {
+    const dt = agcTick ? Math.min(1, (now - agcTick) / 1000) : 0.2;
+    agcTick = now;
+    analyser.getFloatTimeDomainData(agcBuf);
+    let sum = 0;
+    for (let i = 0; i < agcBuf.length; i++) sum += agcBuf[i] * agcBuf[i];
+    const db = 10 * Math.log10(sum / agcBuf.length + 1e-12);
+    agcValue = PlayerFeatures.agcGain(agcValue, db, dt);
+    agcNode.gain.setTargetAtTime(agcValue, actx.currentTime, 0.1);
+  }
 }
 function updateVolume() {
   const vol = S.volume ?? 1;
   $('#volume').max = String(S.volumeMax || 200);
   $('#volume').value = Math.round(vol * 100);
-  $('#mute').textContent = S.muted || vol === 0 ? '🔇' : '🔊';
+  setIcon($('#mute'), S.muted || vol === 0 ? 'volOff' : vol < 0.5 ? 'volLow' : 'vol');
+  $('#mute').title = `Ton (M) – ${S.muted ? 'stumm' : Math.round(vol * 100) + ' %'} · Mausrad = Lautstärke`;
   if (!actx) V.volume = Math.min(1, S.muted ? 0 : vol);
 }
 
@@ -633,43 +682,20 @@ function clampPan() {
 }
 function resetZoom() { zoom.s = 1; zoom.x = 0; zoom.y = 0; updateRect(); }
 
-// ------------------------------------------------------------------ Untertitel (.srt/.vtt)
-function parseSubs(text) {
-  const out = [];
-  const t = (s) => { const m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(s); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / Math.pow(10, m[4].length) : 0; };
-  for (const block of text.replace(/\r/g, '').split(/\n\n+/)) {
-    const lines = block.split('\n');
-    const i = lines.findIndex((l) => l.includes('-->'));
-    if (i < 0) continue;
-    const [a, b] = lines[i].split('-->');
-    out.push({ start: t(a), end: t(b), text: lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim() });
-  }
-  return out;
-}
-let lastCue = null;
-function showCue() {
-  const now = V.currentTime - (S.subDelayMs || 0) / 1000;
-  const c = cues.find((x) => now >= x.start && now <= x.end) || null;
-  if (c === lastCue) return;
-  lastCue = c;
-  $('#subs').innerHTML = c ? `<span>${esc(c.text)}</span>` : '';
-}
-
 // ------------------------------------------------------------------ Bedienung
 let seeking = false;
 function bindEvents() {
   document.addEventListener('click', onAction);
   document.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('#chip-up')) { e.preventDefault(); openPanel('upscaler'); }
+    if (e.target.closest('#chip-up')) { e.preventDefault(); openPanel('upscaler'); return; }
+    // Rechtsklick aufs Video: Schnellmenü
+    if (current && S.rightClickMenu !== false && isVideoSurface(e.target)) { e.preventDefault(); if (panel === 'menu') closePanel(); else openPanel('menu'); }
   });
   $('#url-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const u = $('#url-input').value.trim();
     if (u) playList([{ src: u, title: titleFromUrl(u), kind: 'url' }], 0);
   });
-  const seek = $('#seek');
-  seek.addEventListener('input', () => { seeking = true; if (isFinite(V.duration)) $('#time-cur').textContent = fmtTime(seek.value / 1000 * V.duration); });
-  seek.addEventListener('change', () => { if (isFinite(V.duration)) V.currentTime = seek.value / 1000 * V.duration; seeking = false; });
   $('#volume').addEventListener('input', (e) => setS({ volume: e.target.value / 100, muted: false }));
   V.addEventListener('seeking', () => { if (R) R.markDiscontinuity(); dirty = true; });
   V.addEventListener('waiting', () => { $('#loading').hidden = false; });
@@ -678,10 +704,7 @@ function bindEvents() {
   V.addEventListener('pause', () => { flux.window.keepAwake(false); showControls(); savePosition(); dirty = true; });
   // Wiedergabestand sofort melden (für das Fortsetzen nach einem Absturz)
   for (const ev of ['loadeddata', 'play', 'pause', 'seeked']) V.addEventListener(ev, () => reportSession(true));
-  V.addEventListener('ended', () => {
-    savePosition();
-    if (index + 1 < playlist.length) { if (S.autoNext !== false) next(); } else if (S.loopMode === 'all' && playlist.length) load(0, 0);
-  });
+  V.addEventListener('ended', () => { savePosition(); onEnded(); });
   V.addEventListener('ratechange', () => { updateChips(); dirty = true; });
   V.addEventListener('error', () => {
     const code = V.error ? V.error.code : 0;
@@ -694,19 +717,14 @@ function bindEvents() {
     current && current.kind === 'url' && /^https?:/i.test(current.src) && isWin ? '<button class="btn" data-act="enhance-from-error">Mit „Video verbessern“ laden</button>' : '');
   });
   stage.addEventListener('mousemove', showControls);
-  stage.addEventListener('dblclick', (e) => { if (e.target === C || e.target === stage) flux.window.fullscreen(); });
-  stage.addEventListener('wheel', (e) => {
-    if (e.target.closest('#panel') || e.target.closest('#start')) return;
-    e.preventDefault();
-    const r = stage.getBoundingClientRect();
-    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-  }, { passive: false });
+  stage.addEventListener('dblclick', (e) => { if (isVideoSurface(e.target)) { if (miniOn) toggleMini(false); else flux.window.fullscreen(); } });
+  stage.addEventListener('wheel', onWheel, { passive: false });
   let drag = null;
-  C.addEventListener('mousedown', (e) => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY, moved: false }; });
+  stage.addEventListener('mousedown', (e) => { if (e.button === 0 && isVideoSurface(e.target)) { drag = { x: e.clientX, y: e.clientY, moved: false }; startHold(); } });
   window.addEventListener('mousemove', (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; cancelHold(); }
     if (zoom.s > 1 && drag.moved) {
       zoom.x += dx / stage.clientWidth; zoom.y += dy / stage.clientHeight;
       drag.x = e.clientX; drag.y = e.clientY;
@@ -714,15 +732,16 @@ function bindEvents() {
     }
   });
   window.addEventListener('mouseup', (e) => {
-    if (drag && !drag.moved && e.target === C && !panel) togglePlay();
+    const held = endHold(); // gedrückt gehalten = schneller, kein Pausieren
+    if (drag && !drag.moved && !held && isVideoSurface(e.target) && !panel) togglePlay();
     drag = null;
   });
   stage.addEventListener('dragover', (e) => e.preventDefault());
   stage.addEventListener('drop', (e) => {
     e.preventDefault();
     const files = [...e.dataTransfer.files];
-    const subs = files.find((f) => /\.(srt|vtt)$/i.test(f.name));
-    if (subs) { subs.text().then((t) => { cues = parseSubs(t); feedback('Untertitel: ' + subs.name); }); return; }
+    const subs = files.find((f) => /\.(srt|vtt|ass|ssa)$/i.test(f.name));
+    if (subs) { addDroppedSubtitle(subs); return; }
     const paths = files.map((f) => flux.files.pathOf(f)).filter(Boolean);
     if (paths.length) openPaths(paths);
   });
@@ -776,10 +795,11 @@ function closeMedia() {
   current = null;
   playlist = [];
   index = -1;
-  $('#start').hidden = false;
+  resetMediaState();
+  if (miniOn) toggleMini(false);
+  showLibrary(true);
   $('#title').textContent = '';
   flux.window.title('');
-  renderStart();
 }
 
 function togglePlay() {
@@ -797,20 +817,25 @@ function setSpeed(s) {
 }
 
 function onKey(e) {
-  if (e.target.matches('input[type=text], input[type=number], input:not([type])')) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.target.matches('input[type=text], input[type=number], input:not([type]), textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('button, [data-act], label, input, select')) return; // Knopf mit der Tastatur auslösen
   const step = e.shiftKey ? (S.seekBig || 60) : (S.seekStep || 10);
   if (mirrorView && (e.key === 'i' || e.key === 'I')) { toggleMirrorInfo(); return; }
+  if (e.ctrlKey || e.metaKey) { if (onCtrlKey(e)) { e.preventDefault(); showControls(); } return; }
+  if (e.altKey) return;
   switch (e.key) {
     case ' ': case 'k': case 'K': e.preventDefault(); togglePlay(); break;
-    case 'ArrowLeft': V.currentTime = Math.max(0, V.currentTime - step); feedback('−' + step + ' s', 600); break;
-    case 'ArrowRight': V.currentTime = Math.min(V.duration || 0, V.currentTime + step); feedback('+' + step + ' s', 600); break;
+    case 'ArrowLeft': seekBy(-step); break;
+    case 'ArrowRight': seekBy(step); break;
     case 'ArrowUp': e.preventDefault(); setS({ volume: Math.min((S.volumeMax || 200) / 100, (S.volume ?? 1) + (S.volumeStep || 10) / 100), muted: false }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
     case 'ArrowDown': e.preventDefault(); setS({ volume: Math.max(0, (S.volume ?? 1) - (S.volumeStep || 10) / 100) }); feedback('Lautstärke ' + Math.round(S.volume * 100) + ' %', 600); break;
     case 'f': case 'F': flux.window.fullscreen(); break;
-    case 'm': case 'M': setS({ muted: !S.muted }); break;
-    case 'Escape': if (panel) closePanel(); else flux.window.fullscreen(false); break;
+    case 'Enter': if (current) flux.window.fullscreen(); break;
+    case 'm': case 'M': setS({ muted: !S.muted }); feedback(S.muted ? 'Ton aus' : 'Ton an', 700); break;
+    case 'Escape': if (panel) closePanel(); else if (miniOn) toggleMini(false); else flux.window.fullscreen(false); break;
     case '+': case ']': setSpeed(SPEEDS.find((s) => s > V.playbackRate + 1e-3) || 4); break;
     case '-': case '[': setSpeed([...SPEEDS].reverse().find((s) => s < V.playbackRate - 1e-3) || 0.0625); break;
+    case 'Backspace': setSpeed(1); break;
     case 'z': case 'Z': resetZoom(); break;
     case 's': case 'S': snapshot(); break;
     case 'n': case 'N': case 'PageDown': next(); break;
@@ -824,7 +849,19 @@ function onKey(e) {
       feedback('Frame-Generierung: ' + D.modes.find((x) => x.id === m).label, 1200);
       break;
     }
-    default: return;
+    case ',': frameStep(-1); break;
+    case '.': frameStep(1); break;
+    case 'Home': if (current) { V.currentTime = 0; feedback('Anfang', 600); } break;
+    case 'End': if (current && isFinite(V.duration)) { V.currentTime = Math.max(0, V.duration - 1); } break;
+    case 'l': case 'L': toggleAB(); break;
+    case 'a': case 'A': cycleAudio(); break;
+    case 'v': case 'V': cycleSubs(); break;
+    case 'y': case 'Y': nudgeSubDelay(-100); break;
+    case 'x': case 'X': nudgeSubDelay(100); break;
+    case '?': case 'F1': e.preventDefault(); if (panel === 'keys') closePanel(); else openPanel('keys'); break;
+    default:
+      if (/^[0-9]$/.test(e.key) && current && isFinite(V.duration)) { V.currentTime = V.duration * (+e.key) / 10; feedback((+e.key) * 10 + ' %', 600); break; }
+      return;
   }
   showControls();
 }
@@ -867,16 +904,16 @@ function updateChips() {
   $('#chip-speed').textContent = speedLabel(V.playbackRate || 1);
 }
 
-async function snapshot() {
+/** Aktuelles Bild als Daten-URL (mit Frame-Generierung/Upscaler, bei RTX Video direkt aus dem Video) */
+function snapshotData(jpg) {
   const cv = document.createElement('canvas');
   if (rtxOn && V.videoWidth) {
-    // RTX Video: direkt aus dem Video (die eigene Pipeline ruht)
     cv.width = V.videoWidth; cv.height = V.videoHeight;
     cv.getContext('2d').drawImage(V, 0, 0);
   } else {
-    if (!R) return;
+    if (!R) return null;
     const img = R.snapshot();
-    if (!img) return;
+    if (!img) return null;
     let w = img.width; let h = img.height;
     if (img.aspect) { const hh = Math.round(w / img.aspect); if (hh <= h) h = hh; else w = Math.round(h * img.aspect); }
     const src = document.createElement('canvas'); src.width = img.width; src.height = img.height;
@@ -884,10 +921,29 @@ async function snapshot() {
     cv.width = w; cv.height = h;
     cv.getContext('2d').drawImage(src, 0, 0, w, h);
   }
+  return jpg ? cv.toDataURL('image/jpeg', (S.screenshotQuality || 92) / 100) : cv.toDataURL('image/png');
+}
+/** Schnappschuss: direkt in Bilder\FluxPlayer (Standard), mit Speichern-Dialog oder in die Zwischenablage */
+async function snapshot(mode) {
+  if (!current) return;
+  if (mode === 'copy') {
+    const data = snapshotData(false);
+    if (!data) return;
+    await flux.snapshot.copy(data);
+    feedback('Bild in die Zwischenablage kopiert', 1400);
+    return;
+  }
   const jpg = S.screenshotFormat === 'jpg';
-  const data = jpg ? cv.toDataURL('image/jpeg', (S.screenshotQuality || 92) / 100) : cv.toDataURL('image/png');
-  const file = await flux.dialogs.saveSnapshot(data, (current ? current.title : 'FluxPlayer') + (jpg ? '.jpg' : '.png'));
-  if (file) feedback('Schnappschuss gespeichert', 1500);
+  const data = snapshotData(jpg);
+  if (!data) return;
+  const name = (current ? current.title : 'FluxPlayer') + ' ' + fmtTime(V.currentTime).replace(/:/g, '-') + (jpg ? '.jpg' : '.png');
+  if (mode === 'ask' || S.snapshotMode === 'ask') {
+    const file = await flux.dialogs.saveSnapshot(data, name);
+    if (file) feedback('Schnappschuss gespeichert', 1500);
+    return;
+  }
+  const file = await flux.snapshot.save(data, name);
+  toast('Schnappschuss gespeichert: Bilder\\FluxPlayer', { label: 'Im Ordner zeigen', act: 'show-file', data: file, ms: 4500 });
 }
 
 // ------------------------------------------------------------------ Aktionen (data-act)
@@ -896,6 +952,8 @@ async function onAction(e) {
   if (!el) return;
   const a = el.dataset.act;
   const d = el.dataset;
+  // Leisten-Knöpfe nicht fokussiert lassen, sonst lösen Leertaste/Enter den Knopf statt der Tastenkürzel aus
+  if (el.matches('button') && el.closest('.bar, #start, #toast')) el.blur();
   try {
     switch (a) {
       case 'open-files': { const f = await flux.dialogs.openFiles(); if (f.length) openPaths(f); break; }
@@ -909,9 +967,9 @@ async function onAction(e) {
       case 'toggle-stats': setS({ showStats: !S.showStats }); break;
       case 'toggle-upscaler': toggleUpscaler(); break;
       case 'relaunch': flux.app.relaunch(sessionData()); break;
-      case 'dismiss-error': hideError(); if (!current) $('#start').hidden = false; break;
+      case 'dismiss-error': hideError(); if (!current) showLibrary(true); break;
       case 'ffmpeg-download': await downloadFfmpeg(); break;
-      case 'panel': openPanel(d.panel, d); break;
+      case 'panel': { const inPanel = !!el.closest('#panel'); openPanel(d.panel, { ...d, push: inPanel, wide: inPanel ? undefined : false }); break; }
       case 'close-panel': closePanel(); break;
       case 'enhance-opt': {
         const o = { ...enhanceOpts(), [d.key]: parseValue(d.value) };
@@ -939,9 +997,7 @@ async function onAction(e) {
       case 'zoom-reset': resetZoom(); renderPanel(); break;
       case 'adj-reset': if (R) { R.adjustments = [0, 1, 1, 1]; dirty = true; } renderPanel(); break;
       case 'speed-step': { const r = V.playbackRate || 1; const st = r < 1 || (r === 1 && +d.dir < 0) ? 0.05 : 0.25; setSpeed(Math.round((r + st * +d.dir) * 100) / 100); renderPanel(); break; }
-      case 'snapshot': snapshot(); break;
-      case 'load-subs': { const s = await flux.dialogs.openSubtitle(); if (s) { cues = parseSubs(s.text); feedback('Untertitel: ' + s.name); } break; }
-      case 'clear-subs': cues = []; showCue(); break;
+      case 'snapshot': snapshot(d.mode); break;
       case 'upscaler-model': setS({ upscaler: d.value, upscalerEnabled: true }); renderPanel(); break;
       case 'custom-use': setS({ upscaler: 'CUSTOM', customUpscaler: d.name, upscalerAuto: false, upscalerEnabled: true }); await loadCustom(); renderPanel(); break;
       case 'custom-delete': await flux.upscalers.remove(d.name); customList = await flux.upscalers.list(); if (S.customUpscaler === d.name) { setS({ upscaler: 'EDGE', customUpscaler: null }); await loadCustom(); } else await updateRealModel(); renderPanel(); break;
@@ -1026,7 +1082,7 @@ async function onAction(e) {
       case 'remote-connect': await remoteConnect(d.id); break;
       case 'remote-nav': if (mirrorView && mirrorView.nav) mirrorView.nav(d.a); break;
       case 'remote-untrust': await flux.remote.untrust(d.id); renderPanel(); break;
-      default:
+      default: await onActionExtra(a, d, el);
     }
   } catch (err) {
     panelState.msg = '✗ ' + (err && err.message ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : err);
@@ -1045,6 +1101,7 @@ function onChange(e) {
   const el = e.target;
   if (el.dataset.setBool) setS({ [el.dataset.setBool]: el.checked });
   if (el.dataset.setBool === 'lanEnabled') setTimeout(renderPanel, 400);
+  if (['eqOn', 'history', 'keepSpeed'].includes(el.dataset.setBool)) { renderPanel(); if (el.dataset.setBool === 'history') renderStart(); }
   if (el.dataset.setBool === 'rtxVideo') { renderPanel(); feedback(el.checked ? 'NVIDIA RTX Video an – der Treiber rechnet hoch' : 'RTX Video aus', 1600); }
   if (el.dataset.setBool === 'rtxFrameGen') { if (el.checked) rtxFgFailed = ''; applyRtx(); updateChips(); renderPanel(); feedback(el.checked ? 'RTX Video + Frame-Generierung (experimentell)' : 'Nur RTX Video', 1600); }
   if (el.dataset.streamBool) streamAction('stream-bool', { key: el.dataset.streamBool, value: el.checked });
@@ -1215,35 +1272,47 @@ async function endRemote(takeBack) {
   if (takeBack && current) { V.currentTime = pos / 1000; V.play(); closePanel(); feedback('Weiter auf diesem PC', 1500); } else renderPanel();
 }
 
-// ------------------------------------------------------------------ Startseite
-function renderStart() {
-  const rec = (S.recent || []).map((r, i) => `<div class="row" data-act="recent" data-i="${i}"><span>${r.kind === 'file' ? '🎞' : '🔗'}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="meta">${esc(r.src)}</div></div></div>`).join('');
-  $('#recent').innerHTML = rec ? `<div class="list-title">Zuletzt geöffnet</div>${rec}` : '';
-  const fwWarn = isWin && S.lanEnabled && fwStatus && fwStatus.state === 'blocked'
-    ? `<div class="remote" style="margin-top:14px"><b style="color:var(--error)">Handy erreicht diesen PC nicht</b><div class="desc">${esc(fwStatus.reason || '')} Ohne Freigabe kann sich das Handy nicht koppeln und keine Live-Bilder/Videos von hier abholen.</div><button class="btn small primary" data-act="fw-allow">Windows-Firewall freigeben</button></div>` : '';
-  const online = devices.filter((d) => d.online);
-  $('#start-devices').innerHTML = fwWarn + (online.length ? `<div class="list-title">Geräte im Netzwerk</div>` + online.map((d) => `
-    <div class="row" ${d.paired ? `data-act="lan-browse" data-id="${esc(d.id)}"` : `data-act="panel" data-panel="network" data-pair="${esc(d.id)}"`}>
-      <span class="dot on"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : esc(d.platform)} · ${d.paired ? 'gekoppelt – Videos ansehen' : 'Klicken zum Koppeln'}</div></div>
-    </div>`).join('') : '');
-}
-
 // ------------------------------------------------------------------ Panels
-const TITLES = { enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Menü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen', picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'An Gerät senden', stream: 'Übertragung (Live-Spiegelung)', appearance: 'Darstellung', playback: 'Wiedergabe & Untertitel' };
+const TITLES = {
+  enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Schnellmenü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen',
+  picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'Senden, Spiegeln & Fernsteuern', stream: 'Übertragung (Live-Spiegelung)',
+  appearance: 'Darstellung', playback: 'Wiedergabe', subs: 'Untertitel', audio: 'Ton & Equalizer', playlist: 'Wiedergabeliste', chapters: 'Kapitel & A-B-Wiederholung',
+  sleep: 'Schlaf-Timer', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
+};
+// Einstellungen als großer Dialog mit Kategorien (wide) – Schnellmenüs als Leiste rechts; Unterseiten mit „Zurück“
+let panelWide = false;
+let panelStack = [];
 
 function openPanel(name, d = {}) {
   if (!d.keep) panelState = { browse: name === 'network' ? panelState.browse : null };
   if (d.pair) panelState.pairing = d.pair;
+  if (d.push && panel && panel !== name) panelStack.push(panel); else if (!d.back) panelStack = [];
+  if (d.wide !== undefined) panelWide = !!d.wide;
   panel = name;
-  $('#panel').hidden = false;
+  const p = $('#panel');
+  p.hidden = false;
+  p.classList.toggle('wide', panelWide);
+  $('#scrim').hidden = !panelWide;
+  $('#panel-nav').hidden = !panelWide;
+  $('#panel-back').hidden = !panelStack.length;
+  if (panelWide) renderNav();
   if (name === 'network' || name === 'cast') flux.lan.devices().then((l) => { devices = l; renderPanel(); });
   if (name === 'enhance') { enhanceUi.msg = null; refreshEnhancePreview(true); }
   if (name === 'upscaler' && rtxOn) flux.app.gpuDiag().then((x) => { gpuDiag = x; if (panel === 'upscaler') renderPanel(); }).catch(() => {});
-  renderPanel();
+  renderPanel().then(() => { if (d.focus) { const el = document.getElementById(d.focus); if (el) { el.focus(); el.select && el.select(); } } });
   updateEnhanceChip();
   showControls();
 }
-function closePanel() { panel = null; $('#panel').hidden = true; panelState = {}; updateEnhanceChip(); showControls(); }
+function closePanel() {
+  const fe = document.activeElement;
+  if (fe && fe.closest && fe.closest('#panel')) fe.blur(); // Tasten gehen sofort wieder an den Player
+  panel = null; panelWide = false; panelStack = [];
+  $('#panel').hidden = true; $('#scrim').hidden = true;
+  panelState = {};
+  updateEnhanceChip();
+  showControls();
+}
+function panelBack() { const prevPanel = panelStack.pop(); if (prevPanel) openPanel(prevPanel, { back: true }); else closePanel(); }
 
 const sw = (key, title, desc) => `<label class="switch"><div class="grow"><div>${title}</div>${desc ? `<div class="desc">${desc}</div>` : ''}</div><input type="checkbox" data-set-bool="${key}" ${S[key] ? 'checked' : ''}></label>`;
 const chip = (on, act, attrs, label) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" ${attrs}>${label}</button>`;
@@ -1268,37 +1337,22 @@ async function renderPanel() {
     case 'stream': h = streamHtml(); break;
     case 'appearance': h = appearanceHtml(); break;
     case 'playback': h = playbackHtml(); break;
+    case 'subs': h = subsHtml(); break;
+    case 'audio': h = audioHtml(); break;
+    case 'playlist': h = playlistHtml(); break;
+    case 'chapters': h = chaptersHtml(); break;
+    case 'sleep': h = sleepHtml(); break;
+    case 'info': h = infoHtml(); break;
+    case 'keys': h = keysHtml(); break;
+    case 'goto': h = gotoHtml(); break;
+    case 'controls': h = controlsHtml(); break;
+    case 'about': h = await aboutHtml(); break;
     default:
   }
   if (!panel) return;
   body.innerHTML = h;
   body.scrollTop = scroll;
-}
-
-function menuHtml() {
-  const item = (p, icon, label, v) => `<div class="menu-item" data-act="panel" data-panel="${p}"><span class="mi">${icon}</span><span class="grow">${label}</span><span class="v">${esc(v || '')}</span><span class="chev">›</span></div>`;
-  const act = (a, icon, label, v) => `<div class="menu-item" data-act="${a}"><span class="mi">${icon}</span><span class="grow">${label}</span><span class="v">${esc(v || '')}</span></div>`;
-  const mode = D.modes.find((m) => m.id === S.frameGenMode);
-  return `<div class="menu-group"><div class="mg-title">Bild & Bewegung</div>` +
-    item('framegen', '◫', 'Frame-Generierung', mode ? mode.label : '') +
-    item('upscaler', '⤢', 'Upscaler', rtxOn ? 'NVIDIA RTX Video' : S.upscalerEnabled ? (S.upscalerAuto ? 'Automatisch' : (D.upscalers.find((u) => u.id === S.upscaler) || {}).label || S.customUpscaler) : 'Aus') +
-    item('enhance', '✦', 'Video verbessern (KI, vorberechnet)', enhanceJob && !enhanceJob.finished ? Math.round(enhanceJob.fraction * 100) + ' %' : 'Real-ESRGAN, Real-CUGAN') +
-    item('picture', '⌗', 'Bild, Zoom & Seitenverhältnis', Math.round(zoom.s * 100) + ' %') +
-    item('speed', '⏱', 'Geschwindigkeit', speedLabel(V.playbackRate || 1)) + `</div>` +
-    `<div class="menu-group"><div class="mg-title">Wiedergabe</div>` +
-    item('playback', '▶', 'Wiedergabe & Untertitel', `${S.seekStep || 10} s · ${S.loopMode === 'one' ? 'Wiederholen' : S.loopMode === 'all' ? 'Liste wiederholen' : 'Untertitel ' + (S.subSize || 100) + ' %'}`) +
-    act('load-subs', '💬', 'Untertitel laden (.srt/.vtt)…', cues.length ? cues.length + ' Zeilen' : '') +
-    (cues.length ? act('clear-subs', '✕', 'Untertitel entfernen') : '') +
-    act('snapshot', '📷', 'Schnappschuss speichern', 'S') + `</div>` +
-    `<div class="menu-group"><div class="mg-title">Verbinden</div>` +
-    item('cast', '⇪', 'Senden, Spiegeln & Fernsteuern', remote ? 'Läuft auf ' + remote.name : 'Handy, anderer PC') +
-    item('network', '⌁', 'Netzwerk (FluxLink)', '') +
-    item('stream', '📡', 'Übertragung (Live-Spiegelung)', PRESET_NAMES[streamS().preset] || '') + `</div>` +
-    `<div class="menu-group"><div class="mg-title">App</div>` +
-    item('appearance', '🎨', 'Darstellung', (UiTheme.BASES[S.themeBase] || UiTheme.BASES.dark).label) +
-    act('open-files', '📂', 'Datei öffnen…') +
-    (current ? act('close-media', '⏏', 'Video schließen') : '') + `</div>` +
-    `<div class="sec">Tastatur</div><div class="desc">Leertaste Pause · ←/→ ±${S.seekStep || 10} s (Umschalt ±${S.seekBig || 60} s) · ↑/↓ Lautstärke · +/− Geschwindigkeit · F Vollbild · M Ton · Mausrad Zoom, Ziehen verschiebt · Z Zoom zurück · G Frame-Gen-Modus · U Upscaler · I Statistik · N/P Nächstes/Vorheriges</div>`;
+  if (panelWide) markNav();
 }
 
 function framegenHtml() {

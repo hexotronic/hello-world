@@ -1,5 +1,5 @@
 'use strict';
-/* global UiTheme, S, setS, V, D, zoom, clampPan, updateRect, setSpeed, speedLabel, renderPanel, panelState, esc, chip, sw, feedback, resetZoom, dirtyFrame */
+/* global UiTheme, PlayerFeatures, ic, flux, rememberFile, S, setS, V, D, zoom, clampPan, updateRect, setSpeed, speedLabel, renderPanel, panelState, esc, chip, sw, feedback, resetZoom, dirtyFrame */
 // Darstellung (Designs, Farben, Größen) und eigene Werte für alle Einstellungen, die Zahlen sind.
 
 const UT = UiTheme;
@@ -22,7 +22,9 @@ const CUSTOM_VALUES = {
   shareBanner: { title: 'Hinweis-Leiste beim Teilen zeigen für', min: 1, max: 600, step: 1, unit: 's', get: () => S.shareBannerSec ?? 5, set: (v) => setS({ shareBannerSec: Math.round(v) }) },
   controlsHide: { title: 'Steuerleiste ausblenden nach', min: 0.5, max: 60, step: 0.5, unit: 's', get: () => (S.controlsHideMs || 2600) / 1000, set: (v) => setS({ controlsHideMs: Math.round(v * 1000) }) },
   audioDelayMs: { title: 'Ton-Versatz', min: -1000, max: 2000, step: 10, unit: 'ms' },
-  subDelayMs: { title: 'Untertitel-Versatz', min: -60000, max: 60000, step: 50, unit: 'ms' },
+  subDelayMs: { title: 'Untertitel-Versatz', min: -60000, max: 60000, step: 50, unit: 'ms', set: (v) => { setS({ subDelayMs: Math.round(v) }); if (typeof rememberFile === 'function') rememberFile({ subDelayMs: Math.round(v) }); } },
+  sub2Size: { title: 'Zweiter Untertitel', min: 40, max: 200, step: 5, unit: '%' },
+  holdSpeed: { title: 'Tempo beim Gedrückthalten', min: 0, max: 16, step: 0.05, unit: '×' },
   subSize: { title: 'Untertitel-Größe', min: 40, max: 300, step: 5, unit: '%' },
   subPosition: { title: 'Abstand vom unteren Rand', min: 0, max: 70, step: 1, unit: '%' },
   subBgOpacity: { title: 'Untertitel-Hintergrund', min: 0, max: 100, step: 5, unit: '%' },
@@ -164,6 +166,7 @@ function applyTheme() {
     '--sub-bg': `rgba(0, 0, 0, ${(S.subBgOpacity ?? 35) / 100})`,
     '--sub-bottom': (S.subPosition ?? 9) + '%',
     '--sub-weight': String(S.subWeight || 600),
+    '--sub2-scale': String((S.sub2Size || 85) / 100),
     '--sub-shadow': S.subOutline === false ? 'none' : '0 0 4px #000, 0 2px 3px #000, 0 0 2px #000'
   };
   for (const [k, v] of Object.entries(vars)) r.setProperty(k, v);
@@ -191,7 +194,6 @@ function appearanceHtml() {
   h += `<div class="sec">Schrift</div><div class="chips">` + Object.entries(FONTS).map(([id, [label]]) => chip((S.font || 'segoe') === id, 'set', `data-key="font" data-value="${id}"`, esc(label))).join('') + `</div>`;
   h += `<div class="sec">Steuerleiste</div><div class="chips">` + [['compact', 'Kompakt'], ['normal', 'Normal'], ['large', 'Groß']].map(([v, l]) => chip((S.controlSize || 'normal') === v, 'set', `data-key="controlSize" data-value="${v}"`, l)).join('') + `</div>`;
   h += sw('showLabels', 'Beschriftungen anzeigen', 'Text neben den Symbolen oben („Senden“, „Netzwerk“)');
-  h += `<div class="sec">Steuerleiste ausblenden nach</div>` + valueChips('controlsHide', [[1.5, '1,5 s'], [2.6, '2,6 s'], [4, '4 s'], [8, '8 s']]);
   h += valueSlider('panelOpacity', 60, 100, 1, 'Wie stark das Video hinter Panels durchscheint.');
   h += sw('blur', 'Hintergrund unscharf', 'Video hinter Panels weichzeichnen (Milchglas)');
   h += sw('startGlow', 'Farbverlauf auf der Startseite', 'Leuchten in der Akzentfarbe');
@@ -222,21 +224,35 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => { if (e.target && (e.target.id === 'accent-picker' || e.target.id === 'sub-color-picker')) renderPanel(); });
 
-// ------------------------------------------------------------------ Panel „Wiedergabe & Untertitel“
+// ------------------------------------------------------------------ Einstellungen „Wiedergabe“
 function playbackHtml() {
   let h = `<div class="sec">Springen</div>` + valueChips('seekStep', [[5, '5 s'], [10, '10 s'], [15, '15 s'], [30, '30 s'], [60, '60 s']]);
-  h += `<div class="desc">←/→ und die Knöpfe ↺/↻. Mit Umschalt:</div>` + valueChips('seekBig', [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']]);
+  h += `<div class="desc">←/→ und die Knöpfe neben „Abspielen“. Mit Umschalt oder Strg+← / → ohne Kapitel:</div>` + valueChips('seekBig', [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']]);
   h += `<div class="sec">Tempo beim Öffnen</div><div class="chips">${chip(S.keepSpeed !== false, 'set', 'data-key="keepSpeed" data-value="true"', 'Letztes beibehalten')}${chip(S.keepSpeed === false, 'set', 'data-key="keepSpeed" data-value="false"', 'Fester Wert')}</div>`;
   if (S.keepSpeed === false) h += valueChips('defaultSpeed', [[1, '1×'], [1.25, '1,25×'], [1.5, '1,5×'], [2, '2×']]);
-  h += sw('resume', 'Wiedergabe fortsetzen', 'An der zuletzt gesehenen Stelle weitermachen');
+  h += `<div class="sec">Fortsetzen &amp; Liste</div>`;
+  h += sw('resume', 'Wiedergabe fortsetzen', 'An der zuletzt gesehenen Stelle weitermachen (mit Knopf „Von vorn“)');
   h += sw('autoNext', 'Nächstes Video automatisch', 'Am Ende das nächste Video im Ordner/der Liste starten');
+  h += sw('shuffle', 'Zufällige Reihenfolge', 'Die Wiedergabeliste gemischt abspielen – jedes Video einmal');
   h += `<div class="sec">Wiederholen</div><div class="chips">` + [['off', 'Aus'], ['one', 'Dieses Video'], ['all', 'Ganze Liste']].map(([v, l]) => chip((S.loopMode || 'off') === v, 'set', `data-key="loopMode" data-value="${v}"`, l)).join('') + `</div>`;
-  h += `<div class="sec">Lautstärke</div>` + valueChips('volumeMax', [[100, 'Bis 100 %'], [150, '150 %'], [200, '200 %'], [300, '300 %']]);
-  h += `<div class="desc">Schritt mit ↑/↓:</div>` + valueChips('volumeStep', [[5, '5 %'], [10, '10 %'], [20, '20 %']]);
-  h += valueSlider('audioDelayMs', -500, 1000, 10, 'Positiv = Ton später. Wird zusätzlich zum automatischen Angleich an die Frame-Generierung angewendet (insgesamt nie früher als ohne Verzögerung).');
-  h += sw('audioSync', 'Ton automatisch angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit der Frame-Generierung');
+  h += sw('skipIntro', '„Intro überspringen“ anbieten', 'Bei Kapiteln wie „Intro“, „Opening“, „Rückblick“ oder „Abspann“ einen Knopf zum Überspringen zeigen');
+  h += `<div class="sec">Merken</div>`;
+  h += sw('rememberPerFile', 'Einstellungen je Video merken', 'Gewählte Untertitel, Tonspur und Untertitel-Versatz für jede Datei speichern');
+  h += sw('history', 'Verlauf speichern', '„Weiterschauen“ und „Zuletzt geöffnet“ auf der Startseite');
+  h += `<div class="btn-line"><button class="btn small" data-act="history-clear">Verlauf jetzt leeren</button></div>`;
+  h += `<div class="sec big">Schnappschuss (Taste S)</div><div class="chips">` +
+    [['folder', 'In „Bilder\\FluxPlayer“ speichern'], ['ask', 'Jedes Mal fragen'], ['copy', 'In die Zwischenablage']].map(([v, l]) => chip((S.snapshotMode || 'folder') === v, 'set', `data-key="snapshotMode" data-value="${v}"`, l)).join('') + `</div>`;
+  h += `<div class="desc">Strg+C kopiert das aktuelle Bild immer in die Zwischenablage.</div>`;
+  h += `<div class="sec">Format</div><div class="chips">${chip((S.screenshotFormat || 'png') === 'png', 'set', 'data-key="screenshotFormat" data-value="png"', 'PNG (verlustfrei)')}${chip(S.screenshotFormat === 'jpg', 'set', 'data-key="screenshotFormat" data-value="jpg"', 'JPEG (klein)')}</div>`;
+  if (S.screenshotFormat === 'jpg') h += valueSlider('screenshotQuality', 30, 100, 1);
+  return h;
+}
 
-  h += `<div class="sec big">Untertitel</div>`;
+// ------------------------------------------------------------------ Einstellungen „Untertitel“
+const SUB_LANG_PRESETS = [['de,en', 'Deutsch, dann Englisch'], ['en,de', 'Englisch, dann Deutsch'], ['de', 'Nur Deutsch'], ['en', 'Nur Englisch']];
+function subsSettingsHtml() {
+  let h = sw('subAuto', 'Untertitel automatisch laden', 'Dateien neben dem Video (Film.de.srt, Ordner „Subs“) und – bei fremdsprachigem Ton – eingebettete Spuren in deiner Sprache');
+  h += `<div class="sec">Bevorzugte Sprachen</div><div class="chips">` + SUB_LANG_PRESETS.map(([v, l]) => chip((S.subLangs || 'de,en') === v, 'set', `data-key="subLangs" data-value="${v}"`, l)).join('') + `</div>`;
   h += `<div class="sec">Größe</div>` + valueChips('subSize', [[75, 'Klein'], [100, 'Normal'], [130, 'Groß'], [170, 'Sehr groß']]);
   const cur = (UT.normalizeHex(S.subColor) || '#ffffff');
   h += `<div class="sec">Farbe</div><div class="swatches">` + SUB_COLORS.map(([hex, name]) =>
@@ -246,12 +262,59 @@ function playbackHtml() {
   h += sw('subOutline', 'Kontur/Schatten', 'Dunkle Kontur – lesbar auch auf hellem Bild');
   h += valueSlider('subBgOpacity', 0, 100, 5);
   h += valueSlider('subPosition', 0, 40, 1, 'Wie weit über dem unteren Bildrand die Untertitel stehen.');
-  h += valueSlider('subDelayMs', -5000, 5000, 50, 'Positiv = Untertitel später (wenn sie zu früh kommen).');
+  h += valueSlider('sub2Size', 50, 150, 5, 'Größe des zweiten Untertitels (oben) im Verhältnis zum ersten.');
+  h += valueSlider('subDelayMs', -5000, 5000, 50, 'Positiv = Untertitel später (wenn sie zu früh kommen). Tasten Y / X: ±0,1 s.');
   h += `<div class="sub-preview"><span>So sehen Untertitel aus</span></div>`;
-
-  h += `<div class="sec big">Schnappschuss</div><div class="chips">${chip((S.screenshotFormat || 'png') === 'png', 'set', 'data-key="screenshotFormat" data-value="png"', 'PNG (verlustfrei)')}${chip(S.screenshotFormat === 'jpg', 'set', 'data-key="screenshotFormat" data-value="jpg"', 'JPEG (klein)')}</div>`;
-  if (S.screenshotFormat === 'jpg') h += valueSlider('screenshotQuality', 30, 100, 1);
   return h;
+}
+
+// ------------------------------------------------------------------ Einstellungen „Ton & Equalizer“
+function audioSettingsHtml() {
+  const PF = PlayerFeatures;
+  const g = PF.eqGains(S.eqGains);
+  let h = `<div class="sec">Lautstärke</div>` + valueChips('volumeMax', [[100, 'Bis 100 %'], [150, '150 %'], [200, '200 %'], [300, '300 %']]);
+  h += `<div class="desc">Schritt mit ↑/↓ (Mausrad: halber Schritt):</div>` + valueChips('volumeStep', [[5, '5 %'], [10, '10 %'], [20, '20 %']]);
+  h += `<div class="sec">Leise Stimmen, laute Explosionen?</div>`;
+  h += sw('nightMode', 'Nachtmodus (Dynamik begrenzen)', 'Laute Stellen leiser, leise lauter – Dialoge verständlich, ohne die Nachbarn zu wecken');
+  h += sw('normalize', 'Lautstärke angleichen', 'Gleicht Unterschiede zwischen Videos und Szenen langsam aus (automatische Verstärkung)');
+  h += `<div class="sec big">Equalizer</div>`;
+  h += sw('eqOn', 'Equalizer an', '10 Bänder von 31 Hz bis 16 kHz');
+  h += `<div class="chips">` + Object.entries(PF.EQ_PRESETS).map(([id, p]) => chip(S.eqOn && S.eqPreset === id, 'eq-preset', `data-id="${id}"`, esc(p.label))).join('') +
+    chip(S.eqOn && S.eqPreset === 'custom', 'eq-preset', 'data-id="custom"', 'Eigene') + `</div>`;
+  h += `<div class="eq ${S.eqOn ? '' : 'off'}">` + PF.EQ_BANDS.map((f, i) =>
+    `<div class="band"><span class="v" id="eq-v-${i}">${g[i] > 0 ? '+' : ''}${g[i]}</span><input type="range" min="-12" max="12" step="1" value="${g[i]}" data-eq="${i}" aria-label="${PF.eqLabel(f)}"><span class="f">${PF.eqLabel(f)}</span></div>`).join('') + `</div>`;
+  h += `<div class="desc">Regler in dB. Ziehen schaltet auf „Eigene“.</div>`;
+  h += `<div class="sec big">Synchronität</div>`;
+  h += valueSlider('audioDelayMs', -500, 1000, 10, 'Positiv = Ton später. Wird zusätzlich zum automatischen Angleich an die Frame-Generierung angewendet (insgesamt nie früher als ohne Verzögerung).');
+  h += sw('audioSync', 'Ton automatisch angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit der Frame-Generierung');
+  return h;
+}
+
+// ------------------------------------------------------------------ Einstellungen „Bedienung & Tasten“
+function controlsHtml() {
+  let h = `<div class="sec">Mausrad über dem Video</div><div class="chips">` + [['volume', 'Lautstärke'], ['seek', 'Spulen (±5 s)'], ['zoom', 'Zoom']].map(([v, l]) => chip((S.wheelAction || 'volume') === v, 'set', `data-key="wheelAction" data-value="${v}"`, l)).join('') + `</div>`;
+  h += `<div class="desc">Unabhängig davon: Strg+Mausrad = Zoom, Umschalt+Mausrad = Spulen.</div>`;
+  h += `<div class="sec">Maustaste gedrückt halten</div>` + valueChips('holdSpeed', [[0, 'Nichts'], [1.5, '1,5×'], [2, '2×'], [3, '3×']]);
+  h += `<div class="desc">Solange die linke Maustaste auf dem Video gedrückt ist, läuft es schneller – loslassen = normales Tempo.</div>`;
+  h += sw('rightClickMenu', 'Rechtsklick öffnet das Schnellmenü', 'Untertitel, Ton, Kapitel, Schlaf-Timer usw. mit einem Klick erreichbar');
+  h += `<div class="sec">Zeitleiste</div>`;
+  h += sw('seekPreview', 'Vorschaubild beim Überfahren', 'Zeigt das Bild an der Stelle unter dem Mauszeiger (nicht im Kompatibilitätsmodus)');
+  h += sw('showRemaining', 'Restzeit statt Gesamtdauer', 'Auch per Klick auf die Zeitanzeige umschaltbar');
+  h += `<div class="sec">Steuerleiste ausblenden nach</div>` + valueChips('controlsHide', [[1.5, '1,5 s'], [2.6, '2,6 s'], [4, '4 s'], [8, '8 s']]);
+  h += `<div class="btn-line"><button class="btn small" data-act="panel" data-panel="keys">${ic('keyboard')}Alle Tastenkürzel anzeigen</button></div>`;
+  return h;
+}
+
+// ------------------------------------------------------------------ „Über FluxPlayer“
+async function aboutHtml() {
+  let info = {};
+  try { info = await flux.app.info(); } catch (_) { /* egal */ }
+  return `<div class="about"><div class="logo">${ic('play')}</div><div><div class="name">FluxPlayer</div><div class="meta">Version ${esc(info.version || '?')} · ${esc(info.platform === 'win32' ? 'Windows' : info.platform || '')}</div></div></div>` +
+    `<div class="desc">Videoplayer mit Frame-Generierung, Upscalern (Shader, KI, NVIDIA RTX Video), Kompatibilitätsmodus, FluxLink (Handy ↔ PC), Spiegeln und Fernsteuerung.</div>` +
+    `<div class="sec">Enthaltene Software</div><table class="kv">` +
+    [['Electron / Chromium', 'MIT / BSD'], ['Anime4K (Shader)', 'MIT'], ['hls.js', 'Apache-2.0'], ['Material Icons', 'Apache-2.0'], ['FFmpeg (nur wenn geladen)', 'GPL'], ['Real-ESRGAN / Real-CUGAN (nur wenn geladen)', 'BSD-3 / MIT']]
+      .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('') + `</table>` +
+    `<div class="btn-line"><button class="btn small" data-act="panel" data-panel="keys">${ic('keyboard')}Tastenkürzel</button><button class="btn small" data-act="panel" data-panel="appearance">${ic('palette')}Darstellung</button></div>`;
 }
 
 window.applyTheme = applyTheme;

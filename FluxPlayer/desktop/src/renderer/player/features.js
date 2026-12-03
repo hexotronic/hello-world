@@ -1,0 +1,385 @@
+// Player-Bausteine ohne Oberfläche: Zeiteingabe, Untertitel (SRT/VTT/ASS), Kapitel, Sprachen, Equalizer,
+// Wiedergabeliste, „Weiterschauen“, Einstellungs-Suche und Tastenkürzel. Läuft im Renderer und in Node (Tests).
+(function (root) {
+  'use strict';
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // ------------------------------------------------------------------ Zeit
+  /** Sekunden -> „1:02:03“ / „2:03“ */
+  function fmtClock(s) {
+    if (!Number.isFinite(s) || s < 0) s = 0;
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const x = s % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+  }
+
+  /**
+   * Zeiteingabe für „Gehe zu“: „1:23:45“, „23:45“, „90“ (Sekunden), „1h20m“, „5m“, „45%“, relativ „+30“ / „-1:00“.
+   * ctx = {duration, current}. Ergebnis in Sekunden (auf 0…Dauer begrenzt) oder null.
+   */
+  function parseClock(input, ctx = {}) {
+    let s = String(input == null ? '' : input).trim().toLowerCase().replace(/\s+/g, '');
+    if (!s) return null;
+    const dur = Number.isFinite(ctx.duration) && ctx.duration > 0 ? ctx.duration : Infinity;
+    let rel = 0;
+    if (/^[+-]/.test(s)) { rel = s[0] === '+' ? 1 : -1; s = s.slice(1); }
+    let v = null;
+    let m;
+    if ((m = /^(\d+(?:[.,]\d+)?)%$/.exec(s))) {
+      if (!Number.isFinite(dur)) return null;
+      v = dur * Math.min(100, parseFloat(m[1].replace(',', '.'))) / 100;
+    } else if ((m = /^(\d+):(\d{1,2}):(\d{1,2})(?:[.,](\d+))?$/.exec(s))) {
+      v = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (m[4] ? +('0.' + m[4]) : 0);
+    } else if ((m = /^(\d+):(\d{1,2})(?:[.,](\d+))?$/.exec(s))) {
+      v = (+m[1]) * 60 + (+m[2]) + (m[3] ? +('0.' + m[3]) : 0);
+    } else if ((m = /^(?:(\d+)h)?(?:(\d+)m(?:in)?)?(?:(\d+)s?)?$/.exec(s)) && /[hm]/.test(s)) {
+      v = (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0));
+    } else if ((m = /^(\d+(?:[.,]\d+)?)s?$/.exec(s))) {
+      v = parseFloat(m[1].replace(',', '.'));
+    }
+    if (v === null || !Number.isFinite(v)) return null;
+    if (rel) v = (Number(ctx.current) || 0) + rel * v;
+    return clamp(v, 0, Number.isFinite(dur) ? dur : Math.max(0, v));
+  }
+
+  // ------------------------------------------------------------------ Untertitel
+  const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** Untertiteltext -> sicheres HTML: alles maskiert, nur <i>/<b>/<u> bleiben (kursiv bei Liedern, Rückblenden …) */
+  function subHtml(text) {
+    return escHtml(text)
+      .replace(/&lt;(\/?)([ibu])&gt;/gi, (_m, close, tag) => `<${close}${tag.toLowerCase()}>`)
+      .replace(/&lt;\/?(font|span|c|v|ruby|rt|lang)\b.*?&gt;/gi, '')
+      .replace(/\n/g, '<br>');
+  }
+
+  /** Nicht geschlossene <i>/<b>/<u> schließen, damit eine kaputte Zeile nicht den Rest kursiv macht */
+  function balanceTags(html) {
+    let out = html;
+    for (const t of ['i', 'b', 'u']) {
+      const open = (out.match(new RegExp(`<${t}>`, 'g')) || []).length;
+      const close = (out.match(new RegExp(`</${t}>`, 'g')) || []).length;
+      for (let k = close; k < open; k++) out += `</${t}>`;
+      for (let k = open; k < close; k++) out = `<${t}>` + out;
+    }
+    return out;
+  }
+
+  function srtTime(s) {
+    const m = /(?:(\d+):)?(\d+):(\d+)(?:[.,](\d+))?/.exec(s);
+    if (!m) return NaN;
+    return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (m[4] ? (+m[4]) / Math.pow(10, m[4].length) : 0);
+  }
+
+  function parseSrtVtt(text) {
+    const out = [];
+    for (const block of text.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/)) {
+      const lines = block.split('\n');
+      const i = lines.findIndex((l) => l.includes('-->'));
+      if (i < 0) continue;
+      const [a, b] = lines[i].split('-->');
+      const start = srtTime(a); const end = srtTime(b);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      let raw = lines.slice(i + 1).join('\n').trim();
+      // oben: {\an8} in SRT, oder WebVTT „line:10%“ bzw. „line:0“ (Zeilennummer von oben)
+      const lm = /\bline:\s*(-?\d+(?:\.\d+)?)(%?)/.exec(lines[i].split('-->')[1] || '');
+      const top = /\{\\an[789]\}/.test(raw) || (lm ? (lm[2] ? +lm[1] < 40 : +lm[1] >= 0 && +lm[1] < 6) : false);
+      raw = raw.replace(/\{\\[^}]*\}/g, '');
+      if (!raw) continue;
+      out.push({ start, end: Math.max(end, start + 0.05), text: raw.replace(/<[^>]+>/g, ''), html: balanceTags(subHtml(raw)), top: !!top });
+    }
+    return out;
+  }
+
+  /** ASS/SSA: Zeilen „Dialogue:“; Formatierungen {\…} entfernt, \N = Umbruch, {\an8}/Stil oben = oben anzeigen */
+  function parseAss(text) {
+    const out = [];
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    let fmt = null;
+    let styleFmt = null;
+    const topStyles = new Set();
+    let section = '';
+    for (const line of lines) {
+      const sec = /^\s*\[([^\]]+)\]/.exec(line);
+      if (sec) { section = sec[1].toLowerCase(); continue; }
+      if (/^format:/i.test(line)) {
+        const f = line.slice(7).split(',').map((x) => x.trim().toLowerCase());
+        if (section.includes('styles')) styleFmt = f; else if (section.includes('events')) fmt = f;
+        continue;
+      }
+      if (/^style:/i.test(line) && styleFmt) {
+        const v = line.slice(6).split(',').map((x) => x.trim());
+        const al = +v[styleFmt.indexOf('alignment')];
+        // ASS: 7–9 oben (SSA: 5–7 oben)
+        if (al >= 7 || (al >= 5 && al <= 7 && styleFmt.length < 23)) topStyles.add((v[styleFmt.indexOf('name')] || '').toLowerCase());
+        continue;
+      }
+      if (!/^dialogue:/i.test(line)) continue;
+      const f = fmt || ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+      const body = line.slice(line.indexOf(':') + 1);
+      const parts = body.split(',');
+      const ti = f.indexOf('text');
+      if (ti < 0 || parts.length < f.length) continue;
+      const val = (k) => (parts[f.indexOf(k)] || '').trim();
+      let raw = parts.slice(ti).join(',');
+      const start = srtTime(val('start')); const end = srtTime(val('end'));
+      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      // Zeichnungen (\p1) und reine Effektzeilen überspringen
+      if (/\{[^}]*\\p[1-9]/.test(raw)) continue;
+      const top = /\{[^}]*\\an[789]/.test(raw) || /\{[^}]*\\a[567](?!\d)/.test(raw) || topStyles.has(val('style').toLowerCase());
+      const italic = /^\{[^}]*\\i1/.test(raw);
+      raw = raw.replace(/\{[^}]*\}/g, '').replace(/\\N/gi, '\n').replace(/\\h/g, ' ').trim();
+      if (!raw) continue;
+      const html = subHtml(raw);
+      out.push({ start, end: Math.max(end, start + 0.05), text: raw, html: italic ? `<i>${html}</i>` : html, top, layer: +val('layer') || 0 });
+    }
+    // gleiche Zeile mehrfach (Karaoke-/Schatten-Ebenen) nur einmal
+    const seen = new Set();
+    return out.filter((c) => { const k = c.start + '|' + c.end + '|' + c.text; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+
+  /** Untertitel lesen (Format aus der Endung oder dem Inhalt), nach Startzeit sortiert */
+  function parseSubtitles(text, format) {
+    const t = String(text || '').replace(/^﻿/, '');
+    const ass = format === 'ass' || format === 'ssa' || /^\s*\[Script Info\]/im.test(t) || /^Dialogue:/m.test(t);
+    const cues = ass ? parseAss(t) : parseSrtVtt(t);
+    return cues.sort((a, b) => a.start - b.start || a.end - b.end);
+  }
+
+  /** Alle Zeilen, die zum Zeitpunkt t sichtbar sind (sortierte Liste; Überlappungen erlaubt) */
+  function activeCues(cues, t) {
+    if (!cues || !cues.length) return [];
+    // erste Zeile mit Start > t (binäre Suche), dann rückwärts die laufenden sammeln
+    let lo = 0; let hi = cues.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cues[mid].start <= t) lo = mid + 1; else hi = mid; }
+    const out = [];
+    for (let i = lo - 1; i >= 0 && out.length < 6; i--) {
+      if (cues[i].end >= t) out.unshift(cues[i]);
+      else if (t - cues[i].start > 600) break; // lange Zeilen (bis 10 min) berücksichtigen
+    }
+    return out;
+  }
+
+  /** Untertitel-Versatz in Schritten: Zeile nach vorn/hinten bis zur nächsten Zeile verschieben (wie mpv „sub-step“) */
+  function shiftToNeighbour(cues, t, dir) {
+    if (!cues || !cues.length) return 0;
+    const cur = activeCues(cues, t)[0];
+    if (dir > 0) { const n = cues.find((c) => c.start > t + 0.01 && c !== cur); return n ? t - n.start : 0; }
+    const p = [...cues].reverse().find((c) => c.start < (cur ? cur.start : t) - 0.01);
+    return p ? t - p.start : 0;
+  }
+
+  // ------------------------------------------------------------------ Kapitel
+  function chapterAt(chapters, t) {
+    if (!chapters || !chapters.length) return -1;
+    for (let i = chapters.length - 1; i >= 0; i--) if (t >= chapters[i].start - 0.05) return i;
+    return -1;
+  }
+  const INTRO_RE = /\b(intro|opening|vorspann|recap|rückblick|previously|zuvor|cold open)\b|^op\d*$|^op\s|^prologue$/i;
+  const CREDITS_RE = /\b(credits?|abspann|ending|outro|end ?roll|nachspann)\b|^ed\d*$|^ed\s/i;
+  /** Kapitel zum Überspringen? 'intro' | 'credits' | null */
+  function skipKind(title) {
+    const t = String(title || '').trim();
+    if (!t) return null;
+    if (INTRO_RE.test(t)) return 'intro';
+    if (CREDITS_RE.test(t)) return 'credits';
+    return null;
+  }
+
+  // ------------------------------------------------------------------ Sprachen
+  const LANG = {
+    de: ['de', 'ger', 'deu', 'deutsch', 'german'], en: ['en', 'eng', 'englisch', 'english'], fr: ['fr', 'fre', 'fra', 'französisch', 'french', 'francais', 'français'],
+    es: ['es', 'spa', 'spanisch', 'spanish', 'español'], it: ['it', 'ita', 'italienisch', 'italian'], ja: ['ja', 'jpn', 'japanisch', 'japanese'],
+    nl: ['nl', 'dut', 'nld', 'niederländisch', 'dutch'], pl: ['pl', 'pol', 'polnisch', 'polish'], pt: ['pt', 'por', 'portugiesisch', 'portuguese'],
+    ru: ['ru', 'rus', 'russisch', 'russian'], tr: ['tr', 'tur', 'türkisch', 'turkish'], zh: ['zh', 'chi', 'zho', 'chinesisch', 'chinese'],
+    ko: ['ko', 'kor', 'koreanisch', 'korean'], ar: ['ar', 'ara', 'arabisch', 'arabic'], sv: ['sv', 'swe', 'schwedisch', 'swedish']
+  };
+  const LANG_NAME = { de: 'Deutsch', en: 'Englisch', fr: 'Französisch', es: 'Spanisch', it: 'Italienisch', ja: 'Japanisch', nl: 'Niederländisch', pl: 'Polnisch', pt: 'Portugiesisch', ru: 'Russisch', tr: 'Türkisch', zh: 'Chinesisch', ko: 'Koreanisch', ar: 'Arabisch', sv: 'Schwedisch' };
+  /** „ger“, „Deutsch“, „de-DE“ -> „de“ (unbekannt: kleingeschrieben zurück) */
+  function normLang(s) {
+    const k = String(s || '').trim().toLowerCase().split(/[-_]/)[0];
+    if (!k || k === 'und') return '';
+    for (const [code, names] of Object.entries(LANG)) if (names.includes(k)) return code;
+    return k;
+  }
+  function langName(s) { const c = normLang(s); return LANG_NAME[c] || (c ? c.toUpperCase() : ''); }
+  /**
+   * Beste Spur nach Sprachwunsch („de,en“). tracks = [{lang, forced, default}]. Erzwungene Untertitel nur, wenn
+   * opts.forced. Ergebnis: Index oder -1.
+   */
+  function pickTrack(tracks, prefs, opts = {}) {
+    const want = String(prefs || '').split(/[,;\s]+/).map(normLang).filter(Boolean);
+    let best = -1; let bestScore = Infinity;
+    (tracks || []).forEach((t, i) => {
+      if (!opts.forced && t.forced) return;
+      const r = want.indexOf(normLang(t.lang));
+      const score = (r < 0 ? (opts.anyLang ? 100 : Infinity) : r * 10) - (t.default ? 1 : 0);
+      if (score < bestScore) { bestScore = score; best = i; }
+    });
+    return Number.isFinite(bestScore) ? best : -1;
+  }
+
+  // ------------------------------------------------------------------ Equalizer
+  const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+  const EQ_PRESETS = {
+    flat: { label: 'Neutral', g: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    voice: { label: 'Sprache klarer', g: [-4, -3, -2, 0, 2, 4, 5, 4, 1, 0] },
+    bass: { label: 'Mehr Bass', g: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
+    cinema: { label: 'Kino', g: [4, 3, 1, 0, -1, 0, 1, 2, 3, 2] },
+    music: { label: 'Musik', g: [3, 2, 1, 0, -1, -1, 0, 1, 2, 3] },
+    treble: { label: 'Mehr Höhen', g: [0, 0, 0, 0, 0, 1, 2, 4, 5, 5] },
+    laptop: { label: 'Kleine Lautsprecher', g: [-6, -4, -1, 2, 3, 3, 2, 1, 0, -1] }
+  };
+  function eqLabel(f) { return f >= 1000 ? (f / 1000) + 'k' : String(f); }
+  /** Gespeicherte Bänder prüfen (10 Werte, −12…+12 dB) */
+  function eqGains(v) { return EQ_BANDS.map((_, i) => clamp(Number((v || [])[i]) || 0, -12, 12)); }
+
+  /**
+   * „Lautstärke angleichen“: langsame Verstärkungsregelung auf einen Zielpegel. rmsDb = gemessener Pegel (dBFS),
+   * Stille (< −55 dB) lässt die Verstärkung stehen. Ergebnis: neue Verstärkung (0,25…4 = −12…+12 dB).
+   */
+  function agcGain(gain, rmsDb, dt, target = -20) {
+    if (!Number.isFinite(rmsDb) || rmsDb < -55) return gain;
+    const want = clamp(Math.pow(10, (target - rmsDb) / 20), 0.25, 4);
+    // lauter werden langsam (3 s), leiser schnell (0,4 s) – keine Pegelsprünge nach oben
+    const tau = want < gain ? 0.4 : 3;
+    const k = 1 - Math.exp(-Math.max(0, dt) / tau);
+    return clamp(gain + (want - gain) * k, 0.25, 4);
+  }
+
+  // ------------------------------------------------------------------ Wiedergabeliste
+  /**
+   * Nächstes Video: dir +1/−1. Zufall: noch nicht gespieltes zufällig (rand()), Liste wiederholen: am Ende von vorn.
+   * Ergebnis: Index oder −1.
+   */
+  function nextIndex(len, cur, opts = {}) {
+    if (!len) return -1;
+    const dir = opts.dir < 0 ? -1 : 1;
+    if (opts.shuffle && dir > 0 && len > 1) {
+      const played = new Set(opts.played || []);
+      played.add(cur);
+      let pool = [];
+      for (let i = 0; i < len; i++) if (!played.has(i)) pool.push(i);
+      if (!pool.length) {
+        if (!opts.loop) return -1;
+        pool = [];
+        for (let i = 0; i < len; i++) if (i !== cur) pool.push(i);
+      }
+      return pool[Math.floor((opts.rand || Math.random)() * pool.length) % pool.length];
+    }
+    const n = cur + dir;
+    if (n >= 0 && n < len) return n;
+    if (opts.loop) return (n + len) % len;
+    return -1;
+  }
+
+  // ------------------------------------------------------------------ Titel & Bibliothek
+  /** Dateiname -> lesbarer Titel für die Untertitel-Suche („Film.Name.2019.1080p.BluRay.x264-GRP“ -> „Film Name 2019“) */
+  function cleanTitle(name) {
+    let s = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+    s = s.replace(/\[[^\]]*\]|\([^)]*(?:rip|1080|720|2160|x26|hevc|web)[^)]*\)/gi, ' ');
+    s = s.replace(/[._]+/g, ' ');
+    const cut = /\b(2160p|1080p|720p|480p|4k|uhd|hdr|blu-?ray|bdrip|brrip|web-?dl|webrip|hdtv|dvdrip|x26[45]|h\.?26[45]|hevc|xvid|aac|ac3|dts|remux|proper|repack|german|deutsch|dl|multi)\b/i.exec(s);
+    if (cut && cut.index > 2) s = s.slice(0, cut.index);
+    return s.replace(/-[a-z0-9]+$/i, (m) => (cut ? '' : m)).replace(/\s+/g, ' ').trim();
+  }
+
+  /**
+   * „Weiterschauen“: angefangene, nicht fertige Videos aus dem Verlauf. positions[src] = Sekunden,
+   * fileState[src].dur = Dauer, watched[src] = fertig gesehen.
+   */
+  function continueList(recent, positions, fileState, watched, max = 8) {
+    const out = [];
+    for (const r of recent || []) {
+      const pos = (positions || {})[r.src];
+      if (!(pos > 0) || (watched || {})[r.src]) continue;
+      const dur = ((fileState || {})[r.src] || {}).dur || 0;
+      out.push({ ...r, pos, dur, frac: dur > 0 ? clamp(pos / dur, 0, 1) : 0, left: dur > 0 ? Math.max(0, dur - pos) : 0 });
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
+  /** Speicherbare Zustände je Datei begrenzen (älteste zuerst weg) */
+  function pruneMap(map, max) {
+    const keys = Object.keys(map || {});
+    if (keys.length <= max) return map || {};
+    const out = {};
+    for (const k of keys.slice(keys.length - max)) out[k] = map[k];
+    return out;
+  }
+
+  // ------------------------------------------------------------------ Einstellungen durchsuchen
+  /** [Kategorie, Titel, Suchbegriffe] – Kategorien siehe SETTINGS_CATS */
+  const SETTINGS_CATS = [
+    ['playback', 'Wiedergabe', 'play'], ['subs', 'Untertitel', 'subs'], ['audio', 'Ton & Equalizer', 'eq'], ['picture', 'Bild & Zoom', 'image'],
+    ['framegen', 'Frame-Generierung', 'motion'], ['upscaler', 'Upscaler', 'hd'], ['enhance', 'Video verbessern', 'sparkle'],
+    ['controls', 'Bedienung & Tasten', 'keyboard'], ['appearance', 'Darstellung', 'palette'], ['network', 'Netzwerk (FluxLink)', 'wifi'],
+    ['stream', 'Übertragung', 'cast'], ['about', 'Über FluxPlayer', 'info']
+  ];
+  const SETTINGS_INDEX = [
+    ['playback', 'Springen', 'sprungweite pfeiltasten vor zurück sekunden seek'], ['playback', 'Tempo beim Öffnen', 'geschwindigkeit standard speed'],
+    ['playback', 'Wiedergabe fortsetzen', 'resume weiterschauen position merken'], ['playback', 'Nächstes Video automatisch', 'autoplay ordner liste'],
+    ['playback', 'Wiederholen', 'loop schleife repeat'], ['playback', 'Zufällige Reihenfolge', 'shuffle mischen'], ['playback', 'Intro überspringen', 'kapitel vorspann skip'],
+    ['playback', 'Verlauf', 'zuletzt geöffnet history privat löschen'], ['playback', 'Je Video merken', 'tonspur untertitel versatz pro datei'],
+    ['playback', 'Schnappschuss', 'screenshot bild speichern png jpeg'],
+    ['subs', 'Untertitel automatisch laden', 'srt ass neben dem video ordner subs'], ['subs', 'Bevorzugte Sprachen', 'deutsch englisch sprache tonspur'],
+    ['subs', 'Größe', 'schriftgröße untertitel'], ['subs', 'Farbe', 'untertitel farbe gelb'], ['subs', 'Kontur/Schatten', 'outline'],
+    ['subs', 'Untertitel-Hintergrund', 'box kasten'], ['subs', 'Abstand vom unteren Rand', 'position höhe'], ['subs', 'Untertitel-Versatz', 'sync verzögerung delay'],
+    ['subs', 'Zweiter Untertitel', 'zwei sprachen dual'],
+    ['audio', 'Lautstärke', 'maximal 200 boost verstärkung'], ['audio', 'Equalizer', 'eq bass höhen klang'], ['audio', 'Nachtmodus', 'dynamik leise laut kompressor'],
+    ['audio', 'Lautstärke angleichen', 'normalisieren normalize pegel'], ['audio', 'Ton-Versatz', 'audio delay lippensynchron'], ['audio', 'Ton automatisch angleichen', 'frame generierung verzögerung sync'],
+    ['picture', 'Zoom', 'vergrößern'], ['picture', 'Seitenverhältnis', '16:9 4:3 21:9 strecken füllen aspect'], ['picture', 'Bildeinstellungen', 'helligkeit kontrast sättigung gamma'],
+    ['framegen', 'Modus', 'frame generierung interpolation flüssig 60 fps'], ['framegen', 'Qualität der Bewegungsschätzung', 'qualität ultra'], ['framegen', 'Artefakt-Schutz', 'geisterbilder ghosting'],
+    ['framegen', 'Zeilensprung entfernen', 'deinterlace interlaced'], ['framegen', 'Ziel-Bildrate', 'fps hz monitor'], ['framegen', 'Downscaler – Ressourcen sparen', 'render auflösung leistung'],
+    ['framegen', 'Statistik einblenden', 'stats fps'],
+    ['upscaler', 'NVIDIA RTX Video', 'rtx vsr super resolution treiber nvidia'], ['upscaler', 'Upscaler', 'hochrechnen schärfer anime4k ki'], ['upscaler', 'Schärfe', 'sharpness'],
+    ['upscaler', 'Hochrechnen auf', 'faktor'], ['upscaler', 'Weitere Upscaler herunterladen', 'katalog ravu nnedi3 fsrcnnx artcnn'],
+    ['enhance', 'Video verbessern', 'real-esrgan real-cugan vorberechnen ki youtube link'],
+    ['controls', 'Mausrad', 'scrollen lautstärke zoom spulen wheel'], ['controls', 'Gedrückt halten', 'schneller 2x vorspulen hold'], ['controls', 'Rechtsklick', 'kontextmenü'],
+    ['controls', 'Tastenkürzel', 'shortcuts tastatur hotkeys'], ['controls', 'Steuerleiste ausblenden nach', 'automatisch verstecken'],
+    ['appearance', 'Design', 'dunkel hell amoled theme farbe'], ['appearance', 'Akzentfarbe', 'farbe'], ['appearance', 'Ecken', 'rundung radius'],
+    ['appearance', 'Größe der Bedienelemente', 'skalierung ui groß'], ['appearance', 'Schrift', 'font'], ['appearance', 'Steuerleiste', 'kompakt groß'],
+    ['network', 'FluxLink', 'handy android wlan koppeln netzwerk'], ['network', 'Freigegebene Ordner', 'teilen bibliothek'], ['network', 'Windows-Firewall', 'freigabe blockiert'],
+    ['stream', 'Übertragung', 'spiegeln bitrate puffer live'], ['about', 'Version', 'über info lizenz']
+  ];
+  const fold = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  /** Treffer für die Einstellungs-Suche: alle Wörter müssen vorkommen; Titel-Treffer zuerst */
+  function searchSettings(query, max = 12) {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const hits = [];
+    for (const [cat, title, kw] of SETTINGS_INDEX) {
+      const t = fold(title); const all = t + ' ' + fold(kw) + ' ' + fold((SETTINGS_CATS.find((c) => c[0] === cat) || [])[1]);
+      if (!words.every((w) => all.includes(w))) continue;
+      const score = words.reduce((s, w) => s + (t.startsWith(w) ? 0 : t.includes(w) ? 1 : 3), 0);
+      hits.push({ cat, title, score });
+    }
+    return hits.sort((a, b) => a.score - b.score).slice(0, max);
+  }
+
+  // ------------------------------------------------------------------ Tastenkürzel
+  const SHORTCUTS = [
+    ['Wiedergabe', 'Leertaste / K', 'Abspielen / Pause'], ['Wiedergabe', '← / →', 'Springen (Umschalt: großer Sprung)'], ['Wiedergabe', 'Strg + ← / →', 'Vorheriges / nächstes Kapitel'],
+    ['Wiedergabe', ', / .', 'Ein Bild zurück / vor (pausiert)'], ['Wiedergabe', 'Pos1 / Ende', 'Anfang / Ende'], ['Wiedergabe', '0 – 9', 'Zu 0 % … 90 % springen'],
+    ['Wiedergabe', 'Strg + G', 'Gehe zu Zeit'], ['Wiedergabe', 'L', 'A-B-Wiederholung setzen / löschen'], ['Wiedergabe', '+ / −', 'Schneller / langsamer'],
+    ['Wiedergabe', 'Backspace', 'Normale Geschwindigkeit'], ['Wiedergabe', 'Maustaste halten', 'Solange gedrückt schneller (2×)'], ['Wiedergabe', 'N / P, Bild ab / auf', 'Nächstes / vorheriges Video'],
+    ['Ton & Untertitel', '↑ / ↓, Mausrad', 'Lautstärke'], ['Ton & Untertitel', 'M', 'Ton aus / an'], ['Ton & Untertitel', 'A', 'Nächste Tonspur'],
+    ['Ton & Untertitel', 'V', 'Untertitel wechseln / aus'], ['Ton & Untertitel', 'Y / X', 'Untertitel 100 ms früher / später'],
+    ['Bild', 'F, Enter, Doppelklick', 'Vollbild'], ['Bild', 'Strg + Mausrad', 'Zoom an der Mausposition'], ['Bild', 'Z', 'Zoom zurücksetzen'],
+    ['Bild', 'G', 'Frame-Generierung umschalten'], ['Bild', 'U', 'Upscaler an / aus'], ['Bild', 'S', 'Schnappschuss (Strg + C: in die Zwischenablage)'],
+    ['Bild', 'I', 'Statistik'],
+    ['Fenster', 'Strg + O', 'Datei öffnen'], ['Fenster', 'Strg + L', 'Wiedergabeliste'], ['Fenster', 'Strg + ,', 'Einstellungen'],
+    ['Fenster', 'Strg + M', 'Mini-Player'], ['Fenster', 'Strg + T', 'Immer im Vordergrund'], ['Fenster', 'Rechtsklick', 'Schnellmenü'],
+    ['Fenster', '? / F1', 'Diese Übersicht'], ['Fenster', 'Esc', 'Menü schließen / Vollbild verlassen']
+  ];
+
+  const api = {
+    fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind,
+    normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
+    SETTINGS_CATS, SETTINGS_INDEX, searchSettings, SHORTCUTS
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.PlayerFeatures = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
