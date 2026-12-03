@@ -16,6 +16,7 @@ import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
+import android.util.Log
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -68,7 +69,9 @@ import com.hexotronic.fluxplayer.data.FrameGenFps
 import com.hexotronic.fluxplayer.data.FrameGenMode
 import com.hexotronic.fluxplayer.data.FrameGenQuality
 import com.hexotronic.fluxplayer.data.FileState
+import com.hexotronic.fluxplayer.data.Bookmark
 import com.hexotronic.fluxplayer.data.FileStateStore
+import com.hexotronic.fluxplayer.player.ChapterReader
 import com.hexotronic.fluxplayer.data.HistoryStore
 import com.hexotronic.fluxplayer.data.TrackKey
 import com.hexotronic.fluxplayer.player.SeekPreview
@@ -127,6 +130,7 @@ class PlayerActivity : ComponentActivity(),
         private const val EXTRA_HANDOFF = "flux.handoff"
         private const val EXTRA_TITLE = "flux.title"
         private const val EXTRA_START_MS = "flux.start"
+        private const val TAG = "FluxPlayer"
         private const val MIN_SPEED = 0.05f
         private const val MAX_SPEED = 8f
         private const val SLOWMO_AUDIO_LIMIT = 0.1f
@@ -157,6 +161,10 @@ class PlayerActivity : ComponentActivity(),
     private lateinit var history: HistoryStore
     private lateinit var fileStates: FileStateStore
     private var seekPreview: SeekPreview? = null
+    /** Kapitel/Lesezeichen gehören zu diesem Video (mediaId) */
+    private var extrasFor: String? = null
+    private var extrasJob: Job? = null
+    private var resumeJob: Job? = null
     /** Für dieses Video wurden die gemerkten Spuren schon wiederhergestellt */
     private var restoredFor: String? = null
     private lateinit var player: ExoPlayer
@@ -164,7 +172,8 @@ class PlayerActivity : ComponentActivity(),
     private lateinit var subtitleView: SubtitleView
     private lateinit var audioManager: AudioManager
     private lateinit var effects: AudioEffects
-    private val ui = PlayerUiState()
+    @androidx.annotation.VisibleForTesting
+    internal val ui = PlayerUiState()
     private val zoom = ZoomState()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -676,7 +685,8 @@ class PlayerActivity : ComponentActivity(),
         player.setMediaItems(items.map { PlayerHolder.buildMediaItem(it) }, start, resume)
         player.prepare()
         player.playWhenReady = true
-        if (resume > 0) showFeedback(FeedbackKind.INFO, "Fortgesetzt bei ${Format.time(resume)}", autoHideMs = 1800)
+        loadMediaExtras(entry.uri)
+        showResumed(resume)
         showControls()
     }
 
@@ -685,6 +695,7 @@ class PlayerActivity : ComponentActivity(),
             player.getMediaItemAt(i).mediaMetadata.title?.toString() ?: "Titel ${i + 1}"
         }
         syncFromPlayer()
+        loadMediaExtras(player.currentMediaItem?.mediaId)
         val vs = player.videoSize
         if (vs.width > 0) playerListener.onVideoSizeChanged(vs)
     }
@@ -791,7 +802,9 @@ class PlayerActivity : ComponentActivity(),
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && mediaItem != null && prefs.resumePlayback) {
                 val pos = resumePositionFor(mediaItem.mediaId)
                 if (pos > 0) player.seekTo(pos)
-            }
+                showResumed(pos)
+            } else if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) showResumed(0)
+            loadMediaExtras(mediaItem?.mediaId)
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -974,6 +987,7 @@ class PlayerActivity : ComponentActivity(),
             showFeedback(FeedbackKind.INFO, "Sleep-Timer: pausiert", autoHideMs = 2500)
         }
         if (player.isPlaying && System.currentTimeMillis() - lastHistorySave > 5000) saveHistory()
+        updateChapter(if (seekTarget >= 0) seekTarget else pos)
     }
 
     // ============================================================================== Steuerelemente
@@ -2242,5 +2256,181 @@ class PlayerActivity : ComponentActivity(),
 
     override fun toggleRemainingTime() {
         ui.showRemaining = !ui.showRemaining
+    }
+
+    // ============================================================================== Kapitel, Lesezeichen, Fortsetzen
+
+    /** Kapitel (aus der Datei) und Lesezeichen des Videos laden – nur lokale Dateien bzw. content:// */
+    private fun loadMediaExtras(id: String?) {
+        if (id == extrasFor) return
+        extrasFor = id
+        extrasJob?.cancel()
+        ui.chapters = emptyList()
+        ui.chapterIndex = -1
+        ui.skip = null
+        ui.bookmarks = id?.let { fileStates.get(it)?.bookmarks }.orEmpty()
+        ui.bookmarkThumbs = emptyMap()
+        if (id == null) return
+        val uri = Uri.parse(id)
+        val scheme = uri.scheme?.lowercase()
+        extrasJob = lifecycleScope.launch {
+            val thumbs = withContext(Dispatchers.IO) { ui.bookmarks.mapNotNull { b -> loadBookmarkThumb(id, b.ms)?.let { b.ms to it } }.toMap() }
+            if (extrasFor == id) ui.bookmarkThumbs = thumbs
+            if (scheme != null && scheme != "content" && scheme != "file") return@launch
+            val list = withContext(Dispatchers.IO) {
+                try {
+                    if (scheme == "content") {
+                        contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                            java.io.FileInputStream(pfd.fileDescriptor).use { ChapterReader.read(ChapterReader.ChannelSource(it.channel)) }
+                        }.orEmpty()
+                    } else {
+                        java.io.File(uri.path ?: id).takeIf { it.isFile }?.let { ChapterReader.read(it) }.orEmpty()
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Kapitel nicht lesbar", e)
+                    emptyList()
+                }
+            }
+            if (extrasFor == id) {
+                ui.chapters = list
+                updateChapter(player.currentPosition)
+            }
+        }
+    }
+
+    private fun updateChapter(pos: Long) {
+        val list = ui.chapters
+        if (list.isEmpty()) return
+        val dur = ui.duration
+        if (dur > 0 && list.last().endMs == Long.MAX_VALUE) ui.chapters = list.dropLast(1) + list.last().copy(endMs = dur)
+        val i = ChapterReader.indexAt(ui.chapters, pos)
+        if (i != ui.chapterIndex) ui.chapterIndex = i
+        var skip: ChapterReader.Skip? = null
+        if (i >= 0 && prefs.skipIntro) {
+            val c = ui.chapters[i]
+            val end = if (dur > 0) minOf(c.endMs, dur) else c.endMs
+            val kind = ChapterReader.skipKind(c.title)
+            if (kind != null && pos < end - 1500 && end - c.startMs < 600_000) skip = kind
+        }
+        if (skip != ui.skip) ui.skip = skip
+    }
+
+    override fun seekTo(ms: Long) {
+        val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
+        player.seekTo(ms.coerceIn(0L, dur))
+        ui.position = ms
+        updateChapter(ms)
+        userInteracted()
+    }
+
+    override fun chapterNav(dir: Int) {
+        val list = ui.chapters
+        if (list.isEmpty()) return
+        val pos = player.currentPosition
+        val i = ChapterReader.indexAt(list, pos)
+        val k = if (dir > 0) i + 1 else if (i >= 0 && pos - list[i].startMs > 3000) i else i - 1
+        val c = list.getOrNull(k.coerceAtLeast(0)) ?: return
+        seekTo(c.startMs)
+        showFeedback(FeedbackKind.INFO, "Kapitel: ${c.title}", autoHideMs = 1200)
+    }
+
+    override fun skipChapter() {
+        val c = ui.chapters.getOrNull(ui.chapterIndex) ?: return
+        val kind = ChapterReader.skipKind(c.title)
+        if (kind == ChapterReader.Skip.CREDITS && player.hasNextMediaItem()) {
+            next()
+            return
+        }
+        val dur = ui.duration
+        val end = if (dur > 0) minOf(c.endMs, dur) else c.endMs
+        seekTo(end + 50)
+        showFeedback(FeedbackKind.INFO, if (kind == ChapterReader.Skip.INTRO) "Intro übersprungen" else "Abspann übersprungen", autoHideMs = 1200)
+    }
+
+    override fun addBookmark() {
+        val id = player.currentMediaItem?.mediaId ?: return
+        if (ui.duration <= 0 || !ui.seekable) {
+            showFeedback(FeedbackKind.INFO, "Lesezeichen gibt es für Videos mit fester Länge", autoHideMs = 1500)
+            return
+        }
+        val t = player.currentPosition
+        val list = ui.bookmarks
+        if (list.any { abs(it.ms - t) < 1000 }) {
+            showFeedback(FeedbackKind.INFO, "Hier ist schon ein Lesezeichen", autoHideMs = 1200)
+            return
+        }
+        val name = ui.chapters.getOrNull(ChapterReader.indexAt(ui.chapters, t))?.title ?: "Lesezeichen ${list.size + 1}"
+        setBookmarks(id, (list + Bookmark(t, name)).sortedBy { it.ms }.takeLast(100))
+        showFeedback(FeedbackKind.INFO, "Lesezeichen bei ${Format.time(t)}", autoHideMs = 1400)
+        // kleines Vorschaubild aus dem aktuellen Bild
+        glView.renderer.requestSnapshot { bmp ->
+            if (bmp == null) return@requestSnapshot
+            lifecycleScope.launch {
+                val img = withContext(Dispatchers.IO) { saveBookmarkThumb(id, t, bmp) }
+                if (img != null && extrasFor == id) ui.bookmarkThumbs = ui.bookmarkThumbs + (t to img)
+            }
+        }
+    }
+
+    override fun removeBookmark(ms: Long) {
+        val id = player.currentMediaItem?.mediaId ?: return
+        setBookmarks(id, ui.bookmarks.filter { it.ms != ms })
+        ui.bookmarkThumbs = ui.bookmarkThumbs - ms
+        lifecycleScope.launch(Dispatchers.IO) { bookmarkThumbFile(id, ms).delete() }
+    }
+
+    override fun renameBookmark(ms: Long, name: String) {
+        val id = player.currentMediaItem?.mediaId ?: return
+        val n = name.trim().take(80)
+        if (n.isEmpty()) return
+        setBookmarks(id, ui.bookmarks.map { if (it.ms == ms) it.copy(name = n) else it })
+    }
+
+    private fun setBookmarks(id: String, list: List<Bookmark>) {
+        ui.bookmarks = list
+        fileStates.update(id) { it.copy(bookmarks = list) }
+    }
+
+    private fun bookmarkThumbFile(id: String, ms: Long): java.io.File {
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+        return java.io.File(java.io.File(filesDir, "bookmarks"), "${h}_$ms.jpg")
+    }
+
+    private fun saveBookmarkThumb(id: String, ms: Long, bmp: Bitmap): androidx.compose.ui.graphics.ImageBitmap? = try {
+        val w = 256
+        val h = (w.toFloat() * bmp.height / bmp.width.coerceAtLeast(1)).toInt().coerceIn(1, 512)
+        val small = Bitmap.createScaledBitmap(bmp, w, h, true)
+        val f = bookmarkThumbFile(id, ms)
+        f.parentFile?.mkdirs()
+        f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        small.asImageBitmap()
+    } catch (e: Exception) {
+        Log.w(TAG, "Vorschaubild für Lesezeichen", e)
+        null
+    }
+
+    private fun loadBookmarkThumb(id: String, ms: Long): androidx.compose.ui.graphics.ImageBitmap? {
+        val f = bookmarkThumbFile(id, ms)
+        if (!f.isFile) return null
+        return android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmap()
+    }
+
+    /** Hinweis „Fortgesetzt bei …“ mit „Von vorne“ für einige Sekunden */
+    private fun showResumed(ms: Long) {
+        resumeJob?.cancel()
+        ui.resumedAt = ms.takeIf { it > 0 }
+        if (ms > 0) resumeJob = lifecycleScope.launch {
+            delay(9000)
+            ui.resumedAt = null
+        }
+    }
+
+    override fun resumeChoice(fromStart: Boolean) {
+        resumeJob?.cancel()
+        ui.resumedAt = null
+        if (fromStart) {
+            seekTo(0)
+            showFeedback(FeedbackKind.INFO, "Von vorne", autoHideMs = 900)
+        }
     }
 }

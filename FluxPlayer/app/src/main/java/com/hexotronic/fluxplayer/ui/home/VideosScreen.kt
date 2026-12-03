@@ -26,6 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -163,6 +168,7 @@ fun VideosScreen() {
     var sort by remember { mutableStateOf(prefs.sortOrder) }
     var desc by remember { mutableStateOf(prefs.sortDescending) }
     var query by rememberSaveable { mutableStateOf("") }
+    var grid by remember { mutableStateOf(prefs.videoGrid) }
     var searching by rememberSaveable { mutableStateOf(false) }
 
     val folders = remember(videos) { MediaRepository.folders(videos) }
@@ -211,6 +217,11 @@ fun VideosScreen() {
             if (!searching) {
                 IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Suchen") }
             }
+            if (openFolder != null || searching || !showFolders) {
+                IconButton(onClick = { grid = !grid; prefs.videoGrid = grid }) {
+                    if (grid) Icon(Icons.AutoMirrored.Rounded.ViewList, "Als Liste") else Icon(Icons.Rounded.GridView, "Als Raster")
+                }
+            }
             SortMenu(sort, desc) { s, d ->
                 sort = s; desc = d
                 prefs.sortOrder = s; prefs.sortDescending = d
@@ -225,11 +236,11 @@ fun VideosScreen() {
                 val list = remember(videos, query, sort, desc) {
                     MediaRepository.sort(videos.filter { it.name.contains(query.trim(), ignoreCase = true) }, sort, desc)
                 }
-                VideoList(list, history)
+                VideoList(list, history, grid = grid)
             }
-            openFolder != null -> VideoList(MediaRepository.sort(openFolder.videos, sort, desc), history)
+            openFolder != null -> VideoList(MediaRepository.sort(openFolder.videos, sort, desc), history, grid = grid)
             showFolders -> FolderList(folders, header) { openFolderId = it.id }
-            else -> VideoList(MediaRepository.sort(videos, sort, desc), history, header)
+            else -> VideoList(MediaRepository.sort(videos, sort, desc), history, header, grid)
         }
     }
 }
@@ -303,8 +314,28 @@ private fun FolderList(folders: List<VideoFolder>, header: (@Composable () -> Un
 }
 
 @Composable
-private fun VideoList(list: List<VideoItem>, history: Map<String, HistoryEntry>, header: (@Composable () -> Unit)? = null) {
+internal fun VideoList(list: List<VideoItem>, history: Map<String, HistoryEntry>, header: (@Composable () -> Unit)? = null, grid: Boolean = false) {
     val context = LocalContext.current
+    val play: (Int) -> Unit = { index -> PlayerActivity.playEntries(context, list.map { MediaEntry(it.uri.toString(), it.name) }, index) }
+    if (grid) {
+        // Raster: große Vorschaubilder, Spaltenzahl passt sich der Breite an
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(164.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (header != null) {
+                item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
+                item(key = "videos-title", span = { GridItemSpan(maxLineSpan) }) { ListTitle("Alle Videos") }
+            }
+            items(list.size, key = { list[it].id }) { index ->
+                val v = list[index]
+                VideoCard(v, history[v.uri.toString()]) { play(index) }
+            }
+        }
+        return
+    }
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         if (header != null) {
             item(key = "header") { header() }
@@ -312,58 +343,61 @@ private fun VideoList(list: List<VideoItem>, history: Map<String, HistoryEntry>,
         }
         items(list.size, key = { list[it].id }) { index ->
             val v = list[index]
-            VideoRow(v, history[v.uri.toString()]) {
-                val entries = list.map { MediaEntry(it.uri.toString(), it.name) }
-                PlayerActivity.playEntries(context, entries, index)
+            VideoRow(v, history[v.uri.toString()]) { play(index) }
+        }
+    }
+}
+
+/** Vorschaubild mit Dauer, Gesehen-Haken bzw. Fortschritt */
+@Composable
+private fun VideoThumb(v: VideoItem, h: HistoryEntry?, modifier: Modifier) {
+    val context = LocalContext.current
+    val thumb by produceState(initialValue = ThumbCache.peek(v.uri.toString()), v.uri) {
+        if (value == null) value = withContext(Dispatchers.IO) { ThumbCache.load(context, v) }
+    }
+    Box(modifier.aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        val bmp = thumb
+        if (bmp != null) {
+            Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.Center))
+        }
+        if (v.durationMs > 0) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+            ) {
+                Text(Format.time(v.durationMs), color = Color.White, fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
             }
+        }
+        if (h != null && h.watched) {
+            Surface(
+                color = Accent,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+            ) {
+                Icon(Icons.Rounded.Check, "Gesehen", tint = Color.White, modifier = Modifier.padding(2.dp).size(14.dp))
+            }
+        } else if (h != null && h.progress > 0.01f) {
+            LinearProgressIndicator(
+                progress = { h.progress },
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp),
+                color = Accent,
+                trackColor = Color.Black.copy(alpha = 0.4f)
+            )
         }
     }
 }
 
 @Composable
 private fun VideoRow(v: VideoItem, h: HistoryEntry?, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val thumb by produceState(initialValue = ThumbCache.peek(v.uri.toString()), v.uri) {
-        if (value == null) value = withContext(Dispatchers.IO) { ThumbCache.load(context, v) }
-    }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            val bmp = thumb
-            if (bmp != null) {
-                Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.Center))
-            }
-            if (v.durationMs > 0) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                ) {
-                    Text(Format.time(v.durationMs), color = Color.White, fontSize = 11.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
-                }
-            }
-            if (h != null && h.watched) {
-                Surface(
-                    color = Accent,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
-                ) {
-                    Icon(Icons.Rounded.Check, "Gesehen", tint = Color.White, modifier = Modifier.padding(2.dp).size(14.dp))
-                }
-            } else if (h != null && h.progress > 0.01f) {
-                LinearProgressIndicator(
-                    progress = { h.progress },
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp),
-                    color = Accent,
-                    trackColor = Color.Black.copy(alpha = 0.4f)
-                )
-            }
-        }
+        VideoThumb(v, h, Modifier.width(128.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(v.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -375,6 +409,24 @@ private fun VideoRow(v: VideoItem, h: HistoryEntry?, onClick: () -> Unit) {
                 h != null && h.inProgress -> Text(leftLabel(h, v.durationMs), style = MaterialTheme.typography.bodySmall, color = Accent)
             }
         }
+    }
+}
+
+@Composable
+private fun VideoCard(v: VideoItem, h: HistoryEntry?, onClick: () -> Unit) {
+    Column(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+        VideoThumb(v, h, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        Text(v.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 2.dp))
+        val meta = when {
+            h?.watched == true -> "Gesehen"
+            h != null && h.inProgress -> leftLabel(h, v.durationMs)
+            else -> listOf(Format.resolution(v.width, v.height), Format.size(v.size)).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
+        Text(meta, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (h != null && (h.watched || h.inProgress)) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp))
     }
 }
 

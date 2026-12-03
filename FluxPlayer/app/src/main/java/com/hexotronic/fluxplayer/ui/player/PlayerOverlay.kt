@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -35,12 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Info
@@ -68,6 +71,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,6 +82,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -88,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hexotronic.fluxplayer.data.FrameGenMode
+import com.hexotronic.fluxplayer.player.ChapterReader
 import com.hexotronic.fluxplayer.ui.theme.Accent
 import com.hexotronic.fluxplayer.util.Format
 import java.util.Locale
@@ -102,6 +110,13 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
         }
 
         ui.feedback?.let { FeedbackPill(it, Modifier.align(Alignment.Center)) }
+
+        if (!ui.inPip && !ui.locked && ui.error == null) {
+            val bottom = if (ui.controlsVisible) 116.dp else 36.dp
+            val edge = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            ui.skip?.let { SkipButton(ui, it, actions, Modifier.align(Alignment.BottomEnd).then(edge).padding(end = 20.dp, bottom = bottom)) }
+            ui.resumedAt?.let { ResumePill(it, actions, Modifier.align(Alignment.BottomStart).then(edge).padding(start = 20.dp, bottom = bottom)) }
+        }
 
         if (!ui.inPip) {
             AnimatedVisibility(
@@ -173,6 +188,7 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                         val wh = ui.videoSize.substringBefore(' ').split('×').mapNotNull { it.toIntOrNull() }
                         if (wh.size == 2) Format.resolution(wh[0], wh[1]).takeIf { it.isNotEmpty() }?.let { add(it) }
                         if (ui.isLive) add("Live")
+                        ui.chapters.getOrNull(ui.chapterIndex)?.let { add(it.title) }
                     }
                     if (sub.isNotEmpty()) Text(sub.joinToString(" · "), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1)
                 }
@@ -261,6 +277,11 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                     FrameGenChip(ui) { actions.openDialog(PlayerDialog.FRAME_GEN) }
                     UpscalerToggle(ui, actions)
                 }
+                if (ui.chapters.isNotEmpty()) {
+                    IconButton(onClick = { actions.openDialog(PlayerDialog.CHAPTERS) }) {
+                        Icon(Icons.AutoMirrored.Rounded.Toc, "Kapitel", tint = Color.White)
+                    }
+                }
                 IconButton(onClick = { actions.openDialog(PlayerDialog.SUBTITLES) }) {
                     Icon(Icons.Rounded.Subtitles, "Untertitel", tint = Color.White)
                 }
@@ -326,27 +347,32 @@ private fun SeekRow(ui: PlayerUiState, actions: PlayerActions) {
         )
         if (ui.seekable && duration > 0) {
             val value = if (scrubbing) scrubValue else (ui.position.toFloat() / duration).coerceIn(0f, 1f)
-            Slider(
-                value = value,
-                onValueChange = {
-                    if (!scrubbing) {
-                        scrubbing = true
-                        actions.scrubStart()
-                    }
-                    scrubValue = it
-                    actions.scrub((it * duration).toLong())
-                },
-                onValueChangeFinished = {
-                    scrubbing = false
-                    actions.scrubEnd((scrubValue * duration).toLong())
-                },
-                colors = SliderDefaults.colors(
-                    thumbColor = Accent,
-                    activeTrackColor = Accent,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                ),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+            val sliderColors = SliderDefaults.colors(
+                thumbColor = Accent,
+                activeTrackColor = Accent,
+                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
             )
+            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                Slider(
+                    value = value,
+                    onValueChange = {
+                        if (!scrubbing) {
+                            scrubbing = true
+                            actions.scrubStart()
+                        }
+                        scrubValue = it
+                        actions.scrub((it * duration).toLong())
+                    },
+                    onValueChangeFinished = {
+                        scrubbing = false
+                        actions.scrubEnd((scrubValue * duration).toLong())
+                    },
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // Marken über der Spur (die Spur ist um die halbe Griffbreite eingerückt)
+                TimelineMarks(ui, duration, Modifier.matchParentSize().padding(horizontal = 2.dp))
+            }
         } else {
             Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 if (ui.isLive) {
@@ -377,6 +403,68 @@ private fun SeekRow(ui: PlayerUiState, actions: PlayerActions) {
             textAlign = TextAlign.End,
             modifier = Modifier.widthIn(min = 56.dp).clickable { actions.toggleRemainingTime() }
         )
+    }
+}
+
+/** Kapitelgrenzen (dunkle Lücken), A-B-Bereich und Lesezeichen (gelb) auf der Zeitleiste */
+@Composable
+private fun TimelineMarks(ui: PlayerUiState, duration: Long, modifier: Modifier) {
+    val chapters = ui.chapters
+    val marks = ui.bookmarks
+    val a = ui.abStart
+    val b = ui.abEnd
+    if (chapters.size < 2 && marks.isEmpty() && a == null) return
+    Canvas(modifier) {
+        val w = size.width
+        val track = 16.dp.toPx() // Höhe der Spur (Material 3)
+        val top = (size.height - track) / 2
+        fun x(ms: Long) = (ms.toFloat() / duration).coerceIn(0f, 1f) * w
+        if (a != null) {
+            val x0 = x(a)
+            val x1 = if (b != null) x(b) else x0 + 3.dp.toPx()
+            drawRect(Color.White.copy(alpha = 0.35f), Offset(x0, top + track * 0.3f), Size((x1 - x0).coerceAtLeast(2f), track * 0.4f))
+        }
+        val gap = 3.dp.toPx()
+        for (c in chapters.drop(1)) {
+            if (c.startMs >= duration) continue
+            drawRect(Color.Black.copy(alpha = 0.75f), Offset(x(c.startMs) - gap / 2, top), Size(gap, track))
+        }
+        val bw = 4.dp.toPx()
+        val bh = track + 6.dp.toPx()
+        for (m in marks) {
+            drawRoundRect(Color(0xFFFFD34D), Offset(x(m.ms) - bw / 2, (size.height - bh) / 2), Size(bw, bh), CornerRadius(bw / 2))
+        }
+    }
+}
+
+/** „Intro überspringen“ / „Abspann überspringen“ / „Nächstes Video“ */
+@Composable
+private fun SkipButton(ui: PlayerUiState, kind: ChapterReader.Skip, actions: PlayerActions, modifier: Modifier) {
+    val label = when {
+        kind == ChapterReader.Skip.INTRO -> "Intro überspringen"
+        ui.currentIndex + 1 < ui.playlist.size -> "Nächstes Video"
+        else -> "Abspann überspringen"
+    }
+    Surface(onClick = { actions.skipChapter() }, shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.94f), modifier = modifier) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.SkipNext, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
+}
+
+/** „Fortgesetzt bei 12:34“ mit „Von vorne“ */
+@Composable
+private fun ResumePill(ms: Long, actions: PlayerActions, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.78f), modifier = modifier) {
+        Row(Modifier.padding(start = 14.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Fortgesetzt bei ${Format.time(ms)}", color = Color.White, fontSize = 14.sp)
+            TextButton(onClick = { actions.resumeChoice(true) }) { Text("Von vorne", color = Accent, fontWeight = FontWeight.SemiBold) }
+            IconButton(onClick = { actions.resumeChoice(false) }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Close, "Ausblenden", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 

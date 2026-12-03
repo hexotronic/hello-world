@@ -7,6 +7,29 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.1 – Mediathek, Lesezeichen, Ausschnitte speichern; Kapitel auf Android**
+
+- **Windows – Mediathek** (links „Mediathek“): eigene Videoordner hinzufügen (auch ganze Serien-Ordner), Raster mit
+  Vorschaubildern (auch AVI & Co. über FFmpeg) oder Liste, gruppiert nach Unterordnern („Videos › Serie › Staffel 1“),
+  Suche (Umlaute egal: „aegypten“ findet „Ägypten“), Sortierung nach Name/neu/zuletzt gesehen/Größe/Länge, Filter
+  „Ungesehen“, „Neu“-Marke, Fortschritt und Gesehen-Haken; Klick spielt den ganzen Ordner als Wiedergabeliste,
+  Rechtsklick: von vorn, als gesehen markieren, im Ordner zeigen, Vorschaubild neu
+- **Windows – Lesezeichen**: Taste **B** setzt eins (mit Vorschaubild, Name = Kapitel), gelbe Marken auf der
+  Zeitleiste, Liste mit Umschalt + B (umbenennen, löschen, hinspringen), Strg + B / Strg + Umschalt + B springt zum
+  nächsten/vorherigen; bleiben je Video gespeichert
+- **Windows – Ausschnitt speichern** (Schnellmenü): Von/Bis mit „Jetzt“-Knöpfen (Vorgabe: A-B-Bereich bzw.
+  aktuelles Kapitel) als **MP4** (bildgenau), **schnell ohne Neukodierung**, **GIF** (eigene Farbpalette) oder
+  **nur Ton** (M4A, aktuelle Tonspur) – mit Fortschrittsbalken und Abbrechen (braucht FFmpeg, lädt sich auf Knopfdruck)
+- **Windows – Wiedergabeliste**: per Ziehen umsortieren und als **M3U speichern**
+- **Android – Kapitel**: eigener Leser für MKV/WebM und MP4/MOV (Nero- und QuickTime-Kapitel, auch Kapitel am
+  Dateiende); Marken auf der Zeitleiste, aktuelles Kapitel in der Kopfzeile, Kapitel-Liste mit vor/zurück
+- **Android – „Intro überspringen“ / „Abspann überspringen“ / „Nächstes Video“** bei passenden Kapiteln
+  (Intro, Vorspann, Rückblick, Opening, Abspann, Credits …), auch bei ausgeblendeter Bedienung; abschaltbar
+- **Android – Lesezeichen** je Video (Schnellmenü → Lesezeichen): setzen mit Vorschaubild, umbenennen, löschen,
+  hinspringen; gelbe Marken auf der Zeitleiste; bleiben auch gespeichert, wenn „Spuren pro Video merken“ aus ist
+- **Android – Rasteransicht** der Videos (Symbol oben, wird gemerkt) und Hinweis **„Fortgesetzt bei … · Von vorne“**
+  statt stillem Weiterspielen
+
 **Neu in 3.0 – neues Layout und die meistgewünschten Player-Funktionen**
 
 Grundlage war eine Auswertung, was Nutzer an Video-Playern (VLC, MPV/MPC-HC, PotPlayer, Infuse, Plex, MX/Next

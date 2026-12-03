@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.media3.common.C
 import androidx.test.core.app.ApplicationProvider
@@ -121,9 +123,83 @@ class PlayerOverlayTest {
         override fun toggleRemainingTime() {}
         override fun frameStep(dir: Int) { steps += dir }
         override fun setNightMode(on: Boolean) { night = on }
+        override fun seekTo(ms: Long) { calls += "seek:$ms" }
+        override fun chapterNav(dir: Int) { calls += "chapter:$dir" }
+        override fun skipChapter() { calls += "skip" }
+        override fun addBookmark() { calls += "bm-add" }
+        override fun removeBookmark(ms: Long) { calls += "bm-del:$ms" }
+        override fun renameBookmark(ms: Long, name: String) { calls += "bm-name:$ms:$name" }
+        override fun resumeChoice(fromStart: Boolean) { calls += "resume:$fromStart" }
     }
     private var steps = 0
     private var night = false
+    private val calls = mutableListOf<String>()
+
+    @Test
+    fun chaptersSkipBookmarksAndResume() {
+        val ui = PlayerUiState().apply {
+            title = "Serie S01E01"
+            duration = 1_500_000
+            position = 30_000
+            playlist = listOf("Folge 1", "Folge 2")
+            chapters = listOf(
+                com.hexotronic.fluxplayer.player.Chapter(0, 90_000, "Vorspann"),
+                com.hexotronic.fluxplayer.player.Chapter(90_000, 1_400_000, "Teil 1"),
+                com.hexotronic.fluxplayer.player.Chapter(1_400_000, 1_500_000, "Abspann")
+            )
+            chapterIndex = 0
+            skip = com.hexotronic.fluxplayer.player.ChapterReader.Skip.INTRO
+            bookmarks = listOf(com.hexotronic.fluxplayer.data.Bookmark(600_000, "Lieblingsszene"))
+            resumedAt = 754_000
+        }
+        rule.setContent { FluxTheme { PlayerOverlay(ui, actions) } }
+        rule.waitForIdle()
+        // aktuelles Kapitel in der Zusatzzeile, Knopf „Intro überspringen“, Hinweis „Fortgesetzt“
+        assertTrue(rule.onAllNodesWithText("Vorspann", substring = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithText("Intro überspringen").performClick()
+        rule.onNodeWithText("Fortgesetzt bei 12:34").assertExists()
+        rule.onNodeWithText("Von vorne").performClick()
+        rule.runOnIdle { assertEquals(listOf("skip", "resume:true"), calls.toList()) }
+        // Abspann mit nächster Folge -> „Nächstes Video“; auch bei ausgeblendeter Bedienung sichtbar
+        rule.runOnIdle {
+            ui.skip = com.hexotronic.fluxplayer.player.ChapterReader.Skip.CREDITS
+            ui.chapterIndex = 2
+            ui.controlsVisible = false
+            ui.resumedAt = null
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Nächstes Video").assertExists()
+        assertTrue(rule.onAllNodesWithText("Fortgesetzt", substring = true).fetchSemanticsNodes().isEmpty())
+        rule.runOnIdle { ui.playlist = listOf("Folge 2"); ui.controlsVisible = true }
+        rule.waitForIdle()
+        rule.onNodeWithText("Abspann überspringen").assertExists()
+        // Kapitel-Liste: Sprung und vor/zurück
+        rule.onNodeWithContentDescription("Kapitel").performClick()
+        rule.runOnIdle { ui.dialog = PlayerDialog.CHAPTERS }
+        rule.waitForIdle()
+        rule.onNodeWithText("Kapitel (3)").assertExists()
+        rule.onNodeWithText("Teil 1").performClick()
+        rule.onNodeWithText("‹ Vorheriges").performClick()
+        rule.runOnIdle { assertEquals(listOf("seek:90000", "chapter:-1"), calls.drop(2)) }
+        // Schnellmenü: Kacheln Kapitel und Lesezeichen
+        rule.runOnIdle { ui.dialog = PlayerDialog.MENU }
+        rule.waitForIdle()
+        rule.onNodeWithText("Lesezeichen").performScrollTo().assertExists()
+        rule.onNodeWithText("Kapitel").performScrollTo().assertExists()
+        // Lesezeichen: setzen, umbenennen, löschen, springen
+        rule.runOnIdle { ui.dialog = PlayerDialog.BOOKMARKS; calls.clear() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Hier setzen", substring = true).performClick()
+        rule.onNodeWithContentDescription("Umbenennen").performClick()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("Showdown")
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithContentDescription("Löschen").performClick()
+        rule.onNodeWithText("Lieblingsszene").performClick()
+        rule.runOnIdle { assertEquals(listOf("bm-add", "bm-name:600000:Showdown", "bm-del:600000", "seek:600000"), calls.toList()) }
+        rule.runOnIdle { ui.dialog = null; ui.bookmarks = emptyList(); ui.dialog = PlayerDialog.BOOKMARKS }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Markiere Lieblingsszenen", substring = true).fetchSemanticsNodes().isNotEmpty())
+    }
 
     @Test
     fun everyDialogAndOverlayStateRenders() {

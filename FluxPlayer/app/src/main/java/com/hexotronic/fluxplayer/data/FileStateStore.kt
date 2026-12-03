@@ -1,6 +1,7 @@
 package com.hexotronic.fluxplayer.data
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -11,8 +12,13 @@ data class FileState(
     val audio: String? = null,
     val text: String? = null,
     val textOff: Boolean = false,
-    val subDelayMs: Long = 0L
+    val subDelayMs: Long = 0L,
+    /** Lesezeichen (sortiert) – werden immer gespeichert, auch wenn „Spuren pro Video merken“ aus ist */
+    val bookmarks: List<Bookmark> = emptyList()
 )
+
+/** Lesezeichen: Stelle in ms und Name */
+data class Bookmark(val ms: Long, val name: String)
 
 /** Schlüssel einer Spur und Wiederfinden in einer Liste (gleiche Sprache + Name, sonst gleiche Sprache, sonst Nummer). */
 object TrackKey {
@@ -42,7 +48,10 @@ class FileStateStore(context: Context) {
             o.optString("a").ifEmpty { null },
             o.optString("t").ifEmpty { null },
             o.optBoolean("off"),
-            o.optLong("d")
+            o.optLong("d"),
+            o.optJSONArray("bm")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { b -> Bookmark(b.optLong("t"), b.optString("n")) } }.sortedBy { it.ms }
+            }.orEmpty()
         )
     }
 
@@ -57,11 +66,13 @@ class FileStateStore(context: Context) {
         n.text?.let { o.put("t", it) }
         if (n.textOff) o.put("off", true)
         if (n.subDelayMs != 0L) o.put("d", n.subDelayMs)
+        if (n.bookmarks.isNotEmpty()) o.put("bm", JSONArray().apply { n.bookmarks.forEach { put(JSONObject().put("t", it.ms).put("n", it.name)) } })
         // ältestes zuerst entfernen (Einfügereihenfolge von JSONObject ist nicht garantiert -> Zeitstempel)
         o.put("l", System.currentTimeMillis())
         all.put(uri, o)
         if (all.length() > MAX) {
-            val keys = all.keys().asSequence().toList().sortedBy { all.optJSONObject(it)?.optLong("l") ?: 0L }
+            // Videos mit Lesezeichen zuletzt entfernen
+            val keys = all.keys().asSequence().toList().sortedWith(compareBy({ if (all.optJSONObject(it)?.has("bm") == true) 1 else 0 }, { all.optJSONObject(it)?.optLong("l") ?: 0L }))
             keys.take(all.length() - MAX).forEach { all.remove(it) }
         }
         sp.edit().putString(KEY, all.toString()).apply()

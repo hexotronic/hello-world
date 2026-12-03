@@ -57,6 +57,56 @@ class PlayerActivityTest {
     }
 
     @Test
+    fun chaptersAndBookmarksOfLocalFile() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val f = java.io.File(ctx.cacheDir, "Serie mit Kapiteln.mkv")
+        f.writeBytes(javaClass.getResourceAsStream("/chapters/kapitel.mkv")!!.readBytes())
+        val uri = Uri.fromFile(f).toString()
+        // Lesezeichen aus einer früheren Sitzung
+        com.hexotronic.fluxplayer.data.FileStateStore(ctx).update(uri) { it.copy(bookmarks = listOf(com.hexotronic.fluxplayer.data.Bookmark(3000, "Hier"))) }
+        val intent = Intent(ctx, PlayerActivity::class.java).setAction(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), "video/x-matroska")
+        val controller = Robolectric.buildActivity(PlayerActivity::class.java, intent).setup()
+        val activity = controller.get()
+        val end = System.currentTimeMillis() + 5000
+        while (activity.ui.chapters.isEmpty() && System.currentTimeMillis() < end) idle(100)
+        assertEquals(listOf("Vorspann", "Die Reise beginnt – Größe", "Abspann"), activity.ui.chapters.map { it.title })
+        assertEquals(listOf(com.hexotronic.fluxplayer.data.Bookmark(3000, "Hier")), activity.ui.bookmarks)
+        assertEquals(0, activity.ui.chapterIndex)
+        // Vorspann -> „Intro überspringen“ (bis 1,5 s vor Kapitelende)
+        assertEquals(com.hexotronic.fluxplayer.player.ChapterReader.Skip.INTRO, activity.ui.skip)
+        activity.skipChapter()
+        idle(300)
+        assertEquals(1, activity.ui.chapterIndex)
+        assertEquals(null, activity.ui.skip)
+        activity.chapterNav(1)
+        idle(300)
+        assertEquals(2, activity.ui.chapterIndex)
+        activity.renameBookmark(3000, "  Lieblingsstelle ")
+        activity.removeBookmark(999) // gibt es nicht
+        assertEquals("Lieblingsstelle", com.hexotronic.fluxplayer.data.FileStateStore(ctx).get(uri)!!.bookmarks.single().name)
+        activity.removeBookmark(3000)
+        assertTrue(com.hexotronic.fluxplayer.data.FileStateStore(ctx).get(uri)!!.bookmarks.isEmpty())
+        controller.pause().stop().destroy()
+        idle()
+        f.delete()
+    }
+
+    @Test
+    fun bookmarksSurviveAndAreKeptLongest() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = com.hexotronic.fluxplayer.data.FileStateStore(ctx)
+        val marks = listOf(com.hexotronic.fluxplayer.data.Bookmark(1000, "Ä „Anfang“"), com.hexotronic.fluxplayer.data.Bookmark(65_000, "Ende"))
+        store.update("content://a/1") { it.copy(bookmarks = marks.reversed(), audio = "de||0") }
+        Thread.sleep(2)
+        // viele neuere Videos ohne Lesezeichen verdrängen ältere – Videos mit Lesezeichen bleiben
+        for (i in 0 until 320) store.update("content://b/$i") { it.copy(subDelayMs = 100) }
+        val st = com.hexotronic.fluxplayer.data.FileStateStore(ctx).get("content://a/1")!!
+        assertEquals(marks, st.bookmarks)
+        assertEquals("de||0", st.audio)
+        assertEquals(null, store.get("content://b/0"))
+    }
+
+    @Test
     fun extremeSlowMotionMutesAudioAndRestoresIt() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val intent = Intent(ctx, PlayerActivity::class.java)

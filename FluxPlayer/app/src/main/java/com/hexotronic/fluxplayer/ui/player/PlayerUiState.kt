@@ -20,7 +20,7 @@ import com.hexotronic.fluxplayer.render.RenderStats
 
 enum class PlayerDialog {
     MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, CAST, ZOOM, ADJUST, EQUALIZER,
-    SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION
+    SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION, CHAPTERS, BOOKMARKS
 }
 
 enum class FeedbackKind { SEEK_FORWARD, SEEK_BACK, BRIGHTNESS, VOLUME, ZOOM, SPEED, INFO }
@@ -129,6 +129,15 @@ class PlayerUiState {
     var previewImage by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     var previewMs by mutableLongStateOf(-1L)
     var nightMode by mutableStateOf(false)
+    /** Kapitel der Datei (MKV/MP4), aktuelles Kapitel und ob „Intro/Abspann überspringen“ gezeigt wird */
+    var chapters by mutableStateOf<List<com.hexotronic.fluxplayer.player.Chapter>>(emptyList())
+    var chapterIndex by mutableIntStateOf(-1)
+    var skip by mutableStateOf<com.hexotronic.fluxplayer.player.ChapterReader.Skip?>(null)
+    var bookmarks by mutableStateOf<List<com.hexotronic.fluxplayer.data.Bookmark>>(emptyList())
+    /** Vorschaubilder der Lesezeichen (ms -> Bild) */
+    var bookmarkThumbs by mutableStateOf<Map<Long, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap())
+    /** Beim Öffnen fortgesetzt bei … (Hinweis mit „Von vorne“) */
+    var resumedAt by mutableStateOf<Long?>(null)
 }
 
 /** Aktionen, die das Overlay auslösen kann (implementiert von der PlayerActivity). */
@@ -211,4 +220,14 @@ interface PlayerActions {
     /** Pausieren und ein Bild vor (+1) / zurück (−1) */
     fun frameStep(dir: Int)
     fun setNightMode(on: Boolean)
+
+    // Kapitel, Lesezeichen, Fortsetzen
+    fun seekTo(ms: Long) {}
+    fun chapterNav(dir: Int) {}
+    fun skipChapter() {}
+    fun addBookmark() {}
+    fun removeBookmark(ms: Long) {}
+    fun renameBookmark(ms: Long, name: String) {}
+    /** Hinweis „Fortgesetzt bei …“: true = von vorne, false = nur ausblenden */
+    fun resumeChoice(fromStart: Boolean) {}
 }

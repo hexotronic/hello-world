@@ -278,6 +278,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("seek_preview", true)
         set(v) = putBool("seek_preview", v)
 
+    /** Knopf „Intro überspringen“ bei passenden Kapiteln (Intro, Vorspann, Rückblick, Abspann). */
+    var skipIntro: Boolean
+        get() = sp.getBoolean("skip_intro", true)
+        set(v) = putBool("skip_intro", v)
+
+    /** Videos-Liste als Raster mit großen Vorschaubildern. */
+    var videoGrid: Boolean
+        get() = sp.getBoolean("video_grid", false)
+        set(v) = putBool("video_grid", v)
+
     var eqEnabled: Boolean
         get() = sp.getBoolean("eq_enabled", false)
         set(v) = putBool("eq_enabled", v)

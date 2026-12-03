@@ -1,6 +1,14 @@
 package com.hexotronic.fluxplayer.ui.player
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -24,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -31,7 +40,10 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
@@ -48,6 +60,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,7 +84,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +103,7 @@ import com.hexotronic.fluxplayer.data.FrameGenQuality
 import com.hexotronic.fluxplayer.data.OrientationMode
 import com.hexotronic.fluxplayer.data.UpscaleFactor
 import com.hexotronic.fluxplayer.data.UpscalerMode
+import com.hexotronic.fluxplayer.player.ChapterReader
 import com.hexotronic.fluxplayer.ui.common.CustomValueDialog
 import com.hexotronic.fluxplayer.ui.common.ValueChips
 import com.hexotronic.fluxplayer.ui.common.ValueSlider
@@ -131,6 +147,8 @@ fun PlayerDialogs(ui: PlayerUiState, actions: PlayerActions) {
         PlayerDialog.SLEEP -> SleepDialog(actions, close)
         PlayerDialog.PLAYLIST -> PlaylistDialog(ui, actions, close)
         PlayerDialog.INFO -> InfoDialog(actions, close)
+        PlayerDialog.CHAPTERS -> ChaptersDialog(ui, actions, close)
+        PlayerDialog.BOOKMARKS -> BookmarksDialog(ui, actions, close)
         PlayerDialog.DECODER -> ChoiceDialog(
             "Decoder", DecoderPreference.entries, ui.decoder, { it.label }, { it.description }, close
         ) { actions.setDecoder(it) }
@@ -326,6 +344,14 @@ private fun MenuDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
             add(Tile(Icons.Rounded.Headphones, "Im Hintergrund", if (ui.backgroundPlayback) "An" else "Aus", ui.backgroundPlayback) { actions.toggleBackground() })
             if (ui.playlist.size > 1) {
                 add(Tile(Icons.AutoMirrored.Rounded.PlaylistPlay, "Liste", "${ui.currentIndex + 1} von ${ui.playlist.size}") { actions.openDialog(PlayerDialog.PLAYLIST) })
+            }
+            if (ui.chapters.isNotEmpty()) {
+                add(Tile(Icons.AutoMirrored.Rounded.Toc, "Kapitel", ui.chapters.getOrNull(ui.chapterIndex)?.title ?: "${ui.chapters.size}") { actions.openDialog(PlayerDialog.CHAPTERS) })
+            }
+            if (ui.seekable && ui.duration > 0) {
+                add(Tile(Icons.Rounded.Bookmark, "Lesezeichen", if (ui.bookmarks.isEmpty()) "Setzen" else "${ui.bookmarks.size}", ui.bookmarks.isNotEmpty()) {
+                    actions.openDialog(PlayerDialog.BOOKMARKS)
+                })
             }
         })
         TileGroup("Ton & Untertitel", listOf(
@@ -1164,6 +1190,90 @@ private fun InfoDialog(actions: PlayerActions, close: () -> Unit) {
                     Text(k, modifier = Modifier.width(130.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                     Text(v, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChaptersDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (ui.chapterIndex - 2).coerceAtLeast(0))
+    DialogFrame("Kapitel (${ui.chapters.size})", close, scroll = false) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+            OutlinedButton(onClick = { actions.chapterNav(-1) }) { Text("‹ Vorheriges") }
+            OutlinedButton(onClick = { actions.chapterNav(1) }, enabled = ui.chapterIndex < ui.chapters.lastIndex) { Text("Nächstes ›") }
+        }
+        LazyColumn(state = state, modifier = Modifier.heightIn(max = 460.dp)) {
+            itemsIndexed(ui.chapters) { i, c ->
+                val current = i == ui.chapterIndex
+                Row(
+                    Modifier.fillMaxWidth().clickable { actions.seekTo(c.startMs); close() }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(Format.time(c.startMs), modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodySmall,
+                        color = if (current) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(c.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        color = if (current) Accent else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
+                    ChapterReader.skipKind(c.title)?.let { k ->
+                        Text(if (k == ChapterReader.Skip.INTRO) "Intro" else "Abspann", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarksDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
+    var editing by remember { mutableStateOf<Long?>(null) }
+    var text by remember { mutableStateOf("") }
+    DialogFrame("Lesezeichen", close, scroll = false) {
+        FilledTonalButton(onClick = { actions.addBookmark() }) {
+            Icon(Icons.Rounded.BookmarkAdd, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Hier setzen (${Format.time(ui.position)})")
+        }
+        if (ui.bookmarks.isEmpty()) {
+            Text(
+                "Markiere Lieblingsszenen oder Stellen zum Weiterschauen. Sie bleiben für dieses Video gespeichert und erscheinen gelb auf der Zeitleiste.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+        LazyColumn(Modifier.heightIn(max = 460.dp).padding(top = 6.dp)) {
+            itemsIndexed(ui.bookmarks, key = { _, b -> b.ms }) { _, b ->
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = editing != b.ms) { actions.seekTo(b.ms); close() }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val img = ui.bookmarkThumbs[b.ms]
+                        if (img != null) Image(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Icon(Icons.Rounded.Bookmark, null, tint = Color(0xFFFFD34D))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        if (editing == b.ms) {
+                            OutlinedTextField(
+                                value = text, onValueChange = { text = it.take(80) }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { actions.renameBookmark(b.ms, text); editing = null })
+                            )
+                        } else {
+                            Text(b.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(Format.time(b.ms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (editing == b.ms) {
+                        TextButton(onClick = { actions.renameBookmark(b.ms, text); editing = null }) { Text("OK") }
+                    } else {
+                        IconButton(onClick = { editing = b.ms; text = b.name }) { Icon(Icons.Rounded.Edit, "Umbenennen") }
+                        IconButton(onClick = { actions.removeBookmark(b.ms) }) { Icon(Icons.Rounded.Delete, "Löschen") }
+                    }
                 }
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onFirst
 import com.hexotronic.fluxplayer.data.HistoryEntry
 import com.hexotronic.fluxplayer.data.VideoItem
 import com.hexotronic.fluxplayer.ui.home.ContinueRow
+import com.hexotronic.fluxplayer.ui.home.VideoList
 import com.hexotronic.fluxplayer.ui.player.PlayerActions
 import com.hexotronic.fluxplayer.ui.player.PlayerDialog
 import com.hexotronic.fluxplayer.ui.player.PlayerOverlay
@@ -103,5 +104,57 @@ class LayoutShotTest {
         assertTrue(rule.onAllNodesWithText("Weiterschauen").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Noch 45 Min.").fetchSemanticsNodes().isNotEmpty())
         shot("android-continue")
+    }
+
+    @Test
+    fun kapitelUndLesezeichen() {
+        val ui = PlayerUiState().apply {
+            title = "Serie S01E03 – Der Sturm"
+            duration = 2_640_000
+            position = 45_000
+            playlist = List(8) { "Folge $it" }
+            currentIndex = 2
+            videoSize = "1920×1080"
+            chapters = listOf(
+                com.hexotronic.fluxplayer.player.Chapter(0, 85_000, "Rückblick"),
+                com.hexotronic.fluxplayer.player.Chapter(85_000, 150_000, "Vorspann"),
+                com.hexotronic.fluxplayer.player.Chapter(150_000, 1_200_000, "Akt 1"),
+                com.hexotronic.fluxplayer.player.Chapter(1_200_000, 2_500_000, "Akt 2"),
+                com.hexotronic.fluxplayer.player.Chapter(2_500_000, 2_640_000, "Abspann")
+            )
+            chapterIndex = 0
+            skip = com.hexotronic.fluxplayer.player.ChapterReader.Skip.INTRO
+            bookmarks = listOf(com.hexotronic.fluxplayer.data.Bookmark(900_000, "Der Sturm zieht auf"), com.hexotronic.fluxplayer.data.Bookmark(1_830_000, "Rettung"))
+            resumedAt = 45_000
+        }
+        rule.setContent {
+            FluxTheme { Box(Modifier.fillMaxSize().background(Color(0xFF203040))) { PlayerOverlay(ui, actions) } }
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Intro überspringen").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("3 von 8 · 1080p · Rückblick").fetchSemanticsNodes().isNotEmpty())
+        shot("android-chapters-skip")
+        rule.runOnIdle { ui.dialog = PlayerDialog.CHAPTERS }
+        shot("android-chapters", dialog = true)
+        rule.runOnIdle { ui.dialog = PlayerDialog.BOOKMARKS }
+        shot("android-bookmarks", dialog = true)
+    }
+
+    @Test
+    fun raster() {
+        val now = System.currentTimeMillis()
+        val names = listOf("Dokumentation Alpen", "Familienfeier 2025", "Konzert Mitschnitt", "Urlaub Kroatien", "Geburtstag Oma", "Drohnenflug Küste", "Skifahren", "Hochzeit Anna & Tom")
+        val items = names.mapIndexed { i, n ->
+            VideoItem(i + 1L, Uri.parse("content://media/external/video/media/${i + 1}"), "$n.mp4", (i + 2) * 600_000L, (i + 1L) shl 28, 1920, 1080, "Kamera", "k", now - i)
+        }
+        val history = mapOf(
+            items[0].uri.toString() to HistoryEntry(items[0].uri.toString(), names[0], 400_000, 1_200_000, now),
+            items[2].uri.toString() to HistoryEntry(items[2].uri.toString(), names[2], 0, 2_400_000, now - 5, watched = true)
+        )
+        rule.setContent { FluxTheme { androidx.compose.material3.Surface(Modifier.fillMaxSize()) { VideoList(items, history, grid = true) } } }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Urlaub Kroatien.mp4").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Noch 13 Min.").fetchSemanticsNodes().isNotEmpty())
+        shot("android-grid")
     }
 }

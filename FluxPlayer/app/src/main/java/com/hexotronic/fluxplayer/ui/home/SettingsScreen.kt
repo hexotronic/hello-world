@@ -607,10 +607,12 @@ private fun PlaybackPage(p: Prefs) {
     var orientation by remember { mutableStateOf(p.orientation) }
     var perFile by remember { mutableStateOf(p.rememberPerFile) }
     var seekPreview by remember { mutableStateOf(p.seekPreview) }
+    var skipIntro by remember { mutableStateOf(p.skipIntro) }
     Group("Allgemein") {
         SwitchSetting("Wiedergabe fortsetzen", "An der zuletzt gesehenen Stelle weitermachen", resume) { resume = it; p.resumePlayback = it }
         SwitchSetting("Spuren pro Video merken", "Tonspur, Untertitel und Untertitel-Verzögerung je Datei wiederherstellen", perFile) { perFile = it; p.rememberPerFile = it }
         SwitchSetting("Vorschaubild beim Spulen", "Beim Ziehen der Zeitleiste ein Bild der Zielstelle zeigen (lokale Videos)", seekPreview) { seekPreview = it; p.seekPreview = it }
+        SwitchSetting("„Intro überspringen“ anbieten", "Bei Kapiteln wie „Intro“, „Vorspann“, „Rückblick“ oder „Abspann“ erscheint unten rechts ein Knopf (MKV/MP4 mit Kapiteln)", skipIntro) { skipIntro = it; p.skipIntro = it }
         SwitchSetting("Hintergrundwiedergabe", "Ton läuft weiter, wenn die App verlassen wird", background) { background = it; p.backgroundPlayback = it }
         SwitchSetting("Automatisch Bild-in-Bild", "Beim Verlassen der App als kleines Fenster weiterspielen", autoPip) { autoPip = it; p.autoPip = it }
         SwitchSetting("Player am Ende schließen", null, closeAtEnd) { closeAtEnd = it; p.closeAtEnd = it }
