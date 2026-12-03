@@ -310,6 +310,83 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ Mediathek
+  const LIB_SORTS = { name: 'Name', new: 'Neueste zuerst', recent: 'Zuletzt gesehen', size: 'Größe', length: 'Länge' };
+  const NEW_DAYS = 14;
+
+  /** Suchtext tolerant vergleichen (Groß/Klein, Umlaute, Punkte/Unterstriche) */
+  function libNorm(s) {
+    return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[._\-\s()[\]]+/g, ' ').trim();
+  }
+
+  /** Lesbarer Ordnername relativ zum Mediathek-Ordner („Serien › Staffel 1“) */
+  function libDirTitle(dir, root) {
+    const sep = /\\/.test(dir) ? '\\' : '/';
+    const rootName = String(root).split(/[\\/]/).filter(Boolean).pop() || String(root);
+    if (dir === root) return rootName;
+    const rel = String(dir).slice(String(root).length).split(/[\\/]/).filter(Boolean);
+    return [rootName].concat(rel).join(' › ') || dir.split(sep).pop();
+  }
+
+  /**
+   * Ansicht der Mediathek: Filter (Suche, Ordner, nur ungesehen), Sortierung und Gruppen je Unterordner.
+   * ctx: {positions, watched, fileState, meta, now}; Rückgabe {groups:[{dir,title,items}], count, total}
+   */
+  function libraryView(items, opts = {}, ctx = {}) {
+    const q = libNorm(opts.q);
+    const now = ctx.now || Date.now();
+    const pos = ctx.positions || {};
+    const watched = ctx.watched || {};
+    const fs = ctx.fileState || {};
+    const meta = ctx.meta || {};
+    const opened = ctx.opened || {};
+    const list = [];
+    for (const it of items || []) {
+      if (opts.folder && opts.folder !== 'all' && it.root !== opts.folder) continue;
+      if (q && !q.split(' ').every((w) => libNorm(it.name + ' ' + it.dir).includes(w))) continue;
+      const dur = (fs[it.path] || {}).dur || (meta[it.path] || {}).d || 0;
+      const p = pos[it.path] || 0;
+      const isWatched = !!watched[it.path];
+      if (opts.unwatched && isWatched) continue;
+      list.push({
+        ...it, dur, pos: p, watched: isWatched,
+        frac: dur > 0 && p > 0 && !isWatched ? clamp(p / dur, 0, 1) : 0,
+        isNew: !isWatched && !(p > 0) && !opened[it.path] && now - it.mtime < NEW_DAYS * 86400000,
+        lastSeen: typeof watched[it.path] === 'number' ? watched[it.path] : (opened[it.path] || 0)
+      });
+    }
+    const byName = (a, b) => a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' });
+    const sort = LIB_SORTS[opts.sort] ? opts.sort : 'name';
+    const cmp = {
+      name: byName,
+      new: (a, b) => b.mtime - a.mtime || byName(a, b),
+      recent: (a, b) => b.lastSeen - a.lastSeen || b.mtime - a.mtime,
+      size: (a, b) => b.size - a.size || byName(a, b),
+      length: (a, b) => b.dur - a.dur || byName(a, b)
+    }[sort];
+    list.sort(cmp);
+    // Nach Name: je Unterordner gruppieren (Serien/Staffeln); sonst eine durchgehende Liste
+    let groups;
+    if (sort === 'name' && !q) {
+      const m = new Map();
+      for (const it of list) {
+        if (!m.has(it.dir)) m.set(it.dir, { dir: it.dir, title: libDirTitle(it.dir, it.root), items: [] });
+        m.get(it.dir).items.push(it);
+      }
+      groups = [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'de', { numeric: true, sensitivity: 'base' }));
+    } else groups = list.length ? [{ dir: '', title: '', items: list }] : [];
+    return { groups, count: list.length, total: (items || []).length };
+  }
+
+  /** Videos desselben Ordners in natürlicher Reihenfolge (Wiedergabeliste beim Klick auf eine Karte) */
+  function libFolderList(items, file) {
+    const it = (items || []).find((x) => x.path === file);
+    if (!it) return { list: [file], index: 0 };
+    const list = items.filter((x) => x.dir === it.dir).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' })).map((x) => x.path);
+    return { list, index: list.indexOf(file) };
+  }
+
   // ------------------------------------------------------------------ Einstellungen durchsuchen
   /** [Kategorie, Titel, Suchbegriffe] – Kategorien siehe SETTINGS_CATS */
   const SETTINGS_CATS = [
@@ -363,7 +440,9 @@
   const SHORTCUTS = [
     ['Wiedergabe', 'Leertaste / K', 'Abspielen / Pause'], ['Wiedergabe', '← / →', 'Springen (Umschalt: großer Sprung)'], ['Wiedergabe', 'Strg + ← / →', 'Vorheriges / nächstes Kapitel'],
     ['Wiedergabe', ', / .', 'Ein Bild zurück / vor (pausiert)'], ['Wiedergabe', 'Pos1 / Ende', 'Anfang / Ende'], ['Wiedergabe', '0 – 9', 'Zu 0 % … 90 % springen'],
-    ['Wiedergabe', 'Strg + G', 'Gehe zu Zeit'], ['Wiedergabe', 'L', 'A-B-Wiederholung setzen / löschen'], ['Wiedergabe', '+ / −', 'Schneller / langsamer'],
+    ['Wiedergabe', 'Strg + G', 'Gehe zu Zeit'], ['Wiedergabe', 'L', 'A-B-Wiederholung setzen / löschen'],
+    ['Wiedergabe', 'B / Umschalt + B', 'Lesezeichen setzen / Liste'],
+    ['Wiedergabe', 'Strg + B, Strg + Umschalt + B', 'Nächstes / vorheriges Lesezeichen'], ['Wiedergabe', '+ / −', 'Schneller / langsamer'],
     ['Wiedergabe', 'Backspace', 'Normale Geschwindigkeit'], ['Wiedergabe', 'Maustaste halten', 'Solange gedrückt schneller (2×)'], ['Wiedergabe', 'N / P, Bild ab / auf', 'Nächstes / vorheriges Video'],
     ['Ton & Untertitel', '↑ / ↓, Mausrad', 'Lautstärke'], ['Ton & Untertitel', 'M', 'Ton aus / an'], ['Ton & Untertitel', 'A', 'Nächste Tonspur'],
     ['Ton & Untertitel', 'V', 'Untertitel wechseln / aus'], ['Ton & Untertitel', 'Y / X', 'Untertitel 100 ms früher / später'],
@@ -378,6 +457,7 @@
   const api = {
     fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind,
     normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
+    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList,
     SETTINGS_CATS, SETTINGS_INDEX, searchSettings, SHORTCUTS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

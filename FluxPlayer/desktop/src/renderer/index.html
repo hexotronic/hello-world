@@ -25,8 +25,9 @@
       <nav class="lib-nav">
         <div class="brand"><span class="logo" data-ic="play"></span><span class="lbl">FluxPlayer</span></div>
         <button class="nav-item on" data-act="lib-top" data-ic="home"><span class="lbl">Start</span></button>
+        <button class="nav-item" data-act="lib-show" data-ic="library"><span class="lbl">Mediathek</span></button>
         <button class="nav-item" data-act="open-files" data-ic="folderOpen"><span class="lbl">Datei öffnen</span></button>
-        <button class="nav-item" data-act="open-folder" data-ic="library"><span class="lbl">Ordner abspielen</span></button>
+        <button class="nav-item" data-act="open-folder" data-ic="folder"><span class="lbl">Ordner abspielen</span></button>
         <button class="nav-item" data-act="panel" data-panel="network" data-ic="phone"><span class="lbl">Netzwerk &amp; Handy</span></button>
         <button class="nav-item" data-act="panel" data-panel="cast" data-ic="cast"><span class="lbl">Senden &amp; Fernsteuern</span></button>
         <button class="nav-item" data-act="panel" data-panel="enhance" data-ic="sparkle"><span class="lbl">Video verbessern</span></button>
@@ -35,7 +36,8 @@
         <button class="nav-item" data-act="settings" data-panel="menu" data-ic="settings"><span class="lbl">Einstellungen</span></button>
       </nav>
       <div class="start-scroll">
-      <div class="start-inner">
+      <div class="start-inner" id="lib-view" hidden></div>
+      <div class="start-inner" id="home-view">
         <div class="hero">
           <h1>Was möchtest du ansehen?</h1>
           <p class="sub">Video hierher ziehen oder öffnen – Frame-Generierung, Upscaler und Untertitel laufen automatisch.</p>
@@ -71,7 +73,7 @@
 
     <footer id="controls" class="bar">
       <div id="seekbar" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="sb-track"><div class="sb-buf"></div><div class="sb-ab" hidden></div><div class="sb-played"></div><div class="sb-marks"></div></div>
+        <div class="sb-track"><div class="sb-buf"></div><div class="sb-ab" hidden></div><div class="sb-played"></div><div class="sb-marks"></div><div class="sb-bm"></div></div>
         <div class="sb-knob"></div>
         <div id="seek-pop" hidden><canvas id="seek-thumb" width="192" height="108"></canvas><div class="sp-chap"></div><div class="sp-time"></div></div>
       </div>
@@ -140,6 +142,8 @@
   <script src="app.js"></script>
   <script src="player-ui.js"></script>
   <script src="library.js"></script>
+  <script src="mediathek.js"></script>
+  <script src="tools.js"></script>
   <script src="settings-ui.js"></script>
   <script src="mirror.js"></script>
   <script src="remote.js"></script>

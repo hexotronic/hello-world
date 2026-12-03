@@ -91,6 +91,8 @@ async function refreshFirewall() {
   requestAnimationFrame(frame);
   bindEvents();
   initPlayerUi();
+  initMediathek();
+  initTools();
   showLibrary(true);
   customList = await flux.upscalers.list();
   if (S.upscaler === 'CUSTOM') await loadCustom(); else await updateRealModel();
@@ -300,6 +302,18 @@ async function openPaths(paths) {
     if (i >= 0) return playList(list, i);
   }
   playList(items, 0);
+}
+
+/** Abgelegte Dateien/Ordner: Ordner in der Mediathek-Ansicht hinzufügen, sonst ihre Videos abspielen */
+async function openDropped(paths) {
+  const r = await flux.files.expand(paths);
+  if (r.dirs.length && !current && typeof startView !== 'undefined' && startView === 'library') {
+    for (const d of r.dirs) await addLibraryFolder(d);
+    return;
+  }
+  if (!r.files.length) { feedback(r.dirs.length ? 'Keine Videos in diesem Ordner' : 'Nichts zum Abspielen gefunden', 2200); return; }
+  if (r.dirs.length) playList(r.files.map((f) => ({ src: f, title: baseName(f), kind: 'file' })), 0);
+  else openPaths(r.files);
 }
 
 function baseName(p) { return String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''); }
@@ -743,7 +757,7 @@ function bindEvents() {
     const subs = files.find((f) => /\.(srt|vtt|ass|ssa)$/i.test(f.name));
     if (subs) { addDroppedSubtitle(subs); return; }
     const paths = files.map((f) => flux.files.pathOf(f)).filter(Boolean);
-    if (paths.length) openPaths(paths);
+    if (paths.length) openDropped(paths);
   });
   document.addEventListener('keydown', onKey);
   document.addEventListener('change', onChange);
@@ -854,6 +868,8 @@ function onKey(e) {
     case 'Home': if (current) { V.currentTime = 0; feedback('Anfang', 600); } break;
     case 'End': if (current && isFinite(V.duration)) { V.currentTime = Math.max(0, V.duration - 1); } break;
     case 'l': case 'L': toggleAB(); break;
+    case 'b': addBookmark(); break;
+    case 'B': if (panel === 'bookmarks') closePanel(); else openPanel('bookmarks'); break;
     case 'a': case 'A': cycleAudio(); break;
     case 'v': case 'V': cycleSubs(); break;
     case 'y': case 'Y': nudgeSubDelay(-100); break;
@@ -1277,7 +1293,7 @@ const TITLES = {
   enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Schnellmenü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen',
   picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'Senden, Spiegeln & Fernsteuern', stream: 'Übertragung (Live-Spiegelung)',
   appearance: 'Darstellung', playback: 'Wiedergabe', subs: 'Untertitel', audio: 'Ton & Equalizer', playlist: 'Wiedergabeliste', chapters: 'Kapitel & A-B-Wiederholung',
-  sleep: 'Schlaf-Timer', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
+  sleep: 'Schlaf-Timer', bookmarks: 'Lesezeichen', clip: 'Ausschnitt speichern', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
 };
 // Einstellungen als großer Dialog mit Kategorien (wide) – Schnellmenüs als Leiste rechts; Unterseiten mit „Zurück“
 let panelWide = false;
@@ -1342,6 +1358,8 @@ async function renderPanel() {
     case 'playlist': h = playlistHtml(); break;
     case 'chapters': h = chaptersHtml(); break;
     case 'sleep': h = sleepHtml(); break;
+    case 'bookmarks': h = bookmarksHtml(); break;
+    case 'clip': h = clipHtml(); break;
     case 'info': h = infoHtml(); break;
     case 'keys': h = keysHtml(); break;
     case 'goto': h = gotoHtml(); break;

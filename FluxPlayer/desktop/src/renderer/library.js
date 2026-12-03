@@ -8,7 +8,7 @@ let lastThumbAt = 0;
 function showLibrary(on) {
   $('#start').hidden = !on;
   document.body.classList.toggle('library', !!on);
-  if (on) renderStart();
+  if (on) { renderStart(); if (typeof refreshLibraryIfVisible === 'function') refreshLibraryIfVisible(); }
 }
 
 function renderStart() {

@@ -8,10 +8,12 @@ contextBridge.exposeInMainWorld('flux', {
   app: { info: call('app:info'), gpu: call('gpu:info'), gpuDiag: call('gpu:diag'), session: (s) => ipcRenderer.send('app:session', s), recover: call('app:recover'), relaunch: call('app:relaunch') },
   settings: { get: call('settings:get'), set: call('settings:set') },
   window: { fullscreen: call('window:fullscreen'), title: call('window:title'), keepAwake: call('power:keepAwake'), mini: call('window:mini'), onTop: call('window:onTop') },
-  dialogs: { openFiles: call('dialog:openFiles'), openSubtitle: call('dialog:openSubtitle'), openFolder: call('dialog:openFolder'), openFolderVideos: call('dialog:openFolderVideos'), saveSnapshot: call('dialog:saveSnapshot') },
+  dialogs: { openFiles: call('dialog:openFiles'), openSubtitle: call('dialog:openSubtitle'), openFolder: call('dialog:openFolder'), openFolderVideos: call('dialog:openFolderVideos'), saveSnapshot: call('dialog:saveSnapshot'), savePlaylist: call('dialog:savePlaylist') },
   files: { url: call('files:url'), siblings: call('files:siblings'), readPlaylist: call('files:readPlaylist'), pathOf: (file) => webUtils.getPathForFile(file),
-    subtitlesFor: call('files:subtitlesFor'), readSubtitle: call('files:readSubtitle'), listVideos: call('files:listVideos') },
+    subtitlesFor: call('files:subtitlesFor'), readSubtitle: call('files:readSubtitle'), listVideos: call('files:listVideos'), expand: call('files:expand') },
   thumbs: { save: call('thumbs:save'), get: call('thumbs:get'), remove: call('thumbs:remove') },
+  library: { scan: call('library:scan'), thumb: call('library:thumb') },
+  clip: { export: call('clip:export'), cancel: call('clip:cancel') },
   snapshot: { save: call('snapshot:save'), copy: call('clipboard:image'), show: call('shell:showItem') },
   lan: {
     me: call('lan:me'), regenerateCode: call('lan:regenerateCode'), devices: call('lan:devices'), addManual: call('lan:addManual'),
@@ -43,7 +45,7 @@ contextBridge.exposeInMainWorld('flux', {
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

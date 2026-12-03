@@ -8,6 +8,8 @@ const { Settings } = require('./settings');
 const { MediaTool } = require('./media/ffmpeg');
 const { Enhancer } = require('./media/enhance');
 const extras = require('./player-extras');
+const libScan = require('./library-scan');
+const clips = require('./clip-export');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
@@ -543,6 +545,45 @@ handle('files:listVideos', (dir) => extras.listVideos(String(dir), TranscodePlan
 handle('media:extractSubtitle', (file, index, codec) => {
   if (!media().available) throw new Error('Eingebettete Untertitel brauchen den Kompatibilitätsmodus (FFmpeg)');
   return extras.extractSubtitle(media().loc.ffmpeg, String(file), index, codec);
+});
+// Mediathek: Ordner durchsuchen, abgelegte Ordner auflösen, Vorschaubilder per FFmpeg (für AVI & Co.)
+handle('library:scan', (folders) => libScan.scanFolders(Array.isArray(folders) ? folders.map(String) : [], TranscodePlan.VIDEO_EXT));
+handle('files:expand', (paths) => libScan.expandPaths(Array.isArray(paths) ? paths.map(String) : [], TranscodePlan.VIDEO_EXT));
+handle('library:thumb', async (file) => {
+  if (!media().available || !isFile(String(file))) return null;
+  const r = await libScan.ffmpegThumb(media().loc, String(file));
+  thumbs.save(String(file), r.dataUrl);
+  return r;
+});
+// Ausschnitt speichern (MP4/GIF/Ton) und Wiedergabeliste als M3U
+/** Speichern-Dialog; für automatische Tests (FLUX_SAVE_TO) ohne Dialog direkt in diesen Ordner */
+function saveDialog(o) {
+  if (process.env.FLUX_SAVE_TO) return Promise.resolve({ canceled: false, filePath: path.join(process.env.FLUX_SAVE_TO, path.basename(o.defaultPath)) });
+  return dialog.showSaveDialog(win, o);
+}
+const clipExporter = new clips.ClipExporter();
+handle('clip:export', async (opts) => {
+  if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
+  const file = String((opts || {}).file || '');
+  if (!isFile(file)) throw new Error('Nur lokale Dateien');
+  const ext = clips.outExt(opts.format, file);
+  const fmt = (t) => { const s = Math.floor(t); return `${Math.floor(s / 3600) ? Math.floor(s / 3600) + '-' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}-${String(s % 60).padStart(2, '0')}`; };
+  const name = `${path.basename(file, path.extname(file))} (${fmt(opts.start)} bis ${fmt(opts.end)}).${ext}`.replace(/[\\/:*?"<>|]+/g, '_');
+  const dir = opts.format === 'gif' ? app.getPath('pictures') : app.getPath('videos');
+  const r = await saveDialog({ defaultPath: path.join(dir, name), filters: [{ name: clips.FORMATS[opts.format] ? clips.FORMATS[opts.format].label : 'Video', extensions: [ext] }] });
+  if (r.canceled || !r.filePath) return null;
+  if (path.resolve(r.filePath) === path.resolve(file)) throw new Error('Bitte einen anderen Dateinamen wählen');
+  return clipExporter.run(media().loc.ffmpeg, { ...opts, file }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
+});
+handle('clip:cancel', () => clipExporter.cancel());
+handle('dialog:savePlaylist', async (items) => {
+  const list = (Array.isArray(items) ? items : []).filter((x) => x && x.src);
+  if (!list.length) return null;
+  const r = await saveDialog({ defaultPath: path.join(app.getPath('videos'), 'Wiedergabeliste.m3u8'), filters: [{ name: 'Wiedergabeliste', extensions: ['m3u8', 'm3u'] }] });
+  if (r.canceled || !r.filePath) return null;
+  const text = '#EXTM3U\n' + list.map((x) => `#EXTINF:-1,${String(x.title || '').replace(/[\r\n]+/g, ' ')}\n${x.src}`).join('\n') + '\n';
+  fs.writeFileSync(r.filePath, text, 'utf8');
+  return r.filePath;
 });
 handle('thumbs:save', (key, dataUrl) => thumbs.save(key, dataUrl));
 handle('thumbs:get', (keys) => thumbs.get(keys));

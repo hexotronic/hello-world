@@ -31,6 +31,8 @@ const DEFAULTS = {
   resume: true,
   positions: {},
   recent: [],
+  libraryFolders: [], // Mediathek: Ordner, die durchsucht werden
+  libView: {}, // Mediathek: Sortierung, Ansicht, Ordnerfilter
   deviceName: '',
   lanEnabled: true,
   sharedFolders: [],

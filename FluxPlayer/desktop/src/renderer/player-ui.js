@@ -51,7 +51,7 @@ function fileState() { const k = fileKey(); return (k && S.fileState && S.fileSt
 function rememberFile(patch) {
   const k = fileKey();
   if (!k) return;
-  if (S.rememberPerFile === false && !('dur' in patch)) return; // Dauer immer (für „Weiterschauen“)
+  if (S.rememberPerFile === false && !('dur' in patch) && !('bm' in patch)) return; // Dauer und Lesezeichen immer
   const all = { ...(S.fileState || {}) };
   const cur = { ...(all[k] || {}), ...patch };
   delete all[k];
@@ -342,6 +342,7 @@ function updateSeekUi() {
 function renderMarks() {
   const d = mediaDur();
   $('.sb-marks').innerHTML = d && chapters.length > 1 ? chapters.slice(1).map((c) => `<i style="left:${(c.start / d * 100).toFixed(3)}%"></i>`).join('') : '';
+  if (typeof renderBookmarkMarks === 'function') renderBookmarkMarks();
 }
 function bindSeekbar() {
   const el = sbEl();
@@ -641,6 +642,7 @@ function onCtrlKey(e) {
     case 'g': if (current) openPanel('goto', { focus: 'goto-input' }); return true;
     case 'c': if (String(window.getSelection())) return false; snapshot('copy'); return true; // markierter Text: normal kopieren
     case 'w': if (current) closeMedia(); return true;
+    case 'b': if (current) jumpBookmark(e.shiftKey ? -1 : 1); return true;
     default: return false;
   }
 }
@@ -676,13 +678,13 @@ async function openFolder() {
 function renderIf(name) { if (panel && (!name || panel === name || panel === 'menu')) renderPanel(); }
 
 // ------------------------------------------------------------------ Aktionen (data-act), die app.js nicht kennt
-async function onActionExtra(a, d) {
+async function onActionExtra(a, d, el) {
   switch (a) {
     case 'settings': openSettings(d.cat); break;
     case 'settings-hit': openSettings(d.cat, d.title); break;
     case 'panel-back': panelBack(); break;
     case 'open-folder': await openFolder(); break;
-    case 'lib-top': { const sc = $('.start-scroll'); if (sc) sc.scrollTop = 0; break; }
+    case 'lib-top': showView('home'); break;
     case 'restart': V.currentTime = 0; hideToast(); break;
     case 'toast-action': { const ta = toastAction; hideToast(); if (ta) { if (ta.act === 'restart') V.currentTime = 0; else if (ta.act === 'show-file') flux.snapshot.show(ta.data); } break; }
     case 'toast-close': hideToast(); break;
@@ -777,6 +779,8 @@ async function onActionExtra(a, d) {
       break;
     }
     default:
+      if (typeof onLibAction === 'function' && await onLibAction(a, d, el)) break;
+      if (typeof onToolAction === 'function') await onToolAction(a, d, el);
   }
 }
 
@@ -829,7 +833,9 @@ function menuHtml() {
       tile({ icon: 'playlist', t: 'Wiedergabeliste', v: playlist.length > 1 ? `${index + 1} von ${playlist.length}` : '1 Video', panel: 'playlist', on: !!S.shuffle }) +
       tile({ icon: 'chapters', t: 'Kapitel & A-B', v: ab.b !== null ? 'A-B läuft' : chapters.length ? chapters.length + ' Kapitel' : 'Abschnitt wiederholen', panel: 'chapters', on: ab.b !== null }) +
       tile({ icon: 'speed', t: 'Geschwindigkeit', v: speedLabel(V.playbackRate || 1), panel: 'speed', on: Math.abs((V.playbackRate || 1) - 1) > 1e-3 }) +
-      tile({ icon: 'moon', t: 'Schlaf-Timer', v: sleepLabel() || 'Aus', panel: 'sleep', on: !!sleep }) + `</div>`;
+      tile({ icon: 'moon', t: 'Schlaf-Timer', v: sleepLabel() || 'Aus', panel: 'sleep', on: !!sleep }) +
+      tile({ icon: 'pin', t: 'Lesezeichen', v: bookmarks().length ? bookmarks().length + ' gesetzt · B' : 'B setzt eins', panel: 'bookmarks', on: bookmarks().length > 0 }) +
+      (current.kind === 'file' ? tile({ icon: 'download', t: 'Ausschnitt speichern', v: 'MP4, GIF oder Ton', panel: 'clip' }) : '') + `</div>`;
   }
   h += `<div class="mg-title">Bild</div><div class="tiles">` +
     tile({ icon: 'motion', t: 'Frame-Generierung', v: rtxOn && !S.rtxFrameGen ? 'Aus (RTX)' : mode ? mode.label.replace('Bewegungsinterpolation', 'Bewegung') : 'Aus', panel: 'framegen', on: S.frameGenMode !== 'OFF' && (!rtxOn || S.rtxFrameGen) }) +
@@ -913,15 +919,16 @@ function playlistHtml() {
       const cur = i === index;
       const w = (S.watched || {})[it.src];
       const pos = (S.positions || {})[it.src];
-      h += `<div class="trk ${cur ? 'on' : ''}" data-act="pl-play" data-i="${i}"><span class="num">${cur ? '' : i + 1}</span>${cur ? ic(V.paused ? 'pause' : 'play', 'lead') : ''}` +
+      h += `<div class="trk ${cur ? 'on' : ''}" data-act="pl-play" data-i="${i}" draggable="true" title="Ziehen zum Umsortieren"><span class="num">${cur ? '' : i + 1}</span>${cur ? ic(V.paused ? 'pause' : 'play', 'lead') : ''}` +
         `<div class="grow"><div class="name">${esc(it.title)}</div>${!cur && pos ? `<div class="meta">angesehen bis ${fmtTime(pos)}</div>` : ''}</div>` +
         (w ? ic('checkCircle', 'done') : '') + (cur ? '' : `<button class="icon x" data-act="pl-remove" data-i="${i}" title="Aus der Liste entfernen">${ic('close')}</button>`) + `</div>`;
     });
     h += `</div>`;
   }
   h += `<div class="btn-line"><button class="btn small" data-act="pl-add">${ic('add')}Dateien anhängen…</button><button class="btn small" data-act="open-folder">${ic('library')}Ordner abspielen…</button>` +
-    (playlist.length > 1 ? `<button class="btn small" data-act="pl-clear">${ic('delete')}Nur dieses behalten</button>` : '') + `</div>`;
-  h += sw('autoNext', 'Nächstes Video automatisch', 'Am Ende das nächste Video der Liste starten') + `<div class="desc">N / P oder Bild ab / auf = nächstes / vorheriges Video · Strg+L öffnet diese Liste.</div>`;
+    (playlist.length > 1 ? `<button class="btn small" data-act="pl-clear">${ic('delete')}Nur dieses behalten</button>` : '') +
+    (playlist.length ? `<button class="btn small" data-act="pl-save">${ic('download')}Als M3U speichern…</button>` : '') + `</div>`;
+  h += sw('autoNext', 'Nächstes Video automatisch', 'Am Ende das nächste Video der Liste starten') + `<div class="desc">Einträge zum Umsortieren ziehen · N / P oder Bild ab / auf = nächstes / vorheriges Video · Strg+L öffnet diese Liste.</div>`;
   return h;
 }
 
