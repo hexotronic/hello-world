@@ -224,6 +224,97 @@ class LanTest {
     }
 
     @Test
+    fun meshnetAddresses() {
+        assertTrue(Discovery.isMeshAddress("100.64.0.0"))
+        assertTrue(Discovery.isMeshAddress("100.127.255.255"))
+        assertTrue(!Discovery.isMeshAddress("100.63.255.255"))
+        assertTrue(!Discovery.isMeshAddress("100.128.0.1"))
+        assertTrue(!Discovery.isMeshAddress("192.168.1.2"))
+        assertTrue(!Discovery.isMeshAddress("100.64.0"))
+        assertTrue(Discovery.isMeshHost("pc-amber.nord"))
+        assertTrue(Discovery.isMeshHost("100.80.1.1"))
+        assertTrue(!Discovery.isMeshHost("192.168.1.2"))
+        // wie auf dem Handy mit NordVPN-Meshnet: tun0 mit /32 vor wlan0
+        val list = listOf(Discovery.Local("100.70.1.2", 32, "tun0"), Discovery.Local("10.0.0.7", 24, "wlan0"), Discovery.Local("10.5.0.2", 8, "tun1"))
+        assertEquals(listOf("100.70.1.2"), Discovery.meshAddresses(list))
+        assertEquals("10.0.0.7", Discovery.addressFor("10.0.0.9", list)) // WLAN, längstes Präfix
+        assertEquals("100.70.1.2", Discovery.addressFor("100.100.2.3", list)) // über Meshnet
+        assertEquals("100.70.1.2", Discovery.addressFor("pc-amber.nord", list))
+        assertEquals("10.0.0.7", Discovery.addressFor("8.8.8.8", list)) // unbekannt: erste Nicht-Meshnet-Adresse
+        assertEquals("100.70.1.2", Discovery.addressFor("100.100.2.3", listOf(Discovery.Local("100.70.1.2", 10), Discovery.Local("192.168.1.10", 24))))
+        assertEquals("192.168.1.10", Discovery.addressFor("100.100.2.3", listOf(Discovery.Local("192.168.1.10", 24))))
+        assertEquals("127.0.0.1", Discovery.addressFor("1.2.3.4", emptyList()))
+        assertTrue(Discovery.isDirectLan("10.0.0.20", list))
+        assertTrue(!Discovery.isDirectLan("100.70.9.9", list))
+        assertTrue(!Discovery.isDirectLan("8.8.8.8", list.take(2)))
+        assertEquals("192.168.1.20" to 47821, com.hexotronic.fluxplayer.lan.LanManager.parseHostInput(" 192.168.1.20 "))
+        assertEquals("100.64.1.2" to 47830, com.hexotronic.fluxplayer.lan.LanManager.parseHostInput("http://100.64.1.2:47830/api/info"))
+        assertEquals("pc-amber.nord" to 47821, com.hexotronic.fluxplayer.lan.LanManager.parseHostInput("pc-amber.nord"))
+    }
+
+    @Test
+    fun meshnetDiscoveryByDirectQuery() {
+        // A kennt B (gekoppelt) und fragt direkt; Broadcast kommt nicht an – wie über Meshnet
+        val none = { emptyList<InetAddress>() }
+        val a = Discovery("A", { Discovery.Hello("Pixel", "android", "3.1.1", 1111) }, 47962, 47963, none, 200, unicast = { listOf("127.0.0.1", " ", "127.0.0.1") })
+        val b = Discovery("B", { Discovery.Hello("PC", "windows", "3.1.1", 2222) }, 47963, 47962, none, 200)
+        b.start()
+        a.start()
+        try {
+            val until = System.currentTimeMillis() + 3000
+            while ((a.list().isEmpty() || b.list().isEmpty()) && System.currentTimeMillis() < until) Thread.sleep(50)
+            assertEquals(listOf("PC"), a.list().map { it.name }) // Antwort auf die Direktanfrage
+            assertEquals(listOf("Pixel"), b.list().map { it.name }) // die Anfrage selbst meldet A
+            assertEquals(listOf("127.0.0.1"), a.unicastTargets())
+            a.addManual(LanPeer("M", "Laptop", "windows", "1", "laptop.nord", 47821, 0))
+            assertEquals(listOf("127.0.0.1", "laptop.nord"), a.unicastTargets())
+        } finally {
+            a.stop()
+            b.stop()
+        }
+    }
+
+    @Test
+    fun meshnetKeepsLanAddressAndStoresHosts() {
+        val changes = ArrayList<List<LanPeer>>()
+        val d = Discovery("A", { Discovery.Hello("Pixel", "android", "1", 1) }) { changes += it }
+        d.locals = { listOf(Discovery.Local("192.168.1.10", 24, "wlan0"), Discovery.Local("100.70.1.2", 32, "tun0")) }
+        val msg = "{\"flux\":1,\"type\":\"hello\",\"id\":\"C\",\"name\":\"PC\",\"platform\":\"windows\",\"port\":2222}"
+        val lan = InetAddress.getByName("192.168.1.20")
+        val mesh = InetAddress.getByName("100.80.0.5")
+        d.handle(msg, lan, 1)
+        d.handle(msg, mesh, 1)
+        d.handle(msg, lan, 1)
+        d.handle(msg, mesh, 1)
+        assertEquals("192.168.1.20", d.list().single().host)
+        assertEquals(1, changes.size) // kein Hin und Her
+        // WLAN-Adresse lange nicht gesehen (Handy unterwegs) -> Meshnet
+        val f = Discovery::class.java.getDeclaredField("peers").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val peers = f.get(d) as java.util.concurrent.ConcurrentHashMap<String, LanPeer>
+        peers["C"] = peers["C"]!!.copy(lastSeen = 0)
+        d.handle(msg, mesh, 1)
+        assertEquals("100.80.0.5", d.list().single().host)
+        d.handle(msg, lan, 1) // wieder zu Hause: WLAN bevorzugt
+        assertEquals("192.168.1.20", d.list().single().host)
+
+        // gekoppeltes Gerät merkt sich WLAN- und Meshnet-Adresse über einen Neustart hinweg
+        val file = File.createTempFile("pair", ".json").apply { delete() }
+        try {
+            val store = PairingStore(file)
+            store.setPeer(PairingStore.Paired("C", "PC", "windows", "t0k3n", "192.168.1.20", 47821))
+            store.setPeer(store.peer("C")!!.movedTo("100.80.0.5", 47821))
+            store.setPeer(store.peer("C")!!.movedTo("192.168.1.20", 47821))
+            val again = PairingStore(file).peer("C")!!
+            assertEquals("192.168.1.20", again.host)
+            assertEquals(listOf("192.168.1.20", "100.80.0.5"), again.allHosts())
+            assertEquals(4, (1..9).fold(again) { p, i -> p.movedTo("10.0.0.$i", 1) }.hosts.size)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun mirrorStreamKotlin() {
         val rec = Recorder()
         val (server, _) = startServer(rec, Files.createTempDirectory("mk").toFile())

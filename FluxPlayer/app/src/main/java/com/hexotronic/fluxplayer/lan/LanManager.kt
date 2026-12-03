@@ -116,7 +116,11 @@ object LanManager {
                 setReferenceCounted(false)
                 acquire()
             }
-            val d = Discovery(store.deviceId, { Discovery.Hello(prefs.deviceName, "android", BuildConfig.VERSION_NAME, port) }) {
+            // gekoppelte Geräte zusätzlich direkt anfragen – über Meshnet/Tailscale kommt kein Broadcast an
+            val d = Discovery(
+                store.deviceId, { Discovery.Hello(prefs.deviceName, "android", BuildConfig.VERSION_NAME, port) },
+                unicast = { store.peers().flatMap { it.allHosts() } }
+            ) {
                 main.post { rebuildDevices() }
             }
             d.start()
@@ -172,7 +176,7 @@ object LanManager {
         val out = LinkedHashMap<String, LanDevice>()
         for (p in found) {
             val known = paired.firstOrNull { it.id == p.id }
-            if (known != null && (known.host != p.host || known.port != p.port)) store.setPeer(known.copy(host = p.host, port = p.port))
+            if (known != null && (known.host != p.host || known.port != p.port)) store.setPeer(known.movedTo(p.host, p.port))
             out[p.id] = LanDevice(p.id, p.name, p.platform, p.host, p.port, true, known != null)
         }
         for (p in paired) if (p.id !in out) out[p.id] = LanDevice(p.id, p.name, p.platform, p.host, p.port, false, true)
@@ -189,7 +193,7 @@ object LanManager {
     private fun <T> withPeer(id: String, block: (LanClient.Target) -> T): T = try {
         block(target(id))
     } catch (e: LanClient.LanException) {
-        if (e.status == 0) throw hintFor(store.peer(id)?.platform ?: "", e)
+        if (e.status == 0) throw hintFor(store.peer(id)?.platform ?: "", e, store.peer(id)?.host ?: "")
         if (e.status == 401) {
             store.removePeer(id)
             main.post { rebuildDevices() }
@@ -198,11 +202,21 @@ object LanManager {
         throw e
     }
 
-    /** Fügt ein Gerät per IP hinzu (prüft /api/info). Eingabe „192.168.1.20“ oder „192.168.1.20:47821“. */
+    /** „192.168.1.20“, „100.64.1.2:47821“, „pc-name.nord“ oder „http://…/“ -> Adresse und Port */
+    fun parseHostInput(input: String): Pair<String, Int> {
+        val t = input.trim().replace(Regex("^[a-zA-Z]+://"), "").substringBefore('/')
+        return t.substringBefore(':').trim() to (t.substringAfter(':', "").toIntOrNull()?.takeIf { it in 1..65535 } ?: LanProtocol.HTTP_PORT)
+    }
+
+    /** Fügt ein Gerät per IP oder Meshnet-Adresse hinzu (prüft /api/info). */
     fun addManual(input: String): LanDevice {
-        val host = input.trim().substringBefore(':')
-        val port = input.trim().substringAfter(':', "").toIntOrNull() ?: LanProtocol.HTTP_PORT
-        val info = LanClient.info(host, port)
+        val (host, port) = parseHostInput(input)
+        if (host.isEmpty()) throw LanClient.LanException("Bitte eine IP-Adresse oder einen Gerätenamen eingeben.")
+        val info = try {
+            LanClient.info(host, port)
+        } catch (e: LanClient.LanException) {
+            throw hintFor("", e, host)
+        }
         val peer = LanPeer(info.getString("id"), info.optString("name", host), info.optString("platform"), info.optString("version"), host, port, System.currentTimeMillis(), true)
         discovery?.addManual(peer)
         main.post { rebuildDevices() }
@@ -218,11 +232,24 @@ object LanManager {
     }
 
     const val VPN_HINT = "VPN aktiv: NordVPN & Co. sperren oft das lokale Netz. In der VPN-App „LAN-Erkennung“ bzw. " +
-        "„Im lokalen Netzwerk sichtbar“ erlauben oder FluxPlayer im Split-Tunneling ausnehmen (am PC ebenso: „Unsichtbar im LAN“ aus)."
+        "„Im lokalen Netzwerk sichtbar“ erlauben oder FluxPlayer im Split-Tunneling ausnehmen (am PC ebenso: „Unsichtbar im LAN“ aus). " +
+        "Alternative: NordVPN Meshnet auf beiden Geräten einschalten und das Gerät über seine Meshnet-Adresse (100.…) per IP hinzufügen."
 
-    /** Hinweis, wenn ein Windows-PC nicht erreichbar ist (fast immer die Windows-Firewall). */
-    private fun hintFor(platform: String, e: LanClient.LanException): LanClient.LanException =
-        if (e.status == 0 && vpnActive()) {
+    const val MESH_HINT = "Über Meshnet nicht erreichbar. NordVPN mit eingeschaltetem Meshnet auf beiden Geräten nötig (gleiches Konto " +
+        "oder verknüpft). In NordVPN → Meshnet beim anderen Gerät „Fernzugriff“ (eingehende Verbindungen) für dieses Handy erlauben; " +
+        "am PC zusätzlich in FluxPlayer unter „Netzwerk“ „Windows-Firewall freigeben“."
+
+    /** Eigene Meshnet-Adressen (NordVPN Meshnet/Tailscale, 100.64.0.0/10) – leer, wenn keins aktiv ist. */
+    fun meshAddresses(): List<String> = Discovery.meshAddresses()
+
+    /** Eigene WLAN-/LAN-Adressen (für „Per IP hinzufügen“ am anderen Gerät). */
+    fun lanAddresses(): List<String> = Discovery.localAddresses().map { it.address }.filter { !Discovery.isMeshAddress(it) }.distinct()
+
+    /** Hinweis, wenn ein Gerät nicht erreichbar ist (Meshnet-Rechte, VPN, Windows-Firewall). */
+    private fun hintFor(platform: String, e: LanClient.LanException, host: String = ""): LanClient.LanException =
+        if (e.status == 0 && Discovery.isMeshHost(host)) {
+            LanClient.LanException("Gerät nicht erreichbar. $MESH_HINT")
+        } else if (e.status == 0 && vpnActive() && meshAddresses().isEmpty()) {
             LanClient.LanException("Gerät nicht erreichbar. $VPN_HINT")
         } else if (e.status == 0 && platform == "windows") {
             LanClient.LanException(
@@ -237,10 +264,11 @@ object LanManager {
         val r = try {
             LanClient.pair(LanClient.Target(device.host, device.port), pin.trim(), LanClient.Me(store.deviceId, prefs.deviceName, "android"), back)
         } catch (e: LanClient.LanException) {
-            throw hintFor(device.platform, e)
+            throw hintFor(device.platform, e, device.host)
         }
         val id = r.optString("id", device.id).ifEmpty { device.id }
-        store.setPeer(PairingStore.Paired(id, r.optString("name", device.name), r.optString("platform", device.platform), r.getString("token"), device.host, device.port))
+        val hosts = store.peer(id)?.let { (listOf(device.host) + it.allHosts()).distinct().take(4) } ?: emptyList()
+        store.setPeer(PairingStore.Paired(id, r.optString("name", device.name), r.optString("platform", device.platform), r.getString("token"), device.host, device.port, hosts))
         main.post { rebuildDevices() }
     }
 
@@ -290,7 +318,12 @@ object LanManager {
         } catch (_: LanClient.LanException) {
             null
         }
-        if (ok == false) throw LanClient.LanException("Das Gerät erreicht dieses Handy nicht (WLAN mit Geräte-Isolation oder VPN aktiv?).")
+        if (ok == false) {
+            if (Discovery.isMeshHost(t.host)) {
+                throw LanClient.LanException("Das Gerät erreicht dieses Handy über Meshnet nicht. In NordVPN → Meshnet bei diesem Handy für das andere Gerät „Fernzugriff“ (eingehende Verbindungen) erlauben.")
+            }
+            throw LanClient.LanException("Das Gerät erreicht dieses Handy nicht (WLAN mit Geräte-Isolation oder VPN aktiv?).")
+        }
     }
 
     fun inviteMirror(deviceId: String) {

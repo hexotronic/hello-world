@@ -8,7 +8,7 @@ const http = require('http');
 const { FluxServer } = require('../src/main/lan/server');
 const { PairingStore } = require('../src/main/lan/pairing');
 const { FolderLibrary } = require('../src/main/lan/library');
-const { Discovery, addressFor } = require('../src/main/lan/discovery');
+const { Discovery, addressFor, localAddresses, meshAddresses, isMeshAddress, isDirectLan } = require('../src/main/lan/discovery');
 const { client, request } = require('../src/main/lan/client');
 const { mimeFor, isMediaFile } = require('../src/main/lan/protocol');
 
@@ -171,6 +171,73 @@ test('Gerätesuche: Abfrage, Antwort, Ablauf', async () => {
     assert.equal(a.list().length, 1);
   } finally { a.stop(); b.stop(); }
   assert.match(addressFor('127.0.0.1'), /^\d+\.\d+\.\d+\.\d+$/);
+});
+
+test('Meshnet: Adressbereich, eigene Meshnet-Adresse, passende Adresse für Links', () => {
+  assert.equal(isMeshAddress('100.64.0.0'), true);
+  assert.equal(isMeshAddress('100.127.255.255'), true);
+  assert.equal(isMeshAddress('100.63.255.255'), false);
+  assert.equal(isMeshAddress('100.128.0.1'), false);
+  assert.equal(isMeshAddress('192.168.1.2'), false);
+  assert.equal(isMeshAddress('pc.nord'), false);
+  // so liefert Windows die Adapter (NordLynx mit /32 vor dem WLAN)
+  const ifaces = {
+    NordLynx: [{ family: 'IPv4', address: '100.70.1.2', netmask: '255.255.255.255', internal: false }],
+    'vEthernet (WSL)': [{ family: 'IPv4', address: '172.20.0.1', netmask: '255.255.240.0', internal: false }],
+    WLAN: [{ family: 'IPv6', address: 'fe80::1', netmask: 'ffff:ffff:ffff:ffff::', internal: false }, { family: 'IPv4', address: '192.168.1.10', netmask: '255.255.255.0', internal: false }],
+    'Loopback Pseudo-Interface 1': [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.0.0.0', internal: true }]
+  };
+  const list = localAddresses(ifaces);
+  assert.deepEqual(list.map((a) => a.address), ['100.70.1.2', '172.20.0.1', '192.168.1.10']);
+  assert.deepEqual(meshAddresses(list), [{ address: '100.70.1.2', iface: 'NordLynx', nord: true }]);
+  assert.deepEqual(meshAddresses(localAddresses({ Tailscale: [{ family: 'IPv4', address: '100.101.5.6', netmask: '255.255.255.255', internal: false }] })), [{ address: '100.101.5.6', iface: 'Tailscale', nord: false }]);
+  assert.equal(addressFor('192.168.1.55', list), '192.168.1.10'); // Handy im WLAN
+  assert.equal(addressFor('100.100.2.3', list), '100.70.1.2'); // Handy über Meshnet (/32 -> kein Netz passt)
+  assert.equal(addressFor('handy-amber.nord', list), '100.70.1.2');
+  assert.equal(addressFor('8.8.8.8', list), '172.20.0.1'); // unbekannt: erste Nicht-Meshnet-Adresse
+  assert.equal(addressFor('100.100.2.3', [{ address: '100.70.1.2', netmask: '255.192.0.0' }, { address: '192.168.1.10', netmask: '255.255.255.0' }]), '100.70.1.2');
+  // längstes Präfix gewinnt (VPN-Tunnel 10.0.0.0/8 neben WLAN 10.0.0.0/24)
+  assert.equal(addressFor('10.0.0.9', [{ address: '10.5.0.2', netmask: '255.0.0.0' }, { address: '10.0.0.7', netmask: '255.255.255.0' }]), '10.0.0.7');
+  assert.equal(addressFor('100.100.2.3', [{ address: '192.168.1.10', netmask: '255.255.255.0' }]), '192.168.1.10');
+  assert.equal(addressFor('1.2.3.4', []), '127.0.0.1');
+  assert.equal(isDirectLan('192.168.1.20', list), true);
+  assert.equal(isDirectLan('100.70.9.9', list), false);
+  assert.equal(isDirectLan('8.8.8.8', list), false);
+});
+
+test('Meshnet: Gerätesuche per Direktanfrage ohne Broadcast', async () => {
+  // A kennt B (gekoppelt) und fragt direkt; Broadcast kommt nicht an (targets leer) – wie über Meshnet
+  const a = new Discovery({ id: 'A', hello: () => ({ name: 'PC', platform: 'windows', version: '1', port: 1111 }), listenPort: 47942, sendPort: 47943, targets: () => [], unicast: () => ['127.0.0.1', '', '127.0.0.1'], interval: 200 });
+  const b = new Discovery({ id: 'B', hello: () => ({ name: 'Handy', platform: 'android', version: '1', port: 2222 }), listenPort: 47943, sendPort: 47942, targets: () => [], interval: 200 });
+  await b.start();
+  await a.start();
+  try {
+    await new Promise((r) => setTimeout(r, 700));
+    assert.deepEqual(a.list().map((p) => p.name), ['Handy']); // Antwort auf die Direktanfrage
+    assert.deepEqual(b.list().map((p) => p.name), ['PC']); // die Anfrage selbst meldet A
+    assert.deepEqual(a.unicastTargets(), ['127.0.0.1']);
+    a.addManual({ id: 'M', name: 'Laptop', platform: 'windows', version: '1' }, 'laptop.nord', 47821);
+    assert.deepEqual(a.unicastTargets(), ['127.0.0.1', 'laptop.nord']);
+  } finally { a.stop(); b.stop(); }
+});
+
+test('Meshnet: dasselbe Gerät im WLAN und über Meshnet behält die WLAN-Adresse', () => {
+  const local = [{ address: '192.168.1.10', netmask: '255.255.255.0' }, { address: '100.70.1.2', netmask: '255.255.255.255' }];
+  const d = new Discovery({ id: 'A', hello: () => ({ name: 'PC', platform: 'windows', version: '1', port: 1 }), local: () => local });
+  const msg = Buffer.from(JSON.stringify({ flux: 1, type: 'hello', id: 'C', name: 'Handy', platform: 'android', version: '1', port: 2222 }));
+  let changes = 0;
+  d.on('change', () => changes++);
+  d._onMessage(msg, { address: '192.168.1.20', port: 1 });
+  d._onMessage(msg, { address: '100.80.0.5', port: 1 });
+  d._onMessage(msg, { address: '192.168.1.20', port: 1 });
+  d._onMessage(msg, { address: '100.80.0.5', port: 1 });
+  assert.equal(d.list()[0].host, '192.168.1.20');
+  assert.equal(changes, 1); // kein Hin und Her
+  d.peers.get('C').lastSeen = 0; // WLAN-Adresse lange nicht gesehen (Handy unterwegs)
+  d._onMessage(msg, { address: '100.80.0.5', port: 1 });
+  assert.equal(d.list()[0].host, '100.80.0.5');
+  d._onMessage(msg, { address: '192.168.1.20', port: 1 }); // wieder zu Hause: WLAN bevorzugt
+  assert.equal(d.list()[0].host, '192.168.1.20');
 });
 
 test('Gegenseitiges Koppeln und Erreichbarkeits-Prüfung', async () => {

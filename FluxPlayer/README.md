@@ -7,6 +7,23 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.1.1 – FluxLink über NordVPN Meshnet (auch unterwegs, ohne gemeinsames WLAN)**
+
+- **Einrichten**: NordVPN mit eingeschaltetem **Meshnet** auf PC und Handy (gleiches Konto oder verknüpft). FluxPlayer
+  erkennt das und zeigt die eigene **Meshnet-Adresse** (100.x.y.z) an – am PC im Netzwerk-Panel, am Handy unter
+  „Geräte“. Diese Adresse (oder den Meshnet-Namen …**.nord**) auf dem anderen Gerät unter **„Per IP hinzufügen“**
+  eingeben und einmal koppeln.
+- **Danach automatisch**: Meshnet leitet keinen Broadcast weiter, deshalb fragt FluxLink gekoppelte Geräte jetzt
+  zusätzlich **direkt** an (Windows und Android). Die Geräte erscheinen so auch nach einem Neustart wieder als
+  „online · über Meshnet“. Jedes Gerät merkt sich bis zu vier Adressen (z. B. WLAN zu Hause und Meshnet unterwegs);
+  ist dasselbe Gerät im WLAN und über Meshnet erreichbar, wird die schnellere WLAN-Adresse genommen.
+- **Spiegeln, Senden, Fernsteuern über Meshnet**: Links, die das andere Gerät abholt, enthalten jetzt die eigene
+  Meshnet-Adresse statt der WLAN-Adresse (vorher scheiterten Spiegeln und Senden lokaler Dateien über Meshnet).
+- **Klarere Hinweise**: statt der roten VPN-Warnung eine Meshnet-Anleitung; scheitert eine Verbindung über Meshnet,
+  nennt die Meldung die passende NordVPN-Einstellung („Fernzugriff“ für das andere Gerät erlauben) und am PC die
+  Windows-Firewall. „Per IP hinzufügen“ nimmt auch Namen und eingefügte Links („http://100.64.1.2:47821/“).
+- Funktioniert genauso mit **Tailscale** (gleicher Adressbereich 100.64.0.0/10).
+
 **Neu in 3.1 – Mediathek, Lesezeichen, Ausschnitte speichern; Kapitel auf Android**
 
 - **Windows – Mediathek** (links „Mediathek“): eigene Videoordner hinzufügen (auch ganze Serien-Ordner), Raster mit
@@ -440,14 +457,16 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - Frame-Generierung kostet GPU-Leistung und Akku; bei schwachen Geräten „Leistung“ oder „Überblenden“ wählen.
 - Windows: Formatunterstützung wie Chromium (H.264, VP9, AV1, HEVC mit Hardware; MKV meist, AC3/DTS-Ton nicht);
   langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Für exotische Formate das Video ans Handy senden.
-- Android: Kapitel und „Intro überspringen“ fehlen (Media3 liefert keine Kapitelmarken), ebenso „Lautstärke
-  angleichen“; Vorschaubild beim Spulen nur für Dateien auf dem Gerät (nicht für Streams).
-- FluxLink braucht beide Geräte im selben Netz; Gast-WLANs mit „Client-Isolation“ blockieren die Verbindung.
+- Android: Kapitel nur aus MKV/WebM und MP4/MOV (nicht aus Streams); „Lautstärke angleichen“ fehlt; Vorschaubild
+  beim Spulen nur für Dateien auf dem Gerät (nicht für Streams).
+- FluxLink braucht beide Geräte im selben Netz – oder im selben **NordVPN Meshnet**/Tailscale-Netz (dann einmal per
+  Meshnet-Adresse hinzufügen); Gast-WLANs mit „Client-Isolation“ blockieren die Verbindung. Über Meshnet läuft
+  alles verschlüsselt durch den Tunnel – Spiegeln braucht unterwegs genug Upload (unter „Übertragung“ ggf. Auflösung/Bitrate senken).
 - Erreicht das Handy den PC nicht (Koppeln vom Handy scheitert, Live-Bild „nicht erreichbar“), blockiert fast immer
   die **Windows-Firewall** (WLAN als „Öffentliches Netzwerk“ eingestuft) oder ein **VPN**. Der PC zeigt das im
   Netzwerk-Panel an: „Windows-Firewall freigeben“ setzt die Regel (eine Windows-Abfrage). Bei **NordVPN** u. ä.
   „Unsichtbar im LAN“ ausschalten bzw. „LAN-Erkennung“ erlauben oder FluxPlayer im Split-Tunneling ausnehmen;
-  alternativ NordVPN Meshnet und das Gerät per Meshnet-IP hinzufügen. Vor dem Spiegeln/Senden prüft FluxPlayer
+  alternativ NordVPN Meshnet nutzen (siehe „Neu in 3.1.1“). Vor dem Spiegeln/Senden prüft FluxPlayer
   die Erreichbarkeit in beide Richtungen; Koppeln von einer Seite koppelt beide Seiten.
 - Fernsteuerung Windows: Eingaben erreichen keine Fenster, die als Administrator laufen (UAC-Abfragen, manche
   Spiele/Tools), Strg+Alt+Entf geht grundsätzlich nicht; geteilt wird der Hauptbildschirm. Android: ohne die

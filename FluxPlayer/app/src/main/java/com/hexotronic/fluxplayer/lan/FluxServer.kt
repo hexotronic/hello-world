@@ -272,7 +272,9 @@ class FluxServer(
             val t = back.optString("token", "")
             val port = back.optInt("port", 0)
             if (id.isNotEmpty() && Regex("^[0-9a-fA-F]{16,128}$").matches(t) && port in 1..65535) {
-                store.setPeer(PairingStore.Paired(id, b.optString("name", "Gerät").take(80), b.optString("platform", ""), t, req.remote, port))
+                val old = store.peer(id)
+                val hosts = old?.let { (listOf(req.remote) + it.allHosts()).distinct().take(4) } ?: emptyList()
+                store.setPeer(PairingStore.Paired(id, b.optString("name", "Gerät").take(80), b.optString("platform", ""), t, req.remote, port, hosts))
             }
         }
         store.clientForToken(token)?.let { callbacks.onPaired(it) }

@@ -1814,8 +1814,15 @@ async function networkHtml() {
   h += sw('lanEnabled', 'FluxLink', 'Mit FluxPlayer auf dem Handy (und anderen PCs) im selben WLAN verbinden');
   if (!S.lanEnabled) return h;
   h += `<div class="sec">Kopplungscode dieses PCs</div><div style="display:flex;align-items:center;gap:10px"><div class="code">${esc(me.code.slice(0, 3))} ${esc(me.code.slice(3))}</div><button class="btn small" data-act="lan-code">Neuer Code</button></div>`;
-  h += `<div class="desc">Auf dem Handy in FluxPlayer → Geräte diesen PC antippen und den Code eingeben.${me.addresses.length ? ` Adresse für „Per IP hinzufügen“: <b>${me.addresses.map(esc).join(', ')}</b>${me.port && me.port !== 47821 ? ':' + me.port : ''}` : ''}</div>`;
-  if (me.vpn && me.vpn.length) {
+  const mesh = me.mesh || [];
+  const lanAddr = me.addresses.filter((a) => !mesh.some((m) => m.address === a));
+  const portTxt = me.port && me.port !== 47821 ? ':' + me.port : '';
+  h += `<div class="desc">Auf dem Handy in FluxPlayer → Geräte diesen PC antippen und den Code eingeben.${lanAddr.length ? ` Adresse für „Per IP hinzufügen“: <b>${lanAddr.map(esc).join(', ')}</b>${portTxt}` : ''}</div>`;
+  if (mesh.length) {
+    const nord = mesh.some((m) => m.nord);
+    h += `<div class="sec">${nord ? 'NordVPN Meshnet' : 'Meshnet / Tailscale'}</div><div class="remote"><div>✓ Meshnet-Adresse dieses PCs: <b>${mesh.map((m) => esc(m.address)).join(', ')}</b>${portTxt}</div>` +
+      `<div class="desc">So verbindest du Geräte darüber – auch unterwegs, ohne gemeinsames WLAN: ${nord ? 'NordVPN mit eingeschaltetem Meshnet auf beiden Geräten (gleiches Konto oder verknüpft), ' : 'das Meshnet auf beiden Geräten aktiv, '}dann auf dem Handy unter Geräte → <b>„Per IP-Adresse hinzufügen“</b> diese Adresse${nord ? ' oder den Meshnet-Namen (…<b>.nord</b>)' : ''} eingeben und einmal koppeln. Danach finden sich die Geräte von selbst wieder. ${nord ? 'Klappt Spiegeln/Senden nicht, in NordVPN → Meshnet bei diesem PC für das Handy <b>„Fernzugriff“</b> (eingehende Verbindungen) erlauben' : 'Klappt Spiegeln/Senden nicht, eingehende Verbindungen im Meshnet erlauben'} und unten die Windows-Firewall freigeben.</div></div>`;
+  } else if (me.vpn && me.vpn.length) {
     h += `<div class="sec">VPN aktiv</div><div class="remote"><div style="color:var(--error)">VPN erkannt: ${me.vpn.map(esc).join(', ')}</div>` +
       `<div class="desc">VPNs wie NordVPN sperren oft das lokale Netz – dann findet das Handy den PC nicht oder kann nichts abholen. Lokal streamen geht trotzdem: In NordVPN die Einstellung <b>„Unsichtbar im LAN“ ausschalten</b> bzw. <b>„LAN-Erkennung“ erlauben</b> (Name je nach Version), oder FluxPlayer im <b>Split-Tunneling</b> vom VPN ausnehmen. Läuft NordVPN auf dem Handy, dort ebenso. Alternative: NordVPN <b>Meshnet</b> auf beiden Geräten – dann am Handy den PC über seine Meshnet-IP „Per IP hinzufügen“ (geht sogar unterwegs).</div></div>`;
   }
@@ -1825,10 +1832,11 @@ async function networkHtml() {
   for (const f of S.sharedFolders || []) h += `<div class="row"><span>📁</span><div class="grow name">${esc(f)}</div><button class="icon" data-act="folder-remove" data-path="${esc(f)}" title="Entfernen">✕</button></div>`;
   h += `<button class="btn small" data-act="folder-add">Ordner hinzufügen…</button>`;
   h += `<div class="sec">Geräte im Netzwerk</div>`;
-  if (!devices.length) h += `<div class="desc">Noch keine Geräte gefunden. Öffne FluxPlayer auf dem Handy (Tab „Geräte“) im selben WLAN. Klappt die automatische Suche nicht (Windows-Firewall: „Private Netzwerke“ erlauben), unten die IP des Handys eingeben.</div>`;
+  if (!devices.length) h += `<div class="desc">Noch keine Geräte gefunden. Öffne FluxPlayer auf dem Handy (Tab „Geräte“) im selben WLAN. Klappt die automatische Suche nicht (Windows-Firewall: „Private Netzwerke“ erlauben) oder seid ihr nur über NordVPN Meshnet verbunden, unten die IP bzw. Meshnet-Adresse des Handys eingeben.</div>`;
   for (const d of devices) {
-    const reachTxt = d.paired && d.online ? (d.reachable === false ? ' · <span style="color:var(--error)">erreicht diesen PC nicht (Firewall)</span>' : d.reachable ? ' · beide Richtungen ✓' : '') : '';
-    h += `<div class="row" style="cursor:default"><span class="dot ${d.online ? 'on' : ''}"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : d.platform === 'windows' ? 'Windows' : esc(d.platform)} · ${d.online ? 'online' : 'offline'} · ${d.paired ? 'gekoppelt' : 'nicht gekoppelt'}${reachTxt}</div></div>` +
+    const viaMesh = isMeshHost(d.host);
+    const reachTxt = d.paired && d.online ? (d.reachable === false ? ` · <span style="color:var(--error)">erreicht diesen PC nicht (${viaMesh ? 'Meshnet-Fernzugriff/Firewall' : 'Firewall'})</span>` : d.reachable ? ' · beide Richtungen ✓' : '') : '';
+    h += `<div class="row" style="cursor:default"><span class="dot ${d.online ? 'on' : ''}"></span><div class="grow"><div class="name">${esc(d.name)}</div><div class="meta">${d.platform === 'android' ? 'Android' : d.platform === 'windows' ? 'Windows' : esc(d.platform)} · ${d.online ? 'online' : 'offline'}${viaMesh && d.online ? ' über Meshnet' : ''} · ${d.paired ? 'gekoppelt' : 'nicht gekoppelt'}${reachTxt}</div></div>` +
       (d.paired && d.online ? `<button class="btn small" data-act="lan-check" data-id="${esc(d.id)}" title="Prüfen, ob das Gerät diesen PC erreicht">Prüfen</button>` : '') +
       (d.paired ? `<button class="btn small" data-act="lan-browse" data-id="${esc(d.id)}" ${d.online ? '' : 'disabled'}>Videos</button><button class="icon" data-act="lan-forget" data-id="${esc(d.id)}" title="Kopplung entfernen">✕</button>`
         : d.online ? `<button class="btn small primary" data-act="lan-pair-start" data-id="${esc(d.id)}">Koppeln</button>` : '') + `</div>`;
@@ -1836,7 +1844,7 @@ async function networkHtml() {
       h += `<div class="remote"><div class="desc">Code eingeben, den FluxPlayer auf „${esc(d.name)}“ unter „Geräte“ anzeigt:</div><div class="url-row"><input id="pair-code" class="field" type="text" inputmode="numeric" maxlength="7" placeholder="123 456" autofocus><button class="btn primary" data-act="lan-pair" data-id="${esc(d.id)}">Koppeln</button></div></div>`;
     }
   }
-  h += `<div class="url-row" style="margin-top:10px"><input id="lan-ip" class="field" type="text" placeholder="Per IP hinzufügen, z. B. 192.168.1.23" spellcheck="false"><button class="btn" data-act="lan-add">OK</button></div>`;
+  h += `<div class="url-row" style="margin-top:10px"><input id="lan-ip" class="field" type="text" placeholder="IP oder Meshnet-Adresse, z. B. 192.168.1.23" spellcheck="false"><button class="btn" data-act="lan-add">OK</button></div>`;
   if (me.clients.length) {
     h += `<div class="sec">Dürfen auf diesen PC zugreifen</div>`;
     for (const c of me.clients) h += `<div class="row" style="cursor:default"><span>${c.platform === 'android' ? '📱' : '💻'}</span><div class="grow name">${esc(c.name)}</div><button class="icon" data-act="lan-client-remove" data-id="${esc(c.id)}" title="Zugriff entfernen">✕</button></div>`;
@@ -1846,6 +1854,12 @@ async function networkHtml() {
   if (!trusted.length) h += `<div class="desc">Keine Geräte. Fragt ein Gerät nach Fernsteuerung, kann im Dialog „künftig ohne Nachfrage erlauben“ angekreuzt werden – dann geht es vom Handy aus direkt, ohne am PC zu klicken.</div>`;
   for (const t of trusted) h += `<div class="row" style="cursor:default"><span>🖱</span><div class="grow name">${esc(t.name)}</div><button class="icon" data-act="remote-untrust" data-id="${esc(t.id)}" title="Wieder nachfragen">✕</button></div>`;
   return h;
+}
+
+/** Gerät über NordVPN Meshnet/Tailscale (100.64.0.0/10 oder *.nord)? */
+function isMeshHost(h) {
+  const p = String(h || '').split('.').map(Number);
+  return (p.length === 4 && p[0] === 100 && (p[1] & 0xc0) === 64) || /\.nord\.?$/i.test(String(h || ''));
 }
 
 function firewallHtml() {

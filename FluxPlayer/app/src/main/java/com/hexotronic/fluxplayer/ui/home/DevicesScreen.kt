@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.hexotronic.fluxplayer.PlayerActivity
 import com.hexotronic.fluxplayer.data.MediaEntry
 import com.hexotronic.fluxplayer.data.Prefs
+import com.hexotronic.fluxplayer.lan.Discovery
 import com.hexotronic.fluxplayer.lan.LanDevice
 import com.hexotronic.fluxplayer.lan.LanItem
 import com.hexotronic.fluxplayer.lan.LanManager
@@ -135,6 +136,15 @@ fun DevicesScreen() {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val lanIps = remember(enabled) { LanManager.lanAddresses() }
+                        if (lanIps.isNotEmpty()) {
+                            Text(
+                                "Adresse für „Per IP hinzufügen“: " + lanIps.joinToString(", "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
                         Row(Modifier.fillMaxWidth().clickable { renaming = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Gerätename")
@@ -156,7 +166,11 @@ fun DevicesScreen() {
                     }
                 }
             }
-            if (enabled && LanManager.isReady && remember { LanManager.vpnActive() }) {
+            val mesh = remember(enabled, devices) { LanManager.meshAddresses() }
+            if (enabled && mesh.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                MeshCard(mesh)
+            } else if (enabled && LanManager.isReady && remember { LanManager.vpnActive() }) {
                 Spacer(Modifier.height(12.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Text(LanManager.VPN_HINT, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
@@ -171,8 +185,8 @@ fun DevicesScreen() {
                 if (devices.isEmpty()) {
                     Text(
                         "Noch keine Geräte gefunden. Öffne FluxPlayer für Windows im selben WLAN – der PC erscheint hier " +
-                            "nach wenigen Sekunden. Klappt das nicht (z. B. Gast-WLAN), unten die IP-Adresse eingeben, die " +
-                            "der PC unter „Netzwerk“ anzeigt.",
+                            "nach wenigen Sekunden. Klappt das nicht (z. B. Gast-WLAN) oder seid ihr nur über NordVPN Meshnet " +
+                            "verbunden, unten die IP- bzw. Meshnet-Adresse eingeben, die der PC unter „Netzwerk“ anzeigt.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -228,7 +242,7 @@ fun DevicesScreen() {
                         onValueChange = { manual = it },
                         singleLine = true,
                         label = { Text("Per IP-Adresse hinzufügen") },
-                        placeholder = { Text("192.168.1.20") },
+                        placeholder = { Text("192.168.1.20 oder 100.x.y.z") },
                         leadingIcon = { Icon(Icons.Rounded.Link, null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                         modifier = Modifier.weight(1f)
@@ -349,6 +363,31 @@ private fun ScreenShareCard(allowControl: Boolean, onAllowControl: (Boolean) -> 
     }
 }
 
+/** NordVPN Meshnet (oder Tailscale) erkannt: eigene Meshnet-Adresse und Anleitung statt VPN-Warnung. */
+@Composable
+internal fun MeshCard(addresses: List<String>) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Meshnet aktiv", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                "Meshnet-Adresse dieses Handys: " + addresses.joinToString(", "),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+            Text(
+                "Darüber verbinden sich Geräte auch unterwegs, ohne gemeinsames WLAN: NordVPN mit eingeschaltetem Meshnet " +
+                    "auf beiden Geräten (gleiches Konto oder verknüpft), dann unten die Meshnet-Adresse des PCs (zeigt " +
+                    "FluxPlayer am PC unter „Netzwerk“) oder seinen Meshnet-Namen (….nord) eingeben und einmal koppeln. " +
+                    "Danach finden sich die Geräte von selbst. Klappt Spiegeln oder Senden nicht: in NordVPN → Meshnet " +
+                    "beim jeweiligen Gerät „Fernzugriff“ (eingehende Verbindungen) erlauben.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
 @Composable
 private fun DeviceRow(d: LanDevice, onOpen: () -> Unit, onForget: () -> Unit, onShare: () -> Unit = {}, onRemote: () -> Unit = {}) {
     Column {
@@ -379,6 +418,7 @@ private fun DeviceRowMain(d: LanDevice, onOpen: () -> Unit, onForget: () -> Unit
                     append(if (d.platform == "windows") "Windows" else if (d.platform == "android") "Android" else d.platform)
                     append(" · ")
                     append(if (d.online) "online" else "offline")
+                    if (d.online && Discovery.isMeshHost(d.host)) append(" über Meshnet")
                     append(" · ")
                     append(if (d.paired) "gekoppelt – Tippen für Videos" else "Tippen zum Koppeln")
                 },

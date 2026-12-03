@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
 /**
  * FluxLink-Gerätesuche per UDP (gleiches Format wie desktop/src/main/lan/discovery.js).
  * [hello] liefert die eigenen Angaben, [onChange] meldet die aktuelle Geräteliste.
+ * [unicast] liefert bekannte Adressen (gekoppelte Geräte), die zusätzlich direkt angefragt werden – so werden
+ * Geräte auch dort gefunden, wo kein Broadcast ankommt (NordVPN Meshnet, Tailscale, WLAN mit Broadcast-Sperre).
  */
 class Discovery(
     private val id: String,
@@ -23,9 +25,16 @@ class Discovery(
     private val sendPort: Int = LanProtocol.DISCOVERY_PORT,
     private val targets: (() -> List<InetAddress>)? = null,
     private val intervalMs: Long = LanProtocol.BEACON_MS,
+    private val unicast: () -> List<String> = { emptyList() },
     private val onChange: (List<LanPeer>) -> Unit = {}
 ) {
     data class Hello(val name: String, val platform: String, val version: String, val port: Int)
+
+    /** Eigene IPv4-Adresse mit Präfixlänge und Schnittstelle (z. B. „wlan0“, „tun0“). */
+    data class Local(val address: String, val prefix: Int, val iface: String = "")
+
+    /** Eigene Adressen (für die Wahl WLAN- vs. Meshnet-Adresse eines Geräts); in Tests austauschbar. */
+    internal var locals: () -> List<Local> = { localAddresses() }
 
     private val peers = ConcurrentHashMap<String, LanPeer>()
     @Volatile private var socket: DatagramSocket? = null
@@ -85,6 +94,25 @@ class Discovery(
                 // Netz gerade weg
             }
         }
+        // bekannte Geräte direkt fragen (Antwort kommt als „hello“ zurück)
+        val query = message("query")
+        for (h in unicastTargets()) {
+            try {
+                s.send(DatagramPacket(query, query.size, InetAddress.getByName(h), sendPort))
+            } catch (_: Exception) {
+                // Name nicht auflösbar / Netz weg
+            }
+        }
+    }
+
+    /** Adressen für direkte Anfragen: gekoppelte und von Hand hinzugefügte Geräte. */
+    fun unicastTargets(): List<String> {
+        val known = try {
+            unicast()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return (known + peers.values.filter { it.manual }.map { it.host }).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
 
     private fun receive(s: DatagramSocket) {
@@ -120,9 +148,16 @@ class Discovery(
         if (type != "hello" && type != "query") return
         val port = m.optInt("port", -1)
         if (port !in 1..65535) return
+        var host = from.hostAddress ?: return
+        val old = peers[pid]
+        // dasselbe Gerät im WLAN und über Meshnet: die direkte WLAN-Adresse behalten (schneller, kein Tunnel)
+        if (old != null && old.host != host && System.currentTimeMillis() - old.lastSeen < LanProtocol.EXPIRE_MS) {
+            val local = locals()
+            if (isDirectLan(old.host, local) && !isDirectLan(host, local)) host = old.host
+        }
         val peer = LanPeer(
             pid, m.optString("name", "Gerät").take(80), m.optString("platform", ""), m.optString("version", ""),
-            from.hostAddress ?: return, port, System.currentTimeMillis()
+            host, port, System.currentTimeMillis()
         )
         val prev = peers.put(pid, peer)
         if (prev == null || prev.host != peer.host || prev.port != peer.port || prev.name != peer.name) onChange(list())
@@ -152,35 +187,70 @@ class Discovery(
             return out.toList()
         }
 
-        /** Eigene IPv4-Adresse im Netz von [peerHost] (für Links, die die Gegenstelle abruft). */
-        fun addressFor(peerHost: String): String {
-            val peer = try {
-                InetAddress.getByName(peerHost)
-            } catch (_: Exception) {
-                null
-            }
-            var first: String? = null
+        /** Eigene IPv4-Adressen aller aktiven Schnittstellen (ohne Loopback). */
+        fun localAddresses(): List<Local> {
+            val out = ArrayList<Local>()
             try {
                 for (ni in NetworkInterface.getNetworkInterfaces()) {
                     if (!ni.isUp || ni.isLoopback) continue
                     for (a in ni.interfaceAddresses) {
                         val ip = a.address as? Inet4Address ?: continue
-                        if (first == null) first = ip.hostAddress
-                        if (peer is Inet4Address && sameNet(ip, peer, a.networkPrefixLength.toInt())) return ip.hostAddress!!
+                        out += Local(ip.hostAddress ?: continue, a.networkPrefixLength.toInt(), ni.name ?: "")
                     }
                 }
             } catch (_: Exception) {
             }
-            return first ?: "127.0.0.1"
+            return out
         }
 
-        private fun sameNet(a: Inet4Address, b: Inet4Address, prefix: Int): Boolean {
-            val x = a.address
-            val y = b.address
-            var bits = prefix
+        /** 100.64.0.0/10: Adressbereich von NordVPN Meshnet (und Tailscale) – unicast erreichbar, aber kein Broadcast. */
+        fun isMeshAddress(host: String): Boolean {
+            val p = ipv4(host) ?: return false
+            return p[0] == 100 && (p[1] and 0xc0) == 64
+        }
+
+        fun isMeshHost(host: String): Boolean = isMeshAddress(host) || host.trim().trimEnd('.').endsWith(".nord", ignoreCase = true)
+
+        /** Eigene Meshnet-Adressen (leer, wenn kein Meshnet/Tailscale aktiv ist). */
+        fun meshAddresses(list: List<Local> = localAddresses()): List<String> = list.map { it.address }.filter { isMeshAddress(it) }.distinct()
+
+        /** Liegt [host] direkt im lokalen Netz (WLAN/LAN, nicht Meshnet/VPN-Tunnel)? */
+        fun isDirectLan(host: String, list: List<Local> = localAddresses()): Boolean =
+            !isMeshAddress(host) && list.any { !isMeshAddress(it.address) && it.prefix < 32 && inNet(it, host) }
+
+        /**
+         * Eigene Adresse, unter der [peerHost] dieses Gerät erreicht (für Links, die die Gegenstelle abruft):
+         * passendes Netz (längstes Präfix), bei Meshnet-Geräten (100.64.0.0/10 oder *.nord) die eigene Meshnet-Adresse.
+         */
+        fun addressFor(peerHost: String, list: List<Local> = localAddresses()): String {
+            val raw = peerHost.trim()
+            val host = if (ipv4(raw) != null || isMeshHost(raw) || raw.isEmpty()) raw else try {
+                InetAddress.getByName(raw).hostAddress ?: raw
+            } catch (_: Exception) {
+                raw
+            }
+            list.filter { inNet(it, host) }.maxByOrNull { it.prefix }?.let { return it.address }
+            if (isMeshHost(raw) || isMeshAddress(host)) list.firstOrNull { isMeshAddress(it.address) }?.let { return it.address }
+            return (list.firstOrNull { !isMeshAddress(it.address) } ?: list.firstOrNull())?.address ?: "127.0.0.1"
+        }
+
+        private fun ipv4(s: String): IntArray? {
+            val p = s.trim().split('.')
+            if (p.size != 4) return null
+            return IntArray(4) { i ->
+                val n = p[i].takeIf { it.length in 1..3 && it.all(Char::isDigit) }?.toInt() ?: return null
+                if (n > 255) return null
+                n
+            }
+        }
+
+        private fun inNet(a: Local, host: String): Boolean {
+            val x = ipv4(a.address) ?: return false
+            val y = ipv4(host) ?: return false
+            var bits = a.prefix
             for (i in 0 until 4) {
                 val m = if (bits >= 8) 0xff else if (bits <= 0) 0 else (0xff shl (8 - bits)) and 0xff
-                if ((x[i].toInt() and m) != (y[i].toInt() and m)) return false
+                if ((x[i] and m) != (y[i] and m)) return false
                 bits -= 8
             }
             return true

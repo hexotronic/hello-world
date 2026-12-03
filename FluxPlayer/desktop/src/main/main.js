@@ -13,7 +13,7 @@ const clips = require('./clip-export');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
-const { Discovery, addressFor, localAddresses, vpnAdapters } = require('./lan/discovery');
+const { Discovery, addressFor, localAddresses, vpnAdapters, meshAddresses, isMeshAddress } = require('./lan/discovery');
 const { FolderLibrary } = require('./lan/library');
 const { client } = require('./lan/client');
 const MpvHook = require('../renderer/player/mpvhook');
@@ -87,7 +87,8 @@ async function startLan() {
     if (win) win.webContents.send('lan:error', 'Netzwerk-Dienst konnte nicht starten: ' + e.message);
     return;
   }
-  discovery = new Discovery({ id: store.deviceId, hello: () => ({ ...info(), port: server.port }) });
+  // gekoppelte Geräte zusätzlich direkt anfragen – über Meshnet/Tailscale kommt kein Broadcast an
+  discovery = new Discovery({ id: store.deviceId, hello: () => ({ ...info(), port: server.port }), unicast: () => store.peers().flatMap((p) => [p.host, ...(p.hosts || [])]) });
   discovery.on('change', () => sendDevices());
   discovery.on('error', () => {});
   try { await discovery.start(); } catch (_) { /* UDP gesperrt – manuell per IP geht weiter */ }
@@ -109,7 +110,7 @@ function devices() {
   const out = new Map();
   for (const p of found) {
     const known = store.peer(p.id);
-    if (known && (known.host !== p.host || known.port !== p.port)) store.setPeer(p.id, { host: p.host, port: p.port });
+    if (known && (known.host !== p.host || known.port !== p.port)) store.setPeer(p.id, { host: p.host, port: p.port, hosts: rememberHost(known, p.host) });
     const rc = reach.get(p.id);
     out.set(p.id, { id: p.id, name: p.name, platform: p.platform, host: p.host, port: p.port, online: true, paired: !!known, reachable: rc ? rc.ok : null });
   }
@@ -117,10 +118,16 @@ function devices() {
   return [...out.values()].sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
 }
 
+/** Bekannte Adressen eines Geräts (neueste zuerst), z. B. WLAN und Meshnet – damit es nach einem Neustart überall gefunden wird. */
+function rememberHost(known, host) {
+  return [...new Set([host, known.host, ...(known.hosts || [])].filter(Boolean))].slice(0, 4);
+}
+
 function sendDevices() { if (win) win.webContents.send('lan:devices', devices()); }
 
 // Erreicht das andere Gerät diesen PC? (Windows-Firewall blockiert oft eingehende Verbindungen)
 const reach = new Map(); // Geräte-ID -> {ok, error, at}
+const MESH_HINT = 'Das Gerät erreicht diesen PC über Meshnet nicht. In NordVPN unter Meshnet bei diesem PC für das andere Gerät „Fernzugriff“ (eingehende Verbindungen) erlauben und im Netzwerk-Panel „Windows-Firewall freigeben“ klicken.';
 const FIREWALL_HINT = 'Das Gerät erreicht diesen PC nicht – vermutlich blockiert die Windows-Firewall. Im Netzwerk-Panel auf „Windows-Firewall freigeben“ klicken.';
 
 async function checkReach(id) {
@@ -139,8 +146,16 @@ async function requireReach(id) {
   const r = await checkReach(id);
   if (r && r.ok === false) {
     const vpn = vpnAdapters();
+    if (isMeshAddress(peerTarget(id).host) || /\.nord\.?$/i.test(peerTarget(id).host)) throw new Error(MESH_HINT);
     throw new Error(vpn.length ? `Das Gerät erreicht diesen PC nicht – das VPN (${vpn.join(', ')}) blockiert das lokale Netz. In NordVPN „Unsichtbar im LAN“ ausschalten bzw. „LAN-Erkennung“ erlauben (oder FluxPlayer im Split-Tunneling ausnehmen); sonst „Windows-Firewall freigeben“.` : FIREWALL_HINT);
   }
+}
+
+/** „192.168.1.20“, „100.64.1.2:47821“, „pc-name.nord“ oder „http://…/“ -> {host, port} */
+function parseHostInput(input) {
+  const t = String(input || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+  const [host, p] = t.split(':');
+  return { host: (host || '').trim(), port: Number(p) || 47821 };
 }
 
 function peerTarget(id) {
@@ -647,13 +662,14 @@ handle('files:url', async (file) => {
 // FluxLink
 handle('lan:me', () => ({
   id: store.deviceId, name: deviceName(), code: store.code, port: server ? server.port : 0, running: !!(server && discovery),
-  addresses: localAddresses().map((a) => a.address), clients: store.clients(), vpn: vpnAdapters()
+  addresses: localAddresses().map((a) => a.address), clients: store.clients(), vpn: vpnAdapters(),
+  mesh: process.env.FLUX_FAKE_MESH ? [{ address: process.env.FLUX_FAKE_MESH, iface: 'NordLynx', nord: true }] : meshAddresses() // FLUX_FAKE_MESH nur für Tests
 }));
 handle('lan:regenerateCode', () => store.regenerateCode());
 handle('lan:devices', () => { if (discovery) discovery.announce('query'); return devices(); });
 handle('lan:addManual', async (input) => {
-  const [host, p] = String(input).trim().split(':');
-  const port = Number(p) || 47821;
+  const { host, port } = parseHostInput(input);
+  if (!host) throw new Error('Bitte eine IP-Adresse oder einen Gerätenamen eingeben.');
   const i = await client.info(host, port);
   if (discovery) discovery.addManual(i, host, port);
   sendDevices();

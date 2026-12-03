@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -156,5 +158,19 @@ class LayoutShotTest {
         assertTrue(rule.onAllNodesWithText("Urlaub Kroatien.mp4").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Noch 13 Min.").fetchSemanticsNodes().isNotEmpty())
         shot("android-grid")
+    }
+
+    @Test
+    fun meshnetKarte() {
+        rule.setContent {
+            FluxTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.padding(16.dp)) { com.hexotronic.fluxplayer.ui.home.MeshCard(listOf("100.70.1.2")) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Meshnet-Adresse dieses Handys: 100.70.1.2").fetchSemanticsNodes().isNotEmpty())
+        shot("android-meshnet")
     }
 }

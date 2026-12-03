@@ -13,7 +13,17 @@ import java.util.UUID
 class PairingStore(private val file: File?) {
 
     data class Client(val id: String, val name: String, val platform: String, val since: Long)
-    data class Paired(val id: String, val name: String, val platform: String, val token: String, val host: String, val port: Int)
+    data class Paired(
+        val id: String, val name: String, val platform: String, val token: String, val host: String, val port: Int,
+        /** Weitere bekannte Adressen (neueste zuerst), z. B. WLAN und Meshnet – damit das Gerät überall gefunden wird. */
+        val hosts: List<String> = emptyList()
+    ) {
+        fun allHosts(): List<String> = (listOf(host) + hosts).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+        /** Neue aktuelle Adresse; die alten bleiben (max. 4) als Ausweich-Adressen gespeichert. */
+        fun movedTo(newHost: String, newPort: Int): Paired =
+            copy(host = newHost, port = newPort, hosts = (listOf(newHost) + allHosts()).distinct().take(4))
+    }
 
     private val random = SecureRandom()
     private val lock = Any()
@@ -100,7 +110,8 @@ class PairingStore(private val file: File?) {
             o.optJSONObject("peers")?.let { p ->
                 for (k in p.keys()) {
                     val v = p.getJSONObject(k)
-                    peers[k] = Paired(k, v.optString("name"), v.optString("platform"), v.optString("token"), v.optString("host"), v.optInt("port"))
+                    val hosts = v.optJSONArray("hosts")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+                    peers[k] = Paired(k, v.optString("name"), v.optString("platform"), v.optString("token"), v.optString("host"), v.optInt("port"), hosts)
                 }
             }
         } catch (_: Exception) {
@@ -118,7 +129,11 @@ class PairingStore(private val file: File?) {
                 for ((t, c) in clients) put(t, JSONObject().put("id", c.id).put("name", c.name).put("platform", c.platform).put("since", c.since))
             })
             o.put("peers", JSONObject().apply {
-                for ((id, p) in peers) put(id, JSONObject().put("name", p.name).put("platform", p.platform).put("token", p.token).put("host", p.host).put("port", p.port))
+                for ((id, p) in peers) put(
+                    id,
+                    JSONObject().put("name", p.name).put("platform", p.platform).put("token", p.token).put("host", p.host).put("port", p.port)
+                        .put("hosts", org.json.JSONArray(p.hosts))
+                )
             })
             f.parentFile?.mkdirs()
             val tmp = File(f.path + ".tmp")
