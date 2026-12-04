@@ -387,6 +387,43 @@
     return { list, index: list.indexOf(file) };
   }
 
+  // ------------------------------------------------------------------ Medienserver im Heimnetz (DLNA)
+  const DLNA_EXT = {
+    'video/mp4': 'mp4', 'video/x-m4v': 'm4v', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'video/x-mkv': 'mkv',
+    'video/matroska': 'mkv', 'video/avi': 'avi', 'video/x-msvideo': 'avi', 'video/msvideo': 'avi', 'video/divx': 'avi', 'video/x-ms-wmv': 'wmv',
+    'video/x-ms-asf': 'asf', 'video/x-flv': 'flv', 'video/mpeg': 'mpg', 'video/mp2t': 'ts', 'video/vnd.dlna.mpeg-tts': 'ts', 'video/3gpp': '3gp',
+    'video/ogg': 'ogv', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/flac': 'flac',
+    'audio/x-flac': 'flac', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/l16': 'wav', 'audio/x-ms-wma': 'wma'
+  };
+  /** Dateiname mit passender Endung für die Abspiel-Entscheidung (Server-Adressen haben oft keine) */
+  function dlnaNameFor(mime, url) {
+    const m = String(mime || '').toLowerCase().split(';')[0].trim();
+    if (DLNA_EXT[m]) return 'medienserver.' + DLNA_EXT[m];
+    const e = (/\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(String(url || '')) || [])[1];
+    return e ? 'medienserver.' + e.toLowerCase() : 'medienserver';
+  }
+  const DLNA_SORTS = { server: 'Wie auf dem Server', name: 'Name', date: 'Neueste zuerst', length: 'Länge' };
+  /** Ordnerinhalt filtern (alle Wörter, Umlaute egal), sortieren und mit Fortschritt/Gesehen versehen */
+  function dlnaView(listing, opts = {}, ctx = {}) {
+    const words = fold(opts.q).split(/\s+/).filter(Boolean);
+    const match = (t) => { const f = fold(t); return words.every((w) => f.includes(w)); };
+    const nat = (a, b) => a.title.localeCompare(b.title, 'de', { numeric: true, sensitivity: 'base' });
+    const folders = ((listing && listing.containers) || []).filter((c) => match(c.title));
+    const items = ((listing && listing.items) || []).filter((i) => match(i.title)).map((i) => {
+      const pos = (ctx.positions || {})[i.url] || 0;
+      const watched = !!(ctx.watched || {})[i.url];
+      return { ...i, pos, watched, frac: !watched && i.duration > 0 && pos > 0 ? Math.min(1, pos / i.duration) : 0 };
+    });
+    const sort = DLNA_SORTS[opts.sort] ? opts.sort : 'server';
+    if (sort === 'name') { folders.sort(nat); items.sort(nat); }
+    else if (sort === 'date') items.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || nat(a, b));
+    else if (sort === 'length') items.sort((a, b) => (b.duration || 0) - (a.duration || 0) || nat(a, b));
+    const total = ((listing && listing.containers) || []).length + ((listing && listing.items) || []).length;
+    return { folders, items, total, count: folders.length + items.length };
+  }
+  /** „192.168.178.1:49000“ aus der Beschreibungs-Adresse */
+  function dlnaHost(location) { try { return new URL(location).host; } catch (_) { return ''; } }
+
   // ------------------------------------------------------------------ Einstellungen durchsuchen
   /** [Kategorie, Titel, Suchbegriffe] – Kategorien siehe SETTINGS_CATS */
   const SETTINGS_CATS = [
@@ -457,7 +494,7 @@
   const api = {
     fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind,
     normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
-    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList,
+    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost,
     SETTINGS_CATS, SETTINGS_INDEX, searchSettings, SHORTCUTS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

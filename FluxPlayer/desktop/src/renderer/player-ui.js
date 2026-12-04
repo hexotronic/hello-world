@@ -46,7 +46,7 @@ function resetMediaState() {
 }
 
 // ------------------------------------------------------------------ Je Video merken (Untertitel, Tonspur, Versatz, Dauer)
-function fileKey() { return current && current.kind !== 'enhance' && !(current.kind === 'url' && /\/(cast|media)\//.test(current.src)) ? current.src : null; }
+function fileKey() { return current && current.kind !== 'enhance' && !(current.kind === 'url' && !current.dlna && /\/(cast|media)\//.test(current.src)) ? current.src : null; }
 function fileState() { const k = fileKey(); return (k && S.fileState && S.fileState[k]) || {}; }
 function rememberFile(patch) {
   const k = fileKey();
@@ -133,6 +133,8 @@ async function onMediaReady(seq, opts = {}) {
       for (const x of await flux.files.subtitlesFor(current.src)) list.push({ id: 'f:' + x.path, kind: 'file', label: x.label, lang: x.lang, forced: x.forced, path: x.path });
     } catch (_) { /* Ordner nicht lesbar */ }
   }
+  // Untertitel, die der Medienserver mitliefert
+  if (current.dlna && current.sub) list.push({ id: 'u:' + current.sub, kind: 'url', url: current.sub, label: 'Vom Medienserver' });
   if (info && info.tracks) {
     for (const t of info.tracks.subs) {
       const lang = PF.langName(t.lang);
@@ -159,7 +161,7 @@ async function onMediaReady(seq, opts = {}) {
 /** Automatische Untertitel-Wahl: Datei neben dem Video (Wunschsprache zuerst), sonst eingebettete Standardspur oder
  *  Untertitel in der eigenen Sprache, wenn der Ton fremdsprachig ist. */
 function autoSub() {
-  const files = subList.filter((x) => x.kind === 'file');
+  const files = subList.filter((x) => x.kind === 'file' || x.kind === 'url');
   if (files.length) { const i = PF.pickTrack(files, S.subLangs || 'de,en', { anyLang: true }); return (files[i] || files[0]).id; }
   const emb = subList.filter((x) => x.kind === 'embedded' && x.isText);
   if (!emb.length) return '';
@@ -203,7 +205,10 @@ async function selectSub(id, slot = 1, o = {}) {
   try {
     if (item.content == null) {
       subLoading = id; renderIf();
-      if (item.kind === 'file') { const r = await flux.files.readSubtitle(item.path); item.content = r.text; item.format = r.format; } else if (item.kind === 'embedded') {
+      if (item.kind === 'file') { const r = await flux.files.readSubtitle(item.path); item.content = r.text; item.format = r.format; } else if (item.kind === 'url') {
+        item.content = await flux.dlna.text(item.url);
+        item.format = (/\.(ass|ssa|vtt|srt)(\?|$)/i.exec(item.url) || [])[1] || '';
+      } else if (item.kind === 'embedded') {
         if (!o.quiet) feedback('Untertitel werden aus dem Video gelesen …', 8000);
         const r = await flux.media.extractSubtitle(current.src, item.index, item.codec);
         item.content = r.text; item.format = r.format;
@@ -780,6 +785,8 @@ async function onActionExtra(a, d, el) {
     }
     default:
       if (typeof onLibAction === 'function' && await onLibAction(a, d, el)) break;
+      if (typeof onDlnaAction === 'function' && await onDlnaAction(a, d, el)) break;
+      if (typeof onConvAction === 'function' && await onConvAction(a, d, el)) break;
       if (typeof onToolAction === 'function') await onToolAction(a, d, el);
   }
 }

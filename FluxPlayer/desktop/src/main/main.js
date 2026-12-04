@@ -10,6 +10,8 @@ const { Enhancer } = require('./media/enhance');
 const extras = require('./player-extras');
 const libScan = require('./library-scan');
 const clips = require('./clip-export');
+const convert = require('./convert');
+const dlna = require('./dlna');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
@@ -435,7 +437,7 @@ app.whenReady().then(async () => {
   createWindow();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); if (enhancer) enhancer.stopAll(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (converter) converter.cancelAll(); if (enhancer) enhancer.stopAll(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
 
 // ------------------------------------------------------------------ IPC
 /** NVIDIA-Karte vorhanden? RTX (Tensor-Kerne, ab 20er-Serie) laut Name; ohne Namen unbekannt (null). */
@@ -577,6 +579,40 @@ function saveDialog(o) {
   return dialog.showSaveDialog(win, o);
 }
 const clipExporter = new clips.ClipExporter();
+// Medienserver im Heimnetz (DLNA/UPnP)
+const httpUrl = (u) => /^https?:\/\//i.test(String(u || ''));
+const dlnaServer = (s) => {
+  if (!s || !httpUrl(s.controlUrl)) throw new Error('Ungültiger Medienserver');
+  return { id: String(s.id || ''), name: String(s.name || ''), controlUrl: String(s.controlUrl), serviceType: String(s.serviceType || dlna.CONTENT_DIRECTORY) };
+};
+handle('dlna:discover', async () => {
+  // Test-Haken: FLUX_DLNA_TARGETS="127.0.0.1:1900,…" fragt nur diese Adressen (ohne Multicast)
+  const targets = String(process.env.FLUX_DLNA_TARGETS || '').split(',').filter(Boolean).map((t) => { const [address, port] = t.split(':'); return { address, port: Number(port) || 1900 }; });
+  const found = await dlna.discover({
+    timeout: Number(process.env.FLUX_DLNA_TIMEOUT) || 3500, targets, multicast: targets.length ? false : undefined,
+    onServer: (srv) => { if (win) win.webContents.send('dlna:found', srv); }
+  });
+  // von Hand hinzugefügte Server (z. B. über VPN/Meshnet, wo die Suche nicht hinkommt) ebenfalls prüfen
+  const known = (settings.get('dlnaManual') || []).filter((m) => !found.some((f) => f.location === m.location));
+  const again = await Promise.allSettled(known.map((m) => dlna.describe(m.location, { timeout: 2500 })));
+  for (const r of again) if (r.status === 'fulfilled' && !found.some((f) => f.id === r.value.id)) { found.push(r.value); if (win) win.webContents.send('dlna:found', r.value); }
+  return found;
+});
+handle('dlna:add', async (input) => {
+  const srv = await dlna.describeManual(input);
+  const list = (settings.get('dlnaManual') || []).filter((m) => m.id !== srv.id);
+  settings.set({ dlnaManual: [...list, { id: srv.id, name: srv.name, location: srv.location }].slice(-20) });
+  return srv;
+});
+handle('dlna:forget', (id) => { settings.set({ dlnaManual: (settings.get('dlnaManual') || []).filter((m) => m.id !== id) }); });
+handle('dlna:browse', (server, objectId) => dlna.browseAll(dlnaServer(server), String(objectId || '0'), { max: 5000 }));
+handle('dlna:text', async (url) => {
+  if (!httpUrl(url)) throw new Error('Ungültige Adresse');
+  const r = await dlna.request(url, { timeout: 8000 });
+  if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+  return r.body.slice(0, 4 * 1024 * 1024);
+});
+
 handle('clip:export', async (opts) => {
   if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
   const file = String((opts || {}).file || '');
@@ -591,6 +627,39 @@ handle('clip:export', async (opts) => {
   return clipExporter.run(media().loc.ffmpeg, { ...opts, file }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
 });
 handle('clip:cancel', () => clipExporter.cancel());
+// Umwandeln & verkleinern (Stapel)
+let converter = null;
+function getConverter() {
+  if (converter) return converter;
+  const m = media();
+  if (!m.available) throw new Error('Umwandeln braucht FFmpeg (Kompatibilitätsmodus)');
+  const pick = convert.encoderPicker(m.loc.ffmpeg);
+  converter = new convert.Converter({
+    ffmpeg: m.loc.ffmpeg,
+    probe: (f) => m.probe(f, { deinterlace: false }),
+    encoder: (codec, hw) => (process.env.FLUX_CONVERT_SW ? Promise.resolve(convert.SW[codec]) : pick(codec, hw))
+  });
+  converter.on('update', (list) => { if (win && !win.isDestroyed()) win.webContents.send('convert:update', list); });
+  return converter;
+}
+handle('convert:info', () => ({ available: media().available, presets: convert.PRESETS, jobs: converter ? converter.list() : [] }));
+handle('convert:add', (files, opts) => {
+  const list = (Array.isArray(files) ? files : []).map(String).filter(isFile);
+  if (!list.length) throw new Error('Keine Dateien zum Umwandeln');
+  const o = opts || {};
+  const clean = {
+    preset: convert.PRESETS[o.preset] ? o.preset : 'compat',
+    quality: ['best', 'high', 'small'].includes(o.quality) ? o.quality : 'high',
+    height: [0, 2160, 1440, 1080, 720, 480].includes(Number(o.height)) ? Number(o.height) : 0,
+    targetMB: Math.max(1, Math.min(100000, Number(o.targetMB) || 25)),
+    hw: o.hw !== false,
+    outDir: typeof o.outDir === 'string' && o.outDir && fs.existsSync(o.outDir) ? o.outDir : ''
+  };
+  return getConverter().add(list, clean);
+});
+handle('convert:list', () => (converter ? converter.list() : []));
+handle('convert:cancel', (id) => (converter ? (id ? converter.cancel(String(id)) : converter.cancelAll()) : false));
+handle('convert:remove', (id) => { if (converter) converter.remove(id ? String(id) : undefined); return true; });
 handle('dialog:savePlaylist', async (items) => {
   const list = (Array.isArray(items) ? items : []).filter((x) => x && x.src);
   if (!list.length) return null;

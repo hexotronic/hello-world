@@ -20,7 +20,7 @@ import com.hexotronic.fluxplayer.render.RenderStats
 
 enum class PlayerDialog {
     MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, CAST, ZOOM, ADJUST, EQUALIZER,
-    SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION, CHAPTERS, BOOKMARKS
+    SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION, CHAPTERS, BOOKMARKS, CLIP
 }
 
 enum class FeedbackKind { SEEK_FORWARD, SEEK_BACK, BRIGHTNESS, VOLUME, ZOOM, SPEED, INFO }
@@ -138,6 +138,16 @@ class PlayerUiState {
     var bookmarkThumbs by mutableStateOf<Map<Long, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap())
     /** Beim Öffnen fortgesetzt bei … (Hinweis mit „Von vorne“) */
     var resumedAt by mutableStateOf<Long?>(null)
+    /** Ausschnitt speichern: Von/Bis (ms), nur Ton, Format-Vorschau, Hinweise, Fortschritt, Ergebnis */
+    var clipStart by mutableLongStateOf(0L)
+    var clipEnd by mutableLongStateOf(0L)
+    var clipAudioOnly by mutableStateOf(false)
+    var clipInfo by mutableStateOf<String?>(null)
+    var clipNotes by mutableStateOf<List<String>>(emptyList())
+    var clipError by mutableStateOf<String?>(null)
+    var clipProgress by mutableStateOf<Float?>(null)
+    var clipDone by mutableStateOf<String?>(null)
+    var clipCanShare by mutableStateOf(false)
 }
 
 /** Aktionen, die das Overlay auslösen kann (implementiert von der PlayerActivity). */
@@ -230,4 +240,12 @@ interface PlayerActions {
     fun renameBookmark(ms: Long, name: String) {}
     /** Hinweis „Fortgesetzt bei …“: true = von vorne, false = nur ausblenden */
     fun resumeChoice(fromStart: Boolean) {}
+
+    // Ausschnitt speichern (ohne Umwandeln)
+    fun clipOpen() {}
+    fun clipSet(startMs: Long, endMs: Long) {}
+    fun clipAudioOnly(on: Boolean) {}
+    fun clipSave() {}
+    fun clipCancel() {}
+    fun clipShare() {}
 }

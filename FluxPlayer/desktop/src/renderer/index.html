@@ -26,17 +26,21 @@
         <div class="brand"><span class="logo" data-ic="play"></span><span class="lbl">FluxPlayer</span></div>
         <button class="nav-item on" data-act="lib-top" data-ic="home"><span class="lbl">Start</span></button>
         <button class="nav-item" data-act="lib-show" data-ic="library"><span class="lbl">Mediathek</span></button>
+        <button class="nav-item" data-act="dlna-show" data-ic="server"><span class="lbl">Heimnetz-Server</span></button>
         <button class="nav-item" data-act="open-files" data-ic="folderOpen"><span class="lbl">Datei öffnen</span></button>
         <button class="nav-item" data-act="open-folder" data-ic="folder"><span class="lbl">Ordner abspielen</span></button>
         <button class="nav-item" data-act="panel" data-panel="network" data-ic="phone"><span class="lbl">Netzwerk &amp; Handy</span></button>
         <button class="nav-item" data-act="panel" data-panel="cast" data-ic="cast"><span class="lbl">Senden &amp; Fernsteuern</span></button>
         <button class="nav-item" data-act="panel" data-panel="enhance" data-ic="sparkle"><span class="lbl">Video verbessern</span></button>
+        <button class="nav-item" data-act="conv-show" data-ic="compress"><span class="lbl">Umwandeln</span></button>
         <div class="spacer"></div>
         <button class="nav-item" data-act="panel" data-panel="keys" data-ic="keyboard"><span class="lbl">Tastenkürzel</span></button>
         <button class="nav-item" data-act="settings" data-panel="menu" data-ic="settings"><span class="lbl">Einstellungen</span></button>
       </nav>
       <div class="start-scroll">
       <div class="start-inner" id="lib-view" hidden></div>
+      <div class="start-inner" id="dlna-view" hidden></div>
+      <div class="start-inner" id="conv-view" hidden></div>
       <div class="start-inner" id="home-view">
         <div class="hero">
           <h1>Was möchtest du ansehen?</h1>
@@ -144,6 +148,8 @@
   <script src="player-ui.js"></script>
   <script src="library.js"></script>
   <script src="mediathek.js"></script>
+  <script src="dlna.js"></script>
+  <script src="convert.js"></script>
   <script src="tools.js"></script>
   <script src="settings-ui.js"></script>
   <script src="mirror.js"></script>

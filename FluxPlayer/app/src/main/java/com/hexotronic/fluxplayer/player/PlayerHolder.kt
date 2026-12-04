@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
@@ -154,6 +155,23 @@ object PlayerHolder {
                     .build()
             )
         entry.mimeType?.let { builder.setMimeType(it) }
+        entry.subtitleUri?.takeIf { it.isNotBlank() }?.let { sub ->
+            val mime = when (StreamResolver.extensionOf(sub)) {
+                "vtt" -> MimeTypes.TEXT_VTT
+                "ssa", "ass" -> MimeTypes.TEXT_SSA
+                "ttml", "xml", "dfxp" -> MimeTypes.APPLICATION_TTML
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+            builder.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub))
+                        .setMimeType(mime)
+                        .setLabel("Vom Medienserver")
+                        .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                )
+            )
+        }
         return builder.build()
     }
 

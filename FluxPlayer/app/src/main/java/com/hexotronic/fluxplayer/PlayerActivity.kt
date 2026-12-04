@@ -87,6 +87,7 @@ import com.hexotronic.fluxplayer.net.StreamResolver
 import com.hexotronic.fluxplayer.player.AudioEffects
 import com.hexotronic.fluxplayer.player.HeaderStore
 import com.hexotronic.fluxplayer.player.PlaybackService
+import com.hexotronic.fluxplayer.player.ClipExport
 import com.hexotronic.fluxplayer.player.PlayerHolder
 import com.hexotronic.fluxplayer.render.FrameGenRenderer
 import com.hexotronic.fluxplayer.render.RenderStats
@@ -355,6 +356,7 @@ class PlayerActivity : ComponentActivity(),
     }
 
     override fun onDestroy() {
+        if (!isChangingConfigurations) clipCancelled = true
         // Spiegelung hängt am Renderer dieser Activity
         if (!isChangingConfigurations && com.hexotronic.fluxplayer.lan.LanManager.mirror != null) {
             Thread { com.hexotronic.fluxplayer.lan.LanManager.stopMirror() }.start()
@@ -2431,6 +2433,127 @@ class PlayerActivity : ComponentActivity(),
         if (fromStart) {
             seekTo(0)
             showFeedback(FeedbackKind.INFO, "Von vorne", autoHideMs = 900)
+        }
+    }
+    // ------------------------------------------------------------------ Ausschnitt speichern
+    private var clipJob: Job? = null
+    @Volatile private var clipCancelled = false
+    private var clipSaved: Pair<Uri, String>? = null
+
+    private fun clipSource(): Triple<Uri, Map<String, String>, String>? {
+        val item = player.currentMediaItem ?: return null
+        val uri = item.localConfiguration?.uri ?: Uri.parse(item.mediaId)
+        return Triple(uri, PlayerHolder.headersOf(item), item.mediaMetadata.title?.toString() ?: ui.title)
+    }
+
+    private fun currentAudioLanguage(): String? = player.currentTracks.groups
+        .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+        ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
+
+    override fun clipOpen() {
+        if (ui.clipProgress != null) { openDialog(PlayerDialog.CLIP); return }
+        val dur = player.duration.takeIf { it > 0 } ?: ui.duration
+        val a = ui.abStart
+        val b = ui.abEnd
+        if (a != null && b != null && b > a) {
+            ui.clipStart = a
+            ui.clipEnd = b
+        } else {
+            val p = player.currentPosition.coerceIn(0, dur)
+            ui.clipStart = p
+            ui.clipEnd = min(p + 30_000, dur).let { if (it <= p) dur else it }
+        }
+        ui.clipDone = null
+        ui.clipError = null
+        ui.clipNotes = emptyList()
+        ui.clipInfo = null
+        openDialog(PlayerDialog.CLIP)
+        refreshClipPlan()
+    }
+
+    private fun refreshClipPlan() {
+        val (uri, headers, _) = clipSource() ?: return
+        val lang = currentAudioLanguage()
+        val audioOnly = ui.clipAudioOnly
+        lifecycleScope.launch {
+            val plan = withContext(Dispatchers.IO) { ClipExport.preview(this@PlayerActivity, uri, headers, audioOnly, lang) }
+            if (audioOnly != ui.clipAudioOnly || ui.clipProgress != null) return@launch
+            ui.clipError = plan.error
+            ui.clipNotes = plan.notes
+            ui.clipInfo = plan.summary.ifBlank { null }
+        }
+    }
+
+    override fun clipSet(startMs: Long, endMs: Long) {
+        if (ui.clipProgress != null) return
+        val dur = (player.duration.takeIf { it > 0 } ?: ui.duration).coerceAtLeast(0)
+        val s = startMs.coerceIn(0, dur)
+        val e = endMs.coerceIn(0, dur)
+        ui.clipStart = s
+        ui.clipEnd = e
+        ui.clipDone = null
+        if (ui.clipError == "„Bis“ muss nach „Von“ liegen.") ui.clipError = null
+    }
+
+    override fun clipAudioOnly(on: Boolean) {
+        if (ui.clipProgress != null) return
+        ui.clipAudioOnly = on
+        ui.clipDone = null
+        ui.clipInfo = null
+        refreshClipPlan()
+    }
+
+    override fun clipSave() {
+        if (ui.clipProgress != null) return
+        val (uri, headers, title) = clipSource() ?: return
+        val start = ui.clipStart
+        val end = ui.clipEnd
+        if (end <= start + 200) { ui.clipError = "„Bis“ muss nach „Von“ liegen."; return }
+        val audioOnly = ui.clipAudioOnly
+        val lang = currentAudioLanguage()
+        clipCancelled = false
+        ui.clipError = null
+        ui.clipDone = null
+        ui.clipProgress = 0f
+        clipJob = lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    ClipExport.save(this@PlayerActivity, uri, headers, title, start, end, audioOnly, lang, { clipCancelled }) { p ->
+                        mainHandler.post { if (ui.clipProgress != null) ui.clipProgress = p }
+                    }
+                }
+            }
+            ui.clipProgress = null
+            r.onSuccess { saved ->
+                clipSaved = saved.uri to (if (audioOnly) "audio/*" else "video/*")
+                ui.clipCanShare = saved.uri.scheme == "content"
+                val realStart = saved.result.startUs / 1000
+                ui.clipDone = "Gespeichert unter ${saved.location}:\n${saved.name}" +
+                    if (realStart < start - 300) "\nBeginnt beim Schlüsselbild ${Format.time(realStart)}." else ""
+                if (ui.dialog != PlayerDialog.CLIP) Toast.makeText(this@PlayerActivity, "Ausschnitt gespeichert: ${saved.name}", Toast.LENGTH_LONG).show()
+            }.onFailure { e ->
+                ui.clipError = if (e is java.util.concurrent.CancellationException) "Abgebrochen." else e.message ?: "Speichern fehlgeschlagen"
+                if (ui.dialog != PlayerDialog.CLIP && e !is java.util.concurrent.CancellationException) {
+                    Toast.makeText(this@PlayerActivity, ui.clipError, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    override fun clipCancel() {
+        clipCancelled = true
+    }
+
+    override fun clipShare() {
+        val (uri, mime) = clipSaved ?: return
+        if (uri.scheme != "content") return
+        runCatching {
+            startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    "Ausschnitt teilen"
+                )
+            )
         }
     }
 }

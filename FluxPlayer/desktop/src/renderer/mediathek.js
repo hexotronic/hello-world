@@ -35,14 +35,19 @@ function saveLibMeta() {
 }
 
 function showView(view) {
-  startView = view === 'library' ? 'library' : 'home';
+  startView = view === 'library' || view === 'dlna' || view === 'convert' ? view : 'home';
   const home = $('#home-view');
   const lib = $('#lib-view');
   if (!home || !lib) return;
   home.hidden = startView !== 'home';
   lib.hidden = startView !== 'library';
+  const dl = $('#dlna-view');
+  if (dl) dl.hidden = startView !== 'dlna';
+  const cv = $('#conv-view');
+  if (cv) cv.hidden = startView !== 'convert';
   for (const b of document.querySelectorAll('.lib-nav .nav-item')) {
-    b.classList.toggle('on', (b.dataset.act === 'lib-top' && startView === 'home') || (b.dataset.act === 'lib-show' && startView === 'library'));
+    b.classList.toggle('on', (b.dataset.act === 'lib-top' && startView === 'home') || (b.dataset.act === 'lib-show' && startView === 'library') ||
+      (b.dataset.act === 'dlna-show' && startView === 'dlna') || (b.dataset.act === 'conv-show' && startView === 'convert'));
   }
   const sc = $('.start-scroll');
   if (sc) sc.scrollTop = 0;
@@ -51,6 +56,8 @@ function showView(view) {
     renderLibrary();
     if (!libItems && !libScanning) scanLibrary();
   }
+  if (startView === 'dlna' && typeof showDlna === 'function') showDlna();
+  if (startView === 'convert' && typeof showConvert === 'function') showConvert();
 }
 
 async function scanLibrary() {
@@ -289,6 +296,8 @@ function openLibMenu(file, x, y) {
     (hasPos ? `<button data-act="lib-play-start" data-path="${esc(file)}">${ic('replay')}Von vorne abspielen</button>` : '') +
     `<button data-act="lib-watched" data-path="${esc(file)}" data-on="${watched ? '0' : '1'}">${ic(watched ? 'eye' : 'checkCircle')}${watched ? 'Als ungesehen markieren' : 'Als gesehen markieren'}</button>` +
     `<button data-act="lib-play-dir" data-dir="${esc(it.dir)}">${ic('playlist')}Ganzen Ordner abspielen</button>` +
+    `<button data-act="lib-convert" data-path="${esc(file)}">${ic('compress')}Umwandeln / verkleinern</button>` +
+    `<button data-act="lib-convert-dir" data-dir="${esc(it.dir)}">${ic('compress')}Ganzen Ordner umwandeln</button>` +
     `<button data-act="lib-reveal" data-path="${esc(file)}">${ic('folderOpen')}Im Explorer zeigen</button>` +
     `<button data-act="lib-rethumb" data-path="${esc(file)}">${ic('image')}Vorschaubild neu erstellen</button>`;
   document.body.appendChild(libMenu);
@@ -335,6 +344,13 @@ async function onLibAction(a, d, el) {
     }
     case 'lib-watched': closeLibMenu(); setWatched(d.path, d.on === '1'); return true;
     case 'lib-reveal': closeLibMenu(); flux.snapshot.show(d.path); return true;
+    case 'lib-convert': closeLibMenu(); if (typeof convAdd === 'function') convAdd([d.path]); return true;
+    case 'lib-convert-dir': {
+      closeLibMenu();
+      const files = (libItems || []).filter((x) => x.dir === d.dir).sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true, sensitivity: 'base' })).map((x) => x.path);
+      if (files.length && typeof convAdd === 'function') convAdd(files);
+      return true;
+    }
     case 'lib-rethumb': {
       closeLibMenu();
       thumbCache.delete(d.path); libFailed.delete(d.path);
@@ -378,4 +394,7 @@ function initMediathek() {
 }
 
 /** Beim Zurückkehren zur Startseite: Fortschritt/Gesehen in der Mediathek aktualisieren */
-function refreshLibraryIfVisible() { if (startView === 'library' && libItems) renderLibContent(); }
+function refreshLibraryIfVisible() {
+  if (startView === 'library' && libItems) renderLibContent();
+  if (typeof refreshDlnaIfVisible === 'function') refreshDlnaIfVisible();
+}

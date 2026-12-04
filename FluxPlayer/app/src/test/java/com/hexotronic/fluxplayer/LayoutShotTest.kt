@@ -192,4 +192,42 @@ class LayoutShotTest {
         assertTrue(rule.onAllNodesWithText("eingeschaltet, aber nicht verbunden", substring = true).fetchSemanticsNodes().isNotEmpty())
         shot("android-bedienungshilfe")
     }
+
+    @Test
+    fun ausschnittSpeichern() {
+        val ui = PlayerUiState().apply {
+            title = "Konzert Mitschnitt"
+            duration = 5_400_000
+            position = 1_234_000
+            dialog = PlayerDialog.MENU
+        }
+        rule.setContent {
+            FluxTheme { Box(Modifier.fillMaxSize().background(Color(0xFF203040))) { PlayerOverlay(ui, actions) } }
+        }
+        rule.waitForIdle()
+        assertTrue("Kachel im Schnellmenü", rule.onAllNodesWithText("Ausschnitt").fetchSemanticsNodes().isNotEmpty())
+        rule.runOnIdle {
+            ui.dialog = PlayerDialog.CLIP
+            ui.clipStart = 1_234_000
+            ui.clipEnd = 1_264_000
+            ui.clipInfo = "MP4 · H.264 · AAC"
+            ui.clipNotes = listOf("Tonspur AC-3 lässt sich ohne Umwandeln nicht übernehmen – es wird die AAC-Tonspur (Englisch) gespeichert.")
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Länge: 00:30").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Format: MP4 · H.264 · AAC (unverändert übernommen)").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Speichern").fetchSemanticsNodes().isNotEmpty())
+        shot("android-ausschnitt-speichern", dialog = true)
+        rule.runOnIdle { ui.clipProgress = 0.42f }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Speichere … 42 %").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Abbrechen").fetchSemanticsNodes().isNotEmpty())
+        rule.runOnIdle {
+            ui.clipProgress = null
+            ui.clipDone = "Gespeichert unter Filme/FluxPlayer:\nKonzert Mitschnitt (20.34–21.04).mp4"
+            ui.clipCanShare = true
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Teilen").fetchSemanticsNodes().isNotEmpty())
+    }
 }

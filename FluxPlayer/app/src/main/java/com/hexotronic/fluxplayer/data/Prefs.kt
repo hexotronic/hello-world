@@ -315,6 +315,21 @@ class Prefs(context: Context) {
         }
         set(v) = putString("url_history", JSONArray(v.take(50)).toString())
 
+    /** Medienserver im Heimnetz: zuletzt gefundene und von Hand hinzugefügte (manual = true) */
+    var dlnaServers: List<Pair<com.hexotronic.fluxplayer.lan.Dlna.Server, Boolean>>
+        get() {
+            val raw = sp.getString("dlna_servers", null) ?: return emptyList()
+            return try {
+                val arr = JSONArray(raw)
+                List(arr.length()) { arr.getJSONObject(it) }.mapNotNull { o ->
+                    com.hexotronic.fluxplayer.lan.Dlna.Server.fromJson(o)?.let { it to o.optBoolean("manual") }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        set(v) = putString("dlna_servers", JSONArray(v.take(30).map { (s, m) -> s.toJson(m) }).toString())
+
     fun addUrlToHistory(url: String) {
         urlHistory = listOf(url) + urlHistory.filter { it != url }
     }

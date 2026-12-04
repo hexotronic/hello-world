@@ -6,7 +6,9 @@ data class MediaEntry(
     val title: String,
     val mimeType: String? = null,
     val headers: Map<String, String> = emptyMap(),
-    val forceFfmpeg: Boolean = false
+    val forceFfmpeg: Boolean = false,
+    /** Untertitel vom Server (DLNA), wird als Spur mitgeladen */
+    val subtitleUri: String? = null
 )
 
 /** Übergabe großer Playlists an den Player ohne Intent-Größenlimit (gleicher Prozess). */

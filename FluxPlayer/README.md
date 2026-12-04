@@ -7,6 +7,35 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.2 – Heimnetz-Server (DLNA), Ausschnitt speichern am Handy, Videos umwandeln am PC**
+
+- **Heimnetz-Server (Windows + Android)**: FluxPlayer findet Medienserver im Heimnetz automatisch – **Fritz!Box**
+  (Heimnetz → Mediaserver einschalten), **NAS** (Synology, QNAP …), **Jellyfin**, **Plex**, **Emby**, **Kodi**,
+  **MiniDLNA**, Windows-Medienstreaming (alles, was **DLNA/UPnP** spricht). Ordner durchblättern (mit Brotkrumen,
+  Suche im Ordner – Umlaute egal –, Sortierung, Raster/Liste, Vorschaubilder vom Server), abspielen; der ganze
+  Ordner wird zur Wiedergabeliste. Der Server bietet oft eine umgewandelte Fassung an – FluxPlayer nimmt immer das
+  **Original** in höchster Auflösung. **Untertitel vom Server** werden mitgeladen, „Weiterschauen“ merkt sich die
+  Stelle. Formate, die der eingebaute Player nicht kann (AVI, WMV …), laufen automatisch über FFmpeg bzw. den
+  FFmpeg-Weg am Handy. Über VPN/Meshnet, wo die automatische Suche nicht hinkommt: **„Adresse eingeben“**
+  (z. B. `192.168.178.1` oder `nas:8200` – übliche Ports und Pfade werden durchprobiert).
+  Am PC: Startseite → **„Heimnetz-Server“**; am Handy: Tab **„Netzwerk“** → „Medienserver im Heimnetz“.
+- **Ausschnitt speichern (Android)**: im Player Schnellmenü → **„Ausschnitt“**. Von/Bis mit „Hier“ (aktuelle Stelle),
+  ±1 s, Anfang/Ende; eine gesetzte A-B-Schleife wird übernommen. Gespeichert wird **ohne Umwandeln** –
+  Originalqualität, in Sekunden fertig – nach *Filme/FluxPlayer* (MP4 bzw. WebM), mit **„Nur Ton“** nach
+  *Musik/FluxPlayer* (M4A, MP3 oder WebM, je nach Tonformat). Fortschritt, Abbrechen, danach „Teilen“. Der Anfang
+  rückt auf das Schlüsselbild davor. Kann der Ton nicht übernommen werden (AC-3/DTS), nimmt FluxPlayer eine andere
+  Tonspur (z. B. AAC) oder speichert ohne Ton – und sagt das vorher.
+- **Umwandeln & verkleinern (Windows)**: Startseite → **„Umwandeln“**, oder in der Mediathek Rechtsklick →
+  „Umwandeln / verkleinern“ bzw. „Ganzen Ordner umwandeln“, oder Videos einfach in die Ansicht ziehen. Vorgaben:
+  **Kleiner (H.265)** – gleiche Auflösung, meist nur ein Drittel bis halb so groß; **MP4 für alle Geräte**
+  (H.264 + AAC); **Handy & Messenger** (720p); **Zielgröße** (z. B. 25 MB für E-Mail/Discord – zwei Durchgänge für
+  eine genaue Größe, die Auflösung sinkt bei Bedarf automatisch); **Nur Ton** (M4A). Qualität und höchste Auflösung
+  wählbar, Speichern neben dem Original oder in einem Ordner. Nutzt die **Grafikkarte** (NVIDIA NVENC, Intel Quick
+  Sync, AMD AMF), sonst die CPU – scheitert die Grafikkarte, geht es automatisch mit der CPU weiter. Die
+  Warteschlange läuft weiter, während man etwas anschaut; danach „Fertig · 3 MB → 1 MB (−70 %)“, Abspielen,
+  im Explorer zeigen. Zeilensprung-Videos (DVD/TV) werden dabei entflechtet. Braucht FFmpeg (wie der
+  Kompatibilitätsmodus, einmalig ≈ 90 MB).
+
 **Neu in 3.1.2 – Handy vom PC aus fernsteuern (PC → Handy) zuverlässiger und verständlicher**
 
 - **Ganzer Bildschirm statt einer App**: Ab Android 14 bot die Aufnahme-Abfrage auch „Eine App“ an – dann sah der PC
@@ -496,6 +525,14 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
   bestätigt werden (Android-Vorgabe, kein „künftig ohne Nachfrage“ möglich); Gesten werden beim Loslassen ausgeführt (Ziehen ohne Live-Vorschau); vom Handy
   geteilt wird ohne Ton. Bei Android 13+ muss für die Bedienungshilfe ggf. in den App-Infos (⋮) „Eingeschränkte
   Einstellungen zulassen“ gewählt werden (bei Installation außerhalb des Play Store).
+- Heimnetz-Server: nur Medienserver mit DLNA/UPnP (ContentDirectory); Server mit Kennwort-Schutz, Live-TV-Kanäle
+  und Wiedergabe *auf* einem Fernseher („Abspielen auf …“, DLNA-Renderer) werden nicht unterstützt. Die automatische
+  Suche braucht Multicast im selben Netz (Gast-WLAN/VPN blockieren es) – dann „Adresse eingeben“.
+- Ausschnitt speichern am Handy: ohne Umwandeln nur aus MP4/MOV, MKV/WebM, TS, MP3, AAC u. ä. mit H.264, H.265,
+  MPEG-4, VP8/VP9 (AV1 ab Android 14); AVI/WMV/FLV, MPEG-2-Video und Streams (HLS/DASH/Live) gehen nicht – dafür
+  am PC „Clip exportieren“. Untertitel und Kapitel werden nicht übernommen.
+- Umwandeln am PC: übernimmt Bild, alle Tonspuren und Kapitel, aber keine Untertitelspuren; HDR-Videos bleiben bei
+  H.265 in 10 Bit, werden aber nicht nach SDR umgerechnet.
 - Heruntergeladene Upscaler: Compute-Shader (CuNNy, ArtCNN) und mpv-Shader mit //!PARAM, //!STORAGE oder
   1D/3D-Texturen laufen nicht. Die Katalog-Dateien kommen von den jeweiligen Projekten (eigene Lizenzen:
   MIT, LGPL-3.0, GPL-3.0) und werden nicht mit der App ausgeliefert.

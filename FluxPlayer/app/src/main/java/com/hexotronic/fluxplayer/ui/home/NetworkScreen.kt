@@ -62,6 +62,11 @@ fun NetworkScreen() {
     var userAgent by rememberSaveable { mutableStateOf("") }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var recent by remember { mutableStateOf(prefs.urlHistory) }
+    var server by remember { mutableStateOf<com.hexotronic.fluxplayer.lan.Dlna.Server?>(null) }
+    server?.let { s ->
+        DlnaBrowser(s) { server = null }
+        return
+    }
 
     fun play(target: String) {
         val u = target.trim()
@@ -138,6 +143,8 @@ fun NetworkScreen() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(16.dp))
+            DlnaSection { server = it }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

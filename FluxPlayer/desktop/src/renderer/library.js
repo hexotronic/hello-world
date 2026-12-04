@@ -20,7 +20,7 @@ function renderStart() {
   $('#continue').innerHTML = cont.length ? `<div class="list-title">${ic('history')}Weiterschauen</div><div class="cards">` + cont.map((r) => {
     const i = recent.findIndex((x) => x.src === r.src);
     return `<div class="vcard" data-act="recent" data-i="${i}" title="${esc(r.src)}">` +
-      `<div class="thumb" data-thumb="${esc(r.src)}">${ic(r.kind === 'file' ? 'movie' : 'link')}<div class="play">${ic('play')}</div>` +
+      `<div class="thumb" data-thumb="${esc(r.src)}">${ic(r.kind === 'file' ? 'movie' : r.dlna ? 'server' : 'link')}<div class="play">${ic('play')}</div>` +
       (r.frac ? `<div class="prog"><i style="width:${(r.frac * 100).toFixed(1)}%"></i></div>` : '') + `</div>` +
       `<div class="ct"><div class="name">${esc(r.title)}</div><div class="meta">${r.left ? 'noch ' + fmtLeft(r.left) : 'bei ' + fmtTime(r.pos)}</div></div>` +
       `<button class="icon x" data-act="continue-remove" data-i="${i}" title="Aus „Weiterschauen“ entfernen">${ic('close')}</button></div>`;
@@ -44,7 +44,7 @@ function renderStart() {
         const pos = (S.positions || {})[r.src];
         const dur = (fs[r.src] || {}).dur;
         const meta = watched[r.src] ? 'Fertig gesehen' : pos ? 'Angesehen bis ' + fmtTime(pos) + (dur ? ' von ' + fmtTime(dur) : '') : dur ? fmtTime(dur) : '';
-        return `<div class="row" data-act="recent" data-i="${i}" title="${esc(r.src)}">${ic(r.kind === 'file' ? 'movie' : 'link')}` +
+        return `<div class="row" data-act="recent" data-i="${i}" title="${esc(r.src)}">${ic(r.kind === 'file' ? 'movie' : r.dlna ? 'server' : 'link')}` +
           `<div class="grow"><div class="name">${esc(r.title)}</div><div class="meta">${esc([meta, shortPath(r.src)].filter(Boolean).join(' · '))}</div></div>` +
           (watched[r.src] ? ic('checkCircle', 'done') : '') + `<button class="icon x" data-act="recent-remove" data-i="${i}" title="Aus dem Verlauf entfernen">${ic('close')}</button></div>`;
       }).join('') + `</div>`;

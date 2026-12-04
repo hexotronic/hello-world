@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('flux', {
   thumbs: { save: call('thumbs:save'), get: call('thumbs:get'), remove: call('thumbs:remove') },
   library: { scan: call('library:scan'), thumb: call('library:thumb') },
   clip: { export: call('clip:export'), cancel: call('clip:cancel') },
+  convert: { info: call('convert:info'), add: call('convert:add'), list: call('convert:list'), cancel: call('convert:cancel'), remove: call('convert:remove') },
+  dlna: { discover: call('dlna:discover'), add: call('dlna:add'), forget: call('dlna:forget'), browse: call('dlna:browse'), text: call('dlna:text') },
   snapshot: { save: call('snapshot:save'), copy: call('clipboard:image'), show: call('shell:showItem') },
   lan: {
     me: call('lan:me'), regenerateCode: call('lan:regenerateCode'), devices: call('lan:devices'), addManual: call('lan:addManual'),
@@ -45,7 +47,7 @@ contextBridge.exposeInMainWorld('flux', {
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress', 'dlna:found', 'convert:update'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

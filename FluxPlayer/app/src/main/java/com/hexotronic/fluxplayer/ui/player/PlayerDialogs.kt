@@ -3,6 +3,11 @@ package com.hexotronic.fluxplayer.ui.player
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -149,6 +154,7 @@ fun PlayerDialogs(ui: PlayerUiState, actions: PlayerActions) {
         PlayerDialog.INFO -> InfoDialog(actions, close)
         PlayerDialog.CHAPTERS -> ChaptersDialog(ui, actions, close)
         PlayerDialog.BOOKMARKS -> BookmarksDialog(ui, actions, close)
+        PlayerDialog.CLIP -> ClipDialog(ui, actions, close)
         PlayerDialog.DECODER -> ChoiceDialog(
             "Decoder", DecoderPreference.entries, ui.decoder, { it.label }, { it.description }, close
         ) { actions.setDecoder(it) }
@@ -375,10 +381,14 @@ private fun MenuDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
             Tile(Icons.Rounded.ScreenRotation, "Ausrichtung", ui.orientation.label) { actions.openDialog(PlayerDialog.ORIENTATION) },
             Tile(Icons.Rounded.Memory, "Decoder", ui.decoder.label) { actions.openDialog(PlayerDialog.DECODER) }
         ))
-        TileGroup("Mehr", listOf(
-            Tile(Icons.Rounded.Cast, "An Gerät senden", ui.remote?.deviceName, ui.remote != null) { actions.openDialog(PlayerDialog.CAST) },
-            Tile(Icons.Rounded.Info, "Medien-Infos") { actions.openDialog(PlayerDialog.INFO) }
-        ))
+        TileGroup("Mehr", buildList {
+            add(Tile(Icons.Rounded.Cast, "An Gerät senden", ui.remote?.deviceName, ui.remote != null) { actions.openDialog(PlayerDialog.CAST) })
+            if (ui.seekable && ui.duration > 0 && !ui.isLive) {
+                add(Tile(Icons.Rounded.ContentCut, "Ausschnitt", if (ui.clipProgress != null) "${((ui.clipProgress ?: 0f) * 100).roundToInt()} %" else "Speichern",
+                    ui.clipProgress != null) { actions.clipOpen() })
+            }
+            add(Tile(Icons.Rounded.Info, "Medien-Infos") { actions.openDialog(PlayerDialog.INFO) })
+        })
         Text(
             "Tipp: Doppeltippen links/rechts spult, lange drücken = schneller, wischen = Helligkeit/Lautstärke. In der Pause: Bild für Bild über die Knöpfe in der Mitte.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1275,6 +1285,93 @@ private fun BookmarksDialog(ui: PlayerUiState, actions: PlayerActions, close: ()
                         IconButton(onClick = { actions.removeBookmark(b.ms) }) { Icon(Icons.Rounded.Delete, "Löschen") }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipPoint(label: String, ms: Long, enabled: Boolean, edge: String, onEdge: () -> Unit, onNudge: (Long) -> Unit, onHere: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(84.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = Accent)
+            Text(Format.time(ms), style = MaterialTheme.typography.titleMedium)
+        }
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { onNudge(-1000) }, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("−1 s") }
+            OutlinedButton(onClick = { onNudge(1000) }, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("+1 s") }
+            FilledTonalButton(onClick = onHere, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Hier") }
+            TextButton(onClick = onEdge, enabled = enabled) { Text(edge) }
+        }
+    }
+}
+
+@Composable
+private fun ClipDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
+    val busy = ui.clipProgress != null
+    val start = ui.clipStart
+    val end = ui.clipEnd
+    DialogFrame("Ausschnitt speichern", close) {
+        Text(
+            "Speichert einen Teil als eigene Datei – ohne Umwandeln, in Originalqualität und in wenigen Sekunden. " +
+                "„Hier“ übernimmt die aktuelle Stelle im Video.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        ClipPoint("Von", start, !busy, "Anfang", { actions.clipSet(0, end) }, { d -> actions.clipSet(start + d, end) }) {
+            actions.clipSet(ui.position, if (end > ui.position) end else ui.position + 30_000)
+        }
+        ClipPoint("Bis", end, !busy, "Ende", { actions.clipSet(start, ui.duration) }, { d -> actions.clipSet(start, end + d) }) {
+            actions.clipSet(if (start < ui.position) start else (ui.position - 30_000).coerceAtLeast(0), ui.position)
+        }
+        Text(
+            "Länge: " + Format.time((end - start).coerceAtLeast(0)),
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Nur Ton")
+                Text(
+                    "z. B. ein Lied oder eine Hörbuch-Stelle – landet unter Musik/FluxPlayer",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = ui.clipAudioOnly, onCheckedChange = { actions.clipAudioOnly(it) }, enabled = !busy)
+        }
+        ui.clipInfo?.let {
+            Text("Format: $it (unverändert übernommen)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (!ui.clipAudioOnly && ui.clipError == null) Text(
+            "Der Anfang rückt auf das Schlüsselbild davor (meist höchstens 1–2 Sekunden früher).",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        ui.clipNotes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp)) }
+        ui.clipError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
+        Spacer(Modifier.height(10.dp))
+        when {
+            busy -> {
+                val p = ui.clipProgress ?: 0f
+                LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth(), color = Accent)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Speichere … ${(p * 100).roundToInt()} %", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { actions.clipCancel() }) { Text("Abbrechen") }
+                }
+            }
+            ui.clipDone != null -> {
+                Text(ui.clipDone ?: "", color = Accent)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    if (ui.clipCanShare) FilledTonalButton(onClick = { actions.clipShare() }) {
+                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Teilen")
+                    }
+                    TextButton(onClick = { actions.clipOpen() }) { Text("Weiteren Ausschnitt") }
+                }
+            }
+            else -> Button(onClick = { actions.clipSave() }, enabled = ui.clipError == null && end > start) {
+                Icon(Icons.Rounded.ContentCut, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Speichern")
             }
         }
     }

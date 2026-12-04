@@ -32,6 +32,9 @@ const DEFAULTS = {
   positions: {},
   recent: [],
   libraryFolders: [], // Mediathek: Ordner, die durchsucht werden
+  dlnaManual: [], // Medienserver, die von Hand (Adresse) hinzugefügt wurden {id, name, location}
+  dlnaView: {}, // Medienserver-Ansicht: {mode: 'grid'|'list', sort: 'server'|'name'}
+  convOpts: {}, // Umwandeln: Vorgabe, Qualität, Auflösung, Zielgröße, Grafikkarte, Zielordner
   libView: {}, // Mediathek: Sortierung, Ansicht, Ordnerfilter
   deviceName: '',
   lanEnabled: true,

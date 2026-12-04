@@ -220,3 +220,31 @@ test('Hauptprozess: Vorschaubilder und Fenstergröße', () => {
   assert.equal(X.restoreBounds({ x: 0, y: 0, width: 100, height: 100 }, screen), null);
   assert.equal(X.restoreBounds(null, screen), null);
 });
+
+test('Heimnetz-Server: Endung aus dem Dateityp, Ordneransicht filtern/sortieren mit Fortschritt', () => {
+  assert.equal(F.dlnaNameFor('video/x-matroska', 'http://nas/MediaItems/22'), 'medienserver.mkv');
+  assert.equal(F.dlnaNameFor('video/x-msvideo', 'http://nas/x'), 'medienserver.avi');
+  assert.equal(F.dlnaNameFor('application/octet-stream', 'http://nas/Film.WMV?x=1'), 'medienserver.wmv');
+  assert.equal(F.dlnaNameFor('', 'http://nas/stream'), 'medienserver');
+  const listing = {
+    containers: [{ id: '2', title: 'Zebra' }, { id: '1', title: 'Äpfel' }],
+    items: [
+      { url: 'u10', title: 'Folge 10', duration: 600, date: '2024-01-02' },
+      { url: 'u2', title: 'Folge 2', duration: 1200, date: '2024-03-01' },
+      { url: 'u3', title: 'Größte Hits', duration: 100, date: '2023-05-05' }
+    ]
+  };
+  const v = F.dlnaView(listing, { sort: 'name' }, { positions: { u2: 300, u10: 50 }, watched: { u10: 1 } });
+  assert.deepEqual(v.folders.map((f) => f.title), ['Äpfel', 'Zebra']);
+  assert.deepEqual(v.items.map((i) => i.title), ['Folge 2', 'Folge 10', 'Größte Hits'], 'natürliche Reihenfolge');
+  assert.equal(v.items[0].frac, 0.25);
+  assert.equal(v.items[1].watched, true);
+  assert.equal(v.items[1].frac, 0, 'gesehen: kein Fortschrittsbalken');
+  assert.equal(v.total, 5);
+  assert.deepEqual(F.dlnaView(listing, { q: 'groesste' }).items.map((i) => i.url), ['u3']);
+  assert.deepEqual(F.dlnaView(listing, { q: 'aepfel' }).folders.map((f) => f.id), ['1']);
+  assert.deepEqual(F.dlnaView(listing, { sort: 'date' }).items.map((i) => i.url), ['u2', 'u10', 'u3']);
+  assert.deepEqual(F.dlnaView(listing, { sort: 'length' }).items.map((i) => i.url), ['u2', 'u10', 'u3']);
+  assert.deepEqual(F.dlnaView(listing, {}).items.map((i) => i.url), ['u10', 'u2', 'u3'], 'Server-Reihenfolge');
+  assert.equal(F.dlnaHost('http://192.168.178.1:49000/MediaServerDevDesc.xml'), '192.168.178.1:49000');
+});

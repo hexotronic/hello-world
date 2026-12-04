@@ -92,6 +92,8 @@ async function refreshFirewall() {
   bindEvents();
   initPlayerUi();
   initMediathek();
+  if (typeof initDlna === 'function') initDlna();
+  if (typeof initConvert === 'function') initConvert();
   initTools();
   showLibrary(true);
   customList = await flux.upscalers.list();
@@ -349,12 +351,13 @@ async function load(i, startPos, opts = {}) {
   let url = current.src;
   let compat = null;
   try {
-    if (current.kind === 'file') {
-      compat = await compatPlan(current.src);
+    if (current.kind === 'file' || current.dlna) {
+      // Medienserver im Heimnetz: wie eine Datei behandeln (FFmpeg liest die Adresse direkt), Endung aus dem Dateityp
+      compat = await compatPlan(current.src, current.dlna ? PlayerFeatures.dlnaNameFor(current.mime, current.src) : undefined);
       currentInfo = compat.info;
       if (seq !== loadSeq) return;
       if (compat.plan.mode === 'needs-ffmpeg') return showNeedsFfmpeg();
-      if (compat.plan.mode === 'native') url = await flux.files.url(current.src);
+      if (compat.plan.mode === 'native') url = current.kind === 'file' ? await flux.files.url(current.src) : current.src;
       else compat.plan.audioIndex = audioIndexFor(current.src, opts); // gewählte Tonspur (FFmpeg wandelt nur eine um)
     }
   } catch (e) { return showError('Datei kann nicht geöffnet werden: ' + e.message); }
@@ -406,12 +409,12 @@ async function load(i, startPos, opts = {}) {
 }
 
 /** Direkt abspielen, umverpacken oder umwandeln? (ffprobe, wenn FFmpeg vorhanden) */
-async function compatPlan(file) {
+async function compatPlan(file, nameHint) {
   if (!mediaStatus) mediaStatus = await flux.media.status();
   let info = null;
   if (mediaStatus.available) { try { info = await flux.media.probe(file, { deinterlace: S.deinterlace !== false }); } catch (_) { info = null; } }
   const canPlay = (m) => !!(window.MediaSource && MediaSource.isTypeSupported(m));
-  return { info, plan: TranscodePlan.plan(info, file, canPlay, { deinterlace: S.deinterlace !== false }) };
+  return { info, plan: TranscodePlan.plan(info, nameHint || file, canPlay, { deinterlace: S.deinterlace !== false }) };
 }
 
 function stopStream() {
@@ -446,9 +449,9 @@ async function downloadFfmpeg() {
 
 function addRecent(item) {
   if (item.kind === 'enhance' || S.history === false) return; // Vorschau während der Berechnung
-  if (item.kind === 'url' && /\/(cast|media)\//.test(item.src)) return; // FluxLink-Adressen sind kurzlebig
+  if (item.kind === 'url' && !item.dlna && /\/(cast|media)\//.test(item.src)) return; // FluxLink-Adressen sind kurzlebig
   const recent = (S.recent || []).filter((r) => r.src !== item.src);
-  recent.unshift({ src: item.src, title: item.title, kind: item.kind });
+  recent.unshift({ src: item.src, title: item.title, kind: item.kind, ...(item.dlna ? { dlna: true, mime: item.mime || '', sub: item.sub || '', server: item.server || '' } : {}) });
   setS({ recent: recent.slice(0, 15) });
 }
 
