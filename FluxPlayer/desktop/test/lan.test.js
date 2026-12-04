@@ -240,6 +240,38 @@ test('Meshnet: dasselbe Gerät im WLAN und über Meshnet behält die WLAN-Adress
   assert.equal(d.list()[0].host, '192.168.1.20');
 });
 
+test('Eingabekanal verbindet sich neu, wenn die Gegenstelle ihn schließt', async () => {
+  // wie das Handy nach 2 min ohne Eingabe: Antwort schicken und Verbindung schließen
+  const got = [];
+  let conns = 0;
+  const srv = http.createServer((req, res) => {
+    conns++;
+    let buf = '';
+    req.on('data', (c) => {
+      buf += c;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        got.push(...JSON.parse(buf.slice(0, i)));
+        buf = buf.slice(i + 1);
+        res.end('{"ok":true}');
+        req.socket.destroy();
+      }
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const ch = client.openInput(`http://127.0.0.1:${srv.address().port}/remote/${'a'.repeat(32)}/input`);
+  try {
+    const wait = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 20)); };
+    ch.send([{ t: 'move', x: 0.1, y: 0.2 }]);
+    await wait(() => got.length === 1);
+    await new Promise((r) => setTimeout(r, 100)); // Kanal ist jetzt zu
+    ch.send([{ t: 'nav', a: 'home' }]);
+    await wait(() => got.length === 2);
+    assert.deepEqual(got, [{ t: 'move', x: 0.1, y: 0.2 }, { t: 'nav', a: 'home' }]);
+    assert.equal(conns, 2);
+  } finally { ch.close(); srv.close(); }
+});
+
 test('Gegenseitiges Koppeln und Erreichbarkeits-Prüfung', async () => {
   const mk = async (name) => {
     const store = new PairingStore(null);

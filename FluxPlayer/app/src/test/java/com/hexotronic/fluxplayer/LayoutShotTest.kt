@@ -173,4 +173,23 @@ class LayoutShotTest {
         assertTrue(rule.onAllNodesWithText("Meshnet-Adresse dieses Handys: 100.70.1.2").fetchSemanticsNodes().isNotEmpty())
         shot("android-meshnet")
     }
+
+    @Test
+    fun bedienungshilfeStatus() {
+        rule.setContent {
+            FluxTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                        com.hexotronic.fluxplayer.ui.home.AccessibilityStatus(0)
+                        com.hexotronic.fluxplayer.ui.home.AccessibilityStatus(1)
+                        com.hexotronic.fluxplayer.ui.home.AccessibilityStatus(2)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("App-Infos öffnen").fetchSemanticsNodes().size == 1)
+        assertTrue(rule.onAllNodesWithText("eingeschaltet, aber nicht verbunden", substring = true).fetchSemanticsNodes().isNotEmpty())
+        shot("android-bedienungshilfe")
+    }
 }

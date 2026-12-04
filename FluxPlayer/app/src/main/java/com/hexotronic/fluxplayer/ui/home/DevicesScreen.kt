@@ -88,6 +88,7 @@ fun DevicesScreen() {
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(prefs.lanEnabled) }
     var share by remember { mutableStateOf(prefs.lanShare) }
+    var background by remember { mutableStateOf(prefs.lanBackground) }
     var name by remember { mutableStateOf(prefs.deviceName) }
     var renaming by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf<LanDevice?>(null) }
@@ -115,6 +116,7 @@ fun DevicesScreen() {
                             enabled = it
                             prefs.lanEnabled = it
                             if (it) LanManager.ensureStarted(context) else LanManager.stop()
+                            com.hexotronic.fluxplayer.lan.FluxLinkService.sync(context)
                         })
                     }
                     if (enabled) {
@@ -162,6 +164,22 @@ fun DevicesScreen() {
                             }
                             Switch(checked = share, onCheckedChange = { share = it; prefs.lanShare = it })
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Im Hintergrund erreichbar")
+                                Text(
+                                    "Der PC findet dieses Handy auch, wenn FluxPlayer geschlossen ist (Fernsteuern, Senden, " +
+                                        "Videos abrufen). Zeigt eine dauerhafte Benachrichtigung, braucht etwas mehr Akku.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = background, onCheckedChange = {
+                                background = it
+                                prefs.lanBackground = it
+                                com.hexotronic.fluxplayer.lan.FluxLinkService.sync(context)
+                            })
+                        }
                         LanManager.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
@@ -208,12 +226,12 @@ fun DevicesScreen() {
                     onForget = { LanManager.forget(d.id) },
                     onShare = {
                         message = null
-                        // Steuerung braucht die Bedienungshilfe – ohne sie trotzdem teilen (nur Bild) und darauf hinweisen
-                        val canControl = allowControl && com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)
-                        if (allowControl && !canControl) {
-                            message = "Geteilt wird nur das Bild – damit ${d.name} dieses Handy steuern kann, oben die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten."
+                        // Steuerung braucht die Bedienungshilfe – ohne sie startet das Teilen trotzdem; Eingaben wirken,
+                        // sobald sie eingeschaltet ist (ohne neue Sitzung)
+                        if (allowControl && !com.hexotronic.fluxplayer.lan.FluxAccessibilityService.enabled) {
+                            message = "Steuerung wartet: damit ${d.name} dieses Handy bedienen kann, oben die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten – es geht dann ohne Neustart los."
                         }
-                        context.startActivity(com.hexotronic.fluxplayer.RemoteConsentActivity.share(context, d.id, d.name, canControl))
+                        context.startActivity(com.hexotronic.fluxplayer.RemoteConsentActivity.share(context, d.id, d.name, allowControl))
                     },
                     onRemote = {
                         message = "Warte auf Bestätigung auf ${d.name} … (bis 60 s)"
@@ -316,11 +334,13 @@ fun DevicesScreen() {
 private fun ScreenShareCard(allowControl: Boolean, onAllowControl: (Boolean) -> Unit) {
     val context = LocalContext.current
     val share = com.hexotronic.fluxplayer.lan.ScreenShare.state
-    var accessibility by remember { mutableStateOf(com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)) }
+    val acc = com.hexotronic.fluxplayer.lan.FluxAccessibilityService
+    fun accState() = if (acc.enabled) 2 else if (acc.isEnabled(context)) 1 else 0 // verbunden / an, aber nicht verbunden / aus
+    var accessibility by remember { mutableStateOf(accState()) }
     // nach Rückkehr aus den Einstellungen neu prüfen
     LaunchedEffect(Unit) {
         while (true) {
-            accessibility = com.hexotronic.fluxplayer.lan.FluxAccessibilityService.isEnabled(context)
+            accessibility = accState()
             kotlinx.coroutines.delay(1500)
         }
     }
@@ -330,7 +350,7 @@ private fun ScreenShareCard(allowControl: Boolean, onAllowControl: (Boolean) -> 
             if (share != null) {
                 Text(
                     "● Bildschirm wird geteilt" + (if (share.from.isNotBlank()) " mit ${share.from}" else "") +
-                        " · ${share.viewers} Zuschauer · " + if (share.control) "Steuerung erlaubt" else "nur ansehen",
+                        " · ${share.viewers} Zuschauer · " + if (!share.control) "nur ansehen" else if (share.ready) "Steuerung aktiv" else "Steuerung wartet auf die Bedienungshilfe",
                     modifier = Modifier.padding(top = 6.dp)
                 )
                 Button(onClick = { com.hexotronic.fluxplayer.lan.ScreenShare.stop(context) }, modifier = Modifier.padding(top = 6.dp)) { Text("Teilen beenden") }
@@ -350,15 +370,44 @@ private fun ScreenShareCard(allowControl: Boolean, onAllowControl: (Boolean) -> 
                     Switch(checked = allowControl, onCheckedChange = onAllowControl)
                 }
             }
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Bedienungshilfe „FluxPlayer Fernsteuerung“: " + if (accessibility) "an" else "aus (nötig, damit andere dieses Handy steuern können)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (accessibility) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = { com.hexotronic.fluxplayer.lan.FluxAccessibilityService.openSettings(context) }) { Text(if (accessibility) "Einstellungen" else "Einschalten") }
-            }
+            AccessibilityStatus(accessibility)
+        }
+    }
+}
+
+/** Zustand der Bedienungshilfe (2 = verbunden, 1 = eingeschaltet, aber nicht verbunden, 0 = aus) mit passender Hilfe. */
+@Composable
+internal fun AccessibilityStatus(state: Int) {
+    val context = LocalContext.current
+    val acc = com.hexotronic.fluxplayer.lan.FluxAccessibilityService
+    Column(Modifier.padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Bedienungshilfe „FluxPlayer Fernsteuerung“: " + when (state) {
+                    2 -> "aktiv ✓"
+                    1 -> "eingeschaltet, aber nicht verbunden"
+                    else -> "aus (nötig, damit PC oder Handy dieses Handy steuern können)"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state == 2) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { acc.openSettings(context) }) { Text(if (state == 2) "Einstellungen" else "Einschalten") }
+        }
+        if (state != 2) {
+            Text(
+                if (state == 1) {
+                    "Android hat den Dienst getrennt (z. B. nach einem Absturz oder durch Akku-Optimierung): in den " +
+                        "Bedienungshilfen „FluxPlayer Fernsteuerung“ einmal aus- und wieder einschalten."
+                } else {
+                    "Lässt sich der Schalter nicht antippen („Eingeschränkte Einstellung“)? Das ist bei selbst installierten " +
+                        "Apps ab Android 13 normal: App-Infos öffnen → ⋮ oben rechts → „Eingeschränkte Einstellungen zulassen“, " +
+                        "dann die Bedienungshilfe einschalten."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (state == 0) TextButton(onClick = { acc.openAppInfo(context) }) { Text("App-Infos öffnen") }
         }
     }
 }

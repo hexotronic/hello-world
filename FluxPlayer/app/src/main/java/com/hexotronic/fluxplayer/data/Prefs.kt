@@ -66,6 +66,10 @@ class Prefs(context: Context) {
     var lanEnabled: Boolean
         get() = sp.getBoolean("lan_enabled", true)
         set(v) = putBool("lan_enabled", v)
+    /** FluxLink im Hintergrund weiterlaufen lassen (Vordergrunddienst), damit der PC das Handy jederzeit erreicht. */
+    var lanBackground: Boolean
+        get() = sp.getBoolean("lan_background", false)
+        set(v) = putBool("lan_background", v)
     /** Videos dieses Geräts für gekoppelte Geräte freigeben. */
     var lanShare: Boolean
         get() = sp.getBoolean("lan_share", true)

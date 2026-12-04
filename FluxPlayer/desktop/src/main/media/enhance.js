@@ -603,6 +603,7 @@ class Job {
 
   spawn(file, args, opts = {}) {
     if (this.cancelled) throw new Error('Abgebrochen');
+    if (this.error) throw new Error(this.error);
     const proc = spawn(file, args, { windowsHide: true, stdio: ['ignore', opts.stdout ? 'pipe' : 'ignore', 'pipe'], cwd: opts.cwd });
     this.procs.add(proc);
     lowPriority(proc);
@@ -822,7 +823,19 @@ class Job {
       this.emit(true);
     } finally {
       this.rememberSpeed();
+      // erst löschen, wenn alle Helfer beendet und alle Bilder geschrieben sind – sonst schreibt ein gerade
+      // beendeter Upscaler/Decoder noch hinein und es bleiben Reste im Temp-Ordner
+      await this.quiesce(() => writing === 0, 5000);
       fs.rm(tmp, { recursive: true, force: true }, () => {});
+    }
+  }
+
+  /** wartet (höchstens [ms]), bis kein Hilfsprogramm mehr läuft und [idle] true ist */
+  async quiesce(idle, ms) {
+    const until = Date.now() + ms;
+    while (Date.now() < until && (this.procs.size > 0 || !idle())) {
+      for (const pr of this.procs) { try { pr.kill('SIGKILL'); } catch (_) { /* egal */ } }
+      await new Promise((r) => setTimeout(r, 25));
     }
   }
 

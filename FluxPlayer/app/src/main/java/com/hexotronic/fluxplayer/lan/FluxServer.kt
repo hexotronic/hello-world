@@ -35,7 +35,8 @@ class FluxServer(
 
     /** Einladung, einen Live-Stream zu zeigen; mit [input] ist Steuerung erlaubt (geteilter Bildschirm). */
     data class MirrorInvite(val url: String, val title: String, val input: String? = null, val kind: String = "mirror", val platform: String = "")
-    data class RemoteGrant(val key: String, val control: Boolean, val title: String = "", val note: String = "")
+    /** [control] = Steuerung erlaubt (Eingabekanal offen), [ready] = Eingaben werden gerade wirklich ausgeführt. */
+    data class RemoteGrant(val key: String, val control: Boolean, val title: String = "", val note: String = "", val ready: Boolean = control)
     class RemoteRefused(val status: Int, message: String) : Exception(message)
 
     private val http = MiniHttpServer(::handle)
@@ -230,7 +231,7 @@ class FluxServer(
                 res.json(200, JSONObject()
                     .put("url", "$base/mirror/${g.key}")
                     .put("input", if (g.control) "$base/remote/${g.key}/input" else JSONObject.NULL)
-                    .put("platform", info().platform).put("title", g.title).put("control", g.control).put("note", g.note).toString())
+                    .put("platform", info().platform).put("title", g.title).put("control", g.control).put("ready", g.ready).put("note", g.note).toString())
             }
             p == "/api/control" && req.method == "POST" -> {
                 val b = body(req)

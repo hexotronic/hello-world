@@ -7,6 +7,28 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.1.2 – Handy vom PC aus fernsteuern (PC → Handy) zuverlässiger und verständlicher**
+
+- **Ganzer Bildschirm statt einer App**: Ab Android 14 bot die Aufnahme-Abfrage auch „Eine App“ an – dann sah der PC
+  nur diese App bzw. ein schwarzes Bild, und Tippen ging daneben. FluxPlayer fragt jetzt fest nach dem **ganzen
+  Bildschirm** und rechnet mit der echten Displaygröße (auch bei ausgeblendeter Navigationsleiste).
+- **Steuerstatus sichtbar**: Ist die Bedienungshilfe „FluxPlayer Fernsteuerung“ am Handy aus oder von Android getrennt,
+  bleibt die Sitzung trotzdem **mit Eingabekanal** offen; der PC zeigt oben „Steuerung wartet“ und eine Anleitung.
+  Sobald die Bedienungshilfe eingeschaltet wird, meldet der PC „✓ Steuerung aktiv“ – **ohne Neustart der Sitzung**
+  (vorher blieb sie still „nur Ansehen“). Am Handy unter „Geräte“: Status *aktiv ✓* / *eingeschaltet, aber nicht
+  verbunden* / *aus*, mit Knopf zu den Bedienungshilfen und zu den App-Infos („Eingeschränkte Einstellungen zulassen“).
+- **Anfrage kommt an oder es gibt sofort eine klare Meldung**: Android verlangt für **jede** Bildschirmaufnahme eine
+  Bestätigung am Handy. Ist FluxPlayer dort nicht offen und darf keine Benachrichtigungen zeigen, sagt der PC das jetzt
+  sofort (statt 60 s zu warten). Die Anfrage erscheint als eigene, auffällige Benachrichtigung „Fernsteuer-Anfragen“.
+- **„Im Hintergrund erreichbar“** (Android, „Geräte“): hält FluxLink mit einer kleinen dauerhaften Benachrichtigung
+  am Leben – sonst friert Android die geschlossene App ein und der PC sieht das Handy als offline.
+- **Robuster**: der Eingabekanal am PC verbindet sich nach einem Abbruch selbst neu; der Handy-Encoder behält beim
+  Rückfall auf einfachere Einstellungen das Wiederholen des letzten Bilds (kein schwarzes Bild bei ruhigem Bildschirm).
+- **So geht's**: am Handy einmalig die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten (bei selbst installierter
+  APK vorher App-Infos → ⋮ → „Eingeschränkte Einstellungen zulassen“). Dann am PC beim Handy „Fernsteuern“ klicken,
+  am Handy die Anfrage antippen → „Erlauben“ → im Android-Dialog „Starten“ (falls gefragt: „Ganzer Bildschirm“). Oder umgekehrt am Handy unter
+  „Geräte“ den Bildschirm mit „Steuerung erlauben“ an den PC teilen.
+
 **Neu in 3.1.1 – FluxLink über NordVPN Meshnet (auch unterwegs, ohne gemeinsames WLAN)**
 
 - **Einrichten**: NordVPN mit eingeschaltetem **Meshnet** auf PC und Handy (gleiches Konto oder verknüpft). FluxPlayer
@@ -470,7 +492,8 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
   die Erreichbarkeit in beide Richtungen; Koppeln von einer Seite koppelt beide Seiten.
 - Fernsteuerung Windows: Eingaben erreichen keine Fenster, die als Administrator laufen (UAC-Abfragen, manche
   Spiele/Tools), Strg+Alt+Entf geht grundsätzlich nicht; geteilt wird der Hauptbildschirm. Android: ohne die
-  Bedienungshilfe nur Ansehen; Gesten werden beim Loslassen ausgeführt (Ziehen ohne Live-Vorschau); vom Handy
+  Bedienungshilfe nur Ansehen (der PC zeigt dann „Steuerung wartet“); jede Bildschirmaufnahme muss am Handy
+  bestätigt werden (Android-Vorgabe, kein „künftig ohne Nachfrage“ möglich); Gesten werden beim Loslassen ausgeführt (Ziehen ohne Live-Vorschau); vom Handy
   geteilt wird ohne Ton. Bei Android 13+ muss für die Bedienungshilfe ggf. in den App-Infos (⋮) „Eingeschränkte
   Einstellungen zulassen“ gewählt werden (bei Installation außerhalb des Play Store).
 - Heruntergeladene Upscaler: Compute-Shader (CuNNy, ArtCNN) und mpv-Shader mit //!PARAM, //!STORAGE oder

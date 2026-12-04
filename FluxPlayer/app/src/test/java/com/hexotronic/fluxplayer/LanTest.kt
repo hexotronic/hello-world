@@ -48,12 +48,13 @@ class LanTest {
     private class Recorder : FluxServer.Callbacks {
         lateinit var server: FluxServer
         var allowRemote = true
+        var ready = true
         val inputs = java.util.concurrent.CopyOnWriteArrayList<com.hexotronic.fluxplayer.lan.RemoteEvent>()
         override fun onRemote(from: PairingStore.Client): FluxServer.RemoteGrant {
             if (!allowRemote) throw FluxServer.RemoteRefused(403, "Die Fernsteuerung wurde am Handy abgelehnt.")
             val (key, hub) = server.createMirror {}
             hub.onInput = { inputs += it }
-            return FluxServer.RemoteGrant(key, true, "Bildschirm von Pixel")
+            return FluxServer.RemoteGrant(key, true, "Bildschirm von Pixel", if (ready) "" else "Bedienungshilfe einschalten", ready)
         }
         val casts = ArrayList<Triple<String, String, Long>>()
         val controls = ArrayList<Pair<String, Long>>()
@@ -96,8 +97,17 @@ class LanTest {
             val refused = runCatching { LanClient.remote(t) }.exceptionOrNull()
             assertTrue(refused?.message.orEmpty().contains("abgelehnt"))
             rec.allowRemote = true
+            // Steuerung erlaubt, Bedienungshilfe aber noch aus: Eingabekanal trotzdem dabei, „ready“ false + Hinweis
+            rec.ready = false
+            val waiting = LanClient.remote(t)
+            assertTrue(waiting.getBoolean("control"))
+            assertTrue(!waiting.getBoolean("ready"))
+            assertTrue(waiting.getString("input").contains("/remote/"))
+            assertTrue(waiting.getString("note").contains("Bedienungshilfe"))
+            rec.ready = true
             val r = LanClient.remote(t)
             assertTrue(r.getBoolean("control"))
+            assertTrue(r.getBoolean("ready"))
             assertTrue(r.getString("url").matches(Regex("^http://127\\.0\\.0\\.1:\\d+/mirror/[0-9a-f]{32}$")))
             val s = InputSender(r.getString("input"))
             val evs = listOf(RemoteEvent.Move(0.1, 0.9), RemoteEvent.Button(true, 2, 0.1, 0.9), RemoteEvent.Button(false, 2), RemoteEvent.Text("😀 ok"), RemoteEvent.Rel(0.01, -0.02))

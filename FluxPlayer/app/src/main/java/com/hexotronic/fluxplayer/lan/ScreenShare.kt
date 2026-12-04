@@ -27,6 +27,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -45,8 +46,20 @@ import java.util.concurrent.TimeoutException
 
 /** Größe des ganzen Bildschirms in Pixeln (inkl. System-Leisten) und dpi. */
 fun realScreen(context: Context): Triple<Int, Int, Int> {
-    val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     val dpi = context.resources.displayMetrics.densityDpi
+    // Aufnahme-Dienst und Bedienungshilfe haben keinen Fenster-Kontext: Größe direkt vom Bildschirm holen
+    // (dreht mit, unabhängig von Fenstern/Splitscreen)
+    try {
+        val d = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)
+        if (d != null) {
+            val dm = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            d.getRealMetrics(dm)
+            if (dm.widthPixels > 0 && dm.heightPixels > 0) return Triple(dm.widthPixels, dm.heightPixels, if (dm.densityDpi > 0) dm.densityDpi else dpi)
+        }
+    } catch (_: Exception) {
+    }
+    val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     return if (Build.VERSION.SDK_INT >= 30) {
         val b: Rect = wm.maximumWindowMetrics.bounds
         Triple(b.width(), b.height(), dpi)
@@ -95,6 +108,13 @@ class ScreenSender(
     @Volatile var events = 0
         private set
     var onEnd: () -> Unit = {}
+    /** Steuerung angefragt, aber die Bedienungshilfe ist (noch) nicht verbunden -> Eingaben verworfen */
+    @Volatile var missed = 0
+        private set
+    /** Steuerung möglich (angefragt und Bedienungshilfe verbunden); ändert sich live, z. B. nach dem Einschalten. */
+    @Volatile var ready = false
+        private set
+    var onReady: (Boolean) -> Unit = {}
     private var hadViewer = false
     private var idleSince = SystemClock.elapsedRealtime()
 
@@ -116,9 +136,12 @@ class ScreenSender(
         val (k, h) = server.createMirror { requestKeyFrame() }
         key = k
         hub = h
+        ready = control && FluxAccessibilityService.enabled
+        // Eingaben immer annehmen, wenn Steuerung erlaubt ist – wird die Bedienungshilfe erst später eingeschaltet,
+        // geht es ohne neue Sitzung los
         if (control) hub.onInput = { ev ->
             events++
-            FluxAccessibilityService.handle(ev)
+            if (!FluxAccessibilityService.handle(ev)) missed++
         }
         sendConfig()
         Thread({ drain() }, "FluxLink-Bildschirm-Encoder").apply { isDaemon = true }.start()
@@ -139,7 +162,13 @@ class ScreenSender(
                 .put("video", JSONObject().put("codec", "avc").put("width", width).put("height", height).put("fps", settings.fps).put("bitrate", maxBitrate))
                 .put("audio", JSONObject.NULL)
                 .put("title", title)
+                .put("remote", JSONObject().put("control", control).put("ready", ready).put("note", if (control && !ready) NOTE_NOT_READY else ""))
         )
+    }
+
+    companion object {
+        const val NOTE_NOT_READY = "Steuerung am Handy noch aus: dort die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten " +
+            "(Einstellungen → Bedienungshilfen). Danach geht es ohne Neustart los."
     }
 
     private fun requestKeyFrame() {
@@ -163,6 +192,12 @@ class ScreenSender(
         }
         val (sw, sh, dpi) = realScreen(context)
         if ((sw > sh) != (screenW > screenH)) rotate(sw, sh, dpi)
+        val r = control && FluxAccessibilityService.enabled
+        if (r != ready) {
+            ready = r
+            sendConfig() // Empfänger zeigen „Steuerung aktiv“ bzw. den Hinweis
+            onReady(r)
+        }
         val now = SystemClock.elapsedRealtime()
         if (hub.count > 0) {
             hadViewer = true
@@ -251,7 +286,11 @@ class ScreenSender(
                 "Bildschirm teilen", listOf(
                     InfoRow("Zuschauer", hub.count.toString()),
                     InfoRow("Dauer", InfoFormat.duration(now - started)),
-                    InfoRow("Steuerung", if (control) "erlaubt ($events Eingaben)" else "aus"),
+                    InfoRow(
+                        "Steuerung",
+                        if (!control) "aus" else if (ready) "aktiv ($events Eingaben)" else "Bedienungshilfe aus ($missed Eingaben verworfen)",
+                        control && !ready
+                    ),
                     InfoRow("Auflösung", "$width×$height"),
                     InfoRow("Bildrate", "${InfoFormat.fps(enc)} / ${settings.fps}"),
                     InfoRow("Bitrate", InfoFormat.rate(byteMeter.rate(now) * 8) + " (Ziel " + InfoFormat.rate(bitrate.toDouble()) + ")"),
@@ -282,7 +321,7 @@ class ScreenSender(
 
 /** Ablauf „Bildschirm teilen“ und „wird ferngesteuert“ auf dem Handy (Zustimmung, Dienst, Einladung). */
 object ScreenShare {
-    data class State(val from: String, val control: Boolean, val viewers: Int)
+    data class State(val from: String, val control: Boolean, val viewers: Int, val ready: Boolean = control)
 
     var state by mutableStateOf<State?>(null)
         private set
@@ -290,14 +329,24 @@ object ScreenShare {
         private set
     private var pending: CompletableFuture<FluxServer.RemoteGrant>? = null
     private val main = Handler(Looper.getMainLooper())
+    /** Erreicht eine Frage den Nutzer? (in Tests austauschbar) */
+    internal var canAskUser: () -> Boolean = { LanManager.canAskUser() }
 
     /** Ein anderes Gerät möchte dieses Handy sehen und steuern (FluxLink-Thread, blockiert bis zu 60 s). */
     fun request(context: Context, from: String): FluxServer.RemoteGrant {
+        // Android verlangt für jede Bildschirmaufnahme eine Bestätigung am Handy: Kommt die Frage dort nicht an,
+        // gleich ehrlich absagen statt 60 s zu warten
+        if (!canAskUser()) throw FluxServer.RemoteRefused(409, NOT_DELIVERABLE)
         val f = synchronized(this) {
             if (sender != null || pending != null) throw FluxServer.RemoteRefused(409, "Dieses Handy wird gerade schon geteilt.")
             CompletableFuture<FluxServer.RemoteGrant>().also { pending = it }
         }
-        main.post { LanManager.openOrNotify(com.hexotronic.fluxplayer.RemoteConsentActivity.request(context, from), "$from möchte dieses Handy steuern", "Tippen zum Erlauben oder Ablehnen") }
+        main.post {
+            LanManager.openOrNotify(
+                com.hexotronic.fluxplayer.RemoteConsentActivity.request(context, from), "$from möchte dieses Handy steuern",
+                "Tippen zum Erlauben oder Ablehnen", remote = true
+            )
+        }
         try {
             return f.get(60, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {
@@ -308,6 +357,10 @@ object ScreenShare {
             synchronized(this) { if (pending === f) pending = null }
         }
     }
+
+    const val NOT_DELIVERABLE = "Die Anfrage kommt am Handy nicht an: FluxPlayer ist dort nicht geöffnet und darf keine " +
+        "Benachrichtigungen zeigen. Am Handy FluxPlayer öffnen (Tab „Geräte“) und erneut auf „Fernsteuern“ klicken – " +
+        "oder am Handy Benachrichtigungen für FluxPlayer erlauben bzw. „Im Hintergrund erreichbar“ einschalten."
 
     fun deny(message: String = "Die Fernsteuerung wurde am Handy abgelehnt.") {
         pending?.completeExceptionally(FluxServer.RemoteRefused(403, message))
@@ -325,11 +378,16 @@ object ScreenShare {
     /** Vom Dienst: Aufnahme läuft. */
     internal fun started(s: ScreenSender, from: String, deviceId: String?) {
         sender = s
-        main.post { state = State(from, s.control, 0) }
+        main.post { state = State(from, s.control, 0, s.ready) }
         s.hub.onClients = { n -> main.post { state = state?.copy(viewers = n) } }
+        val prev = s.onReady
+        s.onReady = { r ->
+            prev(r)
+            main.post { state = state?.copy(ready = r) }
+        }
         val p = pending
         if (p != null) {
-            p.complete(FluxServer.RemoteGrant(s.key, s.control, s.title, if (s.control) "" else "Steuerung: am Handy die Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten."))
+            p.complete(FluxServer.RemoteGrant(s.key, s.control, s.title, if (s.control && !s.ready) ScreenSender.NOTE_NOT_READY else "", s.ready))
         } else if (deviceId != null) {
             Thread({
                 try {
@@ -386,14 +444,7 @@ class RemoteScreenService : Service() {
         val control = intent.getBooleanExtra(EXTRA_CONTROL, false)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Bildschirm teilen", NotificationManager.IMPORTANCE_LOW))
-        val stop = PendingIntent.getService(this, 1, Intent(this, RemoteScreenService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
-        val n: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(if (control) "Bildschirm geteilt – Steuerung erlaubt" else "Bildschirm wird geteilt")
-            .setContentText(if (from.isNotBlank()) "mit $from" else "FluxLink")
-            .setOngoing(true)
-            .addAction(0, "Beenden", stop)
-            .build()
+        val n = notification(from, control, control && FluxAccessibilityService.enabled)
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(ID, n)
         try {
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -408,8 +459,9 @@ class RemoteScreenService : Service() {
                 }
             }, handler)
             val server = LanManager.activeServer ?: throw IllegalStateException("FluxLink ist ausgeschaltet.")
-            val s = ScreenSender(server, mp, this, Prefs(this).streamSettings, "Bildschirm von " + Prefs(this).deviceName, control && FluxAccessibilityService.enabled)
+            val s = ScreenSender(server, mp, this, Prefs(this).streamSettings, "Bildschirm von " + Prefs(this).deviceName, control)
             s.onEnd = { handler.post { stopSelf() } }
+            s.onReady = { r -> handler.post { if (sender === s) nm.notify(ID, notification(from, control, r)) } }
             sender = s
             ScreenShare.started(s, from, intent.getStringExtra(EXTRA_DEVICE))
         } catch (e: Exception) {
@@ -418,6 +470,27 @@ class RemoteScreenService : Service() {
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private fun notification(from: String, control: Boolean, ready: Boolean): Notification {
+        val stop = PendingIntent.getService(this, 1, Intent(this, RemoteScreenService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val b = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(if (!control) "Bildschirm wird geteilt" else if (ready) "Bildschirm geteilt – Steuerung aktiv" else "Bildschirm geteilt – Steuerung wartet")
+            .setContentText(
+                (if (from.isNotBlank()) "mit $from" else "FluxLink") +
+                    if (control && !ready) " · Bedienungshilfe „FluxPlayer Fernsteuerung“ einschalten" else ""
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, "Beenden", stop)
+        if (control && !ready) {
+            val acc = PendingIntent.getActivity(
+                this, 2, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE
+            )
+            b.setContentIntent(acc).addAction(0, "Bedienungshilfe", acc)
+        }
+        return b.build()
     }
 
     override fun onDestroy() {
@@ -442,8 +515,22 @@ class FluxAccessibilityService : AccessibilityService() {
         @Volatile private var instance: FluxAccessibilityService? = null
         val enabled: Boolean get() = instance != null
 
-        fun handle(ev: RemoteEvent) {
-            instance?.let { s -> s.handler.post { s.run(ev) } }
+        /** Führt die Eingabe aus; false = Bedienungshilfe nicht verbunden (Eingabe verworfen). */
+        fun handle(ev: RemoteEvent): Boolean {
+            val s = instance ?: return false
+            s.handler.post { s.run(ev) }
+            return true
+        }
+
+        /** In den Einstellungen eingeschaltet, aber vom System (noch) nicht verbunden – z. B. nach einem App-Absturz. */
+        fun enabledButNotConnected(context: Context): Boolean = instance == null && isEnabled(context)
+
+        /** App-Infos (dort bei Android 13+ ⋮ → „Eingeschränkte Einstellungen zulassen“ für installierte APKs). */
+        fun openAppInfo(context: Context) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
 
         /** In den Einstellungen eingeschaltet (auch wenn der Dienst gerade nicht verbunden ist). */

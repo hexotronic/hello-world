@@ -464,29 +464,47 @@ object LanManager {
 
     fun deviceName(id: String): String = store.peer(id)?.name ?: "Gerät"
 
-    internal fun openOrNotify(intent: Intent, notifTitle: String, notifText: String) {
+    private const val REMOTE_CHANNEL = "fluxlink_remote"
+
+    /** Kann eine Frage den Nutzer erreichen? (App im Vordergrund oder Benachrichtigungen erlaubt) */
+    fun canAskUser(): Boolean = resumed != null || notificationsAllowed(REMOTE_CHANNEL)
+
+    private fun notificationsAllowed(channel: String): Boolean {
+        if (!androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT < 26) return true
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return nm.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** Öffnet [intent] sofort (App sichtbar) oder zeigt eine Benachrichtigung; false = erreicht den Nutzer nicht. */
+    internal fun openOrNotify(intent: Intent, notifTitle: String, notifText: String, remote: Boolean = false): Boolean {
         val act = resumed
         if (act != null) {
             act.startActivity(intent)
-            return
+            return true
         }
+        val channel = if (remote) REMOTE_CHANNEL else CHANNEL
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Videos von anderen Geräten", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(
+                NotificationChannel(channel, if (remote) "Fernsteuer-Anfragen" else "Videos von anderen Geräten", NotificationManager.IMPORTANCE_HIGH)
+            )
         }
-        val pi = PendingIntent.getActivity(app, 7, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(app, CHANNEL)
+        if (!notificationsAllowed(channel)) return false
+        val pi = PendingIntent.getActivity(app, if (remote) 8 else 7, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val b = NotificationCompat.Builder(app, channel)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(notifTitle)
             .setContentText(notifText)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        try {
-            nm.notify(7, n)
+        if (remote) b.setCategory(NotificationCompat.CATEGORY_CALL).setTimeoutAfter(60_000) // Anfrage gilt 60 s
+        return try {
+            nm.notify(if (remote) 8 else 7, b.build())
+            true
         } catch (_: SecurityException) {
-            // Benachrichtigungen nicht erlaubt
+            false // Benachrichtigungen nicht erlaubt
         }
     }
 

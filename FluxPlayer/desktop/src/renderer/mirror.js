@@ -208,6 +208,7 @@ async function openMirrorView(info) {
   el.hidden = false;
   view.remote = !!info.input;
   view.platform = info.platform;
+  view.remoteReady = info.ready === false ? false : undefined;
   if (info.input && typeof attachRemoteInput === 'function') view.detach = attachRemoteInput(view, info);
   if (!view.remote) canvas.style.objectFit = st.fit === 'cover' ? 'cover' : 'contain';
   const label = () => (info.kind === 'screen' ? (view.remote ? '🖱 Fernsteuerung: ' : 'Bildschirm von ') + info.from : `Live von ${info.from}`);
@@ -242,7 +243,7 @@ async function openMirrorView(info) {
       f.close();
       view.decoded++;
       view.stats.shown.add(now);
-      if (view.decoded === 1) setState(info.kind === 'screen' && !view.remote && info.platform ? 'nur ansehen' : '');
+      if (view.decoded === 1) setState(info.kind === 'screen' && !view.remote && info.platform ? 'nur ansehen' : view.remote && view.remoteReady === false ? 'Steuerung wartet' : '');
     }
     requestAnimationFrame(show);
   };
@@ -262,6 +263,25 @@ async function openMirrorView(info) {
     if (p.type === 'C') {
       view.cfg = p.config.video;
       view.audioCfg = p.config.audio;
+      if (p.config.remote && view.remote) {
+        // das geteilte Gerät meldet, ob Eingaben gerade wirklich ausgeführt werden (Handy: Bedienungshilfe an?)
+        const was = view.remoteReady;
+        view.remoteReady = p.config.remote.ready !== false;
+        const note = $('#mirror-note');
+        clearTimeout(view.noteTimer);
+        note.classList.toggle('ok', view.remoteReady);
+        if (!view.remoteReady) {
+          note.textContent = p.config.remote.note || 'Steuerung am Gerät noch nicht aktiv.';
+          note.hidden = false;
+          setState('Steuerung wartet');
+        } else if (was === false) {
+          // kurz bestätigen (über der Live-Ansicht – die normale Rückmeldung läge dahinter)
+          setState('');
+          note.textContent = '✓ Steuerung aktiv';
+          note.hidden = false;
+          view.noteTimer = setTimeout(() => { if (mirrorView === view) note.hidden = true; }, 2500);
+        } else note.hidden = true;
+      }
       if (p.config.title && info.kind !== 'screen') $('#mirror-title').textContent = `${label()} – ${p.config.title}`;
       if (view.decoder) { try { view.decoder.close(); } catch (_) { /* egal */ } view.decoder = null; }
       view.waitKey = true;
@@ -362,6 +382,7 @@ function closeMirrorView(silent) {
   }
   $('#mirror').hidden = true;
   $('#mirror-info').hidden = true;
+  $('#mirror-note').hidden = true;
   if (!silent) dirtyFrame();
 }
 

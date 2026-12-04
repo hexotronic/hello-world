@@ -3,6 +3,7 @@ package com.hexotronic.fluxplayer
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -109,7 +110,12 @@ class RemoteConsentActivity : ComponentActivity() {
     private fun startCapture() {
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         try {
-            capture.launch(mpm.createScreenCaptureIntent())
+            // Android 14+: sonst kann im System-Dialog „Eine App“ gewählt werden – dann sieht das andere Gerät nur
+            // diese App (schwarz, sobald sie im Hintergrund ist) und Klicks landen an der falschen Stelle
+            val i = if (Build.VERSION.SDK_INT >= 34) {
+                mpm.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else mpm.createScreenCaptureIntent()
+            capture.launch(i)
         } catch (e: Exception) {
             decided = true
             ScreenShare.deny("Bildschirmaufnahme wird auf diesem Gerät nicht unterstützt.")

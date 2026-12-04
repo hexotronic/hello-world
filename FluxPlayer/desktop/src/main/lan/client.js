@@ -67,17 +67,21 @@ const client = {
     let req = null;
     let closed = false;
     const open = () => {
-      req = http.request({ method: 'POST', host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port, path: u.pathname, headers: { 'Content-Type': 'application/x-ndjson', 'Transfer-Encoding': 'chunked' } });
-      req.on('socket', (s) => s.setNoDelay(true));
-      req.on('response', (r) => r.resume());
-      req.on('error', () => { req = null; });
-      req.flushHeaders();
+      const r = http.request({ method: 'POST', host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port, path: u.pathname, agent: false, headers: { 'Content-Type': 'application/x-ndjson', 'Transfer-Encoding': 'chunked' } });
+      req = r;
+      // Gegenstelle beendet den Kanal (z. B. nach 2 min ohne Eingabe am Handy): beim nächsten Senden neu verbinden
+      const drop = () => { if (req === r) req = null; };
+      r.on('socket', (s) => s.setNoDelay(true));
+      r.on('response', (res) => { drop(); res.resume(); });
+      r.on('error', drop);
+      r.on('close', drop);
+      r.flushHeaders();
     };
     return {
       send(events) {
         if (closed || !events || !events.length) return;
-        if (!req || req.destroyed) open();
-        req.write(JSON.stringify(events) + '\n');
+        if (!req || req.destroyed || req.writableEnded) open();
+        try { req.write(JSON.stringify(events) + '\n'); } catch (_) { req = null; }
       },
       close() { closed = true; if (req) { try { req.end(); } catch (_) { /* schon zu */ } } req = null; }
     };

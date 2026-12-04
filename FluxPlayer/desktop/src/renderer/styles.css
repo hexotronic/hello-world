@@ -480,6 +480,9 @@ progress { width: 100%; accent-color: var(--accent); }
 /* schmales Fenster: Status ausblenden, Knöpfe nur mit Symbol */
 @container (max-width: 720px) { #mirror-state { display: none; } .mirror-bar .btn .lbl { display: none; } }
 @container (max-width: 420px) { #mirror-title { display: none; } }
+/* Hinweis vom geteilten Gerät (z. B. „Steuerung am Handy noch aus“) */
+#mirror-note { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); max-width: min(620px, calc(100% - 32px)); padding: 10px 14px; border-radius: 10px; background: rgba(30, 30, 36, .92); border: 1px solid rgba(255, 180, 80, .55); color: var(--bar-text); font-size: 13px; line-height: 1.4; pointer-events: none; zoom: var(--ui-scale); }
+#mirror-note.ok { border-color: rgba(90, 200, 120, .7); }
 .live-dot, .chip.live { color: #ff4d4d; }
 .chip.live { border-color: #ff4d4d; font-weight: 600; }
 

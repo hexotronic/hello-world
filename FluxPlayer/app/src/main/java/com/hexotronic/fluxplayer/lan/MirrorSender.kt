@@ -214,19 +214,21 @@ fun configureAvcEncoder(w: Int, h: Int, settings: StreamSettings): MediaCodec? {
     } catch (_: Exception) {
         return null
     }
-    for (extras in listOf(true, false)) {
+    // Stufe 2: alles; 1: ohne Echtzeit-Schalter (manche Encoder lehnen die ab); 0: nur das Nötigste
+    for (tier in listOf(2, 1, 0)) {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, settings.targetBitrate(w, h))
             setInteger(MediaFormat.KEY_FRAME_RATE, settings.fps)
             // große Schlüsselbilder sind Lastspitzen im WLAN: nur im eingestellten Abstand (plus auf Anfrage)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, settings.keyframeSec)
-            if (extras) {
-                if (settings.encoderMode == "realtime") {
-                    setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
-                    if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
-                }
-                // bei Standbild trotzdem regelmäßig Bilder ausgeben (spät verbundene Empfänger)
+            if (tier == 2 && settings.encoderMode == "realtime") {
+                setInteger(MediaFormat.KEY_PRIORITY, 0) // Echtzeit
+                if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
+            }
+            if (tier >= 1) {
+                // bei Standbild trotzdem regelmäßig Bilder ausgeben – sonst sieht ein spät verbundener Empfänger
+                // (z. B. der PC beim Fernsteuern eines ruhenden Handy-Bildschirms) nur Schwarz
                 setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
                 if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
             }

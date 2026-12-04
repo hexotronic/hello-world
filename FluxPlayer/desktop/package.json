@@ -1,7 +1,7 @@
 {
   "name": "fluxplayer-desktop",
   "productName": "FluxPlayer",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "FluxPlayer für Windows – Video-Player mit Frame-Generierung, Upscaler und FluxLink",
   "main": "src/main/main.js",
   "private": true,
