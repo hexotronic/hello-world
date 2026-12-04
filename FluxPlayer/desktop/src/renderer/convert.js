@@ -1,5 +1,5 @@
 'use strict';
-/* global ic, flux, S, $, esc, fmtSize, setS, feedback, hydrateIcons, fmtLeft, playList, showView, startView, mediaStatus */
+/* global ic, flux, S, $, esc, fmtSize, setS, feedback, hydrateIcons, fmtLeft, playList, showView, startView, mediaStatus, toast */
 // Umwandeln & verkleinern: Videos stapelweise in MP4 (H.264), kleiner (H.265), Handy-Größe, eine Zielgröße oder nur den Ton
 // umwandeln. Die Warteschlange läuft im Hauptprozess (src/main/convert.js) – auch weiter, während man etwas anschaut.
 
@@ -19,6 +19,21 @@ async function showConvert() {
   renderConvert();
 }
 
+/** Beim Start: wurde eine Umwandlung unterbrochen (Absturz, Beenden, Pause)? Dann mit „Fortsetzen“ anbieten. */
+async function convStartupNotice() {
+  let info;
+  try { info = await flux.convert.info(); } catch (_) { return; }
+  if (!conv.info) { conv.info = info; conv.jobs = info.jobs || []; }
+  updateConvBadge();
+  const open = (info.jobs || []).filter((j) => j.state === 'paused' || j.held || (j.state === 'error' && j.resumable));
+  if (!open.length) return;
+  const j = open[0];
+  const text = open.length === 1
+    ? `Umwandeln von „${j.name}“ wurde bei ${Math.round((j.progress || 0) * 100)} % unterbrochen – der Zwischenstand ist gespeichert.`
+    : `${open.length} Umwandlungen wurden unterbrochen – der Zwischenstand ist gespeichert.`;
+  toast(text, { label: 'Fortsetzen', ms: 15000, queue: true, fn: async () => { await flux.convert.resume(); showView('convert'); } });
+}
+
 let convUnsub = null;
 function initConvert() {
   if (!convUnsub) {
@@ -33,6 +48,7 @@ function initConvert() {
       if (startView === 'convert') renderConvQueue(); else updateConvBadge();
     });
   }
+  setTimeout(convStartupNotice, 1200);
   document.addEventListener('change', (e) => {
     const id = e.target.id;
     if (id === 'conv-quality') setConvOpts({ quality: e.target.value });
@@ -65,8 +81,8 @@ function convVisible() { const st = $('#start'); return startView === 'convert' 
 function updateConvBadge() {
   const b = document.querySelector('.lib-nav [data-act="conv-show"]');
   if (!b) return;
-  const n = conv.jobs.filter((j) => j.state === 'run' || j.state === 'wait').length;
-  b.classList.toggle('busy', n > 0);
+  const n = conv.jobs.filter((j) => j.state === 'run' || j.state === 'wait' || j.state === 'paused').length;
+  b.classList.toggle('busy', conv.jobs.some((j) => j.state === 'run'));
   b.dataset.badge = n ? String(n) : '';
 }
 
@@ -123,9 +139,13 @@ function renderConvOpts() {
 }
 
 function convStateText(j) {
+  const pct = Math.round((j.progress || 0) * 100);
   switch (j.state) {
-    case 'wait': return 'Wartet';
+    case 'wait': return j.held ? 'Wartet (angehalten)' : 'Wartet';
+    case 'paused': return (j.interrupted ? `Unterbrochen bei ${pct} %` : `Angehalten bei ${pct} %`) + ' · Zwischenstand gespeichert';
     case 'run': {
+      if (j.stage === 'seek') return `${pct} % · Fortsetzen: suche die Stelle in der Quelle …`;
+      if (j.stage === 'mux') return 'Zusammenfügen mit Ton …';
       const pass = j.passes > 1 ? ` · Durchgang ${j.pass} von ${j.passes}` : '';
       const sp = j.speed ? ` · ${String(j.speed.toFixed(1)).replace('.', ',')}× Echtzeit` : '';
       const eta = j.eta ? ` · noch ${fmtLeft(j.eta)}` : '';
@@ -136,7 +156,7 @@ function convStateText(j) {
       return `Fertig · ${fmtSize(j.sizeIn)} → ${fmtSize(j.sizeOut)}` + (pct !== null ? (pct > 0 ? ` (−${pct} %)` : ` (+${-pct} %)`) : '');
     }
     case 'cancelled': return 'Abgebrochen';
-    case 'error': return 'Fehler: ' + j.error;
+    case 'error': return 'Fehler: ' + j.error + (j.resumable ? ' · fertige Abschnitte sind gespeichert' : '');
     default: return '';
   }
 }
@@ -161,21 +181,31 @@ function renderConvQueue() {
     hydrateIcons(el);
     return;
   }
-  const active = jobs.some((j) => j.state === 'run' || j.state === 'wait');
-  const finished = jobs.some((j) => j.state !== 'run' && j.state !== 'wait');
-  let h = `<div class="conv-head"><h2>Warteschlange</h2><span class="lib-count">${jobs.length}</span><span class="spacer"></span>` +
+  const active = jobs.some((j) => j.state === 'run' || j.state === 'wait' || j.state === 'paused');
+  const running = jobs.some((j) => j.state === 'run');
+  const held = jobs.some((j) => j.state === 'paused' || j.held);
+  const finished = jobs.some((j) => !['run', 'wait', 'paused'].includes(j.state));
+  let h = '';
+  if (jobs.some((j) => j.state === 'paused' && j.interrupted)) {
+    h += `<div class="conv-note">${ic('history')}<div><b>Die Umwandlung wurde unterbrochen</b> (Absturz oder Beenden). Fertige Abschnitte sind gespeichert – ` +
+      `„Fortsetzen“ macht an der letzten fertigen Stelle weiter.</div><button class="btn small primary" data-act="conv-resume">${ic('play')}Fortsetzen</button></div>`;
+  }
+  h += `<div class="conv-head"><h2>Warteschlange</h2><span class="lib-count">${jobs.length}</span><span class="spacer"></span>` +
+    (running ? `<button class="btn small" data-act="conv-pause" title="Anhalten – fertige Abschnitte bleiben, später weitermachen (auch nach einem Neustart)">${ic('pause')}Pausieren</button>` : '') +
+    (held ? `<button class="btn small primary" data-act="conv-resume">${ic('play')}Fortsetzen</button>` : '') +
     (active ? `<button class="btn small" data-act="conv-cancel-all">Alle abbrechen</button>` : '') +
     (finished ? `<button class="btn small" data-act="conv-clear">Erledigte entfernen</button>` : '') + `</div><div class="conv-list">`;
   for (const j of jobs) {
-    const enc = j.state === 'run' || j.state === 'done' ? convEncoderName(j.encoder) : '';
+    const enc = j.state === 'run' || j.state === 'done' || j.state === 'paused' ? convEncoderName(j.encoder) : '';
     h += `<div class="conv-job ${j.state}" data-id="${esc(j.id)}">` +
       `<div class="grow"><div class="name" title="${esc(j.file)}">${esc(j.name)}</div>` +
       `<div class="meta">${esc(j.label)}${enc ? ' · ' + esc(enc) : ''} · <span class="st">${esc(convStateText(j))}</span></div>` +
-      (j.state === 'run' ? `<div class="cbar"><i style="width:${(j.progress * 100).toFixed(1)}%"></i></div>` : '') +
+      (j.state === 'run' || j.state === 'paused' ? `<div class="cbar"><i style="width:${(j.progress * 100).toFixed(1)}%"></i></div>` : '') +
       (j.warn ? `<div class="warn">${ic('warn')}${esc(j.warn)}</div>` : '') + `</div>` +
       (j.state === 'done' ? `<button class="icon" data-act="conv-play" data-id="${esc(j.id)}" title="Abspielen">${ic('play')}</button>` +
         `<button class="icon" data-act="conv-reveal" data-id="${esc(j.id)}" title="Im Explorer zeigen">${ic('folderOpen')}</button>` : '') +
-      (j.state === 'run' || j.state === 'wait' ? `<button class="icon x" data-act="conv-cancel" data-id="${esc(j.id)}" title="Abbrechen">${ic('close')}</button>`
+      (j.state === 'error' && j.resumable ? `<button class="btn small" data-act="conv-retry" data-id="${esc(j.id)}">Erneut versuchen</button>` : '') +
+      (j.state === 'run' || j.state === 'wait' || j.state === 'paused' ? `<button class="icon x" data-act="conv-cancel" data-id="${esc(j.id)}" title="${j.state === 'paused' ? 'Verwerfen (Zwischenstand löschen)' : 'Abbrechen'}">${ic('close')}</button>`
         : `<button class="icon x" data-act="conv-remove" data-id="${esc(j.id)}" title="Aus der Liste entfernen">${ic('delete')}</button>`) + `</div>`;
   }
   el.innerHTML = h + `</div>`;
@@ -208,6 +238,9 @@ async function onConvAction(a, d) {
     case 'conv-dir-reset': setConvOpts({ outDir: '' }); renderConvOpts(); return true;
     case 'conv-cancel': await flux.convert.cancel(d.id); return true;
     case 'conv-cancel-all': await flux.convert.cancel(); return true;
+    case 'conv-pause': await flux.convert.pause(); feedback('Angehalten – fertige Abschnitte sind gespeichert', 1800); return true;
+    case 'conv-resume': await flux.convert.resume(); if (startView !== 'convert') showView('convert'); return true;
+    case 'conv-retry': await flux.convert.resume(d.id); return true;
     case 'conv-remove': await flux.convert.remove(d.id); return true;
     case 'conv-clear': await flux.convert.remove(); return true;
     case 'conv-reveal': { const j = conv.jobs.find((x) => x.id === d.id); if (j && j.out) flux.snapshot.show(j.out); return true; }

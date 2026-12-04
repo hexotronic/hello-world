@@ -7,7 +7,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.hexotronic.fluxplayer.data.MediaEntry
+import com.hexotronic.fluxplayer.player.ClipExport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.hexotronic.fluxplayer.data.MediaRepository
 import com.hexotronic.fluxplayer.net.StreamResolver
 import com.hexotronic.fluxplayer.ui.home.HomeScreen
@@ -27,7 +39,32 @@ class MainActivity : ComponentActivity() {
         setContent {
             FluxTheme {
                 HomeScreen(onOpenFile = { launchPicker() })
+                clipRetry?.let { p ->
+                    AlertDialog(
+                        onDismissRequest = { clipRetry = null },
+                        title = { Text("Ausschnitt nicht fertig gespeichert") },
+                        text = { Text("„${p.name}“ wurde nicht fertig gespeichert – die App wurde dabei beendet oder ist abgestürzt. Die halbe Datei ist gelöscht.") },
+                        confirmButton = { TextButton(onClick = { clipRetry = null; redoClip(p) }) { Text("Neu speichern") } },
+                        dismissButton = { TextButton(onClick = { clipRetry = null }) { Text("Nicht nötig") } }
+                    )
+                }
             }
+        }
+        // nach einem Absturz beim „Ausschnitt speichern“: halbe Datei weg, erneut anbieten
+        lifecycleScope.launch {
+            val p = withContext(Dispatchers.IO) { ClipExport.recover(this@MainActivity) }
+            if (p != null) clipRetry = p
+        }
+    }
+
+    private var clipRetry by mutableStateOf<ClipExport.Pending?>(null)
+
+    private fun redoClip(p: ClipExport.Pending) {
+        Toast.makeText(this, "Ausschnitt wird gespeichert …", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ClipExport.redo(applicationContext, p, { false }) {} } }
+            r.onSuccess { Toast.makeText(this@MainActivity, "Ausschnitt gespeichert unter ${it.location}: ${it.name}", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, it.message ?: "Speichern fehlgeschlagen", Toast.LENGTH_LONG).show() }
         }
     }
 

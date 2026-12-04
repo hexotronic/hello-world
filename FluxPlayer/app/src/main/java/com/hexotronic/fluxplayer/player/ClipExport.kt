@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -123,6 +124,58 @@ object ClipExport {
 
     class Target(val uri: Uri?, val file: File?, val location: String, val name: String)
 
+    /**
+     * Ein laufendes Speichern (für den Fall, dass die App dabei abstürzt oder beendet wird): beim nächsten Start
+     * wird die halbe Datei gelöscht und das erneute Speichern angeboten.
+     */
+    data class Pending(
+        val source: String, val title: String, val startMs: Long, val endMs: Long, val audioOnly: Boolean, val lang: String?,
+        val target: String, val name: String
+    ) {
+        fun toJson(): String = JSONObject().put("source", source).put("title", title).put("start", startMs).put("end", endMs)
+            .put("audio", audioOnly).put("lang", lang ?: "").put("target", target).put("name", name).toString()
+
+        companion object {
+            fun fromJson(s: String): Pending? = runCatching {
+                val o = JSONObject(s)
+                Pending(
+                    o.getString("source"), o.optString("title"), o.getLong("start"), o.getLong("end"), o.optBoolean("audio"),
+                    o.optString("lang").ifBlank { null }, o.getString("target"), o.optString("name")
+                )
+            }.getOrNull()
+        }
+    }
+
+    private const val PREFS = "clip_export"
+    private const val KEY = "pending"
+
+    /** sofort (commit) speichern – ein Absturz direkt danach darf den Eintrag nicht verlieren */
+    fun remember(context: Context, p: Pending?) {
+        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (p == null) e.remove(KEY) else e.putString(KEY, p.toJson())
+        e.commit()
+    }
+
+    /**
+     * Nach einem Absturz: unterbrochenes Speichern liefern (einmal) und seine halbe Datei löschen – auch den
+     * unfertigen („ausstehenden“) Eintrag in Filme/Musik, den sonst erst Android nach einer Woche wegräumt.
+     */
+    fun recover(context: Context): Pending? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val s = prefs.getString(KEY, null) ?: return null
+        prefs.edit().remove(KEY).commit()
+        val p = Pending.fromJson(s) ?: return null
+        runCatching {
+            if (p.target.startsWith("content:")) context.contentResolver.delete(Uri.parse(p.target), null, null)
+            else File(p.target).delete()
+        }
+        return p
+    }
+
+    /** unterbrochenes Speichern noch einmal ausführen (blockiert, Hintergrund-Thread) */
+    fun redo(context: Context, p: Pending, cancelled: () -> Boolean, progress: (Float) -> Unit): Saved =
+        save(context, Uri.parse(p.source), emptyMap(), p.title, p.startMs, p.endMs, p.audioOnly, p.lang, cancelled, progress)
+
     data class Saved(val uri: Uri, val location: String, val name: String, val result: ClipCutter.Result)
 
     private fun createTarget(context: Context, plan: ClipCutter.Plan, name: String): Target {
@@ -164,6 +217,9 @@ object ClipExport {
             val plan = ClipCutter.plan(tracks, audioOnly, preferredLang, Build.VERSION.SDK_INT)
             plan.error?.let { throw IllegalStateException(it) }
             val target = createTarget(context, plan, fileName(title, startMs, endMs, plan.extension))
+            remember(context, Pending(uri.toString(), title, startMs, endMs, audioOnly, preferredLang, (target.uri ?: Uri.fromFile(target.file)).let {
+                if (it.scheme == "file") it.path ?: "" else it.toString()
+            }, target.name))
             val cr = context.contentResolver
             var pfd: ParcelFileDescriptor? = null
             var ok = false
@@ -193,6 +249,7 @@ object ClipExport {
                     target.uri?.let { runCatching { cr.delete(it, null, null) } }
                     target.file?.delete()
                 }
+                remember(context, null)
             }
         } finally {
             ex.release()

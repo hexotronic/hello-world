@@ -249,4 +249,24 @@ class ClipCutterTest {
         assertNull(ClipExport.unsupportedReason(android.net.Uri.parse("content://media/external/video/media/5")))
         assertNull(ClipExport.unsupportedReason(android.net.Uri.parse("http://nas:8200/MediaItems/22.mkv")))
     }
+
+    /** Absturz beim Speichern: der gemerkte Auftrag wird beim nächsten Start einmal geliefert, die halbe Datei gelöscht */
+    @Test
+    fun abgebrochenesSpeichernWirdAufgeraeumt() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNull(ClipExport.recover(ctx))
+        val half = java.io.File(ctx.cacheDir, "Film (1.00–1.30).mp4").apply { writeBytes(ByteArray(1000)) }
+        val p = ClipExport.Pending("content://media/external/video/media/7", "Film: Teil 1", 60_000, 90_000, false, "de", half.absolutePath, half.name)
+        assertEquals(p, ClipExport.Pending.fromJson(p.toJson()))
+        assertNull(ClipExport.Pending.fromJson("kaputt"))
+        ClipExport.remember(ctx, p)
+        val r = ClipExport.recover(ctx)
+        assertEquals(p, r)
+        assertFalse("halbe Datei gelöscht", half.exists())
+        assertNull("nur einmal angeboten", ClipExport.recover(ctx))
+        // fertig gespeichert: Eintrag wieder weg
+        ClipExport.remember(ctx, p.copy(lang = null))
+        ClipExport.remember(ctx, null)
+        assertNull(ClipExport.recover(ctx))
+    }
 }

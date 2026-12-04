@@ -653,16 +653,23 @@ function onCtrlKey(e) {
 }
 
 // ------------------------------------------------------------------ Hinweis mit Knopf (z. B. „Von vorn“)
+// o.queue: wartet, bis ein gerade sichtbarer Hinweis mit Knopf weg ist (z. B. mehrere Meldungen beim Start)
 function toast(text, o = {}) {
   const t = $('#toast');
+  if (o.queue && !t.hidden && toastAction) { (toast.pending = toast.pending || []).push([text, o]); return; }
   t.querySelector('.toast-text').textContent = text;
   t.querySelector('[data-act="toast-action"]').textContent = o.label || '';
-  toastAction = o.act ? { act: o.act, data: o.data } : null;
+  toastAction = o.act || o.fn ? { act: o.act, data: o.data, fn: o.fn } : null;
   t.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(hideToast, o.ms || 3000);
 }
-function hideToast() { $('#toast').hidden = true; toastAction = null; }
+function hideToast() {
+  $('#toast').hidden = true;
+  toastAction = null;
+  const next = toast.pending && toast.pending.shift();
+  if (next) setTimeout(() => toast(next[0], next[1]), 300);
+}
 
 function gotoFromInput() {
   const el = document.getElementById('goto-input');
@@ -691,7 +698,7 @@ async function onActionExtra(a, d, el) {
     case 'open-folder': await openFolder(); break;
     case 'lib-top': showView('home'); break;
     case 'restart': V.currentTime = 0; hideToast(); break;
-    case 'toast-action': { const ta = toastAction; hideToast(); if (ta) { if (ta.act === 'restart') V.currentTime = 0; else if (ta.act === 'show-file') flux.snapshot.show(ta.data); } break; }
+    case 'toast-action': { const ta = toastAction; hideToast(); if (ta) { if (ta.fn) await ta.fn(); else if (ta.act === 'restart') V.currentTime = 0; else if (ta.act === 'show-file') flux.snapshot.show(ta.data); } break; }
     case 'toast-close': hideToast(); break;
     case 'skip-chapter': skipChapter(); break;
     case 'time-mode': setS({ showRemaining: !S.showRemaining }); updateSeekUi(); break;

@@ -276,6 +276,7 @@ class PlayerActivity : ComponentActivity(),
         setupWindow()
 
         player = PlayerHolder.get(this)
+        if (savedInstanceState == null) recoverClip()
 
         glView = VideoSurfaceView(this)
         glView.gestureListener = this
@@ -761,7 +762,7 @@ class PlayerActivity : ComponentActivity(),
         override fun onPlaybackStateChanged(playbackState: Int) {
             ui.buffering = playbackState == Player.STATE_BUFFERING
             ui.ended = playbackState == Player.STATE_ENDED
-            if (playbackState == Player.STATE_READY) ui.error = null
+            if (playbackState == Player.STATE_READY) { ui.error = null; offerClipRetry() }
             if (playbackState == Player.STATE_ENDED) {
                 saveHistory()
                 if (ui.sleepAtEnd) ui.sleepAtEnd = false
@@ -2471,6 +2472,37 @@ class PlayerActivity : ComponentActivity(),
         refreshClipPlan()
     }
 
+    /** nach einem Absturz beim Speichern: unterbrochener Ausschnitt (halbe Datei schon gelöscht) */
+    private var clipRetry: ClipExport.Pending? = null
+    private var clipRetryNote: String? = null
+
+    private fun recoverClip() {
+        lifecycleScope.launch {
+            val p = withContext(Dispatchers.IO) { ClipExport.recover(this@PlayerActivity) } ?: return@launch
+            clipRetry = p
+            Toast.makeText(this@PlayerActivity, "„${p.name}“ wurde nicht fertig gespeichert – die halbe Datei ist gelöscht.", Toast.LENGTH_LONG).show()
+            offerClipRetry()
+        }
+    }
+
+    /** läuft gerade dasselbe Video? Dann den Ausschnitt-Dialog mit denselben Zeiten öffnen – ein Tippen speichert neu */
+    private fun offerClipRetry() {
+        val p = clipRetry ?: return
+        val src = clipSource() ?: return
+        if (src.first.toString() != p.source || ui.clipProgress != null) return
+        clipRetry = null
+        ui.clipStart = p.startMs
+        ui.clipEnd = p.endMs
+        ui.clipAudioOnly = p.audioOnly
+        ui.clipDone = null
+        ui.clipError = null
+        ui.clipInfo = null
+        clipRetryNote = "Beim letzten Mal nicht fertig gespeichert (App beendet oder abgestürzt) – „Speichern“ versucht es noch einmal."
+        ui.clipNotes = listOf(clipRetryNote!!)
+        openDialog(PlayerDialog.CLIP)
+        refreshClipPlan()
+    }
+
     private fun refreshClipPlan() {
         val (uri, headers, _) = clipSource() ?: return
         val lang = currentAudioLanguage()
@@ -2479,7 +2511,7 @@ class PlayerActivity : ComponentActivity(),
             val plan = withContext(Dispatchers.IO) { ClipExport.preview(this@PlayerActivity, uri, headers, audioOnly, lang) }
             if (audioOnly != ui.clipAudioOnly || ui.clipProgress != null) return@launch
             ui.clipError = plan.error
-            ui.clipNotes = plan.notes
+            ui.clipNotes = listOfNotNull(clipRetryNote) + plan.notes
             ui.clipInfo = plan.summary.ifBlank { null }
         }
     }
@@ -2512,6 +2544,7 @@ class PlayerActivity : ComponentActivity(),
         val audioOnly = ui.clipAudioOnly
         val lang = currentAudioLanguage()
         clipCancelled = false
+        clipRetryNote = null
         ui.clipError = null
         ui.clipDone = null
         ui.clipProgress = 0f

@@ -399,3 +399,182 @@ test('Links: Video-Datei, Stream (HLS) und Webseite (yt-dlp) verbessern', { time
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ------------------------------------------------------------------ Zwischenstand: Absturz, Pause, Beenden, Fehler
+const { spawn } = require('child_process');
+
+/** Bild-Prüfsummen der Videospur (bildgenauer Vergleich zweier Ergebnisse) */
+function frameHashes(ffmpeg, file) {
+  return execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-map', '0:v:0', '-f', 'framemd5', '-']).toString()
+    .split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop().trim());
+}
+
+test('Zwischenstand: Absturz, Pause, Beenden und Fehler – Fortsetzen bildgenau', { timeout: 600000 }, async (t) => {
+  const loc = locate(null);
+  if (!loc) return t.skip('ffmpeg/ffprobe nicht installiert');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-enhance-resume-'));
+  const env = { ...process.env };
+  const log = path.join(dir, 'calls.log');
+  Object.assign(process.env, { FLUX_REALESRGAN: FAKE, FLUX_REALCUGAN: FAKE, FLUX_FFMPEG: loc.ffmpeg, FLUX_FFPROBE: loc.ffprobe, FAKE_NCNN_LOG: log, FLUX_ENHANCE_RETRY_MS: '200' });
+  const outDir = path.join(dir, 'out');
+  const jobsDir = path.join(dir, 'enhance', 'jobs');
+  const media = new MediaTool(dir);
+  const kids = [];
+  try {
+    // Quelle: 6 s, 25 fps (150 Bilder), Ton; Blöcke zu 10 Bildern -> 15 Abschnitte
+    const src = path.join(dir, 'Reise.mkv');
+    execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x120:r=25:d=6', '-f', 'lavfi', '-i', 'sine=f=330:d=6',
+      '-c:v', 'libx264', '-g', '50', '-c:a', 'aac', src]);
+    const opts = { preset: 'fast', targetHeight: 240, chunk: 10 };
+    // Bezug: ohne Unterbrechung
+    let en = new Enhancer(media, dir, outDir);
+    await en.start(src, opts);
+    const ref = await waitFor(en, (v) => v.finished);
+    assert.equal(ref.error, null, ref.error);
+    const refHash = frameHashes(loc.ffmpeg, ref.output);
+    assert.equal(refHash.length, 150);
+    fs.rmSync(ref.output);
+    assert.deepEqual(fs.readdirSync(jobsDir), [], 'fertig: Arbeitsordner gelöscht');
+
+    // 1) Absturz: FluxPlayer (hier ein Hilfsprozess) wird mitten im Hochrechnen hart beendet
+    process.env.FAKE_NCNN_DELAY_MS = '40';
+    const kid = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'enhance-worker.js'), dir, src, outDir, '10'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    kids.push(kid);
+    let jobId = '';
+    await new Promise((resolve, reject) => {
+      let buf = '';
+      kid.stdout.on('data', (d) => {
+        buf += d;
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const l of lines) {
+          const v = JSON.parse(l);
+          if (v.error) reject(new Error(v.error));
+          if (v.id) jobId = v.id;
+          if (v.segments >= 4 && !kid.killed) { kid.kill('SIGKILL'); resolve(); }
+        }
+      });
+      kid.on('exit', () => resolve());
+    });
+    if (kid.exitCode === null && !kid.signalCode) await new Promise((r) => kid.once('exit', r));
+    const saved = JSON.parse(fs.readFileSync(path.join(jobsDir, jobId, 'job.json'), 'utf8'));
+    assert.equal(saved.state, 'run', 'beim Absturz lief der Auftrag');
+    assert.ok(saved.segs.length >= 4, 'fertige Abschnitte gespeichert: ' + saved.segs.length);
+    const orphan = saved.pids.find((pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } });
+    // Neustart: Zwischenstand wird erkannt, übrig gebliebene Helfer werden beendet
+    en = new Enhancer(media, dir, outDir);
+    const st = en.status();
+    assert.equal(st.interrupted.length, 1);
+    assert.equal(st.interrupted[0].id, jobId);
+    assert.equal(st.interrupted[0].reason, 'crash');
+    assert.ok(st.interrupted[0].fraction > 0.2 && st.interrupted[0].fraction < 1, 'Stand ' + st.interrupted[0].fraction);
+    assert.ok(st.interrupted[0].bytes > 0);
+    if (orphan) {
+      // beendet (ohne init-Prozess im Container bleibt evtl. ein „Zombie“ übrig – der zählt als beendet)
+      await new Promise((r) => setTimeout(r, 300));
+      let state = 'weg';
+      try { state = /State:\s+(\S)/.exec(fs.readFileSync(`/proc/${orphan}/status`, 'utf8'))[1]; } catch (_) { /* weg */ }
+      assert.ok(state === 'weg' || state === 'Z', 'Helfer des abgestürzten Laufs beendet: ' + state);
+    }
+    const callsBefore = fs.readFileSync(log, 'utf8').trim().split('\n').length;
+    delete process.env.FAKE_NCNN_DELAY_MS;
+    const r1 = await en.resume(jobId);
+    assert.ok(r1.segments >= 4 && r1.resumedFrom > 0.2, 'setzt mit den fertigen Abschnitten fort');
+    const d1 = await waitFor(en, (v) => v.finished);
+    assert.equal(d1.error, null, d1.error);
+    const calls1 = fs.readFileSync(log, 'utf8').trim().split('\n').length - callsBefore;
+    assert.ok(calls1 <= 15 - saved.segs.length, `nur der Rest wird hochgerechnet (${calls1} Blöcke)`);
+    assert.deepEqual(frameHashes(loc.ffmpeg, d1.output), refHash, 'bildgenau wie ohne Absturz');
+    const pr = JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', d1.output]).toString());
+    assert.ok(pr.streams.some((x) => x.codec_type === 'audio'), 'Ton dabei');
+    assert.ok(Math.abs(+pr.format.duration - 6) < 0.15, 'Dauer ' + pr.format.duration);
+    assert.equal(en.status().interrupted.length, 0);
+    assert.ok(!fs.existsSync(path.join(jobsDir, jobId)), 'Zwischenstand nach dem Fertigwerden gelöscht');
+    assert.deepEqual(fs.readdirSync(path.dirname(d1.output)).filter((f) => f.endsWith('.part')), [], 'keine halbe Datei');
+    fs.rmSync(d1.output);
+
+    // 2) Pausieren und Fortsetzen
+    process.env.FAKE_NCNN_DELAY_MS = '30';
+    const v2 = await en.start(src, opts);
+    await waitFor(en, (v) => v.segments >= 3);
+    en.pause();
+    const p2 = await waitFor(en, (v) => v.finished, 30000);
+    assert.deepEqual([p2.paused, p2.stage, p2.error, p2.cancelled], [true, 'Angehalten', null, false]);
+    assert.ok(!fs.existsSync(p2.output) && !fs.existsSync(p2.output + '.part'), 'kein halbes Ergebnis');
+    const i2 = en.status().interrupted;
+    assert.deepEqual(i2.map((x) => [x.id, x.reason]), [[v2.id, 'paused']]);
+    assert.ok(fs.readdirSync(path.join(jobsDir, v2.id)).every((f) => /^(job\.json|seg-\d+\.mp4|up-\d+|preview-audio\.mp4)$/.test(f)), 'nur vollständige Teile bleiben');
+    delete process.env.FAKE_NCNN_DELAY_MS;
+    await en.resume(v2.id);
+    await assert.rejects(en.resume(v2.id), /läuft schon/);
+    const d2 = await waitFor(en, (v) => v.finished);
+    assert.equal(d2.error, null, d2.error);
+    assert.deepEqual(frameHashes(loc.ffmpeg, d2.output), refHash, 'bildgenau nach Pause');
+    fs.rmSync(d2.output);
+
+    // 3) Beenden während der Berechnung: Zwischenstand bleibt, nach dem Neustart „Unterbrochen“, Verwerfen löscht ihn
+    process.env.FAKE_NCNN_DELAY_MS = '30';
+    const v3 = await en.start(src, opts);
+    await waitFor(en, (v) => v.segments >= 2);
+    en.shutdown();
+    assert.equal(JSON.parse(fs.readFileSync(path.join(jobsDir, v3.id, 'job.json'), 'utf8')).state, 'paused');
+    await waitFor(en, (v) => v.finished, 30000);
+    delete process.env.FAKE_NCNN_DELAY_MS;
+    const en3 = new Enhancer(media, dir, outDir);
+    assert.deepEqual(en3.status().interrupted.map((x) => [x.id, x.reason]), [[v3.id, 'quit']]);
+    en3.discard(v3.id);
+    assert.equal(en3.status().interrupted.length, 0);
+    assert.ok(!fs.existsSync(path.join(jobsDir, v3.id)), 'verworfen: Ordner gelöscht');
+    await assert.rejects(en3.resume(v3.id), /nicht mehr da/);
+
+    // 4) Fehler mitten drin (z. B. Treiber-Reset): rechnet von selbst ab dem letzten Abschnitt weiter
+    fs.writeFileSync(log, '');
+    process.env.FAKE_NCNN_FAIL_FROM = '4';
+    process.env.FAKE_NCNN_FAIL_ONCE = path.join(dir, 'failed-once');
+    await en.start(src, opts);
+    const d4 = await waitFor(en, (v) => v.finished);
+    assert.equal(d4.error, null, d4.error);
+    assert.equal(d4.retries, 1, 'ein neuer Versuch');
+    assert.deepEqual(frameHashes(loc.ffmpeg, d4.output), refHash, 'bildgenau nach neuem Versuch');
+    fs.rmSync(d4.output);
+
+    // 5) Fehler, der bleibt: nach den neuen Versuchen Fehler mit Zwischenstand; später „Erneut versuchen“
+    fs.writeFileSync(log, '');
+    delete process.env.FAKE_NCNN_FAIL_ONCE;
+    const v5 = await en.start(src, opts);
+    const e5 = await waitFor(en, (v) => v.finished);
+    assert.match(e5.error, /device lost/);
+    assert.equal(e5.resumable, true);
+    assert.deepEqual(en.status().interrupted.map((x) => [x.id, x.reason]), [[v5.id, 'error']]);
+    delete process.env.FAKE_NCNN_FAIL_FROM;
+    await en.resume(v5.id);
+    const d5 = await waitFor(en, (v) => v.finished);
+    assert.equal(d5.error, null, d5.error);
+    assert.deepEqual(frameHashes(loc.ffmpeg, d5.output), refHash, 'bildgenau nach Erneut versuchen');
+
+    // 6) Abbrechen löscht den Zwischenstand; Quelle verändert -> Fortsetzen abgelehnt
+    process.env.FAKE_NCNN_DELAY_MS = '30';
+    const v6 = await en.start(src, opts);
+    await waitFor(en, (v) => v.segments >= 1);
+    en.pause();
+    await waitFor(en, (v) => v.finished, 30000);
+    delete process.env.FAKE_NCNN_DELAY_MS;
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(src, later, later);
+    await assert.rejects(en.resume(v6.id), /verändert/);
+    en.discard(v6.id);
+    const v7 = await en.start(src, opts);
+    await waitFor(en, (v) => v.segments >= 1);
+    en.cancel();
+    const c7 = await waitFor(en, (v) => v.finished, 30000);
+    assert.equal(c7.cancelled, true);
+    assert.ok(!fs.existsSync(path.join(jobsDir, v7.id)), 'abgebrochen: Ordner gelöscht');
+    assert.equal(en.status().interrupted.length, 0);
+  } finally {
+    for (const k of kids) { try { k.kill('SIGKILL'); } catch (_) { /* weg */ } }
+    for (const k of ['FLUX_REALESRGAN', 'FLUX_REALCUGAN', 'FLUX_FFMPEG', 'FLUX_FFPROBE', 'FAKE_NCNN_LOG', 'FAKE_NCNN_DELAY_MS', 'FAKE_NCNN_FAIL_FROM', 'FAKE_NCNN_FAIL_ONCE', 'FLUX_ENHANCE_RETRY_MS']) {
+      if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

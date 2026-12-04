@@ -201,3 +201,192 @@ test('Abbrechen, Fehler, Warteschlange aufräumen', { timeout: 120000 }, async (
   conv.remove();
   assert.equal(conv.list().length, 0, 'Erledigte entfernt');
 });
+
+test('Bausteine für Abschnitte: Lauf, Fortsetzen, Sprungprobe, Zusammenfügen', () => {
+  const at = (a, k) => a[a.indexOf(k) + 1];
+  const parts = C.videoParts(info1080, { preset: 'small' }, 'libx265');
+  // erster Lauf: keine Sprungstelle, gemeinsame Zeitachse, Abschnitte als TS, Schlüsselbild an jeder Grenze
+  const r1 = C.runArgs('in.mkv', parts, 'libx265', { t0: -0.006, from: C.OFF, seek: false, pass: 0, run: 1, seg: 30 });
+  assert.ok(r1.includes('-copyts'));
+  assert.ok(!r1.includes('-ss'));
+  assert.equal(at(r1, '-vf'), 'setpts=PTS-(-10.006000)/TB');
+  assert.equal(at(r1, '-segment_format'), 'mpegts');
+  assert.equal(at(r1, '-segment_time'), '30');
+  assert.equal(at(r1, '-force_key_frames'), 'expr:gte(t,n_forced*30)');
+  assert.equal(at(r1, '-forced-idr'), '1');
+  assert.equal(r1[r1.length - 1], 'r1-%05d.ts');
+  assert.ok(!r1.includes('-tag:v'), 'hvc1 erst beim Zusammenfügen (TS kennt das nicht)');
+  // Fortsetzen bei 130 s: Sprung 60 s davor, trim genau auf die Grenze (Zeitachse der Quelle)
+  const r2 = C.runArgs('in.mkv', parts, 'libx265', { t0: 1.4, from: C.OFF + 130, seek: true, pass: 0, run: 2, startNo: 5, seg: 30 });
+  assert.equal(at(r2, '-ss'), '70.000000');
+  assert.ok(r2.includes('-noaccurate_seek'));
+  assert.equal(at(r2, '-vf'), 'trim=start=131.399500,setpts=PTS-(-8.600000)/TB');
+  assert.equal(at(r2, '-segment_start_number'), '5');
+  assert.ok(!C.runArgs('in', parts, 'libx265', { t0: 0, from: C.OFF + 130, seek: false, pass: 0, run: 2 }).includes('-ss'), 'Probe misslungen: von vorn dekodieren');
+  // Zeilensprung: bwdif vor trim (sieht die Bilder davor)
+  const tv = C.videoParts({ ...info1080, video: { ...info1080.video, fieldOrder: 'tt' } }, { preset: 'phone' }, 'libx264');
+  assert.match(at(C.runArgs('in', tv, 'libx264', { t0: 0, from: C.OFF + 40, seek: false, pass: 0, run: 2 }), '-vf'), /^bwdif=[^,]+,trim=start=[\d.]+,setpts=[^,]+,scale=/);
+  // zwei Durchgänge: Durchgang 1 ohne Ausgabe, Protokoll relativ (Windows-Laufwerksbuchstaben stören x265-Parameter)
+  const two = C.videoParts(info1080, { preset: 'size', targetMB: 100, codec: 'hevc' }, 'libx265');
+  const p1 = C.runArgs('in', two, 'libx265', { t0: 0, from: C.OFF, pass: 1, passlog: 'pass1', run: 1 });
+  assert.deepEqual(p1.slice(-3), ['-f', 'null', '-']);
+  assert.equal(at(p1, '-x265-params'), 'pass=1:stats=pass1.log');
+  // Sprungprobe + framemd5
+  const probe = C.seekProbeArgs('in', parts, 0, C.OFF + 100, 60);
+  assert.equal(at(probe, '-ss'), '40.000000');
+  assert.equal(at(probe, '-f'), 'framemd5');
+  assert.equal(C.parseFrameMd5('#format: frame checksums\n#tb 0: 1/90000\n#media_type 0: video\n0,    3601787,    3601787,     3003,   345600, eb00\n'), 3601787 / 90000);
+  assert.equal(C.parseFrameMd5('nichts'), null);
+  // Zusammenfügen: Bild kopiert (Versatz zum Ton), Ton/Kapitel aus der Quelle, hvc1
+  const asm = C.assembleArgs('in.mkv', info1080, parts, 'concat:r1-00000.ts|r1-00001.ts', 0.29, 'out.mp4.part');
+  assert.equal(at(asm, '-itsoffset'), '0.290000');
+  assert.equal(at(asm, '-c:v'), 'copy');
+  assert.equal(at(asm, '-tag:v'), 'hvc1');
+  assert.ok(asm.includes('1:a?'), 'Ton aus der Quelle (zweite Eingabe)');
+  assert.equal(at(asm, '-map_chapters'), '1');
+  assert.deepEqual(C.readCsv(__filename).length >= 0, true);
+});
+
+/** Bilder (Zeitstempel) und Fehler beim Dekodieren */
+function framesOf(f) {
+  return JSON.parse(execFileSync(loc.ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=pts_time', '-of', 'json', f]).toString()).frames.map((x) => Number(x.pts_time));
+}
+
+async function crashAndResume(t, src, preset, killAfter, expectSeek) {
+  const { spawn } = require('child_process');
+  const data = fs.mkdtempSync(path.join(work, 'daten-'));
+  const env = { ...process.env, FLUX_CONVERT_SEG: '2', FLUX_CONVERT_SEEK_MARGIN: '3' };
+  const old = { seg: process.env.FLUX_CONVERT_SEG, m: process.env.FLUX_CONVERT_SEEK_MARGIN };
+  // 1) Umwandeln in einem eigenen Prozess, nach killAfter fertigen Abschnitten hart beenden (wie ein Absturz)
+  const worker = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'convert-worker.js'), data, src, preset], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const jobsDir = path.join(data, 'convert', 'jobs');
+  const killed = await new Promise((resolve) => {
+    const iv = setInterval(() => {
+      try {
+        const id = fs.readdirSync(jobsDir)[0];
+        const n = id ? C.readCsv(path.join(jobsDir, id, 'run1.csv')).length : 0;
+        if (n >= killAfter) { clearInterval(iv); worker.kill('SIGKILL'); resolve(n); }
+      } catch (_) { /* noch nicht da */ }
+    }, 15);
+    worker.on('close', () => { clearInterval(iv); resolve(0); });
+  });
+  assert.ok(killed >= killAfter, 'Prozess wurde mitten im Umwandeln beendet');
+  const id = fs.readdirSync(jobsDir)[0];
+  const st1 = JSON.parse(fs.readFileSync(path.join(jobsDir, id, 'job.json'), 'utf8'));
+  assert.equal(st1.videoDone, false);
+  // 2) „Neustart“: Warteschlange wiederherstellen – unterbrochen und angehalten
+  process.env.FLUX_CONVERT_SEG = '2';
+  process.env.FLUX_CONVERT_SEEK_MARGIN = '3';
+  const tool = new MediaTool(null);
+  const conv = new C.Converter({ ffmpeg: loc.ffmpeg, ffprobe: loc.ffprobe, probe: (f) => tool.probe(f, { deinterlace: false }), encoder: async (c) => C.SW[c] }, data);
+  for (const [k, v] of [['FLUX_CONVERT_SEG', old.seg], ['FLUX_CONVERT_SEEK_MARGIN', old.m]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  const l0 = conv.list();
+  assert.equal(l0.length, 1);
+  assert.equal(l0[0].state, 'paused');
+  assert.equal(l0[0].interrupted, true);
+  assert.ok(l0[0].progress > 0, 'Fortschritt bleibt sichtbar');
+  // 3) Fortsetzen: Lauf 2 beginnt am Ende des letzten fertigen Abschnitts
+  let run2 = null;
+  const iv = setInterval(() => {
+    const st = (() => { try { return JSON.parse(fs.readFileSync(path.join(jobsDir, id, 'job.json'), 'utf8')); } catch (_) { return null; } })();
+    if (st && st.runs.length >= 2 && !run2) run2 = { ...st.runs[1], done: st.done.length };
+  }, 10);
+  conv.resume();
+  const list = await waitAll(conv);
+  clearInterval(iv);
+  assert.equal(list[0].state, 'done', list[0].error);
+  assert.ok(run2, 'zweiter Lauf gestartet');
+  assert.ok(run2.from > C.OFF + 1 && run2.done >= killAfter - 1, `fortgesetzt bei ${run2.from - C.OFF} s nach ${run2.done} Abschnitten`);
+  assert.equal(run2.seek, expectSeek, 'Sprung in die Quelle ' + (expectSeek ? 'genutzt' : 'verworfen (Probe)'));
+  assert.ok(!fs.existsSync(path.join(jobsDir, id)), 'Zwischenstand aufgeräumt');
+  // 4) Ergebnis: jedes Bild genau einmal, gleichmäßige Zeitstempel, Ton dabei, sauber dekodierbar
+  const out = list[0].out;
+  const a = framesOf(out);
+  const b = framesOf(src);
+  assert.equal(a.length, b.length, 'gleich viele Bilder');
+  let maxd = 0;
+  for (let i = 1; i < a.length; i++) maxd = Math.max(maxd, Math.abs((a[i] - a[0]) - (b[i] - b[0])));
+  assert.ok(maxd < 0.002, 'Zeitstempel wie in der Quelle, Abweichung ' + maxd);
+  const pr = probe(out);
+  assert.ok(pr.streams.some((s) => s.codec_type === 'audio'), 'Ton übernommen');
+  assert.ok(Math.abs(Number(pr.format.duration) - Number(probe(src).format.duration)) < 0.15, 'Dauer');
+  const errs = execFileSync(loc.ffmpeg, ['-v', 'error', '-i', out, '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  assert.equal(errs.trim(), '', 'ohne Dekodierfehler');
+  t.diagnostic(`abgebrochen nach ${killed} Abschnitten, fortgesetzt bei ${(run2.from - C.OFF).toFixed(2)} s, Sprung ${run2.seek}`);
+  return pr;
+}
+
+test('Absturz mitten im Umwandeln: Fortsetzen ab dem letzten fertigen Abschnitt (bildgenau)', { timeout: 300000 }, async (t) => {
+  if (!loc) return t.skip('ffmpeg nicht installiert');
+  // MKV mit B-Bildern und AC-3, H.265 (langsam genug zum Abbrechen); Sprung in die Quelle klappt
+  const mkv = path.join(work, 'Film.mkv');
+  execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=24', '-f', 'lavfi', '-i', 'sine=f=330:d=24',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '3', '-g', '50', '-c:a', 'ac3', '-shortest', mkv]);
+  const pr = await crashAndResume(t, mkv, 'small', 4, true);
+  assert.equal(pr.streams[0].codec_name, 'hevc');
+  assert.equal(pr.streams[0].codec_tag_string, 'hvc1');
+  // Fernseh-Aufnahme (TS): Ton beginnt vor dem Bild, Schlüsselbilder nur alle 10 s -> beim Fortsetzen nach ~6 s
+  // fände der Sprung kein Schlüsselbild davor: die Probe verwirft ihn, es wird von vorn dekodiert
+  const ts = path.join(work, 'Aufnahme.ts');
+  execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30000/1001:d=24', '-f', 'lavfi', '-i', 'sine=f=440:d=24.3',
+    '-filter_complex', '[0:v]setpts=PTS+0.3/TB[v]', '-map', '[v]', '-map', '1:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '2', '-g', '300', '-c:a', 'aac', '-f', 'mpegts', ts]);
+  const p2 = await crashAndResume(t, ts, 'small', 3, false);
+  const vs = p2.streams.find((s) => s.codec_type === 'video');
+  const as = p2.streams.find((s) => s.codec_type === 'audio');
+  assert.ok(Math.abs((Number(vs.start_time) - Number(as.start_time)) - 0.3) < 0.03, `Bild 0,3 s nach dem Ton: ${vs.start_time} / ${as.start_time}`);
+});
+
+test('Pausieren und Fortsetzen; Beenden hält an; Helfer eines Absturzes werden beendet', { timeout: 300000 }, async (t) => {
+  if (!loc) return t.skip('ffmpeg nicht installiert');
+  const { killOrphans, alive } = require('../src/main/jobstore');
+  // verwaiste Helfer: nur Prozesse im Arbeitsordner werden beendet
+  const { spawn } = require('child_process');
+  const jd = fs.mkdtempSync(path.join(work, 'job-'));
+  const mine = spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 60000)'], { cwd: jd });
+  const other = spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 60000)'], { cwd: work });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(killOrphans([mine.pid, other.pid, 999999], jd), 1);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(alive(mine.pid), false);
+  assert.equal(alive(other.pid), true);
+  other.kill('SIGKILL');
+
+  const src = path.join(work, 'Pause.mkv');
+  execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=16', '-f', 'lavfi', '-i', 'sine=f=330:d=16',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', src]);
+  const data = fs.mkdtempSync(path.join(work, 'daten-'));
+  process.env.FLUX_CONVERT_SEG = '2';
+  const tool = new MediaTool(null);
+  const mk = () => new C.Converter({ ffmpeg: loc.ffmpeg, ffprobe: loc.ffprobe, probe: (f) => tool.probe(f, { deinterlace: false }), encoder: async (c) => C.SW[c] }, data);
+  const conv = mk();
+  delete process.env.FLUX_CONVERT_SEG;
+  const [id] = conv.add([src], { preset: 'small' });
+  const dir = path.join(data, 'convert', 'jobs', id);
+  await new Promise((r) => { const iv = setInterval(() => { if (C.readCsv(path.join(dir, 'run1.csv')).length >= 2) { clearInterval(iv); r(); } }, 15); });
+  conv.pause();
+  await new Promise((r) => { const h = (l) => { if (l[0].state === 'paused') { conv.off('update', h); r(); } }; conv.on('update', h); });
+  const p1 = conv.list()[0];
+  assert.ok(p1.progress > 0 && p1.progress < 1);
+  assert.ok(C.readCsv(path.join(dir, 'run1.csv')).length >= 2, 'fertige Abschnitte bleiben');
+  // Warteschlange bleibt angehalten, neue Aufträge warten
+  conv.add([src], { preset: 'audio' });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(conv.list().map((j) => [j.state, j.held]), [['paused', false], ['wait', true]]);
+  conv.resume();
+  const list = await waitAll(conv);
+  assert.deepEqual(list.map((j) => j.state), ['done', 'done'], JSON.stringify(list.map((j) => j.error)));
+  assert.equal(framesOf(list[0].out).length, 400, 'alle Bilder');
+  // Beenden während des Umwandelns: Zustand „unterbrochen“ steht sofort auf der Platte
+  const [id2] = conv.add([src], { preset: 'compat' });
+  await new Promise((r) => { const iv = setInterval(() => { if (C.readCsv(path.join(data, 'convert', 'jobs', id2, 'run1.csv')).length >= 1) { clearInterval(iv); r(); } }, 10); });
+  conv.shutdown();
+  const saved = JSON.parse(fs.readFileSync(path.join(data, 'convert', 'queue.json'), 'utf8')).jobs.find((j) => j.id === id2);
+  assert.deepEqual([saved.state, saved.interrupted], ['paused', true]);
+  await new Promise((r) => setTimeout(r, 300));
+  const again = mk();
+  assert.equal(again.list().find((j) => j.id === id2).state, 'paused');
+  again.cancel(id2);
+  assert.equal(again.list().find((j) => j.id === id2).state, 'cancelled');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(!fs.existsSync(path.join(data, 'convert', 'jobs', id2)), 'Abbrechen löscht den Zwischenstand');
+});

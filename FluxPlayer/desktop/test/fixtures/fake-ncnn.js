@@ -15,6 +15,16 @@ for (let i = 0; i < a.length; i += 2) {
 const log = process.env.FAKE_NCNN_LOG;
 if (log) fs.appendFileSync(log, JSON.stringify({ args: a, cwd: process.cwd() }) + '\n');
 if (process.env.FAKE_NCNN_FAIL) { process.stderr.write('vkCreateInstance failed -9\n'); process.exit(255); }
+// ab dem n-ten Aufruf scheitern (z. B. Treiber-Reset der Grafikkarte); mit FAKE_NCNN_FAIL_ONCE nur ein einziges Mal
+if (process.env.FAKE_NCNN_FAIL_FROM && log) {
+  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').length;
+  const once = process.env.FAKE_NCNN_FAIL_ONCE;
+  if (calls >= +process.env.FAKE_NCNN_FAIL_FROM && !(once && fs.existsSync(once))) {
+    if (once) fs.writeFileSync(once, '1');
+    process.stderr.write('vkQueueSubmit failed -4 (device lost)\n');
+    process.exit(255);
+  }
+}
 const scale = +opt.s;
 if (![2, 3, 4].includes(scale) || opt.f !== 'png' || !opt.m || !fs.existsSync(opt.i) || !fs.existsSync(opt.o)) { process.stderr.write('falsche Argumente\n'); process.exit(3); }
 const ffmpeg = process.env.FLUX_FFMPEG || 'ffmpeg';

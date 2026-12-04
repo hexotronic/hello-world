@@ -69,6 +69,10 @@ async function refreshFirewall() {
 }
 
 // ------------------------------------------------------------------ Start
+// Dateien, die während des Starts geschickt werden (Doppelklick auf eine Datei, während FluxPlayer noch lädt), nicht
+// verlieren: bis zum Ende von init() sammeln und dann öffnen – auch wenn ein Startschritt scheitert
+let earlyFiles = [];
+flux.on('open-files', (files) => { if (earlyFiles) earlyFiles.push(...files); else openPaths(files); });
 (async function init() {
   // erst weiter, wenn alle Skripte geladen sind (player-ui.js, library.js, settings-ui.js …)
   if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
@@ -109,7 +113,10 @@ async function refreshFirewall() {
   else if (info.pending && info.pending.length) openPaths(info.pending);
   if (S.lanEnabled) refreshFirewall();
   showControls();
-})();
+})().catch((e) => console.error('Start:', e)).finally(() => {
+  const waiting = earlyFiles; earlyFiles = null;
+  if (waiting.length) openPaths(waiting);
+});
 
 // ------------------------------------------------------------------ Abstürze (Grafiktreiber/Oberfläche) überstehen
 function newRenderer() {
@@ -765,7 +772,6 @@ function bindEvents() {
   document.addEventListener('keydown', onKey);
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
-  flux.on('open-files', (files) => openPaths(files));
   flux.on('gpu:crashed', (d) => {
     gpuCrashAt = Date.now();
     if (!glLost) watchVideoAfterCrash();
@@ -778,7 +784,16 @@ function bindEvents() {
   });
   flux.on('gpu:changed', () => { clearTimeout(gpuChangedTimer); gpuChangedTimer = setTimeout(() => { gpuRetry = 0; detectGpu(); }, 500); });
   flux.on('enhance:progress', onEnhanceProgress);
-  flux.enhance.status().then((st) => { enhanceUi.status = st; if (st.job) onEnhanceProgress(st.job); }).catch(() => {});
+  flux.enhance.status().then((st) => {
+    enhanceUi.status = st;
+    if (st.job) onEnhanceProgress(st.job);
+    // nach Absturz/Beenden: unterbrochene Verbesserung anbieten
+    const i = (st.interrupted || [])[0];
+    if (i && !(st.job && !st.job.finished)) {
+      const why = i.reason === 'error' ? 'ist mit einem Fehler stehen geblieben' : i.reason === 'paused' ? 'ist angehalten' : 'wurde unterbrochen';
+      toast(`„Video verbessern“ (${i.name}) ${why} – ${Math.round(i.fraction * 100)} % sind gespeichert.`, { label: 'Fortsetzen', ms: 15000, queue: true, fn: () => resumeEnhance(i.id) });
+    }
+  }).catch(() => {});
   flux.on('window:fullscreen', () => resizeCanvas());
   flux.on('lan:devices', (list) => { devices = list; renderStart(); if (panel === 'network' || panel === 'cast') renderPanel(); });
   flux.on('lan:paired', (c) => { feedback(`${c.name} ist jetzt gekoppelt`, 2500); if (panel === 'network') renderPanel(); });
@@ -1000,6 +1015,17 @@ async function onAction(e) {
       case 'enhance-quick': { const o = { ...enhanceOpts(), range: 'cut' }; o.from = Math.floor(o.from || V.currentTime || 0); o.to = o.from + +d.sec; enhanceUi.opts = o; await refreshEnhancePreview(true); break; }
       case 'enhance-start': await startEnhance(); break;
       case 'enhance-cancel': await flux.enhance.cancel(); break;
+      case 'enhance-pause': await flux.enhance.pause(); break;
+      case 'enhance-resume': await resumeEnhance(d.id); break;
+      case 'enhance-discard': {
+        // zweimal klicken: erst nachfragen (der Knopf wird zu „Wirklich löschen?“)
+        if (enhanceUi.confirmDiscard !== d.id) { enhanceUi.confirmDiscard = d.id; renderPanel(); break; }
+        enhanceUi.confirmDiscard = null;
+        enhanceUi.status = await flux.enhance.discard(d.id);
+        if (enhanceJob && enhanceJob.id === d.id && enhanceJob.finished) { enhanceJob = null; updateEnhanceChip(); }
+        renderPanel();
+        break;
+      }
       case 'enhance-watch': watchEnhance(); break;
       case 'enhance-link': { const u = (($('#enh-url') || {}).value || '').trim(); if (isLink(u)) { enhanceUi.link = u; enhanceUi.msg = null; enhanceUi.preview = null; await refreshEnhancePreview(true); } else { enhanceUi.msg = '✗ Bitte eine Adresse mit http:// oder https:// einfügen.'; renderPanel(); } break; }
       case 'enhance-link-clear': enhanceUi.link = null; enhanceUi.preview = null; enhanceUi.msg = null; await refreshEnhancePreview(true); break;
@@ -1591,16 +1617,19 @@ function onEnhanceProgress(v) {
       if (wasPaused) setTimeout(() => V.pause(), 300);
     } else if (v.finished) {
       stopStream();
-      showError(v.cancelled ? 'Verbessern abgebrochen – Vorschau beendet.' : 'Vorschau beendet: ' + v.error);
+      showError(v.cancelled ? 'Verbessern abgebrochen – Vorschau beendet.' : v.paused ? 'Verbessern angehalten – Vorschau beendet. „Fortsetzen“ rechnet ab dem letzten fertigen Abschnitt weiter.' : 'Vorschau beendet: ' + v.error);
     }
   } else if (enhanceUi.autoWatch && !enhanceUi.watching && !v.finished && v.segments > 0 && v.headStart === 0) {
     enhanceUi.watching = true;
     watchEnhance();
   }
-  if (v.finished && (!was || !was.finished)) {
+  if (v.finished && (!was || !was.finished || was.id !== v.id)) {
     enhanceUi.hideDone = false;
-    if (!v.error && !v.cancelled) feedback('Video verbessert: ' + v.output.split(/[\\/]/).pop(), 4000);
-    else if (v.error) feedback('Video verbessern fehlgeschlagen', 3000);
+    if (v.paused) feedback('Verbessern angehalten – der Zwischenstand ist gespeichert', 2600);
+    else if (!v.error && !v.cancelled) feedback('Video verbessert: ' + v.output.split(/[\\/]/).pop(), 4000);
+    else if (v.error) feedback('Video verbessern fehlgeschlagen' + (v.resumable ? ' – Zwischenstand ist gespeichert' : ''), 3000);
+    // Liste der unterbrochenen Aufträge aktualisieren
+    flux.enhance.status().then((st) => { enhanceUi.status = st; if (panel === 'enhance') renderPanel(); }).catch(() => {});
   }
   updateEnhanceChip();
   if (panel === 'enhance' || panel === 'menu') renderPanel();
@@ -1614,7 +1643,7 @@ function updateEnhanceChip() {
   c.hidden = !show;
   if (!show) return;
   c.textContent = !j.finished ? `✦ Verbessern ${Math.round(j.fraction * 100)} %` + (j.fps > 0 ? ` · noch ${fmtSpan(j.eta)}` : '')
-    : j.error ? '✦ Verbessern fehlgeschlagen' : '✦ Video verbessert – ansehen';
+    : j.paused ? `✦ Verbessern angehalten (${Math.round(j.fraction * 100)} %)` : j.error ? '✦ Verbessern fehlgeschlagen' : '✦ Video verbessert – ansehen';
   c.classList.toggle('err', !!j.error);
 }
 
@@ -1657,6 +1686,41 @@ async function startEnhance() {
   renderPanel();
 }
 
+/** angehaltene/unterbrochene Verbesserung fortsetzen (ab dem letzten fertigen Abschnitt) */
+async function resumeEnhance(id) {
+  enhanceUi.msg = null;
+  try {
+    enhanceJob = await flux.enhance.resume(id);
+    enhanceUi.hideDone = false;
+    enhanceUi.watching = false;
+    feedback('Verbessern geht weiter' + (enhanceJob.resumedFrom > 0 ? ` – ab ${Math.round(enhanceJob.resumedFrom * 100)} %` : ''), 2200);
+  } catch (e) { enhanceUi.msg = '✗ ' + ipcMsg(e); openPanel('enhance'); }
+  updateEnhanceChip();
+  if (panel === 'enhance' || panel === 'menu') renderPanel();
+}
+
+const discardBtn = (id) => (enhanceUi.confirmDiscard === id
+  ? `<button class="btn small danger" data-act="enhance-discard" data-id="${esc(id)}" title="Die schon gerechneten Abschnitte gehen verloren">Wirklich löschen?</button>`
+  : `<button class="btn small" data-act="enhance-discard" data-id="${esc(id)}" title="Zwischenstand löschen">Verwerfen</button>`);
+
+/** Liste der unterbrochenen/angehaltenen Verbesserungen (Zwischenstand auf der Platte) */
+function enhanceInterruptedHtml() {
+  const list = ((enhanceUi.status && enhanceUi.status.interrupted) || []);
+  if (!list.length) return '';
+  const busy = enhanceJob && !enhanceJob.finished;
+  let h = `<div class="sec">Unterbrochen – Zwischenstand gespeichert</div>`;
+  for (const i of list) {
+    const why = i.reason === 'crash' ? 'abgebrochen durch Absturz' : i.reason === 'quit' ? 'beim Beenden angehalten' : i.reason === 'error' ? 'Fehler: ' + (i.error || '') : 'angehalten';
+    const range = i.startAt || i.endAt ? ` · ${fmtTime(i.startAt)}–${i.endAt ? fmtTime(i.endAt) : 'Ende'}` : '';
+    h += `<div class="enh-saved"><div class="grow"><div class="t">${i.url ? '🌐 ' : ''}${esc(i.name)}</div>` +
+      `<div class="meta">${Math.round(i.fraction * 100)} % fertig${i.out ? ' · ' + esc(i.out) : ''}${range}${i.bytes ? ' · belegt ' + fmtSize(i.bytes) : ''} · ${esc(why)}</div>` +
+      `<progress max="1" value="${i.fraction}"></progress></div>` +
+      `<button class="btn small primary" data-act="enhance-resume" data-id="${esc(i.id)}" ${busy ? 'disabled title="Es läuft gerade eine andere Verbesserung"' : ''}>Fortsetzen</button>` +
+      discardBtn(i.id) + `</div>`;
+  }
+  return h;
+}
+
 function enhanceHtml() {
   let h = `<div class="desc">Rechnet das Video einmal mit einem großen KI-Netz hoch und speichert es als neue Datei – viel besser als jeder Echtzeit-Upscaler, braucht aber Zeit auf der Grafikkarte (Vulkan, z. B. RTX 2070 Super). Danach läuft es mit Frame-Generierung wie jedes andere Video.</div>`;
   const j = enhanceJob;
@@ -1665,7 +1729,7 @@ function enhanceHtml() {
     h += `<div class="sec">${esc(j.stage)}</div><progress max="1" value="${f}"></progress>` +
       `<div class="info">${Math.round(f * 100)} %${j.download && j.download.part ? ' (' + esc(j.download.part) + ')' : ''}${j.title ? ' · ' + esc(j.title) : ''}</div>` +
       `<div class="desc">${esc(j.url || '')}<br>Danach wird es verbessert – „Schon ansehen“ geht, sobald der erste Abschnitt fertig ist.</div>` +
-      `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
+      `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="enhance-pause">Pausieren</button><button class="btn small" data-act="enhance-cancel">Abbrechen</button></div>`;
     return h;
   }
   if (j && !j.finished) {
@@ -1673,7 +1737,10 @@ function enhanceHtml() {
       `<div class="info">${Math.round(j.fraction * 100)} % · Bild ${j.done} von ${j.total}` + (j.fps > 0 ? ` · ${j.fps.toFixed(1).replace('.', ',')} Bilder/s · noch ${fmtSpan(j.eta)}` : ' · Geschwindigkeit wird gemessen …') + `</div>` +
       `<div class="desc">${esc(j.plan.src)} → ${esc(j.plan.out)} (${j.plan.scale}× KI${j.plan.tta ? ', maximale Qualität' : ''})` + (j.plan.deinterlace ? ' · Halbbilder getrennt' : '') + ` · ${String(Math.round(j.plan.fps * 100) / 100).replace('.', ',')} Bilder/s` +
       (j.plan.startAt || j.plan.endAt ? ` · Ausschnitt ${fmtTime(j.plan.startAt)}–${fmtTime(j.plan.endAt || j.plan.duration)}` : '') + `<br>Ziel: ${esc(j.output)}</div>` +
-      `<button class="btn small" data-act="enhance-cancel">Abbrechen</button>`;
+      (j.resumedFrom > 0 ? `<div class="desc">Fortgesetzt bei ${Math.round(j.resumedFrom * 100)} % – die fertigen Abschnitte von vorher werden weiterverwendet.</div>` : '') +
+      `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-act="enhance-pause" title="Anhalten – fertige Abschnitte bleiben gespeichert, auch über einen Neustart hinweg">Pausieren</button>` +
+      `<button class="btn small" data-act="enhance-cancel" title="Beenden und alles Gerechnete löschen">Abbrechen</button></div>` +
+      `<div class="desc">Der Fortschritt wird laufend gespeichert: nach einem Absturz, Stromausfall oder Beenden geht es beim nächsten Start ab dem letzten fertigen Abschnitt weiter.</div>`;
     h += `<div class="sec">Schon ansehen</div>`;
     if (!j.segments) h += `<div class="desc">Sobald der erste Abschnitt fertig ist, lässt sich das Video schon ansehen, während der Rest noch rechnet.</div>`;
     else {
@@ -1686,6 +1753,14 @@ function enhanceHtml() {
     }
     return h;
   }
+  if (j && j.finished && (j.paused || j.resumable) && ((enhanceUi.status && enhanceUi.status.interrupted) || []).some((x) => x.id === j.id)) {
+    h += j.paused ? `<div class="msg">${j.reason === 'quit' ? 'Unterbrochen' : 'Angehalten'} bei ${Math.round(j.fraction * 100)} % – fertige Abschnitte sind gespeichert.</div>`
+      : msgHtml('✗ ' + j.error + ' – der Zwischenstand ist gespeichert.');
+    h += `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn primary small" data-act="enhance-resume" data-id="${esc(j.id)}">${j.paused ? 'Fortsetzen' : 'Erneut versuchen'}</button>` +
+      discardBtn(j.id) +
+      `<button class="btn small" data-act="enhance-new">Später / anderes Video</button></div>`;
+    return h + (enhanceUi.msg ? msgHtml(enhanceUi.msg) : '');
+  }
   if (j && j.finished) {
     if (j.error) h += msgHtml('✗ ' + j.error);
     else if (j.cancelled) h += msgHtml('Abgebrochen');
@@ -1695,6 +1770,7 @@ function enhanceHtml() {
     h += `<button class="btn small" data-act="enhance-new">Neues Video verbessern</button>`;
     return h;
   }
+  h += enhanceInterruptedHtml();
   const file = localFile();
   const linkRow = `<div class="url-row" style="margin-top:6px"><input id="enh-url" class="field" type="text" placeholder="Link einfügen: YouTube & Co. oder Video-Adresse (.mp4, .m3u8)" spellcheck="false" value="${esc(enhanceUi.link || '')}"><button class="btn" data-act="enhance-link">Übernehmen</button></div>`;
   h += `<div class="sec">Quelle</div>`;

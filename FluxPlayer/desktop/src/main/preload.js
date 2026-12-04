@@ -13,8 +13,8 @@ contextBridge.exposeInMainWorld('flux', {
     subtitlesFor: call('files:subtitlesFor'), readSubtitle: call('files:readSubtitle'), listVideos: call('files:listVideos'), expand: call('files:expand') },
   thumbs: { save: call('thumbs:save'), get: call('thumbs:get'), remove: call('thumbs:remove') },
   library: { scan: call('library:scan'), thumb: call('library:thumb') },
-  clip: { export: call('clip:export'), cancel: call('clip:cancel') },
-  convert: { info: call('convert:info'), add: call('convert:add'), list: call('convert:list'), cancel: call('convert:cancel'), remove: call('convert:remove') },
+  clip: { export: call('clip:export'), cancel: call('clip:cancel'), pending: call('clip:pending'), redo: call('clip:redo') },
+  convert: { info: call('convert:info'), add: call('convert:add'), list: call('convert:list'), cancel: call('convert:cancel'), remove: call('convert:remove'), pause: call('convert:pause'), resume: call('convert:resume') },
   dlna: { discover: call('dlna:discover'), add: call('dlna:add'), forget: call('dlna:forget'), browse: call('dlna:browse'), text: call('dlna:text') },
   snapshot: { save: call('snapshot:save'), copy: call('clipboard:image'), show: call('shell:showItem') },
   lan: {
@@ -38,7 +38,8 @@ contextBridge.exposeInMainWorld('flux', {
   },
   enhance: {
     status: call('enhance:status'), plan: call('enhance:plan'), download: call('enhance:download'), start: call('enhance:start'),
-    cancel: call('enhance:cancel'), reveal: call('enhance:reveal'), segment: call('enhance:segment'), audio: call('enhance:audio')
+    cancel: call('enhance:cancel'), reveal: call('enhance:reveal'), segment: call('enhance:segment'), audio: call('enhance:audio'),
+    pause: call('enhance:pause'), resume: call('enhance:resume'), discard: call('enhance:discard')
   },
   screen: { share: call('screen:share'), stop: call('screen:stop'), state: call('screen:state'), showBanner: () => ipcRenderer.send('screen:show-indicator') },
   remote: {

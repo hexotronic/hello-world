@@ -7,6 +7,30 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.3 – Kein verlorener Fortschritt: Umwandeln, Video verbessern und Ausschnitte überstehen Abstürze**
+
+- **Umwandeln (Windows) mit Zwischenstand**: Jedes Video wird in Abschnitten zu 30 s gerechnet; fertige Abschnitte
+  bleiben auf der Platte. Stürzt FluxPlayer (oder Windows) ab, fällt der Strom aus oder wird die App beendet, geht
+  es beim nächsten Start **ab dem letzten fertigen Abschnitt** weiter – der Hinweis oben bietet **„Fortsetzen“**,
+  die Umwandeln-Ansicht zeigt „Unterbrochen bei 47 % · Zwischenstand gespeichert“. Neu: **„Pausieren“** (auch über
+  einen Neustart hinweg) und bei Fehlern **„Erneut versuchen“** ab dem gespeicherten Stand. Das Ergebnis ist
+  **bildgenau** dasselbe wie ohne Unterbrechung (keine doppelten oder fehlenden Bilder, Ton synchron); die
+  Warteschlange selbst überlebt den Absturz ebenfalls. Noch laufende FFmpeg-Reste eines Absturzes werden beendet.
+- **Video verbessern (Windows) mit Zwischenstand**: fertig hochgerechnete und kodierte Abschnitte werden gespeichert
+  (Arbeitsordner unter *%APPDATA%\FluxPlayer\enhance\jobs*). Nach Absturz/Beenden: „Fortsetzen“ im Hinweis oder im
+  Verbessern-Fenster unter **„Unterbrochen – Zwischenstand gespeichert“** (mit Fortschritt, belegtem Platz,
+  „Verwerfen“). **„Pausieren“** hält die Grafikkarte frei und macht später weiter. Bricht der Upscaler mitten drin
+  ab (z. B. Treiber-Reset der Grafikkarte), versucht FluxPlayer es **von selbst bis zu 3×** ab dem letzten
+  Abschnitt. Links (YouTube & Co.) werden nach dem Laden nicht noch einmal geladen; ein abgebrochener yt-dlp-Download
+  wird fortgesetzt. Das Ergebnis entsteht erst als „….part“ und wird zum Schluss umbenannt – nie eine halbe Datei
+  unter dem richtigen Namen. Wurde die Quelldatei inzwischen verändert, lehnt FluxPlayer das Fortsetzen ab.
+- **Ausschnitt speichern absturzsicher (Windows + Android)**: Am PC schreibt FFmpeg zuerst in „Name.part.mp4“ und
+  benennt erst am Ende um; am Handy bleibt die Datei bis zum Schluss „ausstehend“. Nach einem Absturz wird die halbe
+  Datei beim nächsten Start gelöscht und **„Neu speichern“** angeboten (am Handy auf der Startseite bzw. – wenn das
+  gleiche Video läuft – mit demselben Von/Bis im Ausschnitt-Dialog).
+- Hinweise oben (z. B. „Fortsetzen“) liegen jetzt über offenen Fenstern und warten aufeinander, statt sich zu
+  überschreiben.
+
 **Neu in 3.2 – Heimnetz-Server (DLNA), Ausschnitt speichern am Handy, Videos umwandeln am PC**
 
 - **Heimnetz-Server (Windows + Android)**: FluxPlayer findet Medienserver im Heimnetz automatisch – **Fritz!Box**

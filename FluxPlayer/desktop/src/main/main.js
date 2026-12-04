@@ -437,7 +437,7 @@ app.whenReady().then(async () => {
   createWindow();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); if (converter) converter.cancelAll(); if (enhancer) enhancer.stopAll(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
 
 // ------------------------------------------------------------------ IPC
 /** NVIDIA-Karte vorhanden? RTX (Tensor-Kerne, ab 20er-Serie) laut Name; ohne Namen unbekannt (null). */
@@ -503,6 +503,9 @@ handle('enhance:plan', (source, opts) => enh().preview(source, opts || {}));
 handle('enhance:download', (tool) => enh().download(tool, (p) => { if (win) win.webContents.send('enhance:download-progress', { tool, p }); }));
 handle('enhance:start', (file, opts) => enh().start(file, opts || {}));
 handle('enhance:cancel', () => enh().cancel());
+handle('enhance:pause', () => enh().pause());
+handle('enhance:resume', (id) => enh().resume(String(id || '')));
+handle('enhance:discard', (id) => enh().discard(String(id || '')));
 // Vorschau während der Berechnung: fertige Abschnitte und Ton
 handle('enhance:segment', (id, i) => enh().segment(id, i));
 handle('enhance:audio', (id, from, to, withInit) => enh().audio(id, from, to, withInit));
@@ -578,7 +581,8 @@ function saveDialog(o) {
   if (process.env.FLUX_SAVE_TO) return Promise.resolve({ canceled: false, filePath: path.join(process.env.FLUX_SAVE_TO, path.basename(o.defaultPath)) });
   return dialog.showSaveDialog(win, o);
 }
-const clipExporter = new clips.ClipExporter();
+let clipExporter = null; // nach app ready (braucht userData)
+const clipper = () => clipExporter || (clipExporter = new clips.ClipExporter(path.join(app.getPath('userData'), 'clip-pending.json')));
 // Medienserver im Heimnetz (DLNA/UPnP)
 const httpUrl = (u) => /^https?:\/\//i.test(String(u || ''));
 const dlnaServer = (s) => {
@@ -624,9 +628,15 @@ handle('clip:export', async (opts) => {
   const r = await saveDialog({ defaultPath: path.join(dir, name), filters: [{ name: clips.FORMATS[opts.format] ? clips.FORMATS[opts.format].label : 'Video', extensions: [ext] }] });
   if (r.canceled || !r.filePath) return null;
   if (path.resolve(r.filePath) === path.resolve(file)) throw new Error('Bitte einen anderen Dateinamen wählen');
-  return clipExporter.run(media().loc.ffmpeg, { ...opts, file }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
+  return clipper().run(media().loc.ffmpeg, { ...opts, file }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
 });
-handle('clip:cancel', () => clipExporter.cancel());
+handle('clip:cancel', () => clipper().cancel());
+// nach einem Absturz: unterbrochenes Speichern (halbe Datei ist schon gelöscht) einmal zum Wiederholen anbieten
+handle('clip:pending', () => clipper().takePending());
+handle('clip:redo', () => {
+  if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
+  return clipper().redo(media().loc.ffmpeg, (f) => { if (win) win.webContents.send('clip:progress', f); });
+});
 // Umwandeln & verkleinern (Stapel)
 let converter = null;
 function getConverter() {
@@ -636,13 +646,22 @@ function getConverter() {
   const pick = convert.encoderPicker(m.loc.ffmpeg);
   converter = new convert.Converter({
     ffmpeg: m.loc.ffmpeg,
+    ffprobe: m.loc.ffprobe,
     probe: (f) => m.probe(f, { deinterlace: false }),
     encoder: (codec, hw) => (process.env.FLUX_CONVERT_SW ? Promise.resolve(convert.SW[codec]) : pick(codec, hw))
-  });
+  }, app.getPath('userData'));
   converter.on('update', (list) => { if (win && !win.isDestroyed()) win.webContents.send('convert:update', list); });
   return converter;
 }
-handle('convert:info', () => ({ available: media().available, presets: convert.PRESETS, jobs: converter ? converter.list() : [] }));
+/** Zwischenstand vom letzten Mal (Absturz/Beenden)? Dann die Warteschlange gleich laden, damit sie sichtbar ist */
+function savedConvertQueue() {
+  try { return JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'convert', 'queue.json'), 'utf8')).jobs.length > 0; } catch (_) { return false; }
+}
+handle('convert:info', () => {
+  const m = media();
+  if (!converter && m.available && savedConvertQueue()) getConverter();
+  return { available: m.available, presets: convert.PRESETS, jobs: converter ? converter.list() : [], seg: convert.SEG };
+});
 handle('convert:add', (files, opts) => {
   const list = (Array.isArray(files) ? files : []).map(String).filter(isFile);
   if (!list.length) throw new Error('Keine Dateien zum Umwandeln');
@@ -660,6 +679,8 @@ handle('convert:add', (files, opts) => {
 handle('convert:list', () => (converter ? converter.list() : []));
 handle('convert:cancel', (id) => (converter ? (id ? converter.cancel(String(id)) : converter.cancelAll()) : false));
 handle('convert:remove', (id) => { if (converter) converter.remove(id ? String(id) : undefined); return true; });
+handle('convert:pause', () => (converter ? converter.pause() : false));
+handle('convert:resume', (id) => (converter ? converter.resume(id ? String(id) : undefined) : false));
 handle('dialog:savePlaylist', async (items) => {
   const list = (Array.isArray(items) ? items : []).filter((x) => x && x.src);
   if (!list.length) return null;

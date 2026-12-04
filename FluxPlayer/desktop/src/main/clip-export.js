@@ -2,7 +2,9 @@
 // Ausschnitt eines Videos speichern (FFmpeg): als MP4 (genau, neu kodiert), schnell ohne Neukodierung
 // (schneidet an Schlüsselbildern), als GIF (eigene Farbpalette) oder nur den Ton (M4A).
 const { spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
+const { killOrphans } = require('./jobstore');
 
 const FORMATS = {
   mp4: { ext: 'mp4', label: 'MP4-Video' },
@@ -63,27 +65,85 @@ function parseProgress(chunk, dur) {
   return frac;
 }
 
+/** Zwischendatei neben dem Ziel: „Name.part.mp4“ – die Endung bleibt, FFmpeg erkennt das Format daran */
+function partName(out) {
+  const ext = path.extname(out);
+  return out.slice(0, out.length - ext.length) + '.part' + ext;
+}
+
+async function renameRetry(from, to, tries = 6) {
+  for (let i = 0; ; i++) {
+    try { await fs.promises.rename(from, to); return; } catch (e) {
+      // Windows: Virenscanner/Indexdienst hält die frische Datei manchmal kurz fest
+      if (i >= tries - 1) throw e;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+}
+
+/**
+ * Ausschnitt speichern – absturzsicher: FFmpeg schreibt in „Name.part.ext“, erst danach wird umbenannt (nie eine
+ * halbe Datei unter dem richtigen Namen). Ein laufender Auftrag steht in stateFile; stürzt FluxPlayer ab, räumt
+ * takePending() beim nächsten Start die Zwischendatei weg und bietet das erneute Speichern an.
+ */
 class ClipExporter {
-  constructor() { this.proc = null; }
+  constructor(stateFile = null) { this.proc = null; this.stateFile = stateFile; this.offer = null; }
   get busy() { return !!this.proc; }
+  remember(rec) {
+    if (!this.stateFile) return;
+    try {
+      if (rec) { fs.mkdirSync(path.dirname(this.stateFile), { recursive: true }); fs.writeFileSync(this.stateFile, JSON.stringify(rec)); } else fs.rmSync(this.stateFile, { force: true });
+    } catch (_) { /* egal */ }
+  }
+
+  /** nach einem Absturz: unterbrochenen Auftrag (einmal) liefern und seine halbe Datei löschen */
+  takePending() {
+    if (!this.stateFile) return null;
+    let rec = null;
+    try { rec = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); } catch (_) { return null; }
+    this.remember(null);
+    if (!rec || !rec.out || !rec.file) return null;
+    // läuft FFmpeg des abgestürzten Laufs noch (Windows: Kindprozesse sterben nicht mit)? beenden, dann aufräumen
+    if (rec.pid && rec.tmp) killOrphans([rec.pid], rec.tmp);
+    if (rec.tmp) { try { fs.rmSync(rec.tmp, { force: true }); } catch (_) { /* egal */ } }
+    this.offer = rec;
+    return { file: rec.file, out: rec.out, start: rec.start, end: rec.end, format: rec.format, name: path.basename(rec.out), sourceOk: fs.existsSync(rec.file) };
+  }
+
+  /** den unterbrochenen Auftrag noch einmal ausführen (gleiche Datei, gleicher Zielname, ohne Dialog) */
+  redo(ffmpeg, onProgress) {
+    const r = this.offer;
+    if (!r) return Promise.reject(new Error('Nichts zu wiederholen'));
+    if (!fs.existsSync(r.file)) return Promise.reject(new Error('Die Quelldatei ist nicht mehr da: ' + r.file));
+    this.offer = null;
+    return this.run(ffmpeg, r, r.out, onProgress);
+  }
+
   run(ffmpeg, opts, out, onProgress) {
     if (this.proc) return Promise.reject(new Error('Es wird schon ein Ausschnitt gespeichert'));
     const dur = Math.max(0.1, (Number(opts.end) || 0) - (Number(opts.start) || 0));
+    const tmp = partName(out);
+    const o = { file: opts.file, start: opts.start, end: opts.end, format: opts.format, audio: opts.audio, gifWidth: opts.gifWidth, gifFps: opts.gifFps };
+    this.remember({ ...o, out, tmp, at: Date.now() });
     return new Promise((resolve, reject) => {
-      const p = spawn(ffmpeg, clipArgs(opts, out), { windowsHide: true });
+      const p = spawn(ffmpeg, clipArgs(o, tmp), { windowsHide: true });
       this.proc = p;
+      if (p.pid) this.remember({ ...o, out, tmp, pid: p.pid, at: Date.now() });
       let err = '';
+      const fail = (e) => { try { fs.rmSync(tmp, { force: true }); } catch (_) { /* egal */ } this.remember(null); reject(e); };
       p.stdout.on('data', (d) => { const f = parseProgress(d, dur); if (f !== null && onProgress) onProgress(f); });
       p.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
-      p.on('error', (e) => { this.proc = null; reject(e); });
+      p.on('error', (e) => { this.proc = null; fail(e); });
       p.on('close', (code, signal) => {
         const cancelled = p.cancelled;
         this.proc = null;
-        if (cancelled) reject(new Error('Abgebrochen'));
-        else if (code === 0) resolve(out);
-        else {
+        if (cancelled) fail(new Error('Abgebrochen'));
+        else if (code === 0) {
+          renameRetry(tmp, out).then(() => { this.remember(null); resolve(out); },
+            (e) => fail(new Error('Konnte die Datei nicht fertig speichern: ' + e.message)));
+        } else {
           const last = err.trim().split('\n').pop() || 'FFmpeg-Fehler ' + (code ?? signal);
-          reject(new Error(/libx264|Unknown encoder/i.test(err) ? 'Dieser FFmpeg kann kein H.264 kodieren – bitte „Original (schnell)“ wählen' : last));
+          fail(new Error(/libx264|Unknown encoder/i.test(err) ? 'Dieser FFmpeg kann kein H.264 kodieren – bitte „Original (schnell)“ wählen' : last));
         }
       });
     });
@@ -91,4 +151,4 @@ class ClipExporter {
   cancel() { if (this.proc) { this.proc.cancelled = true; this.proc.kill(); } }
 }
 
-module.exports = { FORMATS, outExt, clipArgs, parseProgress, ClipExporter };
+module.exports = { FORMATS, outExt, clipArgs, parseProgress, partName, ClipExporter };

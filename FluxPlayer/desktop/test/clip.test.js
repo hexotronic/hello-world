@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { outExt, clipArgs, parseProgress, ClipExporter } = require('../src/main/clip-export');
+const { outExt, clipArgs, parseProgress, partName, ClipExporter } = require('../src/main/clip-export');
 
 const FF = ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((f) => fs.existsSync(f));
 
@@ -92,7 +92,55 @@ test('echte Ausschnitte mit FFmpeg', { timeout: 120000 }, async (t) => {
   await assert.rejects(ex.run(FF, { file: src, start: 0, end: 1, format: 'mp4' }, path.join(work, 'f.mp4')), /schon/);
   ex.cancel();
   await assert.rejects(long, /Abgebrochen/);
+  assert.ok(!fs.existsSync(path.join(work, 'e.gif')) && !fs.existsSync(path.join(work, 'e.part.gif')), 'abgebrochen: keine (halbe) Datei');
   // Fehler: Datei fehlt
   await assert.rejects(ex.run(FF, { file: path.join(work, 'fehlt.mkv'), start: 0, end: 1, format: 'mp4' }, path.join(work, 'g.mp4')), /fehlt\.mkv|No such file/);
+  assert.ok(!fs.existsSync(path.join(work, 'g.part.mp4')), 'Fehler: keine halbe Datei');
+  fs.rmSync(work, { recursive: true, force: true });
+});
+
+test('Absturz beim Speichern: keine halbe Datei, erneut speichern', { timeout: 120000 }, async (t) => {
+  if (!FF) return t.skip('FFmpeg nicht gefunden');
+  assert.equal(partName('C:\\Videos\\Film (00-02 bis 00-05).mp4'), 'C:\\Videos\\Film (00-02 bis 00-05).part.mp4');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-clip-crash-'));
+  const src = path.join(work, 'quelle.mp4');
+  execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=8', '-c:v', 'libx264', '-preset', 'ultrafast', src]);
+  const state = path.join(work, 'userData', 'clip-pending.json');
+  const out = path.join(work, 'Ausschnitt.gif');
+  const { spawn } = require('child_process');
+  const kid = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'clip-worker.js'), FF, state, src, out, 'gif'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve, reject) => {
+    let buf = '';
+    kid.stdout.on('data', (d) => {
+      buf += d;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const l of lines) {
+        const v = JSON.parse(l);
+        if (v.done || v.error) reject(new Error('zu früh fertig: ' + l));
+        if (v.f > 0.05 && !kid.killed) { kid.kill('SIGKILL'); resolve(); }
+      }
+    });
+    kid.on('exit', () => resolve());
+  });
+  if (kid.exitCode === null && !kid.signalCode) await new Promise((r) => kid.once('exit', r));
+  // FFmpeg des abgestürzten Prozesses kurz auslaufen lassen (stirbt mit der Pipe)
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(!fs.existsSync(out), 'kein halbes Ergebnis unter dem richtigen Namen');
+  assert.ok(fs.existsSync(state), 'Auftrag gemerkt');
+  // „Neustart“
+  const ex = new ClipExporter(state);
+  const p = ex.takePending();
+  assert.deepEqual([p.name, p.format, p.sourceOk, p.start, p.end], ['Ausschnitt.gif', 'gif', true, 0, 8]);
+  assert.ok(!fs.existsSync(partName(out)), 'halbe Zwischendatei gelöscht');
+  assert.ok(!fs.existsSync(state), 'nur einmal angeboten');
+  assert.equal(new ClipExporter(state).takePending(), null);
+  const prog = [];
+  const r = await ex.redo(FF, (f) => prog.push(f));
+  assert.equal(r, out);
+  assert.ok(fs.statSync(out).size > 10000, 'neu gespeichert');
+  assert.ok(prog.length && prog[prog.length - 1] === 1);
+  assert.ok(!fs.existsSync(state) && !fs.existsSync(partName(out)));
+  await assert.rejects(ex.redo(FF), /Nichts/);
   fs.rmSync(work, { recursive: true, force: true });
 });

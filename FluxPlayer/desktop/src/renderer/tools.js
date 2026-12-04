@@ -198,7 +198,27 @@ function movePlaylistItem(from, to) {
   if (panel === 'playlist') renderPanel();
 }
 
+/** nach einem Absturz: unterbrochenes „Ausschnitt speichern“ einmal anbieten (die halbe Datei ist schon gelöscht) */
+async function clipStartupNotice() {
+  let p = null;
+  try { p = await flux.clip.pending(); } catch (_) { return; }
+  if (!p) return;
+  if (!p.sourceOk) { toast(`„${p.name}“ wurde beim Absturz nicht fertig gespeichert (die halbe Datei ist gelöscht).`, { ms: 8000, queue: true }); return; }
+  toast(`„${p.name}“ wurde beim Absturz nicht fertig gespeichert – die halbe Datei ist gelöscht.`, { label: 'Neu speichern', ms: 15000, queue: true, fn: redoClip });
+}
+
+async function redoClip() {
+  feedback('Ausschnitt wird neu gespeichert …', 1500);
+  try {
+    const out = await flux.clip.redo();
+    if (out) toast('Ausschnitt gespeichert: ' + out.split(/[\\/]/).pop(), { label: 'Im Ordner zeigen', act: 'show-file', data: out, ms: 8000 });
+  } catch (e) {
+    feedback('Ausschnitt speichern: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 4000);
+  }
+}
+
 function initTools() {
+  setTimeout(clipStartupNotice, 1500);
   document.addEventListener('dragstart', (e) => {
     const row = e.target.closest && e.target.closest('#panel .trk[data-act="pl-play"]');
     if (!row) return;
