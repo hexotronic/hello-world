@@ -100,6 +100,10 @@ dependencies {
     implementation("io.github.anilbeesetti:nextlib-media3ext:$media3-0.19.0")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    // NAS über SMB2/3 (UGREEN & Co.); Krypto (MD4, AES-CMAC/CCM) liefert FluxPlayer selbst -> ohne BouncyCastle
+    implementation("com.hierynomus:smbj:0.15.0") {
+        exclude(group = "org.bouncycastle")
+    }
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
