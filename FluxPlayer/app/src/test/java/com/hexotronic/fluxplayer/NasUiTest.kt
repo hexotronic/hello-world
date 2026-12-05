@@ -22,7 +22,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.hexotronic.fluxplayer.data.PlaylistHandoff
 import com.hexotronic.fluxplayer.nas.KeystoreSecrets
 import com.hexotronic.fluxplayer.nas.NasDiscovery
+import com.hexotronic.fluxplayer.nas.NasEntry
 import com.hexotronic.fluxplayer.nas.NasManager
+import com.hexotronic.fluxplayer.nas.NasTrust
+import com.hexotronic.fluxplayer.ui.home.NasForm
 import com.hexotronic.fluxplayer.ui.home.NetworkScreen
 import com.hexotronic.fluxplayer.ui.theme.FluxTheme
 import org.junit.After
@@ -176,6 +179,22 @@ class NasUiTest {
             assertTrue(m.entries().isEmpty())
             assertFalse(m.hasPassword(e.id))
         } finally { fake.close() }
+    }
+
+    @Test
+    fun formularAdressen() {
+        // WebDAV mit Unterpfad bleibt beim Bearbeiten erhalten
+        val dav = NasForm.edit(NasEntry(id = "n1", proto = "webdav", url = "https://nas.example:5006/dav/", user = "max", trust = NasTrust("AA", "pem")), true)
+        assertEquals("https://nas.example:5006/dav/", dav.toEntry().url)
+        assertEquals("AA", dav.toEntry().trust!!.fingerprint)
+        val plain = NasForm.edit(NasEntry(id = "n2", proto = "webdav", url = "http://1.2.3.4:5005/", user = "max"), false)
+        assertEquals("1.2.3.4", plain.host); assertEquals("5005", plain.port); assertFalse(plain.https)
+        assertEquals("http://1.2.3.4:5005/", plain.toEntry().url)
+        assertEquals("https://nas.local:5006/", NasForm(proto = "webdav", host = "nas.local").toEntry().url)
+        // SMB: Gast, Standard-Port leer, eigener Port bleibt
+        val guest = NasForm.edit(NasEntry(id = "n3", host = "192.168.1.20", port = 445), false)
+        assertTrue(guest.guest); assertEquals("", guest.port); assertEquals(445, guest.toEntry().port); assertEquals("", guest.toEntry().user)
+        assertEquals(1445, NasForm.edit(NasEntry(id = "n4", host = "nas", port = 1445, user = "max"), true).toEntry().port)
     }
 
     @Test

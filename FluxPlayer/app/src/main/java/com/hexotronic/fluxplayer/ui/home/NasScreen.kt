@@ -190,9 +190,14 @@ data class NasForm(
             var https = true
             if (e.isDav) runCatching {
                 val u = Uri.parse(e.url)
-                host = u.host ?: e.host
                 https = u.scheme.equals("https", true)
-                port = (if (u.port > 0) u.port else if (https) 443 else 80).toString()
+                if (u.path.orEmpty().trim('/').isNotEmpty()) {
+                    // Adresse mit Unterpfad (z. B. …/dav/) vollständig lassen, sonst ginge der Pfad verloren
+                    host = e.url; port = ""
+                } else {
+                    host = u.host ?: e.host
+                    port = (if (u.port > 0) u.port else if (https) 443 else 80).toString()
+                }
             }
             return NasForm(
                 id = e.id, proto = e.proto, host = host, port = port, https = https, user = e.user, guest = e.guest && !e.isDav,
@@ -606,8 +611,9 @@ object NasThumbs {
         if (Build.FINGERPRINT == "robolectric") return null
         val bmp = runCatching {
             val r = MediaMetadataRetriever()
+            val ds = NasMediaDataSource(NasManager.get(context).open(f.src))
             try {
-                r.setDataSource(NasMediaDataSource(NasManager.get(context).open(f.src)))
+                r.setDataSource(ds)
                 val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 val at = (if (dur > 0) minOf(dur / 10, 60_000L) else 5_000L) * 1000
                 val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) r.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 320)
@@ -615,7 +621,7 @@ object NasThumbs {
                 frame?.let { b ->
                     if (b.width <= 320) b else Bitmap.createScaledBitmap(b, 320, (320f * b.height / b.width).toInt().coerceAtLeast(1), true)
                 }
-            } finally { runCatching { r.release() } }
+            } finally { runCatching { r.release() }; runCatching { ds.close() } }
         }.getOrNull()
         if (bmp == null) { failed += k; return null }
         runCatching { file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
