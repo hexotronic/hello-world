@@ -282,9 +282,22 @@ class NasManager(private val sp: SharedPreferences, private val secrets: NasSecr
     }
 
     /** Untertitel neben dem Video (gleiche Regeln wie am PC, auch Subs/-Unterordner) */
-    fun subtitlesFor(src: String): List<NasSubtitle> {
+    fun subtitlesFor(src: String): List<NasSubtitle> = subtitlesForAll(listOf(src))[src].orEmpty()
+
+    /** Untertitel für mehrere Videos auf einmal – jeder Ordner wird nur einmal gelesen (Ordner als Wiedergabeliste) */
+    fun subtitlesForAll(srcs: List<String>): Map<String, List<NasSubtitle>> {
+        val memo = HashMap<Pair<String, List<String>>, List<NasItem>?>()
+        fun dir(id: String, segs: List<String>): List<NasItem>? {
+            val k = id to segs
+            if (!memo.containsKey(k)) memo[k] = try { readdir(id, segs) } catch (_: NasException) { null }
+            return memo[k]
+        }
+        return srcs.associateWith { src -> runCatching { subtitles(src, ::dir) }.getOrDefault(emptyList()) }
+    }
+
+    private fun subtitles(src: String, dir: (String, List<String>) -> List<NasItem>?): List<NasSubtitle> {
         val (id, segs) = parseSrc(src)
-        val dir = segs.dropLast(1)
+        val parent = segs.dropLast(1)
         val vname = segs.lastOrNull() ?: return emptyList()
         val vbase = vname.substringBeforeLast('.', vname)
         val want = normName(vbase)
@@ -297,14 +310,12 @@ class NasManager(private val sp: SharedPreferences, private val secrets: NasSecr
                 out.add(NasSubtitle(makeSrc(id, base + n), n, lang, forced, label))
             }
         }
-        val entries = try { readdir(id, dir) } catch (_: NasException) { return emptyList() }
-        scan(entries.filter { !it.dir }.map { it.name }, dir, false)
+        val entries = dir(id, parent) ?: return emptyList()
+        scan(entries.filter { !it.dir }.map { it.name }, parent, false)
         for (d in entries.filter { it.dir && it.name.lowercase() in SUB_DIRS }) {
-            try {
-                val inner = readdir(id, dir + d.name)
-                if (inner.any { it.dir && it.name == vbase }) scan(readdir(id, dir + d.name + vbase).filter { !it.dir }.map { it.name }, dir + d.name + vbase, true)
-                else scan(inner.filter { !it.dir }.map { it.name }, dir + d.name, false)
-            } catch (_: NasException) { }
+            val inner = dir(id, parent + d.name) ?: continue
+            if (inner.any { it.dir && it.name == vbase }) dir(id, parent + d.name + vbase)?.let { scan(it.filter { x -> !x.dir }.map { x -> x.name }, parent + d.name + vbase, true) }
+            else scan(inner.filter { !it.dir }.map { it.name }, parent + d.name, false)
         }
         fun rank(s: NasSubtitle) = (if (s.forced) 10 else 0) + when (s.lang) { "Deutsch" -> 0; "Englisch" -> 1; "" -> 3; else -> 2 }
         return out.sortedWith(compareBy<NasSubtitle>({ rank(it) }).thenBy(natural) { it.name })

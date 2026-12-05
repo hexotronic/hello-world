@@ -29,13 +29,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.util.Random
-import kotlin.concurrent.thread
 
 /** NAS auf dem Handy: Adressen wie am PC, Speicher, WebDAV (Digest, Zertifikat), Verwaltung + Datenquelle gegen Samba, Suche. */
 @RunWith(RobolectricTestRunner::class)
@@ -275,64 +270,24 @@ class NasManagerTest {
     }
 
     // ------------------------------------------------------------------ Suche
-    private fun dnsName(out: ByteArrayOutputStream, n: String) { for (p in n.split('.')) { val b = p.toByteArray(); out.write(b.size); out.write(b) }; out.write(0) }
-    private fun rr(out: ByteArrayOutputStream, name: String, type: Int, data: ByteArray) {
-        dnsName(out, name); out.write(0); out.write(type); out.write(0x80); out.write(1); out.write(byteArrayOf(0, 0, 0, 120))
-        out.write(data.size shr 8); out.write(data.size and 255); out.write(data)
-    }
-    private fun mdnsAnswer(id: ByteArray, smbPort: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        out.write(id); out.write(byteArrayOf(0x84.toByte(), 0, 0, 0, 0, 4, 0, 0, 0, 0))
-        val inst = "DXP4800PLUS-1A2B._smb._tcp.local"
-        rr(out, "_smb._tcp.local", 12, ByteArrayOutputStream().also { dnsName(it, inst) }.toByteArray())
-        rr(out, inst, 33, ByteArrayOutputStream().also { it.write(byteArrayOf(0, 0, 0, 0, (smbPort shr 8).toByte(), smbPort.toByte())); dnsName(it, "dxp4800plus-1a2b.local") }.toByteArray())
-        rr(out, "dxp4800plus-1a2b.local", 1, byteArrayOf(127, 0, 0, 1))
-        val txt = "model=DXP4800 Plus".toByteArray()
-        rr(out, inst, 16, byteArrayOf(txt.size.toByte()) + txt)
-        return out.toByteArray()
-    }
-
     @Test
     fun discovery_mdns_ugos_smbName() {
         val s = NasFixtures.samba()
-        // falsches mDNS-Gerät antwortet wie ein UGREEN-NAS (Legacy-Unicast)
-        val udp = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
-        thread(isDaemon = true) {
-            val b = ByteArray(1500)
-            runCatching { while (true) { val p = DatagramPacket(b, b.size); udp.receive(p); val a = mdnsAnswer(b.copyOf(2), s.port); udp.send(DatagramPacket(a, a.size, p.socketAddress)) } }
-        }
-        // falsche UGOS-Weboberfläche
-        val web = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
-        thread(isDaemon = true) {
-            runCatching {
-                while (true) {
-                    val c = web.accept()
-                    thread(isDaemon = true) {
-                        runCatching {
-                            c.use { sock ->
-                                val r = sock.getInputStream().bufferedReader()
-                                while (r.readLine()?.isNotEmpty() == true) { }
-                                val body = "<html><head><title>UGOS Pro</title></head><body>UGREEN NASync DXP4800 Plus</body></html>"
-                                sock.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // falsches mDNS-Gerät + UGOS-Weboberfläche wie ein UGREEN-NAS
+        val fake = NasFixtures.fakeUgreen(s.port)
         try {
-            val recs = NasDiscovery.mdns(800, listOf(InetSocketAddress("127.0.0.1", udp.localPort)))
+            val recs = NasDiscovery.mdns(800, listOf(InetSocketAddress("127.0.0.1", fake.mdnsPort)))
             val devs = NasDiscovery.devicesFromRecords(recs)
             assertEquals(1, devs.size)
             assertEquals("DXP4800PLUS-1A2B", devs[0].name); assertEquals("127.0.0.1", devs[0].address); assertEquals("DXP4800 Plus", devs[0].model)
 
-            val ugos = NasDiscovery.ugosCheck("127.0.0.1", web.localPort, 0)
+            val ugos = NasDiscovery.ugosCheck("127.0.0.1", fake.webPort, 0)
             assertEquals("DXP4800 Plus", ugos!!.second)
 
             val seen = ArrayList<String>()
             val found = NasDiscovery.discover(
-                NasDiscovery.Options(timeoutMs = 800, mdnsTargets = listOf(InetSocketAddress("127.0.0.1", udp.localPort)), scan = false,
-                    smbPort = s.port, ugosHttp = web.localPort, ugosHttps = 0, webdavHttp = 0, webdavHttps = 0)
+                NasDiscovery.Options(timeoutMs = 800, mdnsTargets = listOf(InetSocketAddress("127.0.0.1", fake.mdnsPort)), scan = false,
+                    smbPort = s.port, ugosHttp = fake.webPort, ugosHttps = 0, webdavHttp = 0, webdavHttps = 0)
             ) { synchronized(seen) { seen.add(it.address) } }
             assertEquals(1, found.size)
             val d = found[0]
@@ -340,13 +295,13 @@ class NasManagerTest {
             assertEquals("DXP4800PLUS-1A2B", d.name) // Name aus mDNS hat Vorrang
             assertEquals("DXP4800 Plus", d.model)
             assertEquals(32, d.serverGuid.length)
-            assertTrue(d.web.endsWith(":${web.localPort}/"))
+            assertTrue(d.web.endsWith(":${fake.webPort}/"))
             assertTrue(seen.isNotEmpty())
 
             // ohne mDNS: Name aus der NTLM-Begrüßung
             val p = NasDiscovery.probe("127.0.0.1", NasDiscovery.Options(smbPort = s.port, skipUgos = true, webdavHttp = 0, webdavHttps = 0))
             assertEquals("UGREEN-TEST", p.name)
             assertTrue(p.smb); assertTrue(p.ugreen) // Name enthält „UGREEN“
-        } finally { udp.close(); web.close() }
+        } finally { fake.close() }
     }
 }

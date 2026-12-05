@@ -67,6 +67,16 @@ fun NetworkScreen() {
         DlnaBrowser(s) { server = null }
         return
     }
+    var nas by remember { mutableStateOf<com.hexotronic.fluxplayer.nas.NasEntry?>(null) }
+    var nasForm by remember { mutableStateOf<NasForm?>(null) }
+    nas?.let { e ->
+        NasBrowser(e) { nas = null }
+        return
+    }
+    nasForm?.let { f ->
+        NasSetupPage(f, onBack = { nasForm = null }) { e -> nasForm = null; nas = e }
+        return
+    }
 
     fun play(target: String) {
         val u = target.trim()
@@ -144,6 +154,8 @@ fun NetworkScreen() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(16.dp))
+            NasSection(onOpen = { nas = it }, onSetup = { nasForm = it })
+            Spacer(Modifier.height(12.dp))
             DlnaSection { server = it }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(18.dp))

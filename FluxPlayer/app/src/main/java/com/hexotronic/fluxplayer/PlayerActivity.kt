@@ -2279,10 +2279,18 @@ class PlayerActivity : ComponentActivity(),
         extrasJob = lifecycleScope.launch {
             val thumbs = withContext(Dispatchers.IO) { ui.bookmarks.mapNotNull { b -> loadBookmarkThumb(id, b.ms)?.let { b.ms to it } }.toMap() }
             if (extrasFor == id) ui.bookmarkThumbs = thumbs
-            if (scheme != null && scheme != "content" && scheme != "file") return@launch
+            if (scheme != null && scheme != "content" && scheme != "file" && scheme != "nas") return@launch
             val list = withContext(Dispatchers.IO) {
                 try {
-                    if (scheme == "content") {
+                    if (scheme == "nas") {
+                        // Kapitel stehen am Anfang (MP4 moov/MKV Chapters) – liest nur wenige Blöcke vom NAS
+                        com.hexotronic.fluxplayer.nas.NasManager.get(this@PlayerActivity).open(id).use { r ->
+                            ChapterReader.read(object : ChapterReader.Source {
+                                override val size: Long get() = r.size
+                                override fun read(pos: Long, buf: ByteArray, off: Int, len: Int): Int = r.read(pos, buf, off, len)
+                            })
+                        }
+                    } else if (scheme == "content") {
                         contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                             java.io.FileInputStream(pfd.fileDescriptor).use { ChapterReader.read(ChapterReader.ChannelSource(it.channel)) }
                         }.orEmpty()

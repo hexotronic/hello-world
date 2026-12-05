@@ -52,7 +52,7 @@ class StreamResolver(private val context: Context, private val userAgent: String
             return single(url, null, headers)
         }
 
-        if (scheme in STREAM_SCHEMES) return single(url, null, headers)
+        if (scheme in STREAM_SCHEMES || scheme == "nas") return single(url, null, headers)
         if (scheme != "http" && scheme != "https") {
             return Result.Failed("Nicht unterstütztes Protokoll: ${scheme ?: "?"}")
         }
