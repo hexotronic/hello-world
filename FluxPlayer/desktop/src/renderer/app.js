@@ -97,6 +97,7 @@ flux.on('open-files', (files) => { if (earlyFiles) earlyFiles.push(...files); el
   initPlayerUi();
   initMediathek();
   if (typeof initDlna === 'function') initDlna();
+  if (typeof initNas === 'function') initNas();
   if (typeof initConvert === 'function') initConvert();
   initTools();
   showLibrary(true);
@@ -300,7 +301,7 @@ function resizeCanvas() {
 async function openPaths(paths) {
   const items = [];
   for (const p of paths) {
-    if (/\.(m3u8?|pls)$/i.test(p) && !/^https?:/i.test(p)) {
+    if (/\.(m3u8?|pls)$/i.test(p) && !/^(https?|nas):/i.test(p)) {
       for (const e of await flux.files.readPlaylist(p)) items.push(/^[a-z]+:\/\//i.test(e) ? { src: e, title: titleFromUrl(e), kind: 'url' } : { src: e, title: baseName(e), kind: 'file' });
     } else items.push({ src: p, title: baseName(p), kind: 'file' });
   }
@@ -325,7 +326,7 @@ async function openDropped(paths) {
   else openPaths(r.files);
 }
 
-function baseName(p) { return String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''); }
+function baseName(p) { return /^nas:\/\//i.test(p) ? PlayerFeatures.nasTitle(p) : String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''); }
 function titleFromUrl(u) {
   try { const x = new URL(u); return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host).replace(/\.[^.]+$/, ''); } catch (_) { return u; }
 }

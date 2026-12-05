@@ -7,7 +7,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "test": "node --test test/dlna.test.js test/convert.test.js test/lan.test.js test/mirror.test.js test/remote.test.js test/ui-theme.test.js test/upscale.test.js test/media.test.js test/firewall.test.js test/mpvhook.test.js test/renderer.test.js test/deinterlace.test.js test/enhance.test.js test/ghost.test.js test/fmp4.test.js test/features.test.js test/library.test.js test/clip.test.js",
+    "test": "node --test test/dlna.test.js test/convert.test.js test/lan.test.js test/mirror.test.js test/remote.test.js test/ui-theme.test.js test/upscale.test.js test/media.test.js test/firewall.test.js test/mpvhook.test.js test/renderer.test.js test/deinterlace.test.js test/enhance.test.js test/ghost.test.js test/fmp4.test.js test/features.test.js test/library.test.js test/clip.test.js test/nas-smb.test.js test/nas.test.js",
     "package:win": "node build/package-win.js"
   },
   "dependencies": {},

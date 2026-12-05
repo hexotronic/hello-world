@@ -35,7 +35,7 @@ function saveLibMeta() {
 }
 
 function showView(view) {
-  startView = view === 'library' || view === 'dlna' || view === 'convert' ? view : 'home';
+  startView = view === 'library' || view === 'dlna' || view === 'nas' || view === 'convert' ? view : 'home';
   const home = $('#home-view');
   const lib = $('#lib-view');
   if (!home || !lib) return;
@@ -43,11 +43,13 @@ function showView(view) {
   lib.hidden = startView !== 'library';
   const dl = $('#dlna-view');
   if (dl) dl.hidden = startView !== 'dlna';
+  const nv = $('#nas-view');
+  if (nv) nv.hidden = startView !== 'nas';
   const cv = $('#conv-view');
   if (cv) cv.hidden = startView !== 'convert';
   for (const b of document.querySelectorAll('.lib-nav .nav-item')) {
     b.classList.toggle('on', (b.dataset.act === 'lib-top' && startView === 'home') || (b.dataset.act === 'lib-show' && startView === 'library') ||
-      (b.dataset.act === 'dlna-show' && startView === 'dlna') || (b.dataset.act === 'conv-show' && startView === 'convert'));
+      (b.dataset.act === 'dlna-show' && startView === 'dlna') || (b.dataset.act === 'nas-show' && startView === 'nas') || (b.dataset.act === 'conv-show' && startView === 'convert'));
   }
   const sc = $('.start-scroll');
   if (sc) sc.scrollTop = 0;
@@ -57,6 +59,7 @@ function showView(view) {
     if (!libItems && !libScanning) scanLibrary();
   }
   if (startView === 'dlna' && typeof showDlna === 'function') showDlna();
+  if (startView === 'nas' && typeof showNas === 'function') showNas();
   if (startView === 'convert' && typeof showConvert === 'function') showConvert();
 }
 
@@ -85,10 +88,22 @@ async function addLibraryFolder(dir) {
   const norm = (x) => String(x).replace(/[\\/]+$/, '').toLowerCase();
   if (list.some((x) => norm(x) === norm(d))) { feedback('Dieser Ordner ist schon in der Mediathek', 1600); return; }
   setS({ libraryFolders: [...list, d] });
-  feedback('Ordner hinzugefügt: ' + d, 1600);
+  feedback('Ordner hinzugefügt: ' + libFolderLabel(d), 1600);
   if (startView !== 'library') showView('library');
   await scanLibrary();
 }
+
+/** Anzeigename eines Mediathek-Ordners: letzter Teil, bei NAS-Ordnern „Gerät › Ordner“ */
+function libFolderLabel(f) {
+  const p = PlayerFeatures.nasParse(f);
+  if (!p) return String(f).split(/[\\/]/).filter(Boolean).pop() || f;
+  return p.segs.length ? p.segs[p.segs.length - 1] : libNasName(p.id);
+}
+function libFolderTitle(f) {
+  const p = PlayerFeatures.nasParse(f);
+  return p ? `NAS ${libNasName(p.id)}: ${p.segs.join(' › ')}` : f;
+}
+function libNasName(id) { const list = typeof nasUi !== 'undefined' && nasUi.loaded ? nasUi.devices : S.nas || []; const d = list.find((x) => x.id === id); return d ? d.name : 'NAS'; }
 
 function removeLibraryFolder(dir) {
   setS({ libraryFolders: (S.libraryFolders || []).filter((x) => x !== dir) });
@@ -119,7 +134,7 @@ function renderLibrary() {
       `<div class="seg"><button class="${o.mode === 'grid' ? 'on' : ''}" data-act="lib-mode" data-mode="grid" title="Raster">${ic('image')}</button>` +
       `<button class="${o.mode === 'list' ? 'on' : ''}" data-act="lib-mode" data-mode="list" title="Liste">${ic('menu')}</button></div></div>` +
       `<div class="lib-folders"><button class="chip${o.folder === 'all' ? ' on' : ''}" data-act="lib-folder" data-dir="all">Alle</button>` +
-      folders.map((f) => `<span class="chip folder${o.folder === f ? ' on' : ''}" data-act="lib-folder" data-dir="${esc(f)}" title="${esc(f)}">${ic('folder')}${esc(f.split(/[\\/]/).filter(Boolean).pop() || f)}` +
+      folders.map((f) => `<span class="chip folder${o.folder === f ? ' on' : ''}" data-act="lib-folder" data-dir="${esc(f)}" title="${esc(libFolderTitle(f))}">${ic(PlayerFeatures.nasParse(f) ? 'nas' : 'folder')}${esc(libFolderLabel(f))}` +
         `<button class="x" data-act="lib-remove" data-dir="${esc(f)}" title="Aus der Mediathek entfernen (Dateien bleiben)">${ic('close')}</button></span>`).join('') + `</div>` : '') +
     `<div id="lib-content"></div>`;
   hydrateIcons(el);
@@ -298,7 +313,7 @@ function openLibMenu(file, x, y) {
     `<button data-act="lib-play-dir" data-dir="${esc(it.dir)}">${ic('playlist')}Ganzen Ordner abspielen</button>` +
     `<button data-act="lib-convert" data-path="${esc(file)}">${ic('compress')}Umwandeln / verkleinern</button>` +
     `<button data-act="lib-convert-dir" data-dir="${esc(it.dir)}">${ic('compress')}Ganzen Ordner umwandeln</button>` +
-    `<button data-act="lib-reveal" data-path="${esc(file)}">${ic('folderOpen')}Im Explorer zeigen</button>` +
+    (PlayerFeatures.nasParse(file) ? '' : `<button data-act="lib-reveal" data-path="${esc(file)}">${ic('folderOpen')}Im Explorer zeigen</button>`) +
     `<button data-act="lib-rethumb" data-path="${esc(file)}">${ic('image')}Vorschaubild neu erstellen</button>`;
   document.body.appendChild(libMenu);
   hydrateIcons(libMenu);
@@ -397,4 +412,5 @@ function initMediathek() {
 function refreshLibraryIfVisible() {
   if (startView === 'library' && libItems) renderLibContent();
   if (typeof refreshDlnaIfVisible === 'function') refreshDlnaIfVisible();
+  if (typeof refreshNasIfVisible === 'function') refreshNasIfVisible();
 }

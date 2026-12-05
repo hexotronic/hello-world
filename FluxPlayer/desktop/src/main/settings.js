@@ -34,6 +34,8 @@ const DEFAULTS = {
   libraryFolders: [], // Mediathek: Ordner, die durchsucht werden
   dlnaManual: [], // Medienserver, die von Hand (Adresse) hinzugefügt wurden {id, name, location}
   dlnaView: {}, // Medienserver-Ansicht: {mode: 'grid'|'list', sort: 'server'|'name'}
+  nas: [], // eingerichtete NAS {id, proto, host, port|url, user, name, ugreen, model, serverGuid, trust} – Passwörter getrennt (nas-secrets.json)
+  nasView: {}, // NAS-Ansicht: {mode: 'grid'|'list', sort: 'name'|'date'|'size'}
   convOpts: {}, // Umwandeln: Vorgabe, Qualität, Auflösung, Zielgröße, Grafikkarte, Zielordner
   libView: {}, // Mediathek: Sortierung, Ansicht, Ordnerfilter
   deviceName: '',

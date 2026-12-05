@@ -1,6 +1,6 @@
 'use strict';
 // FluxPlayer für Windows – Hauptprozess (Fenster, Einstellungen, FluxLink, Dateien, Downloads)
-const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker, desktopCapturer, screen, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, powerSaveBlocker, desktopCapturer, screen, clipboard, nativeImage, safeStorage } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,6 +12,8 @@ const libScan = require('./library-scan');
 const clips = require('./clip-export');
 const convert = require('./convert');
 const dlna = require('./dlna');
+const { NasManager, isNas } = require('./nas');
+const nasDiscover = require('./nas/discover');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
@@ -51,7 +53,7 @@ function info() { return { name: deviceName(), platform: 'windows', version: VER
 async function startLan() {
   if (server || !settings.get('lanEnabled')) return;
   server = new FluxServer({
-    store, library, info,
+    store, library, info, remote: (p) => nas().url(p),
     onCast: async (p, from) => {
       if (!win) return false;
       win.webContents.send('lan:cast', { ...p, from: from.name });
@@ -437,7 +439,7 @@ app.whenReady().then(async () => {
   createWindow();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); if (nasMgr) nasMgr.close(); app.quit(); });
 
 // ------------------------------------------------------------------ IPC
 /** NVIDIA-Karte vorhanden? RTX (Tensor-Kerne, ab 20er-Serie) laut Name; ohne Namen unbekannt (null). */
@@ -451,7 +453,12 @@ const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args)
 
 // Kompatibilitätsmodus (AVI, WMV, FLV, TS, MPEG, AC3/DTS …) über FFmpeg
 let mediaTool = null;
-const media = () => mediaTool || (mediaTool = new MediaTool(app.getPath('userData')));
+const media = () => {
+  if (mediaTool) return mediaTool;
+  mediaTool = new MediaTool(app.getPath('userData'));
+  mediaTool.resolve = (f) => (isNas(f) ? nas().url(f) : f); // NAS-Dateien liest FFmpeg über die lokale Brücke
+  return mediaTool;
+};
 handle('media:status', () => media().refresh());
 handle('media:probe', (file, opts) => (media().available ? media().probe(file, opts || {}) : null));
 handle('media:open', (file, plan) => media().open(file, plan));
@@ -559,19 +566,33 @@ handle('dialog:openSubtitle', async () => {
 });
 // Player-Extras: Untertitel neben dem Video, eingebettete Untertitel, Ordner, Vorschaubilder, Schnappschüsse, Mini-Player
 const thumbs = new extras.Thumbs(path.join(userData, 'thumbs'));
-handle('files:subtitlesFor', (file) => (isFile(String(file)) ? extras.findSubtitles(String(file)) : []));
-handle('files:readSubtitle', (file) => extras.readSubtitle(String(file)));
+handle('files:subtitlesFor', (file) => (isNas(file) ? nas().subtitlesFor(String(file)) : isFile(String(file)) ? extras.findSubtitles(String(file)) : []));
+handle('files:readSubtitle', async (file) => {
+  if (!isNas(file)) return extras.readSubtitle(String(file));
+  if (!extras.SUB_EXT.includes(TranscodePlan.extOf(String(file)))) throw new Error('Keine Untertiteldatei');
+  return { name: path.basename(String(file)), path: String(file), format: TranscodePlan.extOf(String(file)), text: extras.decodeText(await nas().readFile(String(file), 20 << 20)) };
+});
 handle('files:listVideos', (dir) => extras.listVideos(String(dir), TranscodePlan.VIDEO_EXT));
 handle('media:extractSubtitle', (file, index, codec) => {
   if (!media().available) throw new Error('Eingebettete Untertitel brauchen den Kompatibilitätsmodus (FFmpeg)');
-  return extras.extractSubtitle(media().loc.ffmpeg, String(file), index, codec);
+  return Promise.resolve(isNas(file) ? nas().url(String(file)) : String(file)).then((f) => extras.extractSubtitle(media().loc.ffmpeg, f, index, codec));
 });
 // Mediathek: Ordner durchsuchen, abgelegte Ordner auflösen, Vorschaubilder per FFmpeg (für AVI & Co.)
-handle('library:scan', (folders) => libScan.scanFolders(Array.isArray(folders) ? folders.map(String) : [], TranscodePlan.VIDEO_EXT));
+handle('library:scan', async (folders) => {
+  const all = Array.isArray(folders) ? folders.map(String) : [];
+  const r = await libScan.scanFolders(all.filter((f) => !isNas(f)), TranscodePlan.VIDEO_EXT);
+  // NAS-Ordner (nas://…) über die NAS-Verbindung durchsuchen; nicht erreichbar = wie ein fehlender Ordner
+  for (const root of all.filter(isNas)) {
+    try {
+      for (const x of await nas().scan(root, { max: 5000 })) r.items.push({ path: x.src, name: x.name.replace(/\.[^.]+$/, ''), dir: x.folder, root, size: x.size, mtime: x.mtime });
+    } catch (_) { r.missing.push(root); }
+  }
+  return r;
+});
 handle('files:expand', (paths) => libScan.expandPaths(Array.isArray(paths) ? paths.map(String) : [], TranscodePlan.VIDEO_EXT));
 handle('library:thumb', async (file) => {
-  if (!media().available || !isFile(String(file))) return null;
-  const r = await libScan.ffmpegThumb(media().loc, String(file));
+  if (!media().available || !(isFile(String(file)) || isNas(file))) return null;
+  const r = await libScan.ffmpegThumb(media().loc, isNas(file) ? await nas().url(String(file)) : String(file));
   thumbs.save(String(file), r.dataUrl);
   return r;
 });
@@ -620,22 +641,27 @@ handle('dlna:text', async (url) => {
 handle('clip:export', async (opts) => {
   if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
   const file = String((opts || {}).file || '');
-  if (!isFile(file)) throw new Error('Nur lokale Dateien');
+  if (!isFile(file) && !isNas(file)) throw new Error('Nur lokale Dateien und NAS-Dateien');
   const ext = clips.outExt(opts.format, file);
   const fmt = (t) => { const s = Math.floor(t); return `${Math.floor(s / 3600) ? Math.floor(s / 3600) + '-' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}-${String(s % 60).padStart(2, '0')}`; };
-  const name = `${path.basename(file, path.extname(file))} (${fmt(opts.start)} bis ${fmt(opts.end)}).${ext}`.replace(/[\\/:*?"<>|]+/g, '_');
+  let base = path.basename(file, path.extname(file));
+  if (isNas(file)) { try { base = decodeURIComponent(base); } catch (_) { /* wie es ist */ } }
+  const name = `${base} (${fmt(opts.start)} bis ${fmt(opts.end)}).${ext}`.replace(/[\\/:*?"<>|]+/g, '_');
   const dir = opts.format === 'gif' ? app.getPath('pictures') : app.getPath('videos');
   const r = await saveDialog({ defaultPath: path.join(dir, name), filters: [{ name: clips.FORMATS[opts.format] ? clips.FORMATS[opts.format].label : 'Video', extensions: [ext] }] });
   if (r.canceled || !r.filePath) return null;
   if (path.resolve(r.filePath) === path.resolve(file)) throw new Error('Bitte einen anderen Dateinamen wählen');
-  return clipper().run(media().loc.ffmpeg, { ...opts, file }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
+  const input = isNas(file) ? await nas().url(file) : file;
+  return clipper().run(media().loc.ffmpeg, { ...opts, file, input }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
 });
 handle('clip:cancel', () => clipper().cancel());
 // nach einem Absturz: unterbrochenes Speichern (halbe Datei ist schon gelöscht) einmal zum Wiederholen anbieten
 handle('clip:pending', () => clipper().takePending());
 handle('clip:redo', () => {
   if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
-  return clipper().redo(media().loc.ffmpeg, (f) => { if (win) win.webContents.send('clip:progress', f); });
+  const p = clipper().offer;
+  return Promise.resolve(p && isNas(p.file) ? nas().url(p.file) : undefined)
+    .then((input) => clipper().redo(media().loc.ffmpeg, (f) => { if (win) win.webContents.send('clip:progress', f); }, input));
 });
 // Umwandeln & verkleinern (Stapel)
 let converter = null;
@@ -648,7 +674,11 @@ function getConverter() {
     ffmpeg: m.loc.ffmpeg,
     ffprobe: m.loc.ffprobe,
     probe: (f) => m.probe(f, { deinterlace: false }),
-    encoder: (codec, hw) => (process.env.FLUX_CONVERT_SW ? Promise.resolve(convert.SW[codec]) : pick(codec, hw))
+    encoder: (codec, hw) => (process.env.FLUX_CONVERT_SW ? Promise.resolve(convert.SW[codec]) : pick(codec, hw)),
+    // Quellen auf dem NAS: über die Brücke lesen, Größe/Datum übers Netz, Ergebnis lokal speichern
+    resolve: (f) => nas().url(f),
+    stat: (f) => nas().stat(f),
+    remoteOutDir: path.join(app.getPath('videos'), 'FluxPlayer')
   }, app.getPath('userData'));
   converter.on('update', (list) => { if (win && !win.isDestroyed()) win.webContents.send('convert:update', list); });
   return converter;
@@ -663,7 +693,7 @@ handle('convert:info', () => {
   return { available: m.available, presets: convert.PRESETS, jobs: converter ? converter.list() : [], seg: convert.SEG };
 });
 handle('convert:add', (files, opts) => {
-  const list = (Array.isArray(files) ? files : []).map(String).filter(isFile);
+  const list = (Array.isArray(files) ? files : []).map(String).filter((f) => isFile(f) || isNas(f));
   if (!list.length) throw new Error('Keine Dateien zum Umwandeln');
   const o = opts || {};
   const clean = {
@@ -727,7 +757,8 @@ handle('dialog:saveSnapshot', async (dataUrl, name) => {
   return r.filePath;
 });
 handle('files:siblings', (file) => {
-  // weitere Videos im selben Ordner (für Weiter/Zurück)
+  // weitere Videos im selben Ordner (für Weiter/Zurück) – auch auf dem NAS
+  if (isNas(file)) return nas().siblings(String(file)).catch(() => [String(file)]);
   try {
     const dir = path.dirname(file);
     return fs.readdirSync(dir).filter((f) => TranscodePlan.VIDEO_EXT.includes(TranscodePlan.extOf(f)))
@@ -742,12 +773,80 @@ handle('files:readPlaylist', (file) => {
 });
 // lokale Datei über einen nur lokal erreichbaren Server abspielen (Range-Anfragen, WebGL-tauglich)
 handle('files:url', async (file) => {
+  if (isNas(file)) return nas().url(String(file));
   if (!localServer) {
-    localServer = new FluxServer({ store, library: null, info, port: 0, host: '127.0.0.1' });
+    localServer = new FluxServer({ store, library: null, info, port: 0, host: '127.0.0.1', remote: (p) => nas().url(p) });
     await localServer.start();
   }
   return localServer.shareUrl(localServer.shareFile(file, path.basename(file)), '127.0.0.1');
 });
+
+// NAS (UGREEN & Co.): einrichten, suchen, durchsuchen – Dateien laufen als nas://… durch den ganzen Player
+let nasMgr = null;
+function nasSecrets() {
+  const file = path.join(app.getPath('userData'), 'nas-secrets.json');
+  let data = {};
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (_) { data = {}; }
+  const save = () => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); };
+  const canEncrypt = () => { try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; } };
+  return {
+    // Windows: per DPAPI an das Benutzerkonto gebunden verschlüsselt
+    get: (id) => {
+      const v = data[id];
+      try {
+        if (typeof v === 'string' && v.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(v.slice(4), 'base64'));
+        if (typeof v === 'string' && v.startsWith('b64:')) return Buffer.from(v.slice(4), 'base64').toString('utf8');
+      } catch (_) { /* nicht lesbar (anderes Konto) */ }
+      return '';
+    },
+    set: (id, pw) => {
+      if (!pw) delete data[id];
+      else data[id] = canEncrypt() ? 'enc:' + safeStorage.encryptString(pw).toString('base64') : 'b64:' + Buffer.from(pw).toString('base64');
+      save();
+    }
+  };
+}
+/** Test-Haken: FLUX_NAS_SCAN=0, FLUX_NAS_EXTRA=ip,…, FLUX_NAS_SMB_PORT, FLUX_NAS_MDNS=ip:port, FLUX_NAS_UGOS_PORT, FLUX_NAS_TIMEOUT */
+function nasOpts() {
+  const env = process.env; const o = {};
+  if (env.FLUX_NAS_SCAN === '0') o.scan = false;
+  if (env.FLUX_NAS_EXTRA) o.extra = env.FLUX_NAS_EXTRA.split(',').filter(Boolean);
+  if (env.FLUX_NAS_SMB_PORT) o.smbPort = Number(env.FLUX_NAS_SMB_PORT);
+  if (env.FLUX_NAS_MDNS) o.mdnsTargets = env.FLUX_NAS_MDNS.split(',').map((t) => { const [address, port] = t.split(':'); return { address, port: Number(port) }; });
+  if (env.FLUX_NAS_UGOS_PORT) o.ugosPorts = { http: Number(env.FLUX_NAS_UGOS_PORT) };
+  if (env.FLUX_NAS_TIMEOUT) o.timeout = Number(env.FLUX_NAS_TIMEOUT);
+  return o;
+}
+function nas() {
+  if (nasMgr) return nasMgr;
+  nasMgr = new NasManager({
+    store: { get: () => settings.get('nas') || [], set: (list) => settings.set({ nas: list }) },
+    secrets: nasSecrets(), videoExt: TranscodePlan.VIDEO_EXT, discoverOpts: nasOpts()
+  });
+  return nasMgr;
+}
+/** Fehler strukturiert an die Oberfläche (Zertifikat-Rückfrage braucht Fingerabdruck & Co.) */
+async function nasResult(fn) {
+  try { return { ok: true, ...(await fn()) }; } catch (e) {
+    return { ok: false, error: e.message, code: e.code || '', cert: e.cert ? { fingerprint: e.cert.fingerprint, subject: e.cert.subject, validTo: e.cert.validTo, pem: e.cert.pem } : null };
+  }
+}
+function nasEntry(x) {
+  const e = x && typeof x === 'object' ? x : {};
+  const out = {};
+  for (const k of ['id', 'proto', 'host', 'url', 'user', 'domain', 'name', 'model', 'web']) if (typeof e[k] === 'string') out[k] = e[k].slice(0, 500);
+  if (Number(e.port) > 0 && Number(e.port) < 65536) out.port = Number(e.port);
+  if (typeof e.ugreen === 'boolean') out.ugreen = e.ugreen;
+  if (e.trust && typeof e.trust.pem === 'string' && /BEGIN CERTIFICATE/.test(e.trust.pem)) out.trust = { fingerprint: String(e.trust.fingerprint || ''), pem: e.trust.pem };
+  return out;
+}
+handle('nas:devices', () => nas().devices());
+handle('nas:discover', () => nasDiscover.discover({ ...nasOpts(), onDevice: (d) => { if (win && !win.isDestroyed()) win.webContents.send('nas:found', d); } }));
+handle('nas:probe', (host) => nasDiscover.probe(String(host || '').trim().replace(/^\\\\|^smb:\/\//i, '').split(/[\\/]/)[0].replace(/:\d+$/, ''), { smbPort: nasOpts().smbPort, ugosPorts: nasOpts().ugosPorts }));
+handle('nas:add', (entry, password) => nasResult(async () => ({ entry: await nas().add(nasEntry(entry), password === null || password === undefined ? null : String(password)) })));
+handle('nas:rename', (id, name) => nas().update(String(id), { name: String(name || '').slice(0, 80) }));
+handle('nas:remove', (id) => nas().remove(String(id)));
+handle('nas:list', (id, segs) => nasResult(() => nas().list(String(id), (Array.isArray(segs) ? segs : []).map(String))));
 
 // FluxLink
 handle('lan:me', () => ({

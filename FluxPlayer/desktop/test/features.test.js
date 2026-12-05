@@ -248,3 +248,38 @@ test('Heimnetz-Server: Endung aus dem Dateityp, Ordneransicht filtern/sortieren 
   assert.deepEqual(F.dlnaView(listing, {}).items.map((i) => i.url), ['u10', 'u2', 'u3'], 'Server-Reihenfolge');
   assert.equal(F.dlnaHost('http://192.168.178.1:49000/MediaServerDevDesc.xml'), '192.168.178.1:49000');
 });
+
+test('NAS-Ansicht: Filter, Sortierung, Fortschritt, nas://-Adressen', () => {
+  const src = (n) => F.nasSrc('n1', ['Filme', n]);
+  const listing = {
+    folders: [{ name: 'Zebra', src: 'z', mtime: 1 }, { name: 'Äpfel', src: 'a', mtime: 5 }],
+    files: [
+      { name: 'Folge 10.mkv', src: src('Folge 10.mkv'), size: 300, mtime: 2, kind: 'video' },
+      { name: 'Folge 2.mp4', src: src('Folge 2.mp4'), size: 900, mtime: 9, kind: 'video' },
+      { name: 'Größte Hits.flac', src: src('Größte Hits.flac'), size: 100, mtime: 1, kind: 'audio' },
+      { name: 'Folge 2.de.srt', src: src('Folge 2.de.srt'), size: 1, mtime: 1, kind: 'sub' }
+    ]
+  };
+  const ctx = { positions: { [src('Folge 2.mp4')]: 300 }, watched: { [src('Folge 10.mkv')]: 1 }, meta: { [src('Folge 2.mp4')]: { d: 1200 } } };
+  const v = F.nasView(listing, {}, ctx);
+  assert.deepEqual(v.folders.map((f) => f.name), ['Äpfel', 'Zebra']);
+  assert.deepEqual(v.items.map((i) => i.title), ['Folge 2', 'Folge 10', 'Größte Hits'], 'natürliche Reihenfolge, ohne Endung');
+  assert.equal(v.items[0].frac, 0.25);
+  assert.equal(v.items[1].watched, true);
+  assert.equal(v.subs, 1, 'Untertitel werden nur gezählt');
+  assert.equal(v.total, 5);
+  assert.deepEqual(F.nasView(listing, { sort: 'date' }).items.map((i) => i.title), ['Folge 2', 'Folge 10', 'Größte Hits']);
+  assert.deepEqual(F.nasView(listing, { sort: 'date' }).folders.map((f) => f.name), ['Äpfel', 'Zebra']);
+  assert.deepEqual(F.nasView(listing, { sort: 'size' }).items.map((i) => i.title), ['Folge 2', 'Folge 10', 'Größte Hits']);
+  assert.deepEqual(F.nasView(listing, { q: 'groesste' }).items.map((i) => i.title), ['Größte Hits']);
+  assert.deepEqual(F.nasView(listing, { q: 'aepfel' }).folders.map((f) => f.name), ['Äpfel']);
+  // Adressen: Sonderzeichen bleiben lesbar, nur Trenner werden kodiert
+  const s = F.nasSrc('n1', ['Öffentlich', 'Filme 50% #1', 'a/b?.mkv']);
+  assert.equal(s, 'nas://n1/Öffentlich/Filme 50%25 %231/a%2Fb%3F.mkv');
+  assert.deepEqual(F.nasParse(s), { id: 'n1', segs: ['Öffentlich', 'Filme 50% #1', 'a/b?.mkv'] });
+  assert.deepEqual(F.nasParse('nas://n1/'), { id: 'n1', segs: [] });
+  assert.equal(F.nasParse('C:\\Filme\\x.mkv'), null);
+  assert.equal(F.nasTitle(s), 'a/b?');
+  assert.equal(F.nasDeviceMeta({ proto: 'smb', host: '192.168.1.20', port: 445, model: 'DXP4800 Plus', user: 'max' }), 'SMB · 192.168.1.20 · DXP4800 Plus · max');
+  assert.equal(F.nasDeviceMeta({ proto: 'webdav', url: 'https://nas.example.org:5006/', guest: true }), 'WebDAV (HTTPS) · nas.example.org:5006 · Gast');
+});

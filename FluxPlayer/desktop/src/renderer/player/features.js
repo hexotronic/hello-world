@@ -322,11 +322,14 @@
 
   /** Lesbarer Ordnername relativ zum Mediathek-Ordner („Serien › Staffel 1“) */
   function libDirTitle(dir, root) {
-    const sep = /\\/.test(dir) ? '\\' : '/';
-    const rootName = String(root).split(/[\\/]/).filter(Boolean).pop() || String(root);
+    const nas = /^nas:\/\//i.test(root);
+    const dec = (x) => { if (!nas) return x; try { return decodeURIComponent(x); } catch (_) { return x; } };
+    const sep = /\\/.test(dir) && !nas ? '\\' : '/';
+    const split = (x) => String(x).split(nas ? '/' : /[\\/]/).filter(Boolean);
+    const rootName = dec(split(nas ? String(root).replace(/^nas:\/\/[^/]+/i, '') : root).pop() || String(root));
     if (dir === root) return rootName;
-    const rel = String(dir).slice(String(root).length).split(/[\\/]/).filter(Boolean);
-    return [rootName].concat(rel).join(' › ') || dir.split(sep).pop();
+    const rel = split(String(dir).slice(String(root).length)).map(dec);
+    return [rootName].concat(rel).join(' › ') || dec(dir.split(sep).pop());
   }
 
   /**
@@ -424,6 +427,50 @@
   /** „192.168.178.1:49000“ aus der Beschreibungs-Adresse */
   function dlnaHost(location) { try { return new URL(location).host; } catch (_) { return ''; } }
 
+  // ------------------------------------------------------------------ NAS (UGREEN & Co.)
+  const NAS_SORTS = { name: 'Name', date: 'Neueste zuerst', size: 'Größe' };
+  /** Ordnerinhalt eines NAS filtern/sortieren, mit Fortschritt/Gesehen (Schlüssel = nas://…) */
+  function nasView(listing, opts = {}, ctx = {}) {
+    const words = fold(opts.q).split(/\s+/).filter(Boolean);
+    const match = (t) => { const f = fold(t); return words.every((w) => f.includes(w)); };
+    const nat = (a, b) => a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' });
+    const sort = NAS_SORTS[opts.sort] ? opts.sort : 'name';
+    const folders = ((listing && listing.folders) || []).filter((f) => match(f.name));
+    const all = ((listing && listing.files) || []).filter((f) => f.kind === 'video' || f.kind === 'audio');
+    const items = all.filter((f) => match(f.name)).map((f) => {
+      const pos = (ctx.positions || {})[f.src] || 0;
+      const watched = !!(ctx.watched || {})[f.src];
+      const dur = ((ctx.meta || {})[f.src] || {}).d || 0;
+      return { ...f, title: f.name.replace(/\.[^.]+$/, ''), pos, watched, dur, frac: !watched && pos > 0 && dur > 0 ? Math.min(1, pos / dur) : 0 };
+    });
+    folders.sort(sort === 'date' ? (a, b) => (b.mtime || 0) - (a.mtime || 0) || nat(a, b) : nat);
+    if (sort === 'date') items.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || nat(a, b));
+    else if (sort === 'size') items.sort((a, b) => (b.size || 0) - (a.size || 0) || nat(a, b));
+    else items.sort(nat);
+    const subs = ((listing && listing.files) || []).filter((f) => f.kind === 'sub').length;
+    return { folders, items, subs, total: ((listing && listing.folders) || []).length + all.length, count: folders.length + items.length };
+  }
+  /** nas://id/Freigabe/Ordner/Datei.mkv → {id, segs} (Namen dekodiert) */
+  function nasParse(src) {
+    const m = /^nas:\/\/([^/]+)\/?(.*)$/i.exec(String(src || ''));
+    if (!m) return null;
+    const dec = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
+    return { id: dec(m[1]), segs: m[2] ? m[2].split('/').filter(Boolean).map(dec) : [] };
+  }
+  /** Gegenstück zu nasParse – kodiert nur, was in einem Pfadsegment stören würde (wie im Hauptprozess) */
+  function nasSrc(id, segs) {
+    const enc = (s) => String(s).replace(/[%/?#\\\x00-\x1f]/g, (c) => encodeURIComponent(c));
+    return `nas://${enc(id)}/${(segs || []).map(enc).join('/')}`;
+  }
+  /** Anzeigename einer nas://-Quelle (letzter Teil, ohne Endung) */
+  function nasTitle(src) { const p = nasParse(src); return p && p.segs.length ? p.segs[p.segs.length - 1].replace(/\.[^.]+$/, '') : ''; }
+  /** Untertitel unter einem Gerät: „SMB · 192.168.1.20 · DXP4800 Plus“ */
+  function nasDeviceMeta(d) {
+    if (!d) return '';
+    const where = d.proto === 'webdav' ? (() => { try { return new URL(d.url).host; } catch (_) { return d.host || ''; } })() : d.host + (d.port && d.port !== 445 ? ':' + d.port : '');
+    return [d.proto === 'webdav' ? (/^https:/i.test(d.url || '') ? 'WebDAV (HTTPS)' : 'WebDAV') : 'SMB', where, d.model || '', d.guest ? 'Gast' : d.user || ''].filter(Boolean).join(' · ');
+  }
+
   // ------------------------------------------------------------------ Einstellungen durchsuchen
   /** [Kategorie, Titel, Suchbegriffe] – Kategorien siehe SETTINGS_CATS */
   const SETTINGS_CATS = [
@@ -494,7 +541,7 @@
   const api = {
     fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind,
     normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
-    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost,
+    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost, NAS_SORTS, nasView, nasParse, nasSrc, nasTitle, nasDeviceMeta,
     SETTINGS_CATS, SETTINGS_INDEX, searchSettings, SHORTCUTS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

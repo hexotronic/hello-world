@@ -234,11 +234,15 @@ function readCsv(file) {
   } catch (_) { return []; }
 }
 
+const isRemote = (f) => /^nas:\/\//i.test(String(f || ''));
+
 /** Name der Ausgabedatei neben dem Original (oder im gewählten Ordner), ohne etwas zu überschreiben */
 function outName(file, opts, exists = fs.existsSync) {
   const p = PRESETS[opts.preset] || PRESETS.compat;
   const dir = opts.outDir || path.dirname(String(file));
-  const base = path.basename(String(file), path.extname(String(file)));
+  let base = path.basename(String(file), path.extname(String(file)));
+  if (isRemote(file)) { try { base = decodeURIComponent(base); } catch (_) { /* wie es ist */ } } // NAS: „%23“ -> „#“
+  base = base.replace(/[\\/:*?"<>|]+/g, '_');
   const ext = p.audioOnly ? '.m4a' : '.mp4';
   const suffix = opts.preset === 'size' ? `${num(opts.targetMB, 25)} MB` : (opts.preset === 'phone' && opts.height && opts.height !== 720 ? `${opts.height}p` : p.suffix);
   const src = path.resolve(String(file));
@@ -297,6 +301,7 @@ class Converter extends EventEmitter {
       const j = { progress: 0, speed: 0, eta: 0, error: '', warn: '', sizeIn: 0, sizeOut: 0, out: '', encoder: '', pass: 0, passes: 1, ...s, opts: { ...(s.opts || {}) } };
       if (j.state === 'run') { j.state = 'paused'; j.interrupted = true; }
       if (j.state === 'paused' || j.state === 'wait') this.paused = true;
+      if (j.interrupted) j.progress = Math.max(Number(j.progress) || 0, this.doneFraction(j));
       this.jobs.push(j);
     }
     // Ordner von Aufträgen, die es nicht mehr gibt, aufräumen
@@ -335,7 +340,10 @@ class Converter extends EventEmitter {
       const id = 'c' + Date.now().toString(36) + (++seq);
       let sizeIn = 0;
       try { sizeIn = fs.statSync(f).size; } catch (_) { /* fehlt */ }
-      this.jobs.push({ id, file: f, opts: { ...opts }, state: 'wait', progress: 0, speed: 0, eta: 0, error: '', warn: '', sizeIn, sizeOut: 0, out: '', encoder: '', pass: 0, passes: 1 });
+      const o = { ...opts };
+      // Quelle auf dem NAS: Ergebnis landet lokal (Videos\FluxPlayer), solange kein Ordner gewählt ist
+      if (isRemote(f) && !o.outDir && this.tool.remoteOutDir) o.outDir = this.tool.remoteOutDir;
+      this.jobs.push({ id, file: f, opts: o, state: 'wait', progress: 0, speed: 0, eta: 0, error: '', warn: '', sizeIn, sizeOut: 0, out: '', encoder: '', pass: 0, passes: 1 });
       ids.push(id);
     }
     this.changed(true);
@@ -389,6 +397,7 @@ class Converter extends EventEmitter {
       j.state = 'paused';
       j.interrupted = true;
       if (j.proc) try { j.proc.kill('SIGKILL'); } catch (_) { /* weg */ }
+      j.progress = Math.max(j.progress || 0, this.doneFraction(j));
     }
     this.save(true);
   }
@@ -421,6 +430,7 @@ class Converter extends EventEmitter {
     } catch (e) {
       if (j.pausing && !j.cancelled) {
         j.state = 'paused';
+        j.progress = Math.max(j.progress || 0, this.doneFraction(j)); // schneller als die Fortschrittsmeldung von FFmpeg
       } else {
         j.state = j.cancelled ? 'cancelled' : 'error';
         j.error = j.cancelled ? '' : String((e && e.message) || e);
@@ -443,7 +453,17 @@ class Converter extends EventEmitter {
     return !!(st && (st.videoDone || (st.done && st.done.length) || (st.runs && st.runs.length && readCsv(path.join(this.jobDir(j), `run${st.runs[st.runs.length - 1].run}.csv`)).length)));
   }
 
+  /** Größe + Änderungszeit der Quelle (lokal oder über den NAS-Haken) */
+  async sigOf(file) {
+    try {
+      const s = isRemote(file) && this.tool.stat ? await this.tool.stat(file) : fs.statSync(file);
+      return { size: s.size, mtime: Math.round(s.mtimeMs !== undefined ? s.mtimeMs : s.mtime) };
+    } catch (_) { return null; }
+  }
+
   async runJob(j) {
+    // nas://… -> Adresse der HTTP-Brücke (ändert sich je Programmstart, deshalb jedes Mal neu)
+    j.input = isRemote(j.file) && this.tool.resolve ? await this.tool.resolve(j.file) : j.file;
     const info = await this.tool.probe(j.file);
     if (j.cancelled || j.pausing) throw new Error('Abgebrochen');
     const p = PRESETS[j.opts.preset] || PRESETS.compat;
@@ -455,8 +475,7 @@ class Converter extends EventEmitter {
     if (!info || !info.video) { const e = new Error('Die Datei enthält kein Video.'); e.final = true; throw e; }
     const dir = this.jobDir(j);
     let st = readJson(path.join(dir, 'job.json'));
-    let sig = null;
-    try { const s = fs.statSync(j.file); sig = { size: s.size, mtime: Math.round(s.mtimeMs) }; } catch (_) { /* fehlt -> Fehler beim Lesen */ }
+    const sig = await this.sigOf(j.file);
     // Quelle geändert oder andere Einstellungen -> von vorn
     if (st && (!sig || !st.sig || st.sig.size !== sig.size || Math.abs(st.sig.mtime - sig.mtime) > 2000 || JSON.stringify(st.opts) !== JSON.stringify(j.opts))) {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -464,7 +483,7 @@ class Converter extends EventEmitter {
     }
     if (st) killOrphans(st.pids, dir);
     if (!st) {
-      const meta = await this.streams(j.file);
+      const meta = await this.streams(j.input || j.file);
       const vs = meta.streams.find((x) => x.codec_type === 'video' && !(x.disposition && x.disposition.attached_pic)) || {};
       const t0 = Number.isFinite(Number(meta.format.start_time)) ? Number(meta.format.start_time) : 0;
       const vOff = Number.isFinite(Number(vs.start_time)) ? Math.max(0, Math.min(60, Number(vs.start_time) - t0)) : 0;
@@ -501,7 +520,7 @@ class Converter extends EventEmitter {
     }
     const tmp = j.out + '.part';
     try {
-      await this.spawnPass(j, assembleArgs(j.file, info, parts, input, st.vOff, tmp), { cwd: dir });
+      await this.spawnPass(j, assembleArgs(j.input || j.file, info, parts, input, st.vOff, tmp), { cwd: dir });
       if (fs.existsSync(j.out)) j.out = outName(j.file, j.opts);
       fs.renameSync(tmp, j.out);
     } catch (e) {
@@ -516,6 +535,18 @@ class Converter extends EventEmitter {
   realCodec(encoder, codec) { return /264/.test(encoder) ? 'h264' : /265|hevc/.test(encoder) ? 'hevc' : codec; }
 
   saveState(j) { if (j.st && j.dir) writeJson(path.join(j.dir, 'job.json'), j.st); }
+
+  /** Anteil der fertigen Abschnitte laut Platte – die Warteschlange wird nur gedrosselt gespeichert und kann nach einem Absturz zurückliegen */
+  doneFraction(j) {
+    try {
+      const dir = this.jobDir(j);
+      const st = readJson(path.join(dir, 'job.json'));
+      if (!st || !(st.dur > 0) || !Array.isArray(st.runs) || !Array.isArray(st.done)) return 0;
+      if (st.videoDone) return 0.99;
+      const segs = this.segments({ st, dir });
+      return segs.length ? Math.min(0.99, Math.max(0, (segs[segs.length - 1].e - OFF) / st.dur)) : 0;
+    } catch (_) { return 0; }
+  }
 
   /** Fertige Abschnitte in Reihenfolge: aus früheren Läufen (gemerkt) + gültige des letzten Laufs */
   segments(j) {
@@ -577,7 +608,7 @@ class Converter extends EventEmitter {
     const rem = Math.max(0.001, dur - base);
     for (let i = 0; i < passes.length; i++) {
       j.pass = i + 1;
-      const args = runArgs(j.file, parts, st.encoder, { t0: st.t0, from, seek, pass: passes[i], passlog: `pass${run}`, run, startNo: segs.length, seg: this.seg, margin: this.margin });
+      const args = runArgs(j.input || j.file, parts, st.encoder, { t0: st.t0, from, seek, pass: passes[i], passlog: `pass${run}`, run, startNo: segs.length, seg: this.seg, margin: this.margin });
       const started = Date.now();
       await this.spawnPass(j, args, {
         cwd: j.dir,
@@ -597,7 +628,7 @@ class Converter extends EventEmitter {
 
   seekProbe(j, parts, t0, from) {
     return new Promise((resolve) => {
-      const proc = execFile(this.tool.ffmpeg, seekProbeArgs(j.file, parts, t0, from, this.margin), { windowsHide: true, timeout: 120000, maxBuffer: 1 << 20 }, (err, out) => {
+      const proc = execFile(this.tool.ffmpeg, seekProbeArgs(j.input || j.file, parts, t0, from, this.margin), { windowsHide: true, timeout: 120000, maxBuffer: 1 << 20 }, (err, out) => {
         j.proc = null;
         resolve(err ? null : parseFrameMd5(out));
       });
@@ -623,7 +654,7 @@ class Converter extends EventEmitter {
   /** „Nur Ton“ in einem Stück (geht schnell; nach einem Absturz einfach neu) */
   async runAudio(j, info) {
     j.encoder = 'aac';
-    const plan = convertArgs(j.file, info, j.opts, j.out + '.part', '', '');
+    const plan = convertArgs(j.input || j.file, info, j.opts, j.out + '.part', '', '');
     if (plan.error) { const e = new Error(plan.error); e.final = true; throw e; }
     j.passes = 1;
     j.pass = 1;

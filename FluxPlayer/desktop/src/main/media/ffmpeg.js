@@ -162,6 +162,7 @@ class MediaTool {
     this.loc = locate(dataDir);
     this.encoder = null;
     this.streams = new Map(); // key -> {file, plan}
+    this.resolve = null; // optional: nas://… -> lesbare Adresse (HTTP-Brücke)
     this.server = null;
     this.port = 0;
     this.procs = new Set();
@@ -175,6 +176,7 @@ class MediaTool {
   /** opts.deinterlace === false: Zeilensprung nicht prüfen (spart die Bildanalyse beim Öffnen). */
   async probe(file, opts = {}) {
     if (!this.loc) return null;
+    if (this.resolve) file = await this.resolve(file);
     const out = await run(this.loc.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-show_chapters', file]);
     const info = parseProbe(out);
     if (opts.deinterlace !== false && mayBeInterlaced(info.video)) {
@@ -239,6 +241,7 @@ class MediaTool {
   /** Datei freigeben -> Basisadresse; GET <url>?t=Sekunden liefert fragmentiertes MP4 ab t. */
   async open(file, plan) {
     if (!this.loc) throw new Error('FFmpeg fehlt');
+    if (this.resolve) file = await this.resolve(file);
     if (!plan.videoCopy && plan.mode === 'transcode') await this.pickEncoder();
     await this.startServer();
     const key = crypto.randomBytes(16).toString('hex');

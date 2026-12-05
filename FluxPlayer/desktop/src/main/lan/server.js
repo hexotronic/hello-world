@@ -269,6 +269,22 @@ class FluxServer extends EventEmitter {
   }
 
   async _sendFile(req, res, filePath) {
+    // NAS-Datei (nas://…): über die lokale NAS-Brücke durchreichen (mit Range) – so kann auch ein Handy NAS-Videos vom PC bekommen
+    if (/^nas:\/\//i.test(filePath)) {
+      if (!this.o.remote) return this._json(res, 404, { error: 'Datei nicht gefunden.' });
+      let url;
+      try { url = await this.o.remote(filePath); } catch (e) { return this._json(res, 502, { error: e.message }); }
+      const up = http.request(url, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers: req.headers.range ? { Range: req.headers.range } : {} }, (r) => {
+        const h = { 'Content-Type': r.headers['content-type'] || mimeFor(filePath), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+        for (const k of ['content-length', 'content-range']) if (r.headers[k]) h[k] = r.headers[k];
+        res.writeHead(r.statusCode, h);
+        r.pipe(res);
+      });
+      up.on('error', () => res.destroy());
+      res.on('close', () => up.destroy());
+      up.end();
+      return;
+    }
     let st;
     try { st = await fs.promises.stat(filePath); } catch (_) { return this._json(res, 404, { error: 'Datei nicht gefunden.' }); }
     if (!st.isFile()) return this._json(res, 404, { error: 'Keine Datei.' });

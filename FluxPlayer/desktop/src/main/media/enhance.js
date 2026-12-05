@@ -173,7 +173,7 @@ function segmentArgs(plan, upDir, out, encoder) {
     '-an', '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', out];
 }
 
-const isUrl = (s) => /^https?:\/\//i.test(String(s || ''));
+const isUrl = (s) => /^(https?|nas):\/\//i.test(String(s || ''));
 /** Dateiendungen, bei denen ein Link direkt auf ein Video/einen Stream zeigt (sonst: Webseite -> yt-dlp). */
 const DIRECT_EXT = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mts', 'mpg', 'mpeg', 'vob', 'ogv', '3gp', 'm3u8', 'mpd'];
 function looksDirect(url) {
@@ -889,7 +889,8 @@ class Job {
       if (!info || !info.video) throw new Error('Unter dieser Adresse ist kein Video erreichbar');
       this.title = info.title || titleFromUrl(this.url);
       const out = path.join(this.tmp, 'quelle.mkv');
-      const proc = this.spawn(ff, fetchArgs(this.url, out), { stdout: true, label: 'FFmpeg (Laden)', cwd: this.dir });
+      const src = this.owner.media.resolve ? await this.owner.media.resolve(this.url) : this.url; // nas://… -> HTTP-Brücke
+      const proc = this.spawn(ff, fetchArgs(src, out), { stdout: true, label: 'FFmpeg (Laden)', cwd: this.dir });
       let buf = '';
       proc.stdout.on('data', (d) => {
         buf += d;

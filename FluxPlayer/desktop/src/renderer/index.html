@@ -26,6 +26,7 @@
         <div class="brand"><span class="logo" data-ic="play"></span><span class="lbl">FluxPlayer</span></div>
         <button class="nav-item on" data-act="lib-top" data-ic="home"><span class="lbl">Start</span></button>
         <button class="nav-item" data-act="lib-show" data-ic="library"><span class="lbl">Mediathek</span></button>
+        <button class="nav-item" data-act="nas-show" data-ic="nas"><span class="lbl">NAS</span></button>
         <button class="nav-item" data-act="dlna-show" data-ic="server"><span class="lbl">Heimnetz-Server</span></button>
         <button class="nav-item" data-act="open-files" data-ic="folderOpen"><span class="lbl">Datei öffnen</span></button>
         <button class="nav-item" data-act="open-folder" data-ic="folder"><span class="lbl">Ordner abspielen</span></button>
@@ -39,6 +40,7 @@
       </nav>
       <div class="start-scroll">
       <div class="start-inner" id="lib-view" hidden></div>
+      <div class="start-inner" id="nas-view" hidden></div>
       <div class="start-inner" id="dlna-view" hidden></div>
       <div class="start-inner" id="conv-view" hidden></div>
       <div class="start-inner" id="home-view">
@@ -149,6 +151,7 @@
   <script src="library.js"></script>
   <script src="mediathek.js"></script>
   <script src="dlna.js"></script>
+  <script src="nas.js"></script>
   <script src="convert.js"></script>
   <script src="tools.js"></script>
   <script src="settings-ui.js"></script>

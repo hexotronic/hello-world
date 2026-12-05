@@ -28,6 +28,9 @@ function outExt(format, file) {
  * FFmpeg-Argumente. opts: {file, start, end, format, audio (Index der Tonspur), gifWidth, gifFps}
  * Zeiten in Sekunden; der Ausschnitt ist mindestens 0,1 s lang.
  */
+/** Quelle noch da? NAS-Dateien (nas://) lassen sich hier nicht prüfen – FFmpeg meldet es sonst beim Lesen */
+const sourceExists = (f) => /^nas:\/\//i.test(String(f || '')) || fs.existsSync(f);
+
 function clipArgs(opts, out) {
   const start = Math.max(0, Number(opts.start) || 0);
   const end = Math.max(start + 0.1, Number(opts.end) || 0);
@@ -35,7 +38,8 @@ function clipArgs(opts, out) {
   const a = Number.isInteger(opts.audio) && opts.audio >= 0 ? opts.audio : 0;
   const head = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats'];
   // Kapitel der Quelle passen nicht zum Ausschnitt (und würden in M4A/MP4 als eigene Datenspur landen)
-  const time = ['-ss', start.toFixed(3), '-i', String(opts.file), '-t', dur.toFixed(3), '-map_chapters', '-1'];
+  // input: lesbare Adresse, wenn die Quelle auf dem NAS liegt (nas://… über die lokale Brücke)
+  const time = ['-ss', start.toFixed(3), '-i', String(opts.input || opts.file), '-t', dur.toFixed(3), '-map_chapters', '-1'];
   switch (opts.format) {
     case 'copy':
       return head.concat(time, ['-map', '0:v:0?', '-map', `0:a:${a}?`, '-c', 'copy', '-avoid_negative_ts', 'make_zero', out]);
@@ -107,16 +111,16 @@ class ClipExporter {
     if (rec.pid && rec.tmp) killOrphans([rec.pid], rec.tmp);
     if (rec.tmp) { try { fs.rmSync(rec.tmp, { force: true }); } catch (_) { /* egal */ } }
     this.offer = rec;
-    return { file: rec.file, out: rec.out, start: rec.start, end: rec.end, format: rec.format, name: path.basename(rec.out), sourceOk: fs.existsSync(rec.file) };
+    return { file: rec.file, out: rec.out, start: rec.start, end: rec.end, format: rec.format, name: path.basename(rec.out), sourceOk: sourceExists(rec.file) };
   }
 
   /** den unterbrochenen Auftrag noch einmal ausführen (gleiche Datei, gleicher Zielname, ohne Dialog) */
-  redo(ffmpeg, onProgress) {
+  redo(ffmpeg, onProgress, input) {
     const r = this.offer;
     if (!r) return Promise.reject(new Error('Nichts zu wiederholen'));
-    if (!fs.existsSync(r.file)) return Promise.reject(new Error('Die Quelldatei ist nicht mehr da: ' + r.file));
+    if (!sourceExists(r.file)) return Promise.reject(new Error('Die Quelldatei ist nicht mehr da: ' + r.file));
     this.offer = null;
-    return this.run(ffmpeg, r, r.out, onProgress);
+    return this.run(ffmpeg, { ...r, input }, r.out, onProgress);
   }
 
   run(ffmpeg, opts, out, onProgress) {
@@ -126,7 +130,7 @@ class ClipExporter {
     const o = { file: opts.file, start: opts.start, end: opts.end, format: opts.format, audio: opts.audio, gifWidth: opts.gifWidth, gifFps: opts.gifFps };
     this.remember({ ...o, out, tmp, at: Date.now() });
     return new Promise((resolve, reject) => {
-      const p = spawn(ffmpeg, clipArgs(o, tmp), { windowsHide: true });
+      const p = spawn(ffmpeg, clipArgs({ ...o, input: opts.input }, tmp), { windowsHide: true });
       this.proc = p;
       if (p.pid) this.remember({ ...o, out, tmp, pid: p.pid, at: Date.now() });
       let err = '';
