@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 
 /** Fehler mit deutscher Meldung und festem Code (gleiche Codes wie am PC: SMB_c000006d, ECONNREFUSED, …) */
-class NasException(message: String, val code: String = "", val status: Long = 0, cause: Throwable? = null) : IOException(message, cause)
+open class NasException(message: String, val code: String = "", val status: Long = 0, cause: Throwable? = null) : IOException(message, cause)
 
 /** Eintrag eines Ordners auf dem NAS */
 data class NasItem(val name: String, val dir: Boolean, val size: Long = 0, val mtime: Long = 0, val hidden: Boolean = false)
@@ -265,13 +265,13 @@ class NasSmbClient(
         share(name) as? DiskShare ?: throw NasException("„$name“ ist keine Ordner-Freigabe", "ENOTDIR")
 
     /** Mit einem Neuversuch nach Verbindungsabbruch / abgelaufener Sitzung */
-    fun <T> io(block: () -> T): T {
+    fun <T> io(canRetry: () -> Boolean = { true }, block: () -> T): T {
         for (attempt in 0..2) {
             try {
                 return block()
             } catch (e: Throwable) {
                 val ne = smbError(e, host, port)
-                val retry = attempt < 2 && (ne.code == "ECONNRESET" || ne.status in SmbStatus.RECONNECT || conn?.isConnected == false)
+                val retry = attempt < 2 && canRetry() && (ne.code == "ECONNRESET" || ne.status in SmbStatus.RECONNECT || conn?.isConnected == false)
                 if (!retry) throw ne
                 drop()
             }
@@ -379,6 +379,7 @@ class NasSmbFile internal constructor(
     @Volatile private var gen: Int = opened.second
     val size: Long = runCatching { file.getFileInformation(FileStandardInformation::class.java).endOfFile }.getOrDefault(-1L)
     private val lock = Any()
+    @Volatile private var closed = false
 
     private fun reopen() {
         synchronized(lock) {
@@ -394,7 +395,9 @@ class NasSmbFile internal constructor(
         if (len == 0) return 0
         if (size in 0..offset) return -1
         val want = if (size >= 0) minOf(len.toLong(), size - offset).toInt() else len
-        return client.io {
+        if (closed) return -1
+        // bereits geschlossen (z. B. Vorauslesen nach dem Spulen): nicht neu verbinden
+        return client.io({ !closed }) {
             if (gen != client.generation || client.info == null) reopen()
             var done = 0
             val step = client.chunk
@@ -423,6 +426,7 @@ class NasSmbFile internal constructor(
     }
 
     override fun close() {
+        closed = true
         if (gen == client.generation) runCatching { file.close() }
     }
 }

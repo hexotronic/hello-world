@@ -60,3 +60,14 @@ async function start(o = {}) {
 }
 
 module.exports = { available, start, USER, PASS };
+
+// Von Hand / aus den Android-Tests: node test/fixtures/webdav.js [--https] [--no-digest] [--no-basic] [--root=DIR]
+if (require.main === module) {
+  const a = process.argv.slice(2);
+  const root = (a.find((x) => x.startsWith('--root=')) || '').slice(7) || undefined;
+  start({ https: a.includes('--https'), digest: !a.includes('--no-digest'), basic: !a.includes('--no-basic'), root }).then((s) => {
+    console.log(JSON.stringify({ port: s.port, root: s.root, user: s.user, pass: s.pass, url: s.url, base: s.base }));
+    const end = () => s.stop().then(() => process.exit(0));
+    process.on('SIGINT', end); process.on('SIGTERM', end);
+  }).catch((e) => { console.error(e.message); process.exit(1); });
+}

@@ -130,45 +130,18 @@ class NasSmbTest {
     }
 
     // ------------------------------------------------------------------ gegen Samba
-    private class Samba(val proc: Process, val port: Int, val root: File, val user: String, val pass: String) {
-        fun stop() {
-            runCatching { ProcessBuilder("kill", "-INT", proc.pid().toString()).start().waitFor(5, TimeUnit.SECONDS) }
-            if (!proc.waitFor(8, TimeUnit.SECONDS)) proc.destroyForcibly()
-        }
+    private class Samba(val srv: NasFixtures.Server) {
+        val port get() = srv.port; val root get() = srv.root; val user get() = srv.user; val pass get() = srv.pass
     }
 
     companion object {
-        private val running = ArrayList<Samba>()
-
         @JvmStatic
         @AfterClass
-        fun stopAll() { running.forEach { it.stop() }; running.clear() }
+        fun stopAll() = NasFixtures.stopAll()
     }
 
-    private fun desktopDir(): File? = listOf(File("../desktop"), File("desktop"), File("FluxPlayer/desktop")).firstOrNull { File(it, "test/fixtures/samba.js").exists() }
-
-    private fun startSamba(vararg args: String): Samba {
-        val dir = desktopDir()
-        val ok = dir != null && runCatching {
-            ProcessBuilder("node", "--version").start().waitFor(10, TimeUnit.SECONDS) &&
-                ProcessBuilder("smbd", "--version").start().waitFor() == 0 &&
-                ProcessBuilder("id", "-u").start().inputStream.bufferedReader().readText().trim() == "0"
-        }.getOrDefault(false)
-        assumeTrue("Samba/Node/Root nicht vorhanden", ok)
-        val proc = ProcessBuilder(listOf("node", "test/fixtures/samba.js") + args).directory(dir).redirectError(ProcessBuilder.Redirect.INHERIT).start()
-        val line = BufferedReader(InputStreamReader(proc.inputStream)).readLine() ?: error("Samba startet nicht")
-        val j = JSONObject(line)
-        return Samba(proc, j.getInt("port"), File(j.getString("root")), j.getString("user"), j.getString("pass")).also { running.add(it) }
-    }
-
-    /** Dateien über Node anlegen: die Test-JVM läuft evtl. ohne UTF-8-Locale und würde Umlaute in Namen zerstören */
-    private fun put(s: Samba, rel: String, data: ByteArray) {
-        val tmp = File.createTempFile("nas", ".bin").apply { writeBytes(data) }
-        val esc = (s.root.path + "/" + rel).map { if (it.code < 128 && it != '"' && it != '\\') it.toString() else "\\u%04x".format(it.code) }.joinToString("")
-        val js = "const fs=require('fs'),p=require('path');const t=\"$esc\";fs.mkdirSync(p.dirname(t),{recursive:true});fs.copyFileSync(process.argv[1],t);fs.chmodSync(t,0o644);"
-        assertEquals(0, ProcessBuilder("node", "-e", js, tmp.path).redirectErrorStream(true).start().waitFor())
-        tmp.delete()
-    }
+    private fun startSamba(vararg args: String) = Samba(NasFixtures.samba(*args))
+    private fun put(s: Samba, rel: String, data: ByteArray) = NasFixtures.put(s.root, rel, data)
 
     private fun fill(s: Samba): ByteArray {
         val data = ByteArray(3_500_123).also { Random(7).nextBytes(it) }

@@ -75,6 +75,7 @@ object ClipExport {
             when (uri.scheme?.lowercase()) {
                 "http", "https" -> ex.setDataSource(uri.toString(), headers)
                 "file" -> ex.setDataSource(uri.path ?: error("Pfad fehlt"))
+                "nas" -> ex.setDataSource(com.hexotronic.fluxplayer.nas.NasMediaDataSource(com.hexotronic.fluxplayer.nas.NasManager.get(context).open(uri.toString())))
                 else -> ex.setDataSource(context, uri, headers)
             }
             val tracks = (0 until ex.trackCount).map { i ->

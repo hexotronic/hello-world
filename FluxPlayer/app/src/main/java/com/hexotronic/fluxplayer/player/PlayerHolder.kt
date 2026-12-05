@@ -69,7 +69,8 @@ object PlayerHolder {
             val h = HeaderStore.headers
             if (h.isEmpty()) spec else spec.withAdditionalHeaders(h)
         }
-        val dataSourceFactory: DataSource.Factory = DefaultDataSource.Factory(app, withHeaders)
+        // nas:// (SMB/WebDAV vom NAS) direkt lesen, alles andere wie gehabt
+        val dataSourceFactory: DataSource.Factory = com.hexotronic.fluxplayer.nas.NasAwareDataSource.Factory(app, DefaultDataSource.Factory(app, withHeaders))
 
         val extractors = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
@@ -155,24 +156,41 @@ object PlayerHolder {
                     .build()
             )
         entry.mimeType?.let { builder.setMimeType(it) }
+        val subs = ArrayList<MediaItem.SubtitleConfiguration>()
+        fun subMime(sub: String) = when (StreamResolver.extensionOf(sub)) {
+            "vtt" -> MimeTypes.TEXT_VTT
+            "ssa", "ass" -> MimeTypes.TEXT_SSA
+            "ttml", "xml", "dfxp" -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
         entry.subtitleUri?.takeIf { it.isNotBlank() }?.let { sub ->
-            val mime = when (StreamResolver.extensionOf(sub)) {
-                "vtt" -> MimeTypes.TEXT_VTT
-                "ssa", "ass" -> MimeTypes.TEXT_SSA
-                "ttml", "xml", "dfxp" -> MimeTypes.APPLICATION_TTML
-                else -> MimeTypes.APPLICATION_SUBRIP
-            }
-            builder.setSubtitleConfigurations(
-                listOf(
-                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub))
-                        .setMimeType(mime)
-                        .setLabel("Vom Medienserver")
-                        .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
-                        .build()
-                )
+            subs.add(
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub))
+                    .setMimeType(subMime(sub))
+                    .setLabel("Vom Medienserver")
+                    .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
+                    .build()
             )
         }
+        entry.subtitles.forEachIndexed { i, s ->
+            subs.add(
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.uri))
+                    .setMimeType(subMime(s.uri))
+                    .setLabel(s.label)
+                    .apply { langCode(s.lang)?.let { setLanguage(it) } }
+                    .setSelectionFlags(if (i == 0 && subs.isEmpty()) androidx.media3.common.C.SELECTION_FLAG_DEFAULT else 0)
+                    .setId("sub$i")
+                    .build()
+            )
+        }
+        if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
         return builder.build()
+    }
+
+    private fun langCode(name: String): String? = when (name) {
+        "Deutsch" -> "de"; "Englisch" -> "en"; "Französisch" -> "fr"; "Spanisch" -> "es"; "Italienisch" -> "it"; "Japanisch" -> "ja"
+        "Niederländisch" -> "nl"; "Polnisch" -> "pl"; "Portugiesisch" -> "pt"; "Russisch" -> "ru"; "Türkisch" -> "tr"; "Chinesisch" -> "zh"
+        "Koreanisch" -> "ko"; "Arabisch" -> "ar"; "Schwedisch" -> "sv"; else -> null
     }
 
     fun headersOf(item: MediaItem?): Map<String, String> {

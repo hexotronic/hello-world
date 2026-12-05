@@ -367,7 +367,12 @@ object LanManager {
      */
     fun castTo(id: String, uri: String, title: String, positionMs: Long) {
         val t = target(id)
-        val url = if (uri.startsWith("content:") || uri.startsWith("file:") || uri.startsWith("/")) {
+        val url = if (com.hexotronic.fluxplayer.nas.NasManager.isNas(uri)) {
+            // Video vom NAS: das Handy reicht es durch (das andere Gerät kennt die NAS-Anmeldung nicht)
+            val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
+            requireReach(id)
+            s.shareUrl(s.share(nasFile(uri, title)), Discovery.addressFor(t.host))
+        } else if (uri.startsWith("content:") || uri.startsWith("file:") || uri.startsWith("/")) {
             val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
             requireReach(id)
             val file = localFile(Uri.parse(if (uri.startsWith("/")) "file://$uri" else uri), title)
@@ -375,6 +380,13 @@ object LanManager {
             s.shareUrl(s.share(file), Discovery.addressFor(t.host))
         } else uri
         withPeer(id) { LanClient.cast(it, url, title, positionMs) }
+    }
+
+    private fun nasFile(src: String, title: String): LanFile {
+        val nas = com.hexotronic.fluxplayer.nas.NasManager.get(app)
+        val size = try { nas.stat(src).size } catch (e: Exception) { throw LanClient.LanException(e.message ?: "NAS nicht erreichbar.") }
+        val name = com.hexotronic.fluxplayer.nas.NasManager.parseSrc(src).second.lastOrNull() ?: title
+        return LanFile(name, LanProtocol.mimeFor(name).takeIf { it != "application/octet-stream" } ?: "video/mp4", size) { off -> nas.inputStream(src, off) }
     }
 
     private fun localFile(uri: Uri, title: String): LanFile? {
