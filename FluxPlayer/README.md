@@ -7,6 +7,33 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.4 – NAS: UGREEN NASync (und andere) direkt durchsuchen und abspielen**
+
+- **NAS über SMB (Windows + Android)**: FluxPlayer findet NAS-Geräte im Heimnetz von selbst – über **Bonjour/mDNS**,
+  einen kurzen Blick auf Port 445 im eigenen Netz und den Namen aus der SMB-Begrüßung. **UGREEN NASync** (DXP-/DH-Serie,
+  UGOS/UGOS Pro) wird an der UGOS-Weboberfläche erkannt und mit Modell angezeigt. Antippen → Benutzer und Passwort
+  des NAS eingeben (oder **„Als Gast“**) → fertig. SMB 2.0 bis 3.1.1 mit Signieren und **Verschlüsselung**
+  (AES-GCM/AES-CCM, z. B. wenn in UGOS „SMB-Verschlüsselung erzwingen“ an ist). Synology, QNAP, Fritz!Box-Speicher
+  und Windows-Freigaben funktionieren genauso. Am PC: Seitenleiste → **„NAS“**; am Handy: Tab **„Netzwerk“** → „NAS (UGREEN & Co.)“.
+- **WebDAV für unterwegs**: im Einrichten auf **„WebDAV – auch unterwegs“** umschalten (UGOS: Dateidienste → WebDAV,
+  Standard HTTPS-Port **5006**, HTTP 5005). Das selbst ausgestellte Zertifikat des NAS wird einmal mit Fingerabdruck
+  angezeigt und bestätigt; ändert es sich später, warnt FluxPlayer deutlich, statt still weiter zu verbinden.
+  Anmeldung per Digest oder Basic.
+- **Durchsuchen & Abspielen**: Freigaben → Ordner (Papierkorb, @eaDir & Co. ausgeblendet, natürliche Sortierung
+  „Folge 2“ vor „Folge 10“), **ganzer Ordner als Wiedergabeliste**, Spulen ohne Wartezeit (große Leseblöcke, das
+  nächste Stück wird im Hintergrund geholt). **Untertitel** neben dem Video werden automatisch dazugeladen –
+  „Film.de.srt“, „Film.German.forced.ass“, auch aus Unterordnern **Subs/** bzw. **Subs/<Folge>/** (Deutsch zuerst).
+  **Weiterschauen** und Gesehen-Haken wie bei lokalen Dateien; am Handy auch Kapitel aus MKV/MP4 vom NAS.
+  Bekommt das NAS per DHCP eine neue Adresse, findet FluxPlayer es über seine Server-Kennung wieder.
+- **Alles andere geht auch mit NAS-Dateien (Windows)**: **„Zur Mediathek“** nimmt einen NAS-Ordner mit Vorschaubildern
+  und Fortschritt in die Mediathek auf; **Umwandeln / verkleinern** und **Video verbessern** lesen direkt vom NAS
+  (Ergebnis nach *Videos\FluxPlayer*, das NAS bleibt unangetastet); **Ausschnitt exportieren** und **„An Gerät
+  senden“** (der PC reicht die Datei ans Handy weiter). Am Handy: **Ausschnitt speichern** und **„An Gerät senden“**
+  vom NAS, Vorschaubilder im Heimnetz (über WebDAV nicht, um mobile Daten zu sparen).
+- **Passwörter** bleiben auf dem Gerät: am PC mit dem Windows-Konto verschlüsselt (DPAPI), am Handy im
+  Android-Schlüsselspeicher. Ohne Passwort-Änderung beim Bearbeiten bleibt das gespeicherte erhalten.
+- Die Heimnetz-Server (DLNA) bleiben wie bisher; NAS und DLNA lassen sich nebeneinander nutzen.
+
 **Neu in 3.3 – Kein verlorener Fortschritt: Umwandeln, Video verbessern und Ausschnitte überstehen Abstürze**
 
 - **Umwandeln (Windows) mit Zwischenstand**: Jedes Video wird in Abschnitten zu 30 s gerechnet; fertige Abschnitte
@@ -552,6 +579,11 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - Heimnetz-Server: nur Medienserver mit DLNA/UPnP (ContentDirectory); Server mit Kennwort-Schutz, Live-TV-Kanäle
   und Wiedergabe *auf* einem Fernseher („Abspielen auf …“, DLNA-Renderer) werden nicht unterstützt. Die automatische
   Suche braucht Multicast im selben Netz (Gast-WLAN/VPN blockieren es) – dann „Adresse eingeben“.
+- NAS: SMB nur mit Benutzer/Passwort (NTLMv2) oder als Gast – keine Kerberos-/Domänenanmeldung, kein SMB1 (bei
+  sehr alten Geräten in den Einstellungen SMB2/3 einschalten). Nur Lesen: auf dem NAS wird nichts geändert oder
+  gelöscht. Die automatische Suche braucht dasselbe Netz (Gast-WLAN/VPN blockieren sie) – dann „NAS hinzufügen“ und
+  Adresse eingeben. WebDAV von unterwegs braucht eine Portweiterleitung, den UGREEN-Fernzugriff mit eigener Adresse
+  oder ein VPN; ohne HTTPS geht das Passwort unverschlüsselt durchs Internet. Am Handy keine Vorschaubilder über WebDAV.
 - Ausschnitt speichern am Handy: ohne Umwandeln nur aus MP4/MOV, MKV/WebM, TS, MP3, AAC u. ä. mit H.264, H.265,
   MPEG-4, VP8/VP9 (AV1 ab Android 14); AVI/WMV/FLV, MPEG-2-Video und Streams (HLS/DASH/Live) gehen nicht – dafür
   am PC „Clip exportieren“. Untertitel und Kapitel werden nicht übernommen.
