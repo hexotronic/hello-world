@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -109,6 +110,7 @@ private enum class Page(val title: String, val icon: ImageVector) {
     GESTURES("Gesten & Steuerung", Icons.Rounded.TouchApp),
     SUBTITLES("Untertitel", Icons.Rounded.Subtitles),
     NETWORK("Netzwerk & Live-Spiegelung", Icons.Rounded.Wifi),
+    VPN("VPN", Icons.Rounded.GppGood),
     ABOUT("Über FluxPlayer", Icons.Rounded.Info)
 }
 
@@ -140,6 +142,7 @@ fun SettingsScreen() {
                     Page.GESTURES -> GesturesPage(p)
                     Page.SUBTITLES -> SubtitlesPage(p)
                     Page.NETWORK -> NetworkPage(p)
+                    Page.VPN -> Column(Modifier.padding(top = 8.dp)) { VpnSettingsContent(p) }
                     Page.ABOUT -> AboutPage()
                 }
             }
@@ -162,6 +165,8 @@ private fun summary(page: Page, p: Prefs): String = when (page) {
         " · Hintergrund ${p.subtitleBgOpacity} %"
     Page.NETWORK -> (if (p.largeBuffer) "Großer Puffer · " else "") + "Live-Spiegelung: " +
         (com.hexotronic.fluxplayer.lan.StreamSettings.PRESET_NAMES[p.streamSettings.preset] ?: "")
+    Page.VPN -> com.hexotronic.fluxplayer.net.VpnMonitor.state.value.let { vpnBadgeText(it) } +
+        (if (VpnUiState.onlyWeb(p)) " · Web-Videos nur mit VPN" else "")
     Page.ABOUT -> "Version ${BuildConfig.VERSION_NAME}"
 }
 

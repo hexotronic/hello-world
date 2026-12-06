@@ -29,12 +29,19 @@ class StreamResolver(private val context: Context, private val userAgent: String
             .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
+            // „Web-Videos nur mit VPN“: ohne VPN keine Verbindung zur Webseite (auch nicht zum Auslesen)
+            .addInterceptor { chain ->
+                val u = chain.request().url.toString()
+                if (!VpnMonitor.allowsConnection(context, u)) throw VpnBlockedException(u)
+                chain.proceed(chain.request())
+            }
             .build()
     }
 
     fun resolve(input: String, headers: Map<String, String>): Result {
         val url = normalize(input)
         if (url.isEmpty()) return Result.Failed("Keine Adresse angegeben.")
+        if (!VpnMonitor.allowsConnection(context, url)) return Result.Failed(VPN_BLOCKED)
         val uri = Uri.parse(url)
         val scheme = uri.scheme?.lowercase()
         val ext = extensionOf(url)
@@ -64,6 +71,8 @@ class StreamResolver(private val context: Context, private val userAgent: String
         // Unklar (oder m3u/m3u8/pls): Inhalt anschauen
         return try {
             probe(url, headers)
+        } catch (e: VpnBlockedException) {
+            Result.Failed(VPN_BLOCKED)
         } catch (e: Exception) {
             // Netzwerkfehler beim Prüfen -> trotzdem direkt versuchen
             if (ext == "m3u8") single(url, MimeTypes.APPLICATION_M3U8, headers) else single(url, null, headers)
@@ -131,6 +140,7 @@ class StreamResolver(private val context: Context, private val userAgent: String
         Result.Play(listOf(MediaEntry(url, PlaylistParser.nameFromUrl(url), mime ?: mimeFor(url), headers)))
 
     companion object {
+        const val VPN_BLOCKED = "Kein VPN verbunden – Videos von Webseiten starten nur mit VPN (Einstellung „Web-Videos nur mit VPN“)."
         private const val MAX_TEXT = 3 * 1024 * 1024
         val STREAM_SCHEMES = setOf("rtsp", "rtsps", "rtmp", "rtmps", "rtp", "udp", "mms", "srt")
         val PLAYLIST_EXT = setOf("m3u", "m3u8", "pls")

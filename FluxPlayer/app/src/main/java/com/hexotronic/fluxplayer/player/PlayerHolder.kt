@@ -63,9 +63,18 @@ object PlayerHolder {
             .followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // „Web-Videos nur mit VPN“: ohne VPN gar keine Verbindung zu Internet-Adressen (auch kein Vorpuffern)
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                if (!com.hexotronic.fluxplayer.net.VpnMonitor.allowsConnection(app, url)) throw com.hexotronic.fluxplayer.net.VpnBlockedException(url)
+                chain.proceed(chain.request())
+            }
             .build()
         val http = OkHttpDataSource.Factory(ok).setUserAgent(prefs.userAgent)
         val withHeaders = ResolvingDataSource.Factory(http) { spec ->
+            if (!com.hexotronic.fluxplayer.net.VpnMonitor.allowsConnection(app, spec.uri.toString())) {
+                throw com.hexotronic.fluxplayer.net.VpnBlockedException(spec.uri.toString())
+            }
             val h = HeaderStore.headers
             if (h.isEmpty()) spec else spec.withAdditionalHeaders(h)
         }

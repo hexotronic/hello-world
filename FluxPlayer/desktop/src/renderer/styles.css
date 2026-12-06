@@ -171,8 +171,9 @@ body.mini #feedback { font-size: 13px; padding: 6px 12px; }
 /* Startseite = Bibliothek (ohne Player-Leisten) */
 body.library #controls, body.library #skip-btn { display: none; }
 body.library #top { left: auto; background: none; pointer-events: none; }
-body.library #top > :not(#live-badge) { display: none; }
-body.library #live-badge { pointer-events: auto; }
+body.library #top > :not(#live-badge):not(#vpn-badge) { display: none; }
+body.library #live-badge, body.library #vpn-badge { pointer-events: auto; }
+body.library #vpn-badge[hidden] { display: none; }
 #start { position: absolute; inset: 0; background: radial-gradient(circle at 70% -10%, var(--start-glow), var(--bg) 55%); color: var(--text); z-index: 4; display: flex; }
 body.plain-start #start { background: var(--bg); }
 .lib-nav { flex: none; width: 216px; display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 72%, transparent); zoom: var(--ui-scale); overflow-y: auto; }
@@ -624,3 +625,14 @@ table.kv td.warn { color: #ffb74d; }
 #error .err-extra:empty { display: none; }
 .chips + .switch, .desc + .switch, .slider-row + .switch { margin-top: 8px; }
 body.mini #btn-mini { display: inline-flex !important; }
+
+/* VPN-Status (oben rechts) */
+#vpn-badge { gap: 6px; }
+#vpn-badge .ic { width: 16px; height: 16px; }
+#vpn-badge.on { color: #3ddc84; border-color: color-mix(in srgb, #3ddc84 45%, transparent); }
+#vpn-badge.off { color: var(--muted); }
+.vpn-state { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); margin-bottom: 8px; }
+.vpn-state .ic { width: 34px; height: 34px; flex: none; }
+.vpn-state.on .ic { color: #3ddc84; }
+.vpn-state.off .ic { color: var(--muted); }
+.vpn-state .t { font-weight: 600; font-size: 15px; }

@@ -109,6 +109,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.hexotronic.fluxplayer.net.isVpnBlocked
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -320,6 +321,9 @@ class PlayerActivity : ComponentActivity(),
         }
 
         startTicker()
+        // VPN-Status (Anzeige oben, „Web-Videos nur mit VPN“) – solange der Player offen ist, auch im Hintergrund
+        com.hexotronic.fluxplayer.net.VpnMonitor.start(this)
+        lifecycleScope.launch { com.hexotronic.fluxplayer.net.VpnMonitor.state.collect { onVpn(it) } }
         handleIntent(intent, fromCreate = true)
     }
 
@@ -357,6 +361,7 @@ class PlayerActivity : ComponentActivity(),
     }
 
     override fun onDestroy() {
+        com.hexotronic.fluxplayer.net.VpnMonitor.stop()
         if (!isChangingConfigurations) clipCancelled = true
         // Spiegelung hängt am Renderer dieser Activity
         if (!isChangingConfigurations && com.hexotronic.fluxplayer.lan.LanManager.mirror != null) {
@@ -636,6 +641,82 @@ class PlayerActivity : ComponentActivity(),
 
     private fun isHlsType(type: String?) = type != null && type.contains("mpegurl", true)
 
+    // ============================================================================== VPN
+    /** Was beim Verbinden des VPN passiert (zurückgehaltenes Web-Video) */
+    private var vpnHold: (() -> Unit)? = null
+    private var vpnWasOn: Boolean? = null
+
+    /**
+     * „Web-Videos nur mit VPN“: true = darf starten. Sonst steht der Hinweis „Wartet auf VPN“ da und [resume]
+     * läuft, sobald das VPN verbunden ist. Dateien, NAS, Heimnetz und Mesh-VPN-Adressen sind ausgenommen.
+     */
+    private fun vpnAllows(src: String?, title: String?, resume: () -> Unit): Boolean {
+        if (!prefs.vpnOnlyWeb || !com.hexotronic.fluxplayer.net.WebGuard.isWebSource(src)) { ui.vpnWait = null; return true }
+        if (com.hexotronic.fluxplayer.net.VpnMonitor.refresh(this).on) { ui.vpnWait = null; return true }
+        if (player.mediaItemCount > 0) {
+            saveHistory()
+            player.stop()
+            player.clearMediaItems()
+        }
+        vpnHold = resume
+        ui.loadingMessage = null
+        ui.title = title ?: src.orEmpty()
+        ui.vpnWait = "Kein VPN verbunden – Videos von Webseiten starten nur mit VPN (Einstellung „Web-Videos nur mit VPN“). Sobald das VPN verbunden ist, geht es von selbst los."
+        showControls(autoHide = false)
+        return false
+    }
+
+    /** Laufendes Web-Video anhalten und die Verbindung schließen; weiter an derselben Stelle, sobald das VPN da ist */
+    private fun vpnPause(title: String?, message: String) {
+        saveHistory()
+        val idx = player.currentMediaItemIndex
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        player.stop()
+        vpnHold = { ui.error = null; player.seekTo(idx, pos); player.prepare(); player.play() }
+        title?.let { ui.title = it }
+        ui.error = null
+        ui.vpnWait = message
+        showControls(autoHide = false)
+    }
+
+    private fun onVpn(st: com.hexotronic.fluxplayer.net.VpnState) {
+        ui.vpnOn = st.on
+        val on = if (st.label == "VPN") "VPN" else "VPN · ${st.label}"
+        ui.vpnBadge = when (prefs.vpnBadge) {
+            "off" -> null
+            "on" -> if (st.on) on else null
+            else -> if (st.on) on else "Kein VPN"
+        }
+        val was = vpnWasOn
+        vpnWasOn = st.on
+        if (was == null || was == st.on) return
+        if (st.on) {
+            val h = vpnHold
+            if (h != null) {
+                vpnHold = null
+                ui.vpnWait = null
+                showFeedback(FeedbackKind.INFO, "VPN verbunden – es geht weiter", autoHideMs = 2500)
+                h()
+            } else {
+                showFeedback(FeedbackKind.INFO, "VPN verbunden: ${st.label}", autoHideMs = 2500)
+            }
+            return
+        }
+        val item = player.currentMediaItem
+        val web = item != null && player.mediaItemCount > 0 && com.hexotronic.fluxplayer.net.WebGuard.isWebSource(item.mediaId)
+        if (web && prefs.vpnOnlyWeb) {
+            vpnPause(null, "Das VPN wurde getrennt – das Web-Video ist angehalten. Sobald das VPN wieder verbunden ist, geht es an derselben Stelle weiter.")
+        } else {
+            showFeedback(FeedbackKind.INFO, if (web) "VPN getrennt – dieses Web-Video läuft jetzt ohne VPN" else "VPN getrennt", autoHideMs = 3500)
+        }
+    }
+
+    override fun openVpnSettings() {
+        val ok = runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.isSuccess ||
+            runCatching { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }.isSuccess
+        if (!ok) Toast.makeText(this, "VPN-Einstellungen nicht gefunden – bitte die VPN-App öffnen", Toast.LENGTH_LONG).show()
+    }
+
     private fun resolveAndPlay(url: String, headers: Map<String, String>) {
         if (url.isBlank()) {
             ui.error = "Keine Adresse übergeben."
@@ -644,6 +725,7 @@ class PlayerActivity : ComponentActivity(),
         lastResolve = url to headers
         resolveJob?.cancel()
         ui.error = null
+        if (!vpnAllows(url, com.hexotronic.fluxplayer.net.WebGuard.hostOf(url)) { resolveAndPlay(url, headers) }) return
         ui.title = url
         ui.loadingMessage = "Adresse wird analysiert…"
         resolveJob = lifecycleScope.launch {
@@ -665,6 +747,7 @@ class PlayerActivity : ComponentActivity(),
     private fun startPlayback(list: List<MediaEntry>, index: Int) {
         if (list.isEmpty()) return
         val start = index.coerceIn(0, list.lastIndex)
+        if (!vpnAllows(list[start].uri, pendingTitle ?: list[start].title) { startPlayback(list, index) }) return
         triedFfmpegExtractor.clear()
         triedSoftwareDecoder = false
         restoredFor = null
@@ -790,6 +873,12 @@ class PlayerActivity : ComponentActivity(),
                 applySpeed(if (prefs.keepSpeed) prefs.lastSpeed else prefs.defaultSpeed)
             }
             HeaderStore.headers = PlayerHolder.headersOf(mediaItem)
+            // nächstes Video der Liste kommt aus dem Internet und das VPN fehlt: anhalten, bis es da ist
+            if (mediaItem != null && prefs.vpnOnlyWeb && com.hexotronic.fluxplayer.net.WebGuard.isWebSource(mediaItem.mediaId) &&
+                !com.hexotronic.fluxplayer.net.VpnMonitor.refresh(this@PlayerActivity).on
+            ) {
+                vpnPause(mediaItem.mediaMetadata.title?.toString(), "Das nächste Video kommt von einer Webseite – es startet erst mit VPN.")
+            }
             glView.renderer.resetContent() // neues Video: Anime oder Film neu erkennen
             ui.title = mediaItem?.mediaMetadata?.title?.toString() ?: ""
             ui.currentIndex = player.currentMediaItemIndex
@@ -885,6 +974,11 @@ class PlayerActivity : ComponentActivity(),
         val item = player.currentMediaItem
         val index = player.currentMediaItemIndex
         val code = e.errorCode
+        // Verbindung von der VPN-Sperre verweigert (z. B. nächstes Video der Liste): warten statt Fehler
+        if (e.isVpnBlocked()) {
+            vpnPause(item?.mediaMetadata?.title?.toString(), "Kein VPN verbunden – dieses Video kommt von einer Webseite und startet erst mit VPN. Sobald das VPN verbunden ist, geht es von selbst los.")
+            return
+        }
         if (code == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             player.seekToDefaultPosition()
             player.prepare()

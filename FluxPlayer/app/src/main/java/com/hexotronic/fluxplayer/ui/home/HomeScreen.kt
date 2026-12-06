@@ -23,6 +23,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,7 +51,23 @@ private val tabs = listOf(
 @Composable
 fun HomeScreen(onOpenFile: () -> Unit) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    var vpnDialog by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    // VPN verbunden/getrennt melden, solange die App offen ist
+    LaunchedEffect(Unit) {
+        var was: Boolean? = null
+        com.hexotronic.fluxplayer.net.VpnMonitor.state.collect { st ->
+            val before = was
+            if (st.since != 0L) was = st.on
+            if (before != null && before != st.on) {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(if (st.on) "VPN verbunden: ${st.label}" + (st.address?.let { " · $it" } ?: "") else "VPN getrennt")
+            }
+        }
+    }
+    if (vpnDialog) VpnDialog { vpnDialog = false }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -57,6 +78,7 @@ fun HomeScreen(onOpenFile: () -> Unit) {
                     )
                 },
                 actions = {
+                    VpnChip { vpnDialog = true }
                     IconButton(onClick = onOpenFile) {
                         Icon(Icons.Rounded.FolderOpen, "Datei öffnen")
                     }

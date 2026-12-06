@@ -59,6 +59,17 @@ class MainActivity : ComponentActivity() {
 
     private var clipRetry by mutableStateOf<ClipExport.Pending?>(null)
 
+    // VPN-Status beobachten, solange die App sichtbar ist (Anzeige oben, Hinweis bei Änderung)
+    override fun onStart() {
+        super.onStart()
+        com.hexotronic.fluxplayer.net.VpnMonitor.start(this)
+    }
+
+    override fun onStop() {
+        com.hexotronic.fluxplayer.net.VpnMonitor.stop()
+        super.onStop()
+    }
+
     private fun redoClip(p: ClipExport.Pending) {
         Toast.makeText(this, "Ausschnitt wird gespeichert …", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {

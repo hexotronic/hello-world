@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('flux', {
     replyStatus: (id, st) => ipcRenderer.send('lan:status-reply', id, st)
   },
   upscalers: { list: call('upscalers:list'), read: call('upscalers:read'), remove: call('upscalers:delete'), import: call('upscalers:import'), download: call('upscalers:download') },
+  vpn: { state: call('vpn:state'), blocked: call('vpn:blocked') },
   openExternal: call('shell:open'),
   firewall: { status: call('firewall:status'), allow: call('firewall:allow') },
   mirror: {
@@ -49,7 +50,7 @@ contextBridge.exposeInMainWorld('flux', {
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress', 'dlna:found', 'convert:update', 'nas:found'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress', 'dlna:found', 'convert:update', 'nas:found', 'vpn:changed'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

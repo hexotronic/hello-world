@@ -99,6 +99,11 @@ class PlayerUiState {
     var stats by mutableStateOf<RenderStats?>(null)
     var showStats by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    /** VPN-Anzeige oben („VPN · Tailscale“ / „Kein VPN“), null = ausgeblendet */
+    var vpnBadge by mutableStateOf<String?>(null)
+    var vpnOn by mutableStateOf(false)
+    /** „Web-Videos nur mit VPN“: Video wartet auf das VPN (Hinweistext), null = nicht gesperrt */
+    var vpnWait by mutableStateOf<String?>(null)
     var loadingMessage by mutableStateOf<String?>(null)
     var choices by mutableStateOf<List<MediaEntry>?>(null)
     var choicesTitle by mutableStateOf<String?>(null)
@@ -248,4 +253,8 @@ interface PlayerActions {
     fun clipSave() {}
     fun clipCancel() {}
     fun clipShare() {}
+
+    // VPN
+    /** Android-Einstellungen „VPN“ öffnen (VPN-App starten/verbinden) */
+    fun openVpnSettings() {}
 }

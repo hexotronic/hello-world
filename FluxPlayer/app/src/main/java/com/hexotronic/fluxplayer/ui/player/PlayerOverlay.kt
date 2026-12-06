@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrightnessMedium
@@ -105,13 +106,13 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
     Box(Modifier.fillMaxSize()) {
         if (ui.showStats && !ui.inPip) StatsPanel(ui, Modifier.align(Alignment.TopStart))
 
-        if (ui.buffering && ui.error == null && !ui.inPip) {
+        if (ui.buffering && ui.error == null && ui.vpnWait == null && !ui.inPip) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Accent, strokeWidth = 4.dp)
         }
 
         ui.feedback?.let { FeedbackPill(it, Modifier.align(Alignment.Center)) }
 
-        if (!ui.inPip && !ui.locked && ui.error == null) {
+        if (!ui.inPip && !ui.locked && ui.error == null && ui.vpnWait == null) {
             val bottom = if (ui.controlsVisible) 116.dp else 36.dp
             val edge = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             ui.skip?.let { SkipButton(ui, it, actions, Modifier.align(Alignment.BottomEnd).then(edge).padding(end = 20.dp, bottom = bottom)) }
@@ -154,6 +155,7 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
         }
 
         ui.error?.let { err -> ErrorCard(err, actions, Modifier.align(Alignment.Center)) }
+        if (ui.error == null) ui.vpnWait?.let { msg -> VpnWaitCard(msg, actions, Modifier.align(Alignment.Center)) }
 
         PlayerDialogs(ui, actions)
     }
@@ -203,6 +205,7 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                 }
             }
             val badges = buildList {
+                ui.vpnBadge?.let { add(it) }
                 if (ui.slowMoMuted) add("Ton stumm (unter 0,1x)")
                 ui.stats?.let { if (it.boosted) add("Zeitlupen-Boost: " + it.qualityLabel) }
                 if (ui.abStart != null) add(if (ui.abEnd != null) "A-B aktiv" else "A gesetzt")
@@ -605,6 +608,27 @@ private fun StatsPanel(ui: PlayerUiState, modifier: Modifier) {
                 ui.decoderName?.let { add("Decoder: $it") }
             }
             lines.forEach { Text(it, color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+        }
+    }
+}
+
+/** „Web-Videos nur mit VPN“: Video startet, sobald das VPN verbunden ist */
+@Composable
+private fun VpnWaitCard(message: String, actions: PlayerActions, modifier: Modifier) {
+    Surface(modifier.widthIn(max = 480.dp).padding(24.dp), shape = RoundedCornerShape(20.dp), color = Color(0xEE1B1D22)) {
+        Column(Modifier.padding(22.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.GppMaybe, null, tint = Accent, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Wartet auf VPN", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            }
+            Spacer(Modifier.size(8.dp))
+            Text(message, color = Color.White.copy(alpha = 0.85f))
+            Spacer(Modifier.size(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { actions.openVpnSettings() }) { Text("VPN öffnen") }
+                OutlinedButton(onClick = { actions.close() }) { Text("Schließen") }
+            }
         }
     }
 }

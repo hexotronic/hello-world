@@ -22,6 +22,9 @@ const { FolderLibrary } = require('./lan/library');
 const { client } = require('./lan/client');
 const MpvHook = require('../renderer/player/mpvhook');
 const firewall = require('./firewall');
+const { VpnMonitor } = require('./vpn');
+const PF = require('../renderer/player/features');
+const VPN_BLOCK = 'Kein VPN verbunden – Videos von Webseiten starten nur mit VPN (Einstellung „Web-Videos nur mit VPN“).';
 const { ScreenHost } = require('./remote/host');
 const { WinInjector, RecordingInjector } = require('./remote/inject-win');
 const RP = require('../renderer/player/remote-protocol');
@@ -436,10 +439,30 @@ app.whenReady().then(async () => {
     h['Access-Control-Allow-Origin'] = ['*'];
     cb({ responseHeaders: h });
   });
+  // „Web-Videos nur mit VPN“: ohne VPN gar keine Verbindung zu Internet-Adressen – geprüft vor jedem Verbindungsaufbau
+  // (Video, Stream-Teile, Webseiten), Heimnetz/Mesh-VPN/Dateien ausgenommen
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (details, cb) => {
+    if (!settings.get('vpnOnlyWeb') || !PF.isWebSource(details.url)) return cb({});
+    vpnAllowsWeb().then((ok) => {
+      if (!ok) vpnBlocked++;
+      cb(ok ? {} : { cancel: true });
+    }, () => cb({ cancel: true }));
+  });
   createWindow();
+  startVpn();
   await startLan();
 });
 app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); if (nasMgr) nasMgr.close(); app.quit(); });
+
+// ------------------------------------------------------------------ VPN-Status (solange FluxPlayer offen ist)
+let vpnMon = null;
+function startVpn() {
+  // Test-Haken: FLUX_TEST_IFACES=<JSON-Datei> liest die Netzwerkverbindungen aus dieser Datei (VPN an/aus simulieren)
+  const fake = process.env.FLUX_TEST_IFACES;
+  vpnMon = new VpnMonitor(fake ? { interfaces: () => JSON.parse(fs.readFileSync(fake, 'utf8')), descriptions: async () => ({}), interval: 400 } : {});
+  vpnMon.on('change', (st, how) => { if (win && !win.isDestroyed()) win.webContents.send('vpn:changed', st, how); });
+  vpnMon.start();
+}
 
 // ------------------------------------------------------------------ IPC
 /** NVIDIA-Karte vorhanden? RTX (Tensor-Kerne, ab 20er-Serie) laut Name; ohne Namen unbekannt (null). */
@@ -450,6 +473,15 @@ function gpuSummary(devices) {
 }
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...args) => fn(...args));
+handle('vpn:state', () => (vpnMon ? vpnMon.check() : { on: false, list: [], label: '', since: 0 }));
+handle('vpn:blocked', () => vpnBlocked);
+let vpnBlocked = 0; // Zähler verweigerter Verbindungen (Anzeige, Tests)
+/** Jetzt gerade ein VPN verbunden? (liest die Netzwerkverbindungen frisch – nicht nur den letzten Stand) */
+async function vpnAllowsWeb() { return !!(vpnMon && (await vpnMon.check()).on); }
+/** Hauptprozess (FFmpeg, yt-dlp): Web-Adressen ohne VPN gar nicht erst öffnen */
+async function vpnGuard(src) {
+  if (settings.get('vpnOnlyWeb') && PF.isWebSource(String(src || '')) && !(await vpnAllowsWeb())) { vpnBlocked++; throw new Error(VPN_BLOCK); }
+}
 
 // Kompatibilitätsmodus (AVI, WMV, FLV, TS, MPEG, AC3/DTS …) über FFmpeg
 let mediaTool = null;
@@ -460,8 +492,8 @@ const media = () => {
   return mediaTool;
 };
 handle('media:status', () => media().refresh());
-handle('media:probe', (file, opts) => (media().available ? media().probe(file, opts || {}) : null));
-handle('media:open', (file, plan) => media().open(file, plan));
+handle('media:probe', async (file, opts) => { await vpnGuard(file); return media().available ? media().probe(file, opts || {}) : null; });
+handle('media:open', async (file, plan) => { await vpnGuard(file); return media().open(file, plan); });
 handle('media:close', (url) => media().close(url));
 handle('media:download', () => media().download((p) => { if (win) win.webContents.send('media:download-progress', p); }));
 
@@ -506,9 +538,13 @@ handle('gpu:diag', async () => {
   };
 });
 handle('enhance:status', () => { media().refresh(); return enh().status(); });
-handle('enhance:plan', (source, opts) => enh().preview(source, opts || {}));
+handle('enhance:plan', async (source, opts) => { await vpnGuard(source); return enh().preview(source, opts || {}); });
 handle('enhance:download', (tool) => enh().download(tool, (p) => { if (win) win.webContents.send('enhance:download-progress', { tool, p }); }));
-handle('enhance:start', (file, opts) => enh().start(file, opts || {}));
+handle('enhance:start', async (file, opts) => {
+  // „Web-Videos nur mit VPN“: auch das Vorberechnen aus Links (yt-dlp/FFmpeg) erst mit VPN
+  await vpnGuard(file);
+  return enh().start(file, opts || {});
+});
 handle('enhance:cancel', () => enh().cancel());
 handle('enhance:pause', () => enh().pause());
 handle('enhance:resume', (id) => enh().resume(String(id || '')));
@@ -573,7 +609,8 @@ handle('files:readSubtitle', async (file) => {
   return { name: path.basename(String(file)), path: String(file), format: TranscodePlan.extOf(String(file)), text: extras.decodeText(await nas().readFile(String(file), 20 << 20)) };
 });
 handle('files:listVideos', (dir) => extras.listVideos(String(dir), TranscodePlan.VIDEO_EXT));
-handle('media:extractSubtitle', (file, index, codec) => {
+handle('media:extractSubtitle', async (file, index, codec) => {
+  await vpnGuard(file);
   if (!media().available) throw new Error('Eingebettete Untertitel brauchen den Kompatibilitätsmodus (FFmpeg)');
   return Promise.resolve(isNas(file) ? nas().url(String(file)) : String(file)).then((f) => extras.extractSubtitle(media().loc.ffmpeg, f, index, codec));
 });

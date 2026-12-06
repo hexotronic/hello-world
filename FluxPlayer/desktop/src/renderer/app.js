@@ -100,6 +100,7 @@ flux.on('open-files', (files) => { if (earlyFiles) earlyFiles.push(...files); el
   if (typeof initNas === 'function') initNas();
   if (typeof initConvert === 'function') initConvert();
   initTools();
+  initVpn();
   showLibrary(true);
   customList = await flux.upscalers.list();
   if (S.upscaler === 'CUSTOM') await loadCustom(); else await updateRealModel();
@@ -219,6 +220,7 @@ function applySettings() {
   applyAudioFx();
   applyRtx();
   updateChips();
+  if (typeof updateVpnBadge === 'function') updateVpnBadge();
   resizeCanvas();
   dirty = true;
 }
@@ -356,6 +358,9 @@ async function load(i, startPos, opts = {}) {
   if (R) { R.markDiscontinuity(); R.resetContent(); }
   const seq = ++loadSeq;
   currentInfo = null;
+  // „Web-Videos nur mit VPN“ (vpn.js)
+  if (!(await vpnAllowsLoad(current, startPos))) return;
+  if (seq !== loadSeq) return;
   let url = current.src;
   let compat = null;
   try {
@@ -1323,7 +1328,7 @@ const TITLES = {
   enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Schnellmenü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen',
   picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'Senden, Spiegeln & Fernsteuern', stream: 'Übertragung (Live-Spiegelung)',
   appearance: 'Darstellung', playback: 'Wiedergabe', subs: 'Untertitel', audio: 'Ton & Equalizer', playlist: 'Wiedergabeliste', chapters: 'Kapitel & A-B-Wiederholung',
-  sleep: 'Schlaf-Timer', bookmarks: 'Lesezeichen', clip: 'Ausschnitt speichern', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
+  sleep: 'Schlaf-Timer', vpn: 'VPN-Status', bookmarks: 'Lesezeichen', clip: 'Ausschnitt speichern', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
 };
 // Einstellungen als großer Dialog mit Kategorien (wide) – Schnellmenüs als Leiste rechts; Unterseiten mit „Zurück“
 let panelWide = false;
@@ -1388,6 +1393,7 @@ async function renderPanel() {
     case 'playlist': h = playlistHtml(); break;
     case 'chapters': h = chaptersHtml(); break;
     case 'sleep': h = sleepHtml(); break;
+    case 'vpn': h = vpnHtml(); break;
     case 'bookmarks': h = bookmarksHtml(); break;
     case 'clip': h = clipHtml(); break;
     case 'info': h = infoHtml(); break;

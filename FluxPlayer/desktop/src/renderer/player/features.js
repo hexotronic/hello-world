@@ -476,7 +476,7 @@
   const SETTINGS_CATS = [
     ['playback', 'Wiedergabe', 'play'], ['subs', 'Untertitel', 'subs'], ['audio', 'Ton & Equalizer', 'eq'], ['picture', 'Bild & Zoom', 'image'],
     ['framegen', 'Frame-Generierung', 'motion'], ['upscaler', 'Upscaler', 'hd'], ['enhance', 'Video verbessern', 'sparkle'],
-    ['controls', 'Bedienung & Tasten', 'keyboard'], ['appearance', 'Darstellung', 'palette'], ['network', 'Netzwerk (FluxLink)', 'wifi'],
+    ['controls', 'Bedienung & Tasten', 'keyboard'], ['appearance', 'Darstellung', 'palette'], ['network', 'Netzwerk (FluxLink)', 'wifi'], ['vpn', 'VPN', 'shield'],
     ['stream', 'Übertragung', 'cast'], ['about', 'Über FluxPlayer', 'info']
   ];
   const SETTINGS_INDEX = [
@@ -503,6 +503,7 @@
     ['appearance', 'Design', 'dunkel hell amoled theme farbe'], ['appearance', 'Akzentfarbe', 'farbe'], ['appearance', 'Ecken', 'rundung radius'],
     ['appearance', 'Größe der Bedienelemente', 'skalierung ui groß'], ['appearance', 'Schrift', 'font'], ['appearance', 'Steuerleiste', 'kompakt groß'],
     ['network', 'FluxLink', 'handy android wlan koppeln netzwerk'], ['network', 'Freigegebene Ordner', 'teilen bibliothek'], ['network', 'Windows-Firewall', 'freigabe blockiert'],
+    ['vpn', 'VPN-Status', 'vpn wireguard tailscale nordvpn verbunden sicher'], ['vpn', 'Web-Videos nur mit VPN', 'vpn sperre internet webseiten schutz killswitch'],
     ['stream', 'Übertragung', 'spiegeln bitrate puffer live'], ['about', 'Version', 'über info lizenz']
   ];
   const fold = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
@@ -538,7 +539,39 @@
     ['Fenster', '? / F1', 'Diese Übersicht'], ['Fenster', 'Esc', 'Menü schließen / Vollbild verlassen']
   ];
 
+  // ------------------------------------------------------------------ „Web-Videos nur mit VPN“
+  /** Adresse im eigenen Netz (Heimnetz, Mesh-VPN, eigenes Gerät)? */
+  function isPrivateHost(host) {
+    const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+    if (!h) return true;
+    const p = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    if (p) {
+      const [a, b] = [Number(p[1]), Number(p[2])];
+      return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) ||
+        (a === 100 && (b & 0xc0) === 64) || a === 0;
+    }
+    if (h.includes(':')) return h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h) || /^::ffff:(10|127|192\.168)\./.test(h);
+    if (!h.includes('.')) return true; // „nas“, „localhost“, Rechnername
+    return /\.(local|lan|home|internal|intranet|localdomain|fritz\.box|box|nord|ts\.net|home\.arpa)$/.test(h);
+  }
+  /**
+   * Kommt die Quelle aus dem Internet (Webseite, Stream-Link)? Lokale Dateien, NAS, DLNA und Adressen im
+   * Heimnetz/Mesh-VPN zählen nicht dazu – die sollen auch ohne VPN laufen.
+   */
+  function isWebSource(src, kind) {
+    if (kind && kind !== 'url') return false;
+    const s = String(src || '').trim();
+    const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i.exec(s);
+    if (!m) return false;
+    const scheme = m[1].toLowerCase();
+    if (!['http', 'https', 'rtmp', 'rtmps', 'rtsp', 'rtsps', 'mms', 'mmsh', 'srt', 'ftp', 'hls', 'udp', 'rtp', 'ytdl'].includes(scheme)) return false;
+    if (scheme === 'udp' || scheme === 'rtp') return false; // Multicast im Heimnetz (z. B. IPTV vom Router)
+    const host = m[2].replace(/^[^@]*@/, '').replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1');
+    return !isPrivateHost(host);
+  }
+
   const api = {
+    isPrivateHost, isWebSource,
     fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind,
     normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
     LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost, NAS_SORTS, nasView, nasParse, nasSrc, nasTitle, nasDeviceMeta,

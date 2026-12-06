@@ -272,6 +272,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("night_mode", false)
         set(v) = putBool("night_mode", v)
 
+    /** Videos von Webseiten/Stream-Links nur starten, wenn ein VPN verbunden ist (Heimnetz, NAS, Dateien ausgenommen). */
+    var vpnOnlyWeb: Boolean
+        get() = sp.getBoolean("vpn_only_web", false)
+        set(v) = putBool("vpn_only_web", v)
+
+    /** VPN-Anzeige oben: "always", "on" (nur wenn verbunden), "off". */
+    var vpnBadge: String
+        get() = sp.getString("vpn_badge", "always").takeIf { it == "on" || it == "off" } ?: "always"
+        set(v) = putString("vpn_badge", v)
+
     /** Untertitel, Tonspur und Untertitel-Versatz je Video merken. */
     var rememberPerFile: Boolean
         get() = sp.getBoolean("remember_per_file", true)

@@ -96,6 +96,8 @@ const DEFAULTS = {
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   nightMode: false, // leise Stellen lauter, laute leiser (Dynamikkompression)
   normalize: false, // Lautstärke zwischen Videos angleichen
+  vpnBadge: 'always', // VPN-Anzeige oben: always | on (nur wenn verbunden) | off
+  vpnOnlyWeb: false, // Videos von Webseiten/Links nur starten, wenn ein VPN verbunden ist
   snapshotMode: 'folder', // folder = direkt in Bilder\FluxPlayer, ask = Speichern-Dialog
   seekPreview: true, // Vorschaubild an der Zeitleiste
   showRemaining: false, // Zeitanzeige: Restzeit statt Gesamtdauer

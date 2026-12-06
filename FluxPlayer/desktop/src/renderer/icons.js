@@ -2,6 +2,8 @@
 // Symbole der Oberfläche (Material Icons, Google, Apache-2.0) als SVG-Pfade – scharf in jeder Größe, färbbar über currentColor.
 const ICONS = {
   play: 'M8 5v14l11-7z',
+  shield: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
+  shieldOff: 'M12 4.14l6 2.25v4.7c0 1.19-.22 2.36-.6 3.46l1.53 1.53c.68-1.55 1.07-3.24 1.07-4.99V5l-8-3-5.07 1.9 1.55 1.55L12 4.14zM2.81 2.81L1.39 4.22 4 6.83v4.26c0 5.05 3.41 9.76 8 10.91 1.72-.43 3.28-1.36 4.55-2.62l3.23 3.23 1.41-1.41L2.81 2.81zM12 19.92c-3.45-1.13-6-4.82-6-8.83V8.83l9.14 9.14c-.9.88-1.97 1.57-3.14 1.95z',
   pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
   stop: 'M6 6h12v12H6z',
   prev: 'M6 6h2v12H6zm3.5 6l8.5 6V6z',
