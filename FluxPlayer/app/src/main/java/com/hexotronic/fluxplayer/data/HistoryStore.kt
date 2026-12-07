@@ -26,7 +26,8 @@ data class HistoryEntry(
 
 /** Verlauf mit Wiedergabepositionen (für „Fortsetzen“). */
 class HistoryStore(context: Context) {
-    private val sp = context.applicationContext.getSharedPreferences("flux_history", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val sp = app.getSharedPreferences("flux_history", Context.MODE_PRIVATE)
 
     @Synchronized
     fun all(): List<HistoryEntry> {
@@ -85,7 +86,10 @@ class HistoryStore(context: Context) {
     fun remove(uri: String) = write(all().filter { it.uri != uri })
 
     @Synchronized
-    fun clear() = sp.edit().remove(KEY).apply()
+    fun clear() {
+        sp.edit().remove(KEY).apply()
+        com.hexotronic.fluxplayer.widget.ContinueWidget.requestUpdate(app)
+    }
 
     private fun write(list: List<HistoryEntry>) {
         val arr = JSONArray()
@@ -101,6 +105,8 @@ class HistoryStore(context: Context) {
             )
         }
         sp.edit().putString(KEY, arr.toString()).apply()
+        // Startbildschirm-Widget „Weiterschauen“ nachziehen
+        com.hexotronic.fluxplayer.widget.ContinueWidget.requestUpdate(app)
     }
 
     private companion object {

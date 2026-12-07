@@ -133,6 +133,7 @@ class PlayerActivity : ComponentActivity(),
         private const val EXTRA_HANDOFF = "flux.handoff"
         private const val EXTRA_TITLE = "flux.title"
         private const val EXTRA_START_MS = "flux.start"
+        private const val EXTRA_HISTORY = "flux.history"
         private const val TAG = "FluxPlayer"
         private const val MIN_SPEED = 0.05f
         private const val MAX_SPEED = 8f
@@ -147,6 +148,15 @@ class PlayerActivity : ComponentActivity(),
         fun urlIntent(context: Context, url: String, title: String, startMs: Long): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_START_MS, startMs)
+
+        /** „Weiterschauen“ (Widget): Video aus dem Verlauf an der gespeicherten Stelle fortsetzen */
+        fun historyIntent(context: Context, uri: String, title: String, startMs: Long): Intent =
+            Intent(context, PlayerActivity::class.java)
+                .setAction("com.hexotronic.fluxplayer.CONTINUE")
+                .setData(Uri.parse("flux-continue:" + Uri.encode(uri))) // je Video eigener Eintrag (PendingIntent)
+                .putExtra(EXTRA_HISTORY, uri)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_START_MS, startMs)
 
@@ -601,6 +611,23 @@ class PlayerActivity : ComponentActivity(),
         val data = intent.data
         when {
             handoff != null -> startPlayback(handoff.first, handoff.second)
+            intent.hasExtra(EXTRA_HISTORY) -> {
+                var uri = intent.getStringExtra(EXTRA_HISTORY) ?: ""
+                val h = history.get(uri)
+                // Video eines gekoppelten Geräts: aktuelle Adresse holen (neue IP)
+                if (h != null && h.remote) uri = runCatching {
+                    com.hexotronic.fluxplayer.lan.LanManager.init(this)
+                    com.hexotronic.fluxplayer.lan.LanManager.refreshRemoteUrl(uri, h.peer, h.media)
+                }.getOrDefault(uri)
+                // neuester Stand aus dem Verlauf (das Widget kann älter sein)
+                pendingStartMs = if (h != null && h.inProgress) h.position else intent.getLongExtra(EXTRA_START_MS, 0L)
+                val title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: h?.title ?: ""
+                val scheme = Uri.parse(uri).scheme?.lowercase()
+                if (scheme == "http" || scheme == "https") {
+                    pendingTitle = title
+                    resolveAndPlay(uri, emptyMap())
+                } else startPlayback(listOf(MediaEntry(uri, title)), 0)
+            }
             intent.hasExtra(EXTRA_URL) -> {
                 pendingStartMs = intent.getLongExtra(EXTRA_START_MS, 0L)
                 pendingTitle = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }

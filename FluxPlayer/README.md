@@ -7,7 +7,7 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
-**Neu in 3.5 – Fast jedes Format, Videos aus anderen Apps, Qualität per Knopf, nächste Folge, VPN-Schutz**
+**Neu in 3.5 – Fast jedes Format, Videos aus anderen Apps, Qualität per Knopf, nächste Folge, Weiterschauen auf PC und Handy, VPN-Schutz**
 
 - **Fremde Formate am Handy: VLC-Engine als Ausweich-Player**: Kann Android ein Video nicht dekodieren – DivX/Xvid,
   WMV/VC-1, RealMedia, MPEG-2 auf vielen Geräten, FLV mit altem Codec, WMA/DTS-Ton ohne Ersatzspur … –, erkennt
@@ -34,6 +34,16 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   („Abspann“, „Credits“, „Ending“ …), startet der Countdown dort und überspringt den Rest des Abspanns. Dauer
   einstellbar (Sofort, 5–20 s oder eigener Wert) unter Wiedergabe; bei „Dieses Video wiederholen“, Schlaf-Timer
   „Ende des Videos“ und der letzten Folge erscheint er nicht.
+- **Weiterschauen zwischen PC und Handy**: Gekoppelte Geräte (FluxLink) gleichen „Weiterschauen“ ab. Am PC bis
+  20:15 gesehen → das Handy setzt dort fort, und umgekehrt; „fertig gesehen“ wird ebenfalls übernommen. Dasselbe Video
+  wird am Dateinamen erkannt (Groß/Klein, Punkte, Unterstriche und Endung egal), es gewinnt jeweils der neuere Stand.
+  Gibt es ein Video nur auf dem anderen Gerät, erscheint es als Karte **„vom Handy“ bzw. „vom PC“** und spielt direkt
+  von dort (aus dessen freigegebenen Ordnern/Videos oder über die Web-/Heimnetz-Adresse) – der Fortschritt geht wieder
+  zurück. Abgeglichen wird auf der Startseite bzw. in „Videos“, höchstens einmal pro Minute und nur im selben Netz
+  (oder über Meshnet). Abschaltbar am PC unter Einstellungen → Wiedergabe, am Handy unter Geräte.
+- **Widget „Weiterschauen“ (Android)**: Fürs Startbildschirm – das zuletzt angefangene Video mit Vorschaubild,
+  Restzeit und Fortschritt, darunter zwei weitere. Antippen setzt genau an der gespeicherten Stelle fort (auch Videos
+  vom PC, NAS oder Medienserver). Aktualisiert sich von selbst nach dem Schauen und nach dem Abgleich mit dem PC.
 - **Lautstärke angleichen jetzt auch am Handy**: leise und laute Videos (oder laute Werbung zwischen leisen Folgen)
   auf ähnliche Lautstärke – dieselbe Regelung wie am PC (Ziel −20 dBFS, ±12 dB, schnell leiser, langsam lauter, mit
   Begrenzer gegen Übersteuern). Im Player unter Equalizer oder in den Einstellungen → Wiedergabe; die VLC-Engine
@@ -618,6 +628,14 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
   bestätigt werden (Android-Vorgabe, kein „künftig ohne Nachfrage“ möglich); Gesten werden beim Loslassen ausgeführt (Ziehen ohne Live-Vorschau); vom Handy
   geteilt wird ohne Ton. Bei Android 13+ muss für die Bedienungshilfe ggf. in den App-Infos (⋮) „Eingeschränkte
   Einstellungen zulassen“ gewählt werden (bei Installation außerhalb des Play Store).
+- Weiterschauen abgleichen: nur mit gekoppelten Geräten, die gerade erreichbar sind (FluxPlayer läuft dort; am Handy
+  ggf. „Im Hintergrund erreichbar“). Dasselbe Video wird am Dateinamen erkannt – umbenannte Dateien zählen als
+  verschiedene Videos. Ein Video nur vom anderen Gerät lässt sich nur abspielen, wenn es dort freigegeben ist
+  (PC: freigegebene Ordner, Handy: „Videos dieses Handys freigeben“) oder eine Web-/Heimnetz-Adresse hat; NAS-Videos
+  des anderen Geräts werden nur abgeglichen, wenn hier dieselbe Datei im Verlauf ist. Positionen, die am PC vor 3.5
+  gespeichert wurden, haben keinen Zeitpunkt und werden erst nach erneutem Abspielen abgeglichen.
+- Widget „Weiterschauen“: Vorschaubilder nur für Videos auf dem Handy (ab Android 10); Videos vom PC/Netz zeigen
+  nur Titel und Fortschritt.
 - Heimnetz-Server: nur Medienserver mit DLNA/UPnP (ContentDirectory); Server mit Kennwort-Schutz, Live-TV-Kanäle
   und Wiedergabe *auf* einem Fernseher („Abspielen auf …“, DLNA-Renderer) werden nicht unterstützt. Die automatische
   Suche braucht Multicast im selben Netz (Gast-WLAN/VPN blockieren es) – dann „Adresse eingeben“.

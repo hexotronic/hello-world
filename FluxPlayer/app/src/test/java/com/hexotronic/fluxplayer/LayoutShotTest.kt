@@ -108,6 +108,34 @@ class LayoutShotTest {
         shot("android-continue")
     }
 
+    /** Startbildschirm-Widget „Weiterschauen“ (4×2 Felder) */
+    @Test
+    fun widgetWeiterschauen() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val now = System.currentTimeMillis()
+        val list = listOf(
+            HistoryEntry("content://media/external/video/media/1", "Dokumentation Alpen.mp4", 1_500_000, 3_600_000, now),
+            HistoryEntry("content://media/external/video/media/2", "Serie.S01E03.mkv", 600_000, 1_440_000, now - 1),
+            HistoryEntry("http://192.168.1.5:47821/media/x?t=1", "Konzert Mitschnitt", 300_000, 5_400_000, now - 2)
+        )
+        val parent = android.widget.FrameLayout(ctx)
+        val v = com.hexotronic.fluxplayer.widget.ContinueWidget.views(ctx, list, withThumbs = false).apply(ctx, parent)
+        assertTrue((v.findViewById<android.widget.TextView>(R.id.w_title)).text.toString() == "Dokumentation Alpen")
+        val dir = System.getenv("FLUX_SHOTS") ?: return
+        val d = ctx.resources.displayMetrics.density
+        val w = (330 * d).toInt()
+        val h = (180 * d).toInt()
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w + (24 * d).toInt(), h + (24 * d).toInt(), Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(android.graphics.Color.parseColor("#FF3B4A5C")) // „Hintergrundbild“
+        c.translate(12 * d, 12 * d)
+        v.draw(c)
+        File(dir).mkdirs()
+        File(dir, "android-widget.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test
     fun kapitelUndLesezeichen() {
         val ui = PlayerUiState().apply {

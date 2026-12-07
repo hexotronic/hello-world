@@ -460,6 +460,19 @@
             android:resizeableActivity="true"
             android:theme="@style/Theme.Flux.Player" />
 
+        <!-- Startbildschirm-Widget „Weiterschauen“ -->
+        <receiver
+            android:name=".widget.ContinueWidget"
+            android:exported="false"
+            android:label="@string/widget_continue_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue" />
+        </receiver>
+
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
