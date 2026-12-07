@@ -94,7 +94,10 @@ object VlcSource {
 }
 
 class VlcEngine(context: Context) : VideoEngine {
-    private val libVlc = LibVLC(context.applicationContext, arrayListOf("--audio-time-stretch", "--network-caching=1500", "--file-caching=800", "--http-reconnect"))
+    private val libVlc = LibVLC(context.applicationContext, arrayListOf("--audio-time-stretch", "--network-caching=1500", "--file-caching=800", "--http-reconnect").apply {
+        // „Lautstärke angleichen“: VLC-eigener Filter (fehlt er, spielt VLC ohne ihn)
+        if (com.hexotronic.fluxplayer.data.Prefs(context).loudnessNormalize) addAll(listOf("--audio-filter=normvol", "--norm-max-level=4.0"))
+    })
     private val mp = MediaPlayer(libVlc)
     private var layout: VLCVideoLayout? = null
     override var listener: VideoEngine.Listener? = null

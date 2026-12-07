@@ -34,6 +34,10 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
   („Abspann“, „Credits“, „Ending“ …), startet der Countdown dort und überspringt den Rest des Abspanns. Dauer
   einstellbar (Sofort, 5–20 s oder eigener Wert) unter Wiedergabe; bei „Dieses Video wiederholen“, Schlaf-Timer
   „Ende des Videos“ und der letzten Folge erscheint er nicht.
+- **Lautstärke angleichen jetzt auch am Handy**: leise und laute Videos (oder laute Werbung zwischen leisen Folgen)
+  auf ähnliche Lautstärke – dieselbe Regelung wie am PC (Ziel −20 dBFS, ±12 dB, schnell leiser, langsam lauter, mit
+  Begrenzer gegen Übersteuern). Im Player unter Equalizer oder in den Einstellungen → Wiedergabe; die VLC-Engine
+  nutzt dafür ihren eigenen Normalisierungsfilter.
 - **Zoomen am PC einfach mit dem Mausrad** (ohne Strg); **Strg+Mausrad** = Lautstärke, Umschalt+Mausrad = Spulen,
   Touchpad-Zoomgeste zoomt immer, **Z** setzt zurück. Wer lieber Lautstärke auf dem Rad hat: Einstellungen →
   Bedienung → Mausrad.
@@ -597,7 +601,7 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - Android, VLC-Engine: einfache Bedienung (Spulen, Tonspur, Untertitel, Tempo, Weiterschauen) – **ohne**
   Frame-Generierung, Upscaler, Zoom, Gesten, Kapitel und Bild-in-Bild. Die App wird dadurch rund 30 MB größer.
   libVLC steht unter der LGPL 2.1 (Quelltext: code.videolan.org/videolan/vlc-android).
-- Android: Kapitel nur aus MKV/WebM und MP4/MOV (nicht aus Streams); „Lautstärke angleichen“ fehlt; Vorschaubild
+- Android: Kapitel nur aus MKV/WebM und MP4/MOV (nicht aus Streams); Vorschaubild
   beim Spulen nur für Dateien auf dem Gerät (nicht für Streams).
 - FluxLink braucht beide Geräte im selben Netz – oder im selben **NordVPN Meshnet**/Tailscale-Netz (dann einmal per
   Meshnet-Adresse hinzufügen); Gast-WLANs mit „Client-Isolation“ blockieren die Verbindung. Über Meshnet läuft

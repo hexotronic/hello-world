@@ -280,6 +280,7 @@ class PlayerActivity : ComponentActivity(),
         fileStates = FileStateStore(this)
         effects = AudioEffects(prefs)
         ui.nightMode = prefs.nightMode
+        ui.normalize = prefs.loudnessNormalize
         seekPreview = SeekPreview(this) { ms, bmp ->
             ui.previewImage = bmp?.asImageBitmap()
             ui.previewMs = ms
@@ -2646,6 +2647,12 @@ class PlayerActivity : ComponentActivity(),
         effects.nightMode = on
         ui.nightMode = on
         showFeedback(FeedbackKind.VOLUME, if (on) "Nachtmodus an" else "Nachtmodus aus", autoHideMs = 1000)
+    }
+
+    override fun setNormalize(on: Boolean) {
+        effects.normalize = on
+        ui.normalize = on
+        showFeedback(FeedbackKind.VOLUME, if (on) "Lautstärke angleichen an" else "Lautstärke angleichen aus", autoHideMs = 1000)
     }
 
     override fun toggleRemainingTime() {

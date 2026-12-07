@@ -21,6 +21,18 @@ class AudioEffects(private val prefs: Prefs) {
 
     val available: Boolean get() = equalizer != null
 
+    init {
+        Loudness.enabled = prefs.loudnessNormalize
+    }
+
+    /** Lautstärke angleichen (eigener Ton-Prozessor im Player, siehe [Loudness]) */
+    var normalize: Boolean
+        get() = prefs.loudnessNormalize
+        set(v) {
+            prefs.loudnessNormalize = v
+            Loudness.enabled = v
+        }
+
     fun attach(audioSessionId: Int) {
         if (audioSessionId == sessionId && equalizer != null) return
         release()

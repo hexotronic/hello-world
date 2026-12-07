@@ -147,6 +147,7 @@ class PlayerUiState {
     var previewImage by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     var previewMs by mutableLongStateOf(-1L)
     var nightMode by mutableStateOf(false)
+    var normalize by mutableStateOf(false)
     /** Kapitel der Datei (MKV/MP4), aktuelles Kapitel und ob „Intro/Abspann überspringen“ gezeigt wird */
     var chapters by mutableStateOf<List<com.hexotronic.fluxplayer.player.Chapter>>(emptyList())
     var chapterIndex by mutableIntStateOf(-1)
@@ -250,6 +251,7 @@ interface PlayerActions {
     /** Pausieren und ein Bild vor (+1) / zurück (−1) */
     fun frameStep(dir: Int)
     fun setNightMode(on: Boolean)
+    fun setNormalize(on: Boolean) {}
 
     // Kapitel, Lesezeichen, Fortsetzen
     fun seekTo(ms: Long) {}

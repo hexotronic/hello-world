@@ -615,6 +615,7 @@ private fun PlaybackPage(p: Prefs) {
     var skipIntro by remember { mutableStateOf(p.skipIntro) }
     var vlcFallback by remember { mutableStateOf(p.vlcFallback) }
     var nextCountdown by remember { mutableStateOf(p.nextCountdown) }
+    var normalize by remember { mutableStateOf(p.loudnessNormalize) }
     Group("Allgemein") {
         SwitchSetting("Wiedergabe fortsetzen", "An der zuletzt gesehenen Stelle weitermachen", resume) { resume = it; p.resumePlayback = it }
         SwitchSetting("Spuren pro Video merken", "Tonspur, Untertitel und Untertitel-Verzögerung je Datei wiederherstellen", perFile) { perFile = it; p.rememberPerFile = it }
@@ -623,6 +624,9 @@ private fun PlaybackPage(p: Prefs) {
         SwitchSetting("Hintergrundwiedergabe", "Ton läuft weiter, wenn die App verlassen wird", background) { background = it; p.backgroundPlayback = it }
         SwitchSetting("Automatisch Bild-in-Bild", "Beim Verlassen der App als kleines Fenster weiterspielen", autoPip) { autoPip = it; p.autoPip = it }
         SwitchSetting("Player am Ende schließen", null, closeAtEnd) { closeAtEnd = it; p.closeAtEnd = it }
+        SwitchSetting("Lautstärke angleichen", "Leise und laute Videos auf ähnliche Lautstärke bringen (auch im Equalizer des Players)", normalize) {
+            normalize = it; p.loudnessNormalize = it; com.hexotronic.fluxplayer.player.Loudness.enabled = it
+        }
         Inset {
             Text("Countdown zum nächsten Video")
             Text(

@@ -366,7 +366,7 @@ private fun MenuDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
             Tile(Icons.Rounded.Subtitles, "Untertitel", if (ui.subtitleDelayMs != 0L) Format.delay(ui.subtitleDelayMs) else null, ui.subtitleDelayMs != 0L) {
                 actions.openDialog(PlayerDialog.SUBTITLES)
             },
-            Tile(Icons.Rounded.Equalizer, "Equalizer", if (ui.nightMode) "Nachtmodus" else null, ui.nightMode) { actions.openDialog(PlayerDialog.EQUALIZER) }
+            Tile(Icons.Rounded.Equalizer, "Equalizer", listOfNotNull("Nachtmodus".takeIf { ui.nightMode }, "Angleichen".takeIf { ui.normalize }).joinToString(" · ").ifEmpty { null }, ui.nightMode || ui.normalize) { actions.openDialog(PlayerDialog.EQUALIZER) }
         ))
         TileGroup("Bild", listOf(
             Tile(Icons.Rounded.AutoAwesome, "Frame-Gen", ui.frameGenMode.label, ui.frameGenMode != FrameGenMode.OFF) { actions.openDialog(PlayerDialog.FRAME_GEN) },
@@ -1150,6 +1150,11 @@ private fun EqualizerDialog(ui: PlayerUiState, actions: PlayerActions, close: ()
         } else {
             Text("Ab Android 9 verfügbar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        SwitchRow(
+            "Lautstärke angleichen",
+            "Leise und laute Videos (auch laute Werbung oder Musik) auf ähnliche Lautstärke bringen – passt sich in wenigen Sekunden an.",
+            ui.normalize
+        ) { actions.setNormalize(it) }
         SectionTitle("Lautstärke-Boost: ${boost.roundToInt()} %")
         Slider(
             value = boost,

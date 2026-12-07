@@ -267,9 +267,11 @@ class FluxMediaSourceFactory(
 class FluxRenderersFactory(context: Context) : NextRenderersFactory(context) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? {
         val inner = androidx.media3.exoplayer.audio.DefaultAudioSink.DefaultAudioProcessorChain()
+        val loudness: androidx.media3.common.audio.AudioProcessor = LoudnessProcessor()
         val chain = object : androidx.media3.common.audio.AudioProcessorChain {
+            // Lautstärke angleichen vor Tempo-Anpassung und Spiegel-Abgriff
             override fun getAudioProcessors(): Array<androidx.media3.common.audio.AudioProcessor> =
-                inner.audioProcessors + com.hexotronic.fluxplayer.lan.MirrorAudio.tee
+                arrayOf(loudness) + inner.audioProcessors + com.hexotronic.fluxplayer.lan.MirrorAudio.tee
             override fun applyPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) = inner.applyPlaybackParameters(playbackParameters)
             override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean) = inner.applySkipSilenceEnabled(skipSilenceEnabled)
             override fun getMediaDuration(playoutDuration: Long) = inner.getMediaDuration(playoutDuration)

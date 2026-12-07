@@ -275,6 +275,10 @@ class Prefs(context: Context) {
     var nightMode: Boolean
         get() = sp.getBoolean("night_mode", false)
         set(v) = putBool("night_mode", v)
+    /** Lautstärke angleichen: leise und laute Videos auf ähnliche Lautstärke bringen (wie am PC). */
+    var loudnessNormalize: Boolean
+        get() = sp.getBoolean("loudness_normalize", false)
+        set(v) = putBool("loudness_normalize", v)
 
     /** Formate, die Android nicht dekodieren kann (WMV/VC-1, DivX, RealVideo …), automatisch mit der VLC-Engine abspielen. */
     var vlcFallback: Boolean
