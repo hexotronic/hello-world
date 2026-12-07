@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -112,6 +113,8 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
         if (ui.buffering && ui.error == null && ui.vpnWait == null && !ui.inPip) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Accent, strokeWidth = 4.dp)
         }
+
+        PartyLayer(ui)
 
         ui.feedback?.let { FeedbackPill(it, Modifier.align(Alignment.Center)) }
 
@@ -201,6 +204,11 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                 IconButton(onClick = { actions.openDialog(PlayerDialog.CAST) }) {
                     Icon(Icons.Rounded.Cast, "An Gerät senden", tint = if (ui.remote != null) Accent else Color.White)
                 }
+                if (com.hexotronic.fluxplayer.party.Party.active) {
+                    IconButton(onClick = { actions.openDialog(PlayerDialog.PARTY) }) {
+                        Icon(Icons.Rounded.Groups, "Gemeinsam schauen", tint = Accent)
+                    }
+                }
                 IconButton(onClick = { actions.enterPip() }) {
                     Icon(Icons.Rounded.PictureInPictureAlt, "Bild-in-Bild", tint = Color.White)
                 }
@@ -210,6 +218,10 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
             }
             val badges = buildList {
                 ui.vpnBadge?.let { add(it) }
+                com.hexotronic.fluxplayer.party.Party.view?.let { v ->
+                    add((if (v.role == com.hexotronic.fluxplayer.party.Party.Role.HOST) "Runde" else "Bei ${v.hostName}") +
+                        " · ${v.members.count { it.online }} dabei")
+                }
                 if (ui.slowMoMuted) add("Ton stumm (unter 0,1x)")
                 ui.stats?.let { if (it.boosted) add("Zeitlupen-Boost: " + it.qualityLabel) }
                 if (ui.abStart != null) add(if (ui.abEnd != null) "A-B aktiv" else "A gesetzt")

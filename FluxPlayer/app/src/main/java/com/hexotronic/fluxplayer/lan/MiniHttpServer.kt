@@ -210,6 +210,6 @@ class MiniHttpServer(private val handler: (HttpRequest, HttpResponder) -> Unit) 
     companion object {
         const val MAX_HEADER = 16 * 1024
         const val MAX_BODY = 64 * 1024
-        const val MAX_CONNECTIONS = 24
+        const val MAX_CONNECTIONS = 40 // Gemeinsam schauen: je Gast ein dauerhafter Ereignisstrom
     }
 }

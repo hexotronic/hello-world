@@ -42,6 +42,8 @@ class FluxServer(
     class RemoteRefused(val status: Int, message: String) : Exception(message)
 
     private val http = MiniHttpServer(::handle)
+    /** laufende Runde „Gemeinsam schauen“ (Gastgeber), sonst null */
+    @Volatile var party: com.hexotronic.fluxplayer.party.PartyHost? = null
     private val shares = ConcurrentHashMap<String, LanFile>()
     private val mirrors = ConcurrentHashMap<String, MirrorHub>()
     private val fails = ConcurrentHashMap<String, LongArray>() // IP -> [Fehlversuche, gesperrt bis]
@@ -98,7 +100,7 @@ class FluxServer(
                     200,
                     JSONObject().put("flux", LanProtocol.VERSION).put("id", store.deviceId).put("name", i.name)
                         .put("platform", i.platform).put("version", i.version)
-                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror", "screen", "remote", "continue"))).toString()
+                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror", "screen", "remote", "continue", "party"))).toString()
                 )
                 return
             }
@@ -160,6 +162,13 @@ class FluxServer(
             p.startsWith("/cast/") && get -> {
                 val f = shares[p.removePrefix("/cast/")]
                 if (f == null) error(res, 404, "Freigabe nicht gefunden.") else sendFile(req, res, f)
+                return
+            }
+            p.startsWith("/party/") -> {
+                // Gemeinsam schauen: der Schlüssel in der Adresse ist die Berechtigung; Kopplungs-Token = eigenes Gerät
+                val bearer = req.headers["authorization"]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+                val h = party
+                if (h == null || !h.handle(req, res, bearer) { f -> sendFile(req, res, f) }) error(res, 404, "Diese Runde gibt es nicht (mehr).")
                 return
             }
         }
@@ -246,6 +255,13 @@ class FluxServer(
                 res.json(200, "{\"ok\":true}")
             }
             p == "/api/status" && req.method == "GET" -> res.json(200, callbacks.status().toString())
+            p == "/api/party" && req.method == "GET" -> {
+                // eigene Geräte: laufende Runde ohne Einladung finden
+                val h = party
+                val k = h?.key
+                res.json(200, (if (h != null && k != null) JSONObject().put("active", true).put("key", k).put("title", h.title).put("members", h.memberCount)
+                else JSONObject().put("active", false)).toString())
+            }
             p == "/api/continue" && req.method == "GET" -> {
                 val items = try {
                     callbacks.continueList(client)

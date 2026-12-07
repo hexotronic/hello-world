@@ -7,6 +7,50 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.6 – Gemeinsam schauen, Google Drive, Dialog verstärken, Ton-Versatz je Kopfhörer**
+
+- **Gemeinsam schauen (Windows + Android)**: Ein Video zusammen schauen – auf den eigenen Geräten oder mit Freunden,
+  alle an derselben Stelle. Im Player **Schnellmenü → „Gemeinsam schauen“ → „Runde mit diesem Video starten“**, die
+  **Einladung** (ein Link) teilen oder kopieren. Die anderen fügen sie in FluxPlayer ein (Netzwerk-Tab bzw.
+  „Gemeinsam schauen“ am PC, oder einfach ins Link-Feld; am Handy auch per „Teilen“ an FluxPlayer) – das Video
+  startet bei ihnen an derselben Stelle. Gäste sehen **nur dieses eine Video**, nichts sonst vom Gerät.
+  - **Ohne fremden Server**: Der Gastgeber verteilt Bild und Ton selbst über FluxLink – im selben WLAN oder über
+    **NordVPN-Meshnet/Tailscale** (die 100.x-Adresse steht dann zuerst in der Einladung, weitere als Ersatz).
+    Eigene gekoppelte Geräte mit laufender Runde erscheinen direkt zum Mitschauen.
+  - **Gleichlauf**: Uhrenabgleich wie bei NTP, kleine Abweichungen gleicht ein unhörbar angepasstes Tempo aus
+    (höchstens ±8 %), große ein Sprung, der die Ladezeit mit einrechnet. Pause, Springen und Tempo gelten für alle;
+    puffert jemand, wartet die Runde kurz („Warte auf Anna …“, abschaltbar; Abspielen beim Gastgeber = nicht warten).
+  - **Chat im Bild** (Blasen unten links), **Reaktionen** (👍 😂 😮 😢 ❤️ 🔥 👏 🎉 fliegen über das Bild) und
+    **Steuerrechte**: „Alle dürfen steuern“ oder nur ausgewählte Gäste; ohne Recht springt der Player des Gastes
+    zurück („Nur der Gastgeber steuert gerade“). Gäste lassen sich entfernen (sie kommen mit dem Link nicht wieder
+    rein). Wechselt der Gastgeber zur nächsten Folge, laden alle mit.
+  - Untertitel-Dateien des Gastgebers kommen mit („· vom Gastgeber“); Web-Videos lädt jeder direkt von der Webseite.
+    Bis zu 15 Gäste. Am Handy endet die Runde, wenn der Player geschlossen wird; geht ein Gast in den Hintergrund,
+    hält nur sein Player an.
+- **Google Drive (Windows + Android)**: Eigene Ablage, geteilte Ablagen und Verknüpfungen durchsuchen und direkt
+  streamen (mit Spulen, Untertiteln aus demselben Ordner, Vorschaubildern); Ordner als Wiedergabeliste. **Freigabe-
+  Links** („Jeder mit dem Link“) spielen auch ohne Anmeldung – einfach ins Link-Feld einfügen. Für die Anmeldung legst
+  du einmal eine eigene, kostenlose App-Kennung an (Anleitung unten und in der App); alle Zugriffe laufen direkt
+  zwischen Gerät und Google. Drive-Videos funktionieren auch mit Weiterschauen, Ausschnitt speichern, „An Gerät
+  senden“, Umwandeln/Mediathek am PC und in „Gemeinsam schauen“.
+- **Dialog verstärken (Windows + Android)**: Aus / Leicht / Stark – hebt den Sprachbereich in der Mitte an und
+  nimmt die Seiten zurück (bei 5.1 über den Center-Kanal). Im Player unter Equalizer bzw. Ton.
+- **Ton-Versatz je Ausgabegerät**: Bluetooth-Kopfhörer hängen oft nach – „Ton früher/später“ wird pro Gerät
+  gemerkt und beim Verbinden wieder angewendet. „Ton früher“ hält am PC das Bild entsprechend zurück, am Handy läuft
+  die Bild-Uhr nach. Am PC hilft ein **Testsignal** (Blitz + Piepton) beim Einstellen.
+
+**Google-Drive-Anmeldung einrichten (einmalig, ca. 5 Minuten)**
+
+1. console.cloud.google.com öffnen und ein Projekt anlegen (z. B. „FluxPlayer“).
+2. „APIs & Dienste → Bibliothek“: **Google Drive API** suchen und aktivieren.
+3. „OAuth-Zustimmungsbildschirm“ (Google Auth Platform): Typ „Extern“, App-Name und E-Mail eintragen. Unter
+   „Zielgruppe“ das eigene Google-Konto als Testnutzer hinzufügen – oder die App „veröffentlichen“ (im Testmodus läuft
+   die Anmeldung nach 7 Tagen ab).
+4. „Clients“ / „Anmeldedaten → OAuth-Client-ID erstellen“: Anwendungstyp **„Desktop-App“**. Client-ID und
+   Clientschlüssel in FluxPlayer eintragen (Handy: Netzwerk → Google Drive; PC: Google Drive → Einrichten). Dieselbe
+   Kennung funktioniert auf PC und Handy.
+5. „Anmelden“. Zeigt Google „Diese App wurde nicht überprüft“: „Erweitert → Weiter zu …“ (es ist die eigene App).
+
 **Neu in 3.5 – Fast jedes Format, Videos aus anderen Apps, Qualität per Knopf, nächste Folge, Weiterschauen auf PC und Handy, VPN-Schutz**
 
 - **Fremde Formate am Handy: VLC-Engine als Ausweich-Player**: Kann Android ein Video nicht dekodieren – DivX/Xvid,
@@ -638,6 +682,19 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
   gespeichert wurden, haben keinen Zeitpunkt und werden erst nach erneutem Abspielen abgeglichen.
 - Widget „Weiterschauen“: Vorschaubilder nur für Videos auf dem Handy (ab Android 10); Videos vom PC/Netz zeigen
   nur Titel und Fortschritt.
+- Gemeinsam schauen: Der Gastgeber muss für die anderen erreichbar sein – gleiches WLAN (ohne Client-Isolation) oder
+  dasselbe NordVPN-Meshnet/Tailnet; am PC ggf. die Windows-Firewall freigeben (Netzwerk-Panel). Über das Internet
+  ohne Meshnet/Tailscale geht es nicht (kein fremder Server). Der Gastgeber lädt das Video für alle hoch – unterwegs
+  über Meshnet braucht er genug Upload pro Gast. Der Gleichlauf liegt im Heimnetz typischerweise unter 0,1–0,3 s;
+  beim PC-Kompatibilitätsmodus (FFmpeg) und bei langsamen Netzen springen Gäste häufiger nach. Nicht teilbar: Videos,
+  die selbst von einem anderen Gerät kommen (FluxLink-Freigaben, „An Gerät senden“), DLNA-Server, Live-Streams mit
+  Kopfzeilen (Referer/Cookies) und DRM. Untertitel aus dem Video selbst sieht jeder ohnehin; zusätzlich geladene
+  Untertitel-Dateien nur als SRT/VTT/ASS. Getestet mit zwei Instanzen auf einem Rechner und Handy-Code gegen PC-Code
+  im Testsystem – noch nicht zwischen echten getrennten Geräten.
+- Google Drive: Anmeldung nur mit eigener App-Kennung (siehe oben); im Testmodus der Kennung alle 7 Tage neu
+  anmelden. Videos im Papierkorb erscheinen nicht; Dateien, deren Besitzer das Herunterladen gesperrt hat, spielen in
+  der Regel nicht. Viel abgerufene öffentliche Dateien sperrt Google zeitweise („Download-Kontingent erschöpft“) –
+  dann später erneut versuchen.
 - Heimnetz-Server: nur Medienserver mit DLNA/UPnP (ContentDirectory); Server mit Kennwort-Schutz, Live-TV-Kanäle
   und Wiedergabe *auf* einem Fernseher („Abspielen auf …“, DLNA-Renderer) werden nicht unterstützt. Die automatische
   Suche braucht Multicast im selben Netz (Gast-WLAN/VPN blockieren es) – dann „Adresse eingeben“.

@@ -48,7 +48,9 @@
     if (!(port > 0 && port < 65536) || !validHost(m[1])) return null;
     const hosts = [m[1]];
     const alt = /[#&]alt=([^&\s]*)/.exec(m[4] || '');
-    if (alt) for (const h of decodeURIComponent(alt[1]).split(',')) if (validHost(h) && !hosts.includes(h)) hosts.push(h);
+    let altText = '';
+    try { altText = alt ? decodeURIComponent(alt[1]) : ''; } catch (_) { altText = ''; } // kaputte %-Folge: nur die erste Adresse
+    for (const h of altText.split(',')) if (validHost(h) && !hosts.includes(h)) hosts.push(h);
     return { hosts: hosts.slice(0, 6), port, key: m[3] };
   }
 

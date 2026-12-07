@@ -91,6 +91,8 @@ fun NetworkScreen() {
     fun play(target: String) {
         val u = target.trim()
         if (u.isEmpty()) return
+        // Einladung „Gemeinsam schauen“ ins Link-Feld eingefügt
+        if (com.hexotronic.fluxplayer.party.PartyProtocol.parseInvite(u) != null) { joinParty(context, u); return }
         prefs.addUrlToHistory(u)
         recent = prefs.urlHistory
         val headers = buildMap {
@@ -164,6 +166,8 @@ fun NetworkScreen() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(16.dp))
+            PartyCard()
+            Spacer(Modifier.height(12.dp))
             NasSection(onOpen = { nas = it }, onSetup = { nasForm = it })
             Spacer(Modifier.height(12.dp))
             GDriveSection(onOpen = { gd = it }, onSetup = { gdSetup = true })

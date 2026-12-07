@@ -20,7 +20,7 @@ import com.hexotronic.fluxplayer.render.RenderStats
 
 enum class PlayerDialog {
     MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, CAST, ZOOM, ADJUST, EQUALIZER,
-    SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION, CHAPTERS, BOOKMARKS, CLIP
+    SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION, CHAPTERS, BOOKMARKS, CLIP, PARTY
 }
 
 enum class FeedbackKind { SEEK_FORWARD, SEEK_BACK, BRIGHTNESS, VOLUME, ZOOM, SPEED, INFO }
@@ -293,6 +293,15 @@ interface PlayerActions {
 
     /** Qualität wählen (null = Automatisch) */
     fun selectQuality(option: QualityOption?) {}
+
+    // Gemeinsam schauen
+    /** Runde mit dem aktuellen Video starten */
+    fun partyStart() {}
+    /** Einladung annehmen und das Video der Runde abspielen */
+    fun partyJoin(text: String) {}
+    /** Gastgeber: Runde beenden; Gast: verlassen */
+    fun partyLeave() {}
+    fun partyFeedback(text: String) {}
 }
 
 /** Countdown-Karte: Titel des nächsten Videos, verbleibende Sekunden, Fortschritt 0…1 */

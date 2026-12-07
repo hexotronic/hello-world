@@ -106,7 +106,7 @@ object LanManager {
     }
 
     @Synchronized
-    private fun startNow() {
+    internal fun startNow() {
         if (server != null) return
         try {
             val s = FluxServer(store, ::info, AndroidLibrary(), callbacks)
@@ -381,6 +381,53 @@ object LanManager {
             s.shareUrl(s.share(file), Discovery.addressFor(t.host))
         } else uri
         withPeer(id) { LanClient.cast(it, url, title, positionMs) }
+    }
+
+    /** Inhalt eines Videos/Untertitels für „Gemeinsam schauen“ (Datei, NAS, Google Drive); blockiert */
+    internal fun partyFile(src: String, title: String): LanFile? = when {
+        com.hexotronic.fluxplayer.nas.NasManager.isNas(src) || com.hexotronic.fluxplayer.gdrive.GDrive.isGdrive(src) -> nasFile(src, title)
+        src.startsWith("content:") || src.startsWith("file:") || src.startsWith("/") -> localFile(Uri.parse(if (src.startsWith("/")) "file://$src" else src), title)
+        else -> null
+    }
+
+    /** Server für „Gemeinsam schauen“ – läuft auch, wenn FluxLink in den Einstellungen aus ist; blockiert kurz */
+    internal fun serverForParty(context: Context): FluxServer? {
+        init(context)
+        if (server == null && !isTest) startNow()
+        return server
+    }
+
+    /** Server wieder aus, wenn FluxLink eigentlich aus ist (nach dem Ende einer Runde) */
+    internal fun stopIfUnused() {
+        if (::prefs.isInitialized && !prefs.lanEnabled && running) stop()
+    }
+
+    internal val selfName: String get() = if (::prefs.isInitialized) prefs.deviceName else "Android"
+
+    /** Kopplungs-Token für ein gekoppeltes Gerät unter dieser Adresse (eigenes Gerät tritt ohne Einschränkung bei) */
+    internal fun pairedTokenFor(host: String, port: Int): String? = if (!isReady) null else store.peers().firstOrNull { p -> host in p.allHosts() && (p.port == port || p.port == 0) }?.token
+        ?: store.peers().firstOrNull { p -> host in p.allHosts() }?.token
+
+    /** Runden auf gekoppelten Geräten, die gerade online sind: (Geräte-ID, Name, Titel, Einladung); blockiert */
+    internal fun nearbyParties(): List<List<String>> {
+        if (!isReady) return emptyList()
+        val online = devices.filter { it.paired && it.online }
+        val out = java.util.Collections.synchronizedList(ArrayList<List<String>>())
+        val threads = online.map { d ->
+            Thread {
+                try {
+                    val t = target(d.id)
+                    val r = LanClient.party(t)
+                    val key = r.optString("key")
+                    if (r.optBoolean("active") && com.hexotronic.fluxplayer.party.PartyProtocol.KEY_RE.matches(key)) {
+                        out.add(listOf(d.id, d.name, r.optString("title"), com.hexotronic.fluxplayer.party.PartyProtocol.makeInvite(listOf(t.host), t.port, key)))
+                    }
+                } catch (_: Exception) {
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        threads.forEach { it.join(3000) }
+        return out.toList()
     }
 
     private fun nasFile(src: String, title: String): LanFile {

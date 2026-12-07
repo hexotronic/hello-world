@@ -324,6 +324,18 @@ class Prefs(context: Context) {
     var vpnOnlyWeb: Boolean
         get() = sp.getBoolean("vpn_only_web", false)
         set(v) = putBool("vpn_only_web", v)
+    /** Gemeinsam schauen: alle Gäste dürfen steuern */
+    var partyAllControl: Boolean
+        get() = sp.getBoolean("party_all_control", true)
+        set(v) = putBool("party_all_control", v)
+    /** Gemeinsam schauen: bei Puffern auf alle warten */
+    var partyAutoWait: Boolean
+        get() = sp.getBoolean("party_auto_wait", true)
+        set(v) = putBool("party_auto_wait", v)
+    /** Gemeinsam schauen: Chat im Bild */
+    var partyOverlay: Boolean
+        get() = sp.getBoolean("party_overlay", true)
+        set(v) = putBool("party_overlay", v)
 
     /** VPN-Anzeige oben: "always", "on" (nur wenn verbunden), "off". */
     var vpnBadge: String

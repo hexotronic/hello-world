@@ -46,6 +46,9 @@ object LanClient {
 
     fun status(target: Target): JSONObject = request("GET", target, "/api/status", null, 3000)
 
+    /** laufende Runde „Gemeinsam schauen“ auf einem gekoppelten Gerät: {active, key, title, members} */
+    fun party(target: Target, timeout: Int = 2500): JSONObject = request("GET", target, "/api/party", null, timeout)
+
     /** Angefangene Videos der Gegenstelle („Weiterschauen“); leer bei älteren Versionen ohne /api/continue */
     fun continueList(target: Target, timeout: Int = 2500): List<ContinueSync.Item> = try {
         ContinueSync.parseItems(request("GET", target, "/api/continue", null, timeout).optJSONArray("items"))

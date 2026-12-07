@@ -30,6 +30,8 @@ Alle Antworten haben `Access-Control-Allow-Origin: *`. JSON in UTF-8.
 | POST | `/api/cast` | Token | `{url, title, position}` – dieses Gerät spielt die Adresse ab (Position in ms) |
 | POST | `/api/control` | Token | `{action: play\|pause\|toggle\|seek\|stop\|volume, position?, value?}` |
 | GET | `/api/status` | Token | `{state: idle\|playing\|paused, title, position, duration, speed}` |
+| GET | `/api/party` | Token | laufende Runde „Gemeinsam schauen“: `{active, key?, title?, members?}` (ab 3.6, Feature `party`) |
+| * | `/party/<key>/…` | Schlüssel/Mitglied | „Gemeinsam schauen“ – siehe unten (kein Token nötig: Gäste müssen nicht gekoppelt sein) |
 | GET | `/api/continue` | Token | „Weiterschauen“: `{items:[{key, title, position, duration, updated, done?, media?, url?}]}` – siehe unten (ab 3.5, Feature `continue`) |
 | POST | `/api/mirror` | Token | `{url, title, kind?: "mirror"\|"screen", input?, platform?}` – dieses Gerät zeigt den Live-Stream unter `url`; mit `input` (Eingabekanal) darf es das Gerät steuern |
 | POST | `/api/remote` | Token | Fernsteuerung anfragen: das Gerät fragt seinen Nutzer (bis 60 s) und teilt dann seinen ganzen Bildschirm → `{url, input \| null, platform, title, control, note}`; abgelehnt 403, keine Antwort 408, schon geteilt 409 |
@@ -131,3 +133,29 @@ davon. Unbekannte oder ungültige Ereignisse werden ignoriert. Koordinaten bezie
 Windows speist Maus und Tastatur über `SendInput` ein (nicht in Fenster, die als Administrator laufen; kein
 Strg+Alt+Entf). Android setzt Mausklicks in Tippen/langes Drücken um, Ziehen in Wischen, Mausrad in Wischgesten,
 Rechtsklick/Esc in „Zurück“ und Text über die Bedienungshilfe ins fokussierte Eingabefeld.
+
+## „Gemeinsam schauen“ (ab 3.6)
+
+Der Gastgeber (PC oder Handy) leitet eine Runde in seinem FluxLink-Server. Die Einladung ist ein Link
+`http://<Adresse>:<Port>/party/<key>#alt=<weitere Adressen>` – `key` sind 32 Hex-Zeichen, Meshnet/Tailscale-Adressen
+(100.64.0.0/10) stehen zuerst, bis zu 5 weitere nach `alt=` (Komma-getrennt). Gäste probieren alle Adressen
+gleichzeitig. Regeln und Abgleich in `desktop/src/renderer/player/party-protocol.js` und
+`app/…/party/PartyProtocol.kt` (Abgleichstest `PartyTest`).
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/party/<key>` | `{flux, party, title, host, members}` – im Browser (Accept: text/html) eine Hinweisseite |
+| GET | `/party/<key>/time` | `{t}` Uhr des Gastgebers (ms) – Uhrenabgleich: 5 Proben, die mit der kürzesten Laufzeit zählt |
+| POST | `/party/<key>/join` | `{name, platform, device}` (+ optional `Authorization: Bearer <Kopplungs-Token>` = eigenes Gerät) → `{member, id, hello}`; voll oder entfernt 403 |
+| GET | `/party/<key>/events?m=<member>` | Ereignisstrom (Server-Sent Events, alle 15 s ein Lebenszeichen) |
+| POST | `/party/<key>/act?m=<member>` | `{type: play\|pause\|seek\|rate\|chat\|react\|status\|leave, pos?, rate?, text?, emoji?, buffering?}`; ohne Steuerrecht 403 |
+| GET | `/party/<key>/media/<Name>?m=&v=` | nur das geteilte Video (Range); Web-Videos stattdessen über `media.url` direkt |
+| GET | `/party/<key>/sub/<i>/<Name>?m=` | Untertitel-Datei des Gastgebers |
+
+Stand der Wiedergabe: `state = {v, playing, pos, rate, at}` – `pos` in s zum Zeitpunkt `at` (ms, Uhr des Gastgebers);
+Soll-Stelle = `pos + (jetzt − at)/1000 · rate`. Gäste springen bei mehr als 1,5 s Abweichung (in der Pause 0,25 s)
+und passen sonst das Tempo an (höchstens ±8 %). Ereignisse: `hello`, `state` (`action`: play, pause, seek, rate,
+wait, resume; `by`), `members`, `rights`, `chat`, `react`, `media` (neues Video), `kicked`, `end`. Puffert ein Gast
+länger als 2 s, hält die Runde an (`wait`) und läuft weiter, wenn alle bereit sind; drückt der Gastgeber währenddessen auf Abspielen, wird auf diese Gäste 20 s lang nicht gewartet.
+Grenzen: 16 Teilnehmer (Gastgeber + 15 Gäste), Chat 8 Nachrichten / 10 s, Reaktionen 12 / 5 s; Gäste ohne Lebenszeichen fallen nach 45 s heraus.
+

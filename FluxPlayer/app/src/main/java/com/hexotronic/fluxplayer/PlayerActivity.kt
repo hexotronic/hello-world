@@ -134,6 +134,7 @@ class PlayerActivity : ComponentActivity(),
         private const val EXTRA_TITLE = "flux.title"
         private const val EXTRA_START_MS = "flux.start"
         private const val EXTRA_HISTORY = "flux.history"
+        private const val EXTRA_PARTY = "flux.party"
         private const val TAG = "FluxPlayer"
         private const val MIN_SPEED = 0.05f
         private const val MAX_SPEED = 8f
@@ -160,6 +161,12 @@ class PlayerActivity : ComponentActivity(),
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_START_MS, startMs)
 
+        /** Video der Runde abspielen, der man gerade beigetreten ist (Gemeinsam schauen) */
+        fun playParty(context: Context) {
+            context.startActivity(Intent(context, PlayerActivity::class.java).putExtra(EXTRA_PARTY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+
         fun playUrl(context: Context, url: String, headers: Map<String, String> = emptyMap()) {
             context.startActivity(
                 Intent(context, PlayerActivity::class.java)
@@ -181,6 +188,8 @@ class PlayerActivity : ComponentActivity(),
     /** Für dieses Video wurden die gemerkten Spuren schon wiederhergestellt */
     private var restoredFor: String? = null
     private lateinit var player: ExoPlayer
+    /** Gemeinsam schauen: Player ↔ Runde */
+    private lateinit var party: com.hexotronic.fluxplayer.party.PartyBridge
     private lateinit var glView: VideoSurfaceView
     private lateinit var subtitleView: SubtitleView
     private lateinit var audioManager: AudioManager
@@ -334,6 +343,8 @@ class PlayerActivity : ComponentActivity(),
         com.hexotronic.fluxplayer.lan.LanManager.statusProvider = lanStatus
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
+        com.hexotronic.fluxplayer.party.Party.loadPrefs(this)
+        party = com.hexotronic.fluxplayer.party.PartyBridge(player, partyHost).also { it.attach() }
         effects.attach(player.audioSessionId)
         syncFromPlayer()
         connectSession()
@@ -358,7 +369,7 @@ class PlayerActivity : ComponentActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val hasContent = intent.data != null || intent.hasExtra(EXTRA_URL) ||
+        val hasContent = intent.data != null || intent.hasExtra(EXTRA_URL) || intent.getBooleanExtra(EXTRA_PARTY, false) ||
             intent.getBooleanExtra(EXTRA_HANDOFF, false) || intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
         if (hasContent) {
             setIntent(intent)
@@ -371,6 +382,7 @@ class PlayerActivity : ComponentActivity(),
         super.onStart()
         glView.onResume()
         keepPlayingInBackground = false
+        party.foreground(true)
         currentSurface?.let { player.setVideoSurface(it) }
         hideSystemBars()
         updateDisplayRate()
@@ -384,6 +396,7 @@ class PlayerActivity : ComponentActivity(),
             keepPlayingInBackground = true
             player.clearVideoSurface()
         } else if (!isChangingConfigurations) {
+            party.foreground(false) // Gast: nur hier anhalten, nicht für alle
             player.pause()
         }
         glView.onPause()
@@ -422,6 +435,12 @@ class PlayerActivity : ComponentActivity(),
         seekPreview = null
         player.removeListener(playerListener)
         player.removeAnalyticsListener(analyticsListener)
+        party.detach()
+        if (!isChangingConfigurations) {
+            // Runde hängt am Player: beim Schließen beenden bzw. verlassen
+            val P = com.hexotronic.fluxplayer.party.Party
+            if (P.isHost) P.end() else if (P.isGuest) P.leave()
+        }
         val keep = isChangingConfigurations || (keepPlayingInBackground && player.isPlaying)
         currentSurface?.let { player.clearVideoSurface(it) }
         if (!keep) {
@@ -633,6 +652,7 @@ class PlayerActivity : ComponentActivity(),
         val handoff = if (intent.getBooleanExtra(EXTRA_HANDOFF, false)) PlaylistHandoff.take() else null
         val data = intent.data
         when {
+            intent.getBooleanExtra(EXTRA_PARTY, false) -> playPartyGuest(fromCreate)
             handoff != null -> startPlayback(handoff.first, handoff.second)
             intent.hasExtra(EXTRA_HISTORY) -> {
                 var uri = intent.getStringExtra(EXTRA_HISTORY) ?: ""
@@ -674,7 +694,11 @@ class PlayerActivity : ComponentActivity(),
                     startPlayback(listOf(MediaEntry(stream.toString(), MediaRepository.displayName(this, stream), headers = ext.headers(intent), subtitles = ext.subtitles(intent))), 0)
                 } else {
                     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-                    if (com.hexotronic.fluxplayer.net.UpscalerDownloader.looksLikeShader(text)) {
+                    if (com.hexotronic.fluxplayer.party.PartyProtocol.parseInvite(text) != null) {
+                        // geteilte Einladung „Gemeinsam schauen“
+                        if (fromCreate && player.mediaItemCount > 0) restoreFromPlayer()
+                        partyJoin(text, fromCreate)
+                    } else if (com.hexotronic.fluxplayer.net.UpscalerDownloader.looksLikeShader(text)) {
                         // geteilter Shader-Link aus dem Browser -> als Upscaler laden statt abspielen
                         if (player.mediaItemCount > 0) {
                             if (fromCreate) restoreFromPlayer()
@@ -914,6 +938,8 @@ class PlayerActivity : ComponentActivity(),
     private fun saveHistory() {
         if (!::player.isInitialized || vlcHandoff) return
         val item = player.currentMediaItem ?: return
+        // Video einer Runde (Gast): Adresse gilt nur für diese Runde
+        if (com.hexotronic.fluxplayer.party.Party.guestUrl == item.mediaId) return
         val title = item.mediaMetadata.title?.toString() ?: item.mediaId
         val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         val pos = if (ui.ended) 0L else player.currentPosition
@@ -1056,7 +1082,10 @@ class PlayerActivity : ComponentActivity(),
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
-            ui.speed = playbackParameters.speed
+            // Gast einer Runde: Abgleich ändert das Tempo minimal – angezeigt wird das Tempo des Gastgebers
+            val P = com.hexotronic.fluxplayer.party.Party
+            ui.speed = if (P.isGuest && P.guestUrl == player.currentMediaItem?.mediaId) P.state?.rate?.toFloat() ?: playbackParameters.speed
+            else playbackParameters.speed
             glView.renderer.playbackSpeed = playbackParameters.speed
         }
 
@@ -1377,6 +1406,7 @@ class PlayerActivity : ComponentActivity(),
         if (player.isPlaying && System.currentTimeMillis() - lastHistorySave > 5000) saveHistory()
         updateChapter(if (seekTarget >= 0) seekTarget else pos)
         updateUpNext(if (seekTarget >= 0) seekTarget else pos)
+        party.tick()
     }
 
     // ============================================================================== Countdown „Nächstes Video“
@@ -1992,6 +2022,76 @@ class PlayerActivity : ComponentActivity(),
         prefs.subtitleScale = scale
         applySubtitleStyle()
     }
+
+    // ============================================================================== Gemeinsam schauen
+
+    private val partyHost = object : com.hexotronic.fluxplayer.party.PartyBridge.Host {
+        override fun partyRate(rate: Float) = applySpeed(rate)
+        override fun partyFeedback(text: String, ms: Long) = showFeedback(FeedbackKind.INFO, text, autoHideMs = ms)
+        override fun partyReload() = playPartyGuest(false)
+        override fun partyEnded(reason: String) {
+            player.pause()
+            showFeedback(FeedbackKind.INFO, reason, autoHideMs = 4000)
+        }
+    }
+
+    /** Video der Runde (Gast) an der Stelle des Gastgebers starten */
+    private fun playPartyGuest(fromCreate: Boolean) {
+        val P = com.hexotronic.fluxplayer.party.Party
+        val entry = P.guestEntry()
+        if (entry == null) {
+            if (fromCreate && player.mediaItemCount == 0) finish() else showFeedback(FeedbackKind.INFO, "Keine Runde mehr", autoHideMs = 2000)
+            return
+        }
+        party.guestLoaded()
+        pendingTitle = null
+        pendingStartMs = (P.guestStartSec() * 1000).toLong().coerceAtLeast(1L) // > 0: kein „Weiterschauen“ aus dem Verlauf
+        startPlayback(listOf(entry), 0)
+        player.playWhenReady = P.state?.playing ?: true
+    }
+
+    private fun partyJoin(text: String, fromCreate: Boolean) {
+        val P = com.hexotronic.fluxplayer.party.Party
+        ui.loadingMessage = "Trete der Runde bei …"
+        P.join(this, text) { r ->
+            ui.loadingMessage = null
+            r.onSuccess { playPartyGuest(fromCreate) }.onFailure { e ->
+                P.message = e.message ?: "Beitreten fehlgeschlagen"
+                if (fromCreate && player.mediaItemCount == 0) {
+                    Toast.makeText(this, P.message, Toast.LENGTH_LONG).show()
+                    finish()
+                } else {
+                    ui.dialog = PlayerDialog.PARTY
+                }
+            }
+        }
+    }
+
+    override fun partyJoin(text: String) = partyJoin(text, false)
+
+    override fun partyStart() {
+        val P = com.hexotronic.fluxplayer.party.Party
+        P.message = null
+        party.startHost(this) { r ->
+            r.onFailure { P.message = it.message ?: "Runde konnte nicht starten" }
+            r.onSuccess { showFeedback(FeedbackKind.INFO, "Runde gestartet – Einladung teilen", autoHideMs = 2000) }
+        }
+    }
+
+    override fun partyLeave() {
+        val P = com.hexotronic.fluxplayer.party.Party
+        if (P.isHost) {
+            P.end()
+            showFeedback(FeedbackKind.INFO, "Runde beendet", autoHideMs = 1500)
+        } else if (P.isGuest) {
+            P.leave()
+            player.pause()
+            showFeedback(FeedbackKind.INFO, "Runde verlassen", autoHideMs = 1500)
+        }
+        ui.dialog = null
+    }
+
+    override fun partyFeedback(text: String) = showFeedback(FeedbackKind.INFO, text, autoHideMs = 1500)
 
     override fun setSpeed(speed: Float) {
         applySpeed(speed)

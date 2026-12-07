@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -157,6 +158,7 @@ fun PlayerDialogs(ui: PlayerUiState, actions: PlayerActions) {
         PlayerDialog.CHAPTERS -> ChaptersDialog(ui, actions, close)
         PlayerDialog.BOOKMARKS -> BookmarksDialog(ui, actions, close)
         PlayerDialog.CLIP -> ClipDialog(ui, actions, close)
+        PlayerDialog.PARTY -> PartyDialog(actions, close)
         PlayerDialog.DECODER -> ChoiceDialog(
             "Decoder", DecoderPreference.entries, ui.decoder, { it.label }, { it.description }, close
         ) { actions.setDecoder(it) }
@@ -385,6 +387,10 @@ private fun MenuDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> U
         ))
         TileGroup("Mehr", buildList {
             add(Tile(Icons.Rounded.Cast, "An Gerät senden", ui.remote?.deviceName, ui.remote != null) { actions.openDialog(PlayerDialog.CAST) })
+            val pv = com.hexotronic.fluxplayer.party.Party.view
+            add(Tile(Icons.Rounded.Groups, "Gemeinsam schauen", pv?.let { "${it.members.count { m -> m.online }} dabei" }, pv != null) {
+                actions.openDialog(PlayerDialog.PARTY)
+            })
             if (ui.seekable && ui.duration > 0 && !ui.isLive) {
                 add(Tile(Icons.Rounded.ContentCut, "Ausschnitt", if (ui.clipProgress != null) "${((ui.clipProgress ?: 0f) * 100).roundToInt()} %" else "Speichern",
                     ui.clipProgress != null) { actions.clipOpen() })
