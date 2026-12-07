@@ -19,7 +19,7 @@ import com.hexotronic.fluxplayer.player.AudioEffects
 import com.hexotronic.fluxplayer.render.RenderStats
 
 enum class PlayerDialog {
-    MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, CAST, ZOOM, ADJUST, EQUALIZER,
+    MENU, AUDIO, SUBTITLES, VIDEO_QUALITY, QUALITY, SPEED, FRAME_GEN, UPSCALER, UPSCALER_CATALOG, CAST, ZOOM, ADJUST, EQUALIZER,
     SLEEP, PLAYLIST, INFO, DECODER, ORIENTATION, CHAPTERS, BOOKMARKS, CLIP
 }
 
@@ -36,6 +36,9 @@ data class RemoteState(
 )
 
 data class GestureFeedback(val kind: FeedbackKind, val text: String, val progress: Float? = null)
+
+/** Qualitätsstufe für die Schnellwahl. [key]: Spur (TrackGroup + Index) oder andere Fassung (MediaEntry). */
+data class QualityOption(val label: String, val detail: String?, val height: Int, val key: Any?)
 
 /** Eine wählbare Spur. [key] ist für die Activity bestimmt (TrackGroup + Index). */
 data class TrackOption(val label: String, val detail: String, val selected: Boolean, val key: Any?)
@@ -99,6 +102,16 @@ class PlayerUiState {
     var stats by mutableStateOf<RenderStats?>(null)
     var showStats by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    /** Fehlerkarte bietet „Mit VLC-Engine abspielen“ an */
+    var errorVlc by mutableStateOf(false)
+    /** Qualitätsstufen (≥ 2 = Knopf in der Steuerleiste), absteigend */
+    var qualities by mutableStateOf<List<QualityOption>>(emptyList())
+    /** Automatisch (Stream passt sich an) statt fester Stufe */
+    var qualityAuto by mutableStateOf(true)
+    /** gewählte feste Stufe (Index in [qualities]), -1 = Automatisch */
+    var qualitySelected by mutableIntStateOf(-1)
+    /** gerade laufende Höhe (für „Auto · 720p“) */
+    var qualityNow by mutableIntStateOf(0)
     /** VPN-Anzeige oben („VPN · Tailscale“ / „Kein VPN“), null = ausgeblendet */
     var vpnBadge by mutableStateOf<String?>(null)
     var vpnOn by mutableStateOf(false)
@@ -138,6 +151,8 @@ class PlayerUiState {
     var chapters by mutableStateOf<List<com.hexotronic.fluxplayer.player.Chapter>>(emptyList())
     var chapterIndex by mutableIntStateOf(-1)
     var skip by mutableStateOf<com.hexotronic.fluxplayer.player.ChapterReader.Skip?>(null)
+    /** Countdown „Nächstes Video in … s“ (null = keiner) */
+    var upNext by mutableStateOf<UpNextCard?>(null)
     var bookmarks by mutableStateOf<List<com.hexotronic.fluxplayer.data.Bookmark>>(emptyList())
     /** Vorschaubilder der Lesezeichen (ms -> Bild) */
     var bookmarkThumbs by mutableStateOf<Map<Long, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap())
@@ -245,6 +260,9 @@ interface PlayerActions {
     fun renameBookmark(ms: Long, name: String) {}
     /** Hinweis „Fortgesetzt bei …“: true = von vorne, false = nur ausblenden */
     fun resumeChoice(fromStart: Boolean) {}
+    /** Countdown „Nächstes Video“: jetzt weiter bzw. für dieses Video abbrechen */
+    fun upNextGo() {}
+    fun upNextCancel() {}
 
     // Ausschnitt speichern (ohne Umwandeln)
     fun clipOpen() {}
@@ -257,4 +275,14 @@ interface PlayerActions {
     // VPN
     /** Android-Einstellungen „VPN“ öffnen (VPN-App starten/verbinden) */
     fun openVpnSettings() {}
+
+    // Formate
+    /** Aktuelles Video mit der eingebauten VLC-Engine abspielen */
+    fun openInVlc() {}
+
+    /** Qualität wählen (null = Automatisch) */
+    fun selectQuality(option: QualityOption?) {}
 }
+
+/** Countdown-Karte: Titel des nächsten Videos, verbleibende Sekunden, Fortschritt 0…1 */
+data class UpNextCard(val title: String, val seconds: Int, val progress: Float)

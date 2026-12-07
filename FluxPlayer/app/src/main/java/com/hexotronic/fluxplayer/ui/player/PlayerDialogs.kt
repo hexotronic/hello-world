@@ -130,6 +130,7 @@ fun PlayerDialogs(ui: PlayerUiState, actions: PlayerActions) {
         PlayerDialog.AUDIO -> TrackDialog("Audiospur", C.TRACK_TYPE_AUDIO, ui, actions, close, allowOff = false)
         PlayerDialog.SUBTITLES -> SubtitleDialog(ui, actions, close)
         PlayerDialog.VIDEO_QUALITY -> TrackDialog("Videoqualität / Videospur", C.TRACK_TYPE_VIDEO, ui, actions, close, allowOff = false)
+        PlayerDialog.QUALITY -> QualityDialog(ui, actions, close)
         PlayerDialog.SPEED -> SpeedDialog(ui, actions, close)
         PlayerDialog.FRAME_GEN -> FrameGenDialog(ui, actions, close)
         PlayerDialog.UPSCALER -> UpscalerDialog(ui, actions, close)
@@ -409,6 +410,20 @@ private fun TrackDialog(title: String, type: Int, ui: PlayerUiState, actions: Pl
             tracks.forEach { t ->
                 RadioRow(t.label, t.detail, t.selected) { actions.selectTrack(type, t); close() }
             }
+        }
+    }
+}
+
+@Composable
+private fun QualityDialog(ui: PlayerUiState, actions: PlayerActions, close: () -> Unit) {
+    DialogFrame("Qualität", close) {
+        val sources = ui.qualities.any { it.key is com.hexotronic.fluxplayer.data.MediaEntry }
+        if (!sources) {
+            val now = ui.qualityNow.takeIf { it > 0 }?.let { " – gerade ${com.hexotronic.fluxplayer.player.Quality.short(it)}" } ?: ""
+            RadioRow("Automatisch", "Passt sich der Verbindung an$now", ui.qualityAuto) { actions.selectQuality(null); close() }
+        }
+        ui.qualities.forEachIndexed { i, q ->
+            RadioRow(q.label, q.detail, !ui.qualityAuto && ui.qualitySelected == i) { actions.selectQuality(q); close() }
         }
     }
 }

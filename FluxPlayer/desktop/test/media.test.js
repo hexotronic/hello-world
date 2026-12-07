@@ -183,3 +183,86 @@ test('FFmpeg-Stream: AVI (Xvid + MP3) ab 0 s und ab 3 s', { timeout: 120000 }, a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Codecs aus dem Dateikopf (ohne FFmpeg): MP4/MOV-Probenbeschreibung, Matroska-CodecID, Ogg-Theora', () => {
+  // MP4: [Größe][Kennung][6 × 0][Datenreferenz 1] …
+  const entry = (cc, extra = Buffer.alloc(0)) => {
+    const body = Buffer.concat([Buffer.from(cc, 'latin1'), Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), Buffer.alloc(70), extra]);
+    const size = Buffer.alloc(4); size.writeUInt32BE(body.length + 4);
+    return Buffer.concat([size, body]);
+  };
+  const hvcC = (profile) => Buffer.concat([Buffer.from([0, 0, 0, 30]), Buffer.from('hvcC', 'latin1'), Buffer.from([1, profile]), Buffer.alloc(20)]);
+  const mp4 = Buffer.concat([Buffer.from('....ftypisom....moov....stsd', 'latin1'), entry('hvc1', hvcC(2)), entry('ac-3'), entry('mp4a')]);
+  const found = TP.sniff(mp4);
+  assert.deepEqual(found.map((x) => [x.track, x.codec, x.profile]), [['video', 'hevc', 2], ['audio', 'ac3', undefined]]);
+  // HEVC nur, wenn die Grafikkarte das Profil nicht kann; AC3 immer
+  assert.deepEqual(TP.blocking(found, () => false).map((x) => x.codec), ['hevc', 'ac3']);
+  assert.deepEqual(TP.blocking(found, (m) => m === TP.HEVC10_MIME).map((x) => x.codec), ['ac3']);
+  assert.deepEqual(TP.blocking(found, (m) => m === TP.HEVC_MIME).map((x) => x.codec), ['hevc', 'ac3'], 'Main reicht nicht für Main 10');
+  // Matroska: CodecID 0x86, Länge, Text; VfW mit FOURCC im BITMAPINFOHEADER
+  const ebml = (id) => Buffer.concat([Buffer.from([0x86, 0x80 | id.length]), Buffer.from(id, 'latin1')]);
+  const bih = Buffer.alloc(40); bih.writeUInt32LE(40, 0); bih.write('XVID', 16, 'latin1');
+  const mkv = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20), ebml('V_MS/VFW/FOURCC'), Buffer.from([0x63, 0xa2, 0x80 | 40]), bih,
+    Buffer.alloc(10), ebml('A_DTS'), Buffer.alloc(10), ebml('A_AAC'), ebml('V_MPEG4/ISO/AVC')]);
+  assert.deepEqual(TP.sniff(mkv).map((x) => [x.codec, x.label]), [['mpeg4', 'MPEG-4 Part 2 (DivX/Xvid)'], ['dts', 'DTS']]);
+  assert.deepEqual(TP.sniff(Buffer.concat([Buffer.from('OggS', 'latin1'), Buffer.alloc(24), Buffer.from('\x80theora', 'latin1'), Buffer.alloc(30)])).map((x) => x.codec), ['theora']);
+  assert.deepEqual(TP.sniff(Buffer.from('nichts Bekanntes hier, nur Text', 'latin1')), []);
+  // Entscheidung ohne FFmpeg: klarer Grund statt schwarzem Bild/stummem Ton
+  const p = TP.plan(null, 'film.mkv', () => false, { sniff: TP.sniff(mkv) });
+  assert.equal(p.mode, 'needs-ffmpeg');
+  assert.equal(p.reason, 'Video im Format MPEG-4 Part 2 (DivX/Xvid) und Ton im Format DTS');
+  assert.equal(TP.plan(null, 'film.mkv', () => false, { sniff: [] }).mode, 'native');
+  // erzwungen (Chromium konnte es doch nicht): nie wieder „direkt“; HEVC Main 10 direkt, wenn die Grafikkarte es meldet
+  const h264 = { video: { codec: 'h264', profile: 'High', level: 41, pixFmt: 'yuv420p' }, audio: { codec: 'aac' } };
+  assert.equal(TP.plan(h264, 'a.mp4', () => true, { force: true }).mode, 'remux');
+  const main10 = { video: { codec: 'hevc', profile: 'Main 10', pixFmt: 'yuv420p10le' }, audio: { codec: 'aac' } };
+  assert.equal(TP.plan(main10, 'x.mkv', (m) => m === TP.HEVC_MIME).mode, 'transcode');
+  assert.equal(TP.plan(main10, 'x.mp4', () => true).mode, 'native');
+  const m10 = TP.plan({ ...main10, audio: { codec: 'eac3' } }, 'x.mkv', () => true);
+  assert.deepEqual([m10.mode, m10.videoCopy, m10.mime], ['remux', true, 'video/mp4; codecs="hvc1.2.4.L120.90, mp4a.40.2"']);
+});
+
+test('Codecs aus echten Dateien (ffmpeg erzeugt) und Kopf/Ende lesen', { timeout: 120000 }, async (t) => {
+  const loc = locate(null);
+  if (!loc) return t.skip('ffmpeg nicht installiert');
+  const { readHeadTail } = require('../src/main/media/ffmpeg');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-sniff-'));
+  const make = (name, args, size = '160x120') => {
+    const f = path.join(dir, name);
+    execFileSync(loc.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc2=s=${size}:r=25:d=2`, '-f', 'lavfi', '-i', 'sine=d=2:sample_rate=48000', ...args, '-shortest', f]);
+    return f;
+  };
+  const cases = [
+    ['ac3.mkv', ['-c:v', 'libx264', '-c:a', 'ac3'], ['ac3']],
+    ['eac3.mp4', ['-c:v', 'libx264', '-c:a', 'eac3'], ['eac3']],
+    ['xvid.mp4', ['-c:v', 'mpeg4', '-c:a', 'aac'], ['mpeg4']],
+    ['xvid.mkv', ['-c:v', 'mpeg4', '-c:a', 'libmp3lame'], ['mpeg4']],
+    ['prores.mov', ['-c:v', 'prores_ks', '-c:a', 'pcm_s16le'], ['prores']],
+    ['alac.mov', ['-c:v', 'libx264', '-c:a', 'alac'], ['alac']],
+    ['theora.ogv', ['-c:v', 'libtheora', '-c:a', 'libvorbis'], ['theora']],
+    ['gut.mp4', ['-c:v', 'libx264', '-c:a', 'aac'], []],
+    ['gut.mkv', ['-c:v', 'libx264', '-c:a', 'flac'], []]
+  ];
+  try {
+    for (const [name, args, want] of cases) {
+      let f;
+      try { f = make(name, args); } catch (_) { continue; } // Encoder fehlt in diesem ffmpeg
+      const got = TP.blocking(TP.sniff(...(await readHeadTail(f))), () => false).map((x) => x.codec);
+      assert.deepEqual(got, want, name);
+    }
+    // MP4 mit „moov“ am Ende: das Ende wird mitgelesen
+    const big = make('hinten.mp4', ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0', '-c:a', 'ac3'], '640x480');
+    assert.ok(fs.statSync(big).size > 600 * 1024, 'größer als der gelesene Anfang');
+    const [head, tail] = await readHeadTail(big);
+    assert.deepEqual(TP.sniff(head).map((x) => x.codec), [], 'Anfang allein reicht nicht');
+    assert.deepEqual(TP.sniff(head, tail).map((x) => x.codec), ['ac3']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('FFmpeg-Download: Ausweichen auf die aktuelle Liste der Builds', () => {
+  const { pickAsset } = require('../src/main/media/ffmpeg');
+  const a = (name) => ({ name, browser_download_url: 'https://example.invalid/' + name });
+  assert.match(pickAsset([a('ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip'), a('ffmpeg-master-latest-win64-gpl-shared.zip'), a('ffmpeg-master-latest-win64-lgpl-shared.zip')]), /master-latest-win64-gpl-shared\.zip$/);
+  assert.match(pickAsset([a('ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip'), a('ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip'), a('ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip')]), /n10\.0/, 'neueste Version');
+  assert.equal(pickAsset([a('ffmpeg-master-latest-linux64-gpl-shared.tar.xz'), a('ffmpeg-n9.1-latest-win64-gpl-9.1.zip')]), null, 'nur win64, GPL, shared, ZIP');
+});

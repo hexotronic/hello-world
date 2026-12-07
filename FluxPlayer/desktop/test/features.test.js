@@ -283,3 +283,41 @@ test('NAS-Ansicht: Filter, Sortierung, Fortschritt, nas://-Adressen', () => {
   assert.equal(F.nasDeviceMeta({ proto: 'smb', host: '192.168.1.20', port: 445, model: 'DXP4800 Plus', user: 'max' }), 'SMB · 192.168.1.20 · DXP4800 Plus · max');
   assert.equal(F.nasDeviceMeta({ proto: 'webdav', url: 'https://nas.example.org:5006/', guest: true }), 'WebDAV (HTTPS) · nas.example.org:5006 · Gast');
 });
+
+test('Qualitätsstufen eines Streams', () => {
+  // hls.js-Levels: doppelte Höhe (zwei Bitraten), Angabe nur über RESOLUTION, Stufe ohne Höhe
+  const levels = [
+    { height: 360, bitrate: 800000 },
+    { height: 1080, bitrate: 5200000, frameRate: 60 },
+    { height: 720, bitrate: 2500000 },
+    { height: 720, bitrate: 3100000 },
+    { attrs: { RESOLUTION: '3840x2160' }, bitrate: 16000000 },
+    { bitrate: 64000 }
+  ];
+  const q = F.qualityLevels(levels);
+  assert.deepStrictEqual(q.map((l) => [l.index, l.label, l.detail]), [
+    [4, '2160p (4K)', '16,0 Mbit/s'], [1, '1080p60', '5,2 Mbit/s'], [3, '720p', '3,1 Mbit/s'], [0, '360p', '800 kbit/s']
+  ]);
+  assert.equal(F.qualityShort(2160), '4K');
+  assert.equal(F.qualityShort(720), '720p');
+  // nur eine Auflösung -> kein Knopf
+  assert.deepStrictEqual(F.qualityLevels([{ height: 720, bitrate: 1 }, { height: 720, bitrate: 2 }]), []);
+  assert.deepStrictEqual(F.qualityLevels(null), []);
+});
+
+test('Countdown „Nächstes Video“: letzte Sekunden bzw. ab dem Abspann', () => {
+  // ohne Kapitel: die letzten n Sekunden
+  assert.deepStrictEqual(F.upNextWindow(1500, [], 10), { start: 1490, end: 1500, credits: false });
+  // Abspann-Kapitel im letzten Teil: ab dessen Beginn, nach n Sekunden weiter
+  const ch = [{ start: 0, end: 90, title: 'Vorspann' }, { start: 90, end: 1380, title: 'Teil 1' }, { start: 1380, end: 1500, title: 'Abspann' }];
+  assert.deepStrictEqual(F.upNextWindow(1500, ch, 10), { start: 1380, end: 1390, credits: true });
+  // „Credits“ am Anfang (Vorspann mit Namen) zählt nicht
+  assert.equal(F.upNextWindow(1500, [{ start: 0, end: 60, title: 'Credits' }], 10).credits, false);
+  // Abspann kürzer als der Countdown: endet mit dem Video
+  assert.deepStrictEqual(F.upNextWindow(1500, [{ start: 1495, end: 1500, title: 'End Credits' }], 10), { start: 1490, end: 1500, credits: false });
+  // aus, unbekannte Länge, kurze Clips
+  assert.equal(F.upNextWindow(1500, [], 0), null);
+  assert.equal(F.upNextWindow(NaN, [], 10), null);
+  assert.equal(F.upNextWindow(45, [], 10), null);
+  assert.equal(F.upNextWindow(90, [], 40), null);
+});

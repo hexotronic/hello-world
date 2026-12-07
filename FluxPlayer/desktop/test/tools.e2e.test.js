@@ -151,7 +151,7 @@ test('Lesezeichen, Ausschnitt, Wiedergabeliste', { timeout: 300000 }, async (t) 
     app = await launch();
     page = await app.firstWindow();
     await page.waitForSelector('#start:not([hidden])');
-    await page.waitForFunction(() => typeof openPaths === 'function' && typeof initTools === 'function');
+    await page.waitForFunction(() => typeof openPaths === 'function' && typeof initTools === 'function' && typeof vpnAllowsLoad === 'function');
     page.on('pageerror', (e) => errors.push(String(e)));
     await ev((f) => openPaths([f]), film);
     await waitFor(() => current && V.readyState >= 2 && document.querySelectorAll('.sb-bm b').length === 2, null, 60000);

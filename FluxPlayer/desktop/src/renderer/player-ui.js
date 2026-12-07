@@ -31,6 +31,8 @@ let holdTimer = null;
 let wheelAcc = 0;
 let msTick = 0;
 let lastCat = 'playback';
+/** Countdown „Nächstes Video“ des laufenden Videos: Ziel (einmal gewählt, wichtig bei Zufall), abgebrochen, angezeigt */
+let upNext = { idx: null, cancelled: false, armed: false };
 
 function resetMediaState() {
   chapters = []; subList = []; subSel = ''; subSel2 = ''; cues = []; cues2 = []; subLoading = '';
@@ -39,6 +41,8 @@ function resetMediaState() {
   $('#subs').innerHTML = ''; $('#subs2').innerHTML = '';
   $('#chapter-name').textContent = ''; $('#title-sub').textContent = '';
   $('#skip-btn').hidden = true;
+  upNext = { idx: null, cancelled: false, armed: false };
+  $('#upnext').hidden = true;
   renderMarks();
   hidePreview();
   if (pv) { pv.removeAttribute('src'); pv.load(); pvSrc = ''; }
@@ -501,6 +505,7 @@ function tickFeatures() {
     const k = PF.skipKind(c.title);
     if (k && t < c.end - 1.5 && c.end - c.start < 600) kind = k;
   }
+  if (updateUpNext(t) && kind === 'credits') kind = null;
   const key = kind ? kind + ci : '';
   if (key !== skipShown) {
     skipShown = key;
@@ -549,12 +554,58 @@ function setSleep(min) {
   renderIf('sleep');
 }
 
+// ------------------------------------------------------------------ Countdown „Nächstes Video“
+/** Welches Video käme automatisch als nächstes (-1 = keins) */
+function autoNextIndex() {
+  if (!current || S.autoNext === false || S.loopMode === 'one' || (sleep && sleep.atEnd)) return -1;
+  const n = PF.nextIndex(playlist.length, index, { shuffle: S.shuffle, loop: S.loopMode === 'all', played: [...played] });
+  return n === index ? -1 : n;
+}
+/** Karte zeigen/aktualisieren; beim Abspann nach Ablauf weiter. Ergebnis: Karte sichtbar */
+function updateUpNext(t) {
+  const card = $('#upnext');
+  const w = !upNext.cancelled && !miniOn ? PF.upNextWindow(mediaDur(), chapters, Number(S.nextCountdown ?? 10)) : null;
+  let show = false;
+  if (w && t >= w.start && t < w.end) {
+    if (upNext.idx === null) upNext.idx = autoNextIndex();
+    const item = upNext.idx >= 0 ? playlist[upNext.idx] : null;
+    if (item) {
+      show = true;
+      upNext.armed = true;
+      const rem = Math.max(0, w.end - t);
+      const sec = String(Math.ceil(rem));
+      const s = card.querySelector('.un-sec');
+      if (s.textContent !== sec) s.textContent = sec;
+      const title = card.querySelector('.un-title');
+      if (title.textContent !== item.title) title.textContent = item.title || '';
+      card.querySelector('.un-bar i').style.width = (100 * (1 - rem / Math.max(0.1, w.end - w.start))).toFixed(1) + '%';
+    }
+  } else if (w && t < w.start - 1) {
+    // zurückgespult: neu wählen, wenn es wieder so weit ist
+    upNext.idx = null; upNext.armed = false;
+  }
+  if (card.hidden === show) card.hidden = !show;
+  // Abspann: nach dem Countdown gleich weiter (ohne Abspann); sonst übernimmt das Videoende (onEnded)
+  if (w && w.credits && upNext.armed && t >= w.end && !V.paused && upNext.idx >= 0) goUpNext();
+  return show;
+}
+function goUpNext() {
+  const n = upNext.idx !== null && upNext.idx >= 0 ? upNext.idx : autoNextIndex();
+  if (n < 0 || !playlist[n]) return;
+  shuffleHistory.push(index);
+  load(n, 0);
+}
+function cancelUpNext() {
+  upNext.cancelled = true;
+  $('#upnext').hidden = true;
+  feedback('Dieses Mal nicht automatisch weiter', 1400);
+}
+
 // ------------------------------------------------------------------ Liste: weiter, zurück, Ende
 function onEnded() {
   if (sleep && sleep.atEnd) { sleep = null; updateSleepBadge(); feedback('Schlaf-Timer: Video zu Ende – angehalten', 5000); return; }
-  if (S.loopMode === 'one' || S.autoNext === false) return;
-  const n = PF.nextIndex(playlist.length, index, { shuffle: S.shuffle, loop: S.loopMode === 'all', played: [...played] });
-  if (n >= 0) { shuffleHistory.push(index); load(n, 0); }
+  if (S.loopMode === 'one' || S.autoNext === false || upNext.cancelled) return;
+  goUpNext();
 }
 function next() {
   const n = PF.nextIndex(playlist.length, index, { shuffle: S.shuffle, loop: S.loopMode === 'all' || !!S.shuffle, played: [...played] });
@@ -569,13 +620,28 @@ function prev() {
 
 // ------------------------------------------------------------------ Maus: Rad, gedrückt halten
 function isVideoSurface(t) { return !!t && (t === C || t === V || t === stage || t.id === 'rtxvideo'); }
+/**
+ * Was das Mausrad gerade tut: Einstellung (Standard Zoom); Strg tauscht Zoom und Lautstärke, Umschalt spult.
+ * Touchpad-Zusammenziehen meldet Chromium als Strg+Rad mit feinen Werten – das bleibt Zoom.
+ */
+function wheelMode(e) {
+  const base = S.wheelAction || 'zoom';
+  const pinch = e.ctrlKey && e.deltaMode === 0 && (!Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40);
+  if (pinch) return 'zoom';
+  if (e.ctrlKey) return base === 'zoom' ? 'volume' : 'zoom';
+  if (e.shiftKey) return base === 'seek' ? 'volume' : 'seek';
+  return base;
+}
 function onWheel(e) {
   if (e.target.closest('#panel, #start, #scrim, #toast') || !current) return;
   e.preventDefault();
-  const mode = e.ctrlKey ? 'zoom' : e.shiftKey ? 'seek' : (S.wheelAction || 'volume');
+  const mode = wheelMode(e);
   if (mode === 'zoom') {
     const r = stage.getBoundingClientRect();
-    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    // Stärke wie gedreht: eine Raststufe (100) ≈ 12 %, Touchpad in feinen Schritten
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (!dy) return;
+    zoomAt(Math.exp(-clampN(dy, -300, 300) * 0.0012), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
     return;
   }
   wheelAcc += e.deltaY || e.deltaX; // Umschalt+Rad liefert unter Windows deltaX
@@ -701,6 +767,8 @@ async function onActionExtra(a, d, el) {
     case 'toast-action': { const ta = toastAction; hideToast(); if (ta) { if (ta.fn) await ta.fn(); else if (ta.act === 'restart') V.currentTime = 0; else if (ta.act === 'show-file') flux.snapshot.show(ta.data); } break; }
     case 'toast-close': hideToast(); break;
     case 'skip-chapter': skipChapter(); break;
+    case 'upnext-go': goUpNext(); break;
+    case 'upnext-cancel': cancelUpNext(); break;
     case 'time-mode': setS({ showRemaining: !S.showRemaining }); updateSeekUi(); break;
     case 'mini': await toggleMini(); break;
     case 'on-top': await toggleOnTop(); break;
@@ -998,7 +1066,7 @@ function infoHtml() {
 }
 
 function keysHtml() {
-  let h = `<div class="desc">Alle Tastenkürzel auf einen Blick. Mausrad über dem Video = ${S.wheelAction === 'zoom' ? 'Zoom' : S.wheelAction === 'seek' ? 'Spulen' : 'Lautstärke'} (änderbar unter Einstellungen → Bedienung).</div>`;
+  let h = `<div class="desc">Alle Tastenkürzel auf einen Blick. Mausrad über dem Video = ${(S.wheelAction || 'zoom') === 'zoom' ? 'Zoom (Strg+Rad: Lautstärke)' : S.wheelAction === 'seek' ? 'Spulen (Strg+Rad: Zoom)' : 'Lautstärke (Strg+Rad: Zoom)'}, Umschalt+Rad = Spulen (änderbar unter Einstellungen → Bedienung).</div>`;
   let group = '';
   for (const [g, k, what] of PF.SHORTCUTS) {
     if (g !== group) { h += (group ? '</table>' : '') + `<div class="sec">${esc(g)}</div><table class="keys">`; group = g; }

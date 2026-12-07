@@ -100,6 +100,7 @@ import com.hexotronic.fluxplayer.ui.player.PlayerDialog
 import com.hexotronic.fluxplayer.ui.player.RemoteState
 import com.hexotronic.fluxplayer.ui.player.PlayerOverlay
 import com.hexotronic.fluxplayer.ui.player.PlayerUiState
+import com.hexotronic.fluxplayer.ui.player.QualityOption
 import com.hexotronic.fluxplayer.ui.player.TrackOption
 import com.hexotronic.fluxplayer.ui.theme.FluxTheme
 import com.hexotronic.fluxplayer.util.Format
@@ -201,6 +202,17 @@ class PlayerActivity : ComponentActivity(),
     // Fehlerbehandlung
     private val triedFfmpegExtractor = HashSet<String>()
     private var triedSoftwareDecoder = false
+    /** Formate dieses Eintrags schon geprüft (Bild/Ton dekodierbar?) */
+    private var formatCheckedFor: String? = null
+    /** Einträge, die schon an die VLC-Engine gingen (nach Fehlern nicht endlos hin und her) */
+    private val vlcTried = HashSet<String>()
+    /** Video läuft gerade in der VLC-Engine: Weiterschauen speichert dort, nicht hier */
+    private var vlcHandoff = false
+    /** Welches Format fehlt („Video im Format VC-1 …“) – für die VLC-Anzeige */
+    private var formatReason: String? = null
+    /** Mehrere Fassungen desselben Videos von einer Webseite (1080p/720p/… als eigene Dateien) */
+    private var sourceVariants: List<MediaEntry> = emptyList()
+    private val vlcLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> onVlcResult(r.resultCode, r.data) }
     private var keepPlayingInBackground = false
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -324,13 +336,15 @@ class PlayerActivity : ComponentActivity(),
         // VPN-Status (Anzeige oben, „Web-Videos nur mit VPN“) – solange der Player offen ist, auch im Hintergrund
         com.hexotronic.fluxplayer.net.VpnMonitor.start(this)
         lifecycleScope.launch { com.hexotronic.fluxplayer.net.VpnMonitor.state.collect { onVpn(it) } }
+        // VLC-Engine vorab laden (native Bibliothek), damit der Wechsel bei fremden Formaten ohne Ruckler klappt
+        if (prefs.vlcFallback) lifecycleScope.launch(Dispatchers.IO) { com.hexotronic.fluxplayer.vlc.VlcSupport.available() }
         handleIntent(intent, fromCreate = true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val hasContent = intent.data != null || intent.hasExtra(EXTRA_URL) ||
-            intent.getBooleanExtra(EXTRA_HANDOFF, false) || intent.action == Intent.ACTION_SEND
+            intent.getBooleanExtra(EXTRA_HANDOFF, false) || intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
         if (hasContent) {
             setIntent(intent)
             saveHistory()
@@ -594,11 +608,19 @@ class PlayerActivity : ComponentActivity(),
                 val headers = keys.indices.associate { keys[it] to (values.getOrNull(it) ?: "") }
                 resolveAndPlay(intent.getStringExtra(EXTRA_URL) ?: "", headers)
             }
+            intent.action == Intent.ACTION_SEND_MULTIPLE -> {
+                // mehrere Videos aus einer anderen App teilen: als Wiedergabeliste
+                val streams = com.hexotronic.fluxplayer.player.ExternalIntent.streams(intent)
+                if (streams.isEmpty()) { if (fromCreate) finish(); return }
+                startPlayback(streams.map { MediaEntry(it.toString(), MediaRepository.displayName(this, it)) }, 0)
+            }
             intent.action == Intent.ACTION_SEND -> {
-                @Suppress("DEPRECATION")
-                val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                val stream = com.hexotronic.fluxplayer.player.ExternalIntent.streams(intent).firstOrNull()
+                val ext = com.hexotronic.fluxplayer.player.ExternalIntent
                 if (stream != null) {
-                    startPlayback(listOf(MediaEntry(stream.toString(), MediaRepository.displayName(this, stream))), 0)
+                    pendingStartMs = ext.startMs(intent)
+                    pendingTitle = ext.title(intent)
+                    startPlayback(listOf(MediaEntry(stream.toString(), MediaRepository.displayName(this, stream), headers = ext.headers(intent), subtitles = ext.subtitles(intent))), 0)
                 } else {
                     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
                     if (com.hexotronic.fluxplayer.net.UpscalerDownloader.looksLikeShader(text)) {
@@ -611,27 +633,43 @@ class PlayerActivity : ComponentActivity(),
                         openDialog(PlayerDialog.UPSCALER_CATALOG)
                         downloadUpscalerFromUrl(text)
                     } else {
-                        resolveAndPlay(StreamResolver.extractUrl(text) ?: text.trim(), emptyMap())
+                        pendingTitle = ext.title(intent)?.takeIf { it != text.trim() }
+                        resolveAndPlay(StreamResolver.extractUrl(text) ?: text.trim(), ext.headers(intent))
                     }
                 }
             }
             data != null -> {
                 val scheme = data.scheme?.lowercase()
-                val type = intent.type
+                val type = intent.type?.lowercase()
                 val ext = StreamResolver.extensionOf(data.toString())
                 val isWeb = scheme == "http" || scheme == "https"
-                if ((isWeb && (type == null || type.startsWith("text/"))) || ext in StreamResolver.PLAYLIST_EXT && !isHlsType(type)) {
-                    resolveAndPlay(data.toString(), emptyMap())
+                // Was die aufrufende App mitgibt (MX-/VLC-Konvention): Titel, Kopfzeilen, Startposition, Untertitel, Liste
+                val x = com.hexotronic.fluxplayer.player.ExternalIntent
+                val headers = x.headers(intent)
+                val given = x.title(intent)
+                pendingStartMs = x.startMs(intent)
+                // Web-Link ohne Medientyp/Endung (z. B. Seite) bzw. Wiedergabeliste: erst auflösen
+                val media = type != null && (type.startsWith("video/") || type.startsWith("audio/") || isHlsType(type) || type.contains("dash") ||
+                    type in setOf("application/mp4", "application/x-matroska", "application/ogg", "application/octet-stream", "binary/octet-stream"))
+                val knownExt = ext in StreamResolver.MEDIA_EXT
+                if ((isWeb && !media && !knownExt) || ext in StreamResolver.PLAYLIST_EXT && !isHlsType(type)) {
+                    pendingTitle = given
+                    resolveAndPlay(data.toString(), headers)
                 } else {
                     val mime = when {
-                        type == null -> StreamResolver.mimeFor(data.toString())
+                        type == null || type == "application/octet-stream" || type == "binary/octet-stream" -> StreamResolver.mimeFor(data.toString())
                         type.contains("mpegurl", true) -> MimeTypes.APPLICATION_M3U8
                         type.contains("dash", true) -> MimeTypes.APPLICATION_MPD
                         else -> null
                     }
-                    val title = if (isWeb) com.hexotronic.fluxplayer.net.PlaylistParser.nameFromUrl(data.toString())
+                    val title = given ?: if (isWeb) com.hexotronic.fluxplayer.net.PlaylistParser.nameFromUrl(data.toString())
                     else MediaRepository.displayName(this, data)
-                    startPlayback(listOf(MediaEntry(data.toString(), title, mime)), 0)
+                    val entry = MediaEntry(data.toString(), title, mime, headers = headers, subtitles = x.subtitles(intent))
+                    val list = x.playlist(intent, data.toString(), headers)
+                    if (list != null) {
+                        val (entries, idx) = list
+                        startPlayback(entries.mapIndexed { i, e -> if (i == idx) entry else e }, idx)
+                    } else startPlayback(listOf(entry), 0)
                 }
             }
             player.mediaItemCount > 0 -> restoreFromPlayer()
@@ -736,20 +774,33 @@ class PlayerActivity : ComponentActivity(),
             when (result) {
                 is StreamResolver.Result.Play -> startPlayback(result.entries, result.startIndex)
                 is StreamResolver.Result.Choose -> {
-                    ui.choicesTitle = result.title
-                    ui.choices = result.entries
+                    // dasselbe Video in mehreren Auflösungen: gleich die beste spielen, Rest in der Qualitäts-Schnellwahl
+                    val variants = qualityVariants(result.entries, result.title)
+                    if (variants != null) {
+                        startPlayback(listOf(variants.first()), 0, variants)
+                    } else {
+                        ui.choicesTitle = result.title
+                        ui.choices = result.entries
+                    }
                 }
                 is StreamResolver.Result.Failed -> ui.error = result.message
             }
         }
     }
 
-    private fun startPlayback(list: List<MediaEntry>, index: Int) {
+    private fun startPlayback(list: List<MediaEntry>, index: Int, variants: List<MediaEntry> = emptyList()) {
         if (list.isEmpty()) return
         val start = index.coerceIn(0, list.lastIndex)
-        if (!vpnAllows(list[start].uri, pendingTitle ?: list[start].title) { startPlayback(list, index) }) return
+        if (!vpnAllows(list[start].uri, pendingTitle ?: list[start].title) { startPlayback(list, index, variants) }) return
+        sourceVariants = variants
+        ui.qualities = emptyList()
         triedFfmpegExtractor.clear()
         triedSoftwareDecoder = false
+        formatCheckedFor = null
+        formatReason = null
+        vlcTried.clear()
+        vlcHandoff = false
+        ui.errorVlc = false
         restoredFor = null
         ui.error = null
         ui.ended = false
@@ -810,7 +861,7 @@ class PlayerActivity : ComponentActivity(),
     }
 
     private fun saveHistory() {
-        if (!::player.isInitialized) return
+        if (!::player.isInitialized || vlcHandoff) return
         val item = player.currentMediaItem ?: return
         val title = item.mediaMetadata.title?.toString() ?: item.mediaId
         val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
@@ -856,6 +907,7 @@ class PlayerActivity : ComponentActivity(),
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (videoSize.width <= 0 || videoSize.height <= 0) return
+            ui.qualityNow = player.videoFormat?.height?.takeIf { it > 0 } ?: videoSize.height
             val par = if (videoSize.pixelWidthHeightRatio > 0f) videoSize.pixelWidthHeightRatio else 1f
             glView.renderer.setVideoSize(videoSize.width, videoSize.height)
             updateContentFrameRate()
@@ -873,6 +925,16 @@ class PlayerActivity : ComponentActivity(),
                 applySpeed(if (prefs.keepSpeed) prefs.lastSpeed else prefs.defaultSpeed)
             }
             HeaderStore.headers = PlayerHolder.headersOf(mediaItem)
+            formatCheckedFor = null
+            // Countdown gilt je Video
+            upNextArmed = false
+            ui.upNext = null
+            if (mediaItem?.mediaId != upNextCancelledFor) {
+                upNextCancelledFor = null
+                if (player.pauseAtEndOfMediaItems) player.pauseAtEndOfMediaItems = false
+            }
+            // Fassungen einer Webseite sind schon vor den Spuren bekannt -> Knopf gleich zeigen
+            updateQualities()
             // nächstes Video der Liste kommt aus dem Internet und das VPN fehlt: anhalten, bis es da ist
             if (mediaItem != null && prefs.vpnOnlyWeb && com.hexotronic.fluxplayer.net.WebGuard.isWebSource(mediaItem.mediaId) &&
                 !com.hexotronic.fluxplayer.net.VpnMonitor.refresh(this@PlayerActivity).on
@@ -916,6 +978,13 @@ class PlayerActivity : ComponentActivity(),
             if (id != null && id != restoredFor && !tracks.isEmpty) {
                 restoredFor = id
                 restoreFileState(id)
+            }
+            updateQualities()
+            // Bild oder Ton kann Android nicht dekodieren (schwarzes Bild / Stille): VLC-Engine bzw. klarer Hinweis
+            if (id != null && id != formatCheckedFor && !tracks.isEmpty) {
+                formatCheckedFor = id
+                val v = com.hexotronic.fluxplayer.player.FormatSupport.verdict(com.hexotronic.fluxplayer.player.FormatSupport.groupsOf(tracks))
+                if (v.unsupported) onUnsupportedFormat(v)
             }
         }
 
@@ -1010,8 +1079,179 @@ class PlayerActivity : ComponentActivity(),
             showFeedback(FeedbackKind.INFO, "Wechsle auf Software-Decoder (FFmpeg)…", autoHideMs = 2000)
             return
         }
+        // letzte Möglichkeit bei Format-/Decoder-Problemen: die eingebaute VLC-Engine
+        if (item != null && (containerProblem || decoderProblem) && prefs.vlcFallback && vlcTried.add(item.mediaId) && canOpenVlc()) {
+            openInVlc(if (containerProblem) "Dateiformat vom Standard-Player nicht unterstützt" else "Codec vom Standard-Player nicht unterstützt")
+            return
+        }
         ui.error = describeError(e)
+        ui.errorVlc = item != null && (containerProblem || decoderProblem) && com.hexotronic.fluxplayer.vlc.VlcSupport.available()
         showControls(autoHide = false)
+    }
+
+    // ============================================================================== Qualität (Schnellwahl in der Steuerleiste)
+
+    /**
+     * Fassungen desselben Videos? (Adressen mit Auflösung, z. B. …_1080p.mp4 / …_720p.mp4). Dann absteigend
+     * sortiert (Streams ohne Angabe hinten), sonst null.
+     */
+    private fun qualityVariants(entries: List<MediaEntry>, title: String?): List<MediaEntry>? {
+        val q = com.hexotronic.fluxplayer.player.Quality
+        val hinted = entries.mapNotNull { e -> q.heightHint(e.uri)?.let { e to it } }
+        if (hinted.map { it.second }.distinct().size < 2) return null
+        val sorted = hinted.sortedByDescending { it.second }.distinctBy { it.second }.map { it.first }
+        val rest = entries.filter { e -> q.heightHint(e.uri) == null }
+        val name = title?.takeIf { it.isNotBlank() }
+        return (sorted + rest).map { if (name != null) it.copy(title = name) else it }
+    }
+
+    /** Stufen für die Schnellwahl: Fassungen der Webseite oder Videospuren des Streams (HLS/DASH) */
+    @Suppress("UNCHECKED_CAST")
+    private fun updateQualities() {
+        val q = com.hexotronic.fluxplayer.player.Quality
+        val id = player.currentMediaItem?.mediaId
+        ui.qualityNow = player.videoFormat?.height?.takeIf { it > 0 } ?: ui.qualityNow
+        if (sourceVariants.size >= 2 && id != null && sourceVariants.any { it.uri == id }) {
+            ui.qualities = sourceVariants.map { e ->
+                val h = q.heightHint(e.uri) ?: 0
+                val kind = StreamResolver.extensionOf(e.uri).uppercase().ifEmpty { "Video" }
+                QualityOption(if (h > 0) q.label(h) else "Andere Quelle ($kind)", if (h > 0) kind else null, h, e)
+            }
+            ui.qualityAuto = false
+            ui.qualitySelected = sourceVariants.indexOfFirst { it.uri == id }
+            return
+        }
+        val tracks = ArrayList<com.hexotronic.fluxplayer.player.Quality.Track>()
+        for (g in player.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_VIDEO) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i, true)) continue
+                val f = g.getTrackFormat(i)
+                if (f.sampleMimeType?.startsWith("image/") == true) continue
+                tracks += com.hexotronic.fluxplayer.player.Quality.Track(f.height, f.width, f.bitrate, f.frameRate, g.mediaTrackGroup to i)
+            }
+        }
+        val levels = q.levels(tracks)
+        ui.qualities = levels.map { QualityOption(q.label(it.height, it.fps), q.bitrate(it.bitrate), it.height, it.key) }
+        val ov = player.trackSelectionParameters.overrides.values.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }
+        ui.qualityAuto = ov == null || levels.isEmpty()
+        ui.qualitySelected = if (ov == null) -1 else levels.indexOfFirst { l ->
+            val (g, i) = l.key as Pair<TrackGroup, Int>
+            g == ov.mediaTrackGroup && i in ov.trackIndices
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override fun selectQuality(option: QualityOption?) {
+        val entry = option?.key as? MediaEntry
+        if (entry != null) {
+            // andere Fassung derselben Seite: an derselben Stelle weiter
+            val idx = player.currentMediaItemIndex
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            val play = player.playWhenReady
+            saveHistory()
+            player.replaceMediaItem(idx, PlayerHolder.buildMediaItem(entry))
+            player.seekTo(idx, pos)
+            player.prepare()
+            player.playWhenReady = play
+            updateQualities()
+            showFeedback(FeedbackKind.INFO, "Qualität: ${option.label}", autoHideMs = 1500)
+            return
+        }
+        val b = player.trackSelectionParameters.buildUpon()
+        if (option == null) b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        else {
+            val (g, i) = option.key as Pair<TrackGroup, Int>
+            b.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).setOverrideForType(TrackSelectionOverride(g, i))
+        }
+        player.trackSelectionParameters = b.build()
+        ui.tracksVersion++
+        updateQualities()
+        showFeedback(FeedbackKind.INFO, "Qualität: " + (option?.label ?: "Automatisch"), autoHideMs = 1500)
+    }
+
+    // ============================================================================== VLC-Engine (fremde Formate)
+
+    /** VLC-Engine kann jetzt übernehmen (vorhanden, App sichtbar, nicht im Bild-in-Bild) */
+    private fun canOpenVlc(): Boolean =
+        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+            !(android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) &&
+            com.hexotronic.fluxplayer.vlc.VlcSupport.available()
+
+    private fun onUnsupportedFormat(v: com.hexotronic.fluxplayer.player.FormatSupport.Verdict) {
+        val what = v.describe()
+        formatReason = what
+        val item = player.currentMediaItem
+        if (item != null && prefs.vlcFallback && vlcTried.add(item.mediaId) && canOpenVlc()) {
+            openInVlc(what)
+            return
+        }
+        val vlc = com.hexotronic.fluxplayer.vlc.VlcSupport.available()
+        if (v.video == null) {
+            // nur der Ton fehlt (VLC aus/nicht möglich): Bild weiterlaufen lassen, Hinweis zeigen
+            showFeedback(FeedbackKind.INFO, "Kein Ton: $what wird auf diesem Gerät nicht unterstützt.", autoHideMs = 6000)
+            return
+        }
+        // Bild geht nicht: anhalten (sonst schwarzes Bild mit Ton) und erklären
+        saveHistory()
+        player.stop()
+        ui.error = "Android kann dieses Video nicht dekodieren: $what." +
+            if (vlc) " Die eingebaute VLC-Engine kann es trotzdem abspielen." else " Bitte das Video umwandeln (z. B. mit FluxPlayer am PC)."
+        ui.errorVlc = vlc
+        showControls(autoHide = false)
+    }
+
+    /** Aktuelles Video in der VLC-Engine weiterspielen (eigene Activity, kommt nach Ende/Zurück hierher zurück) */
+    private fun openInVlc(reason: String?) {
+        val item = player.currentMediaItem ?: return
+        vlcTried.add(item.mediaId)
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        saveHistory()
+        vlcHandoff = true
+        player.pause()
+        player.stop()
+        ui.error = null
+        ui.errorVlc = false
+        ui.loadingMessage = null
+        val intent = com.hexotronic.fluxplayer.vlc.VlcPlayerActivity.intent(
+            this, item.mediaId, item.mediaMetadata.title?.toString() ?: ui.title, PlayerHolder.headersOf(item), pos, reason,
+            item.localConfiguration?.subtitleConfigurations?.firstOrNull()?.uri?.toString(), item.localConfiguration?.mimeType,
+            player.hasNextMediaItem()
+        )
+        runCatching { vlcLauncher.launch(intent) }.onFailure {
+            vlcHandoff = false
+            ui.error = "Die VLC-Engine ließ sich nicht starten: ${it.message ?: it.javaClass.simpleName}"
+            showControls(autoHide = false)
+        }
+    }
+
+    override fun openInVlc() {
+        openInVlc(formatReason)
+    }
+
+    private fun onVlcResult(code: Int, data: Intent?) {
+        if (!::player.isInitialized || player.mediaItemCount == 0) { vlcHandoff = false; finish(); return }
+        val cur = player.currentMediaItemIndex
+        val next = when (code) {
+            com.hexotronic.fluxplayer.vlc.VlcPlayerActivity.RESULT_ENDED ->
+                if (player.repeatMode == Player.REPEAT_MODE_ONE) cur else player.nextMediaItemIndex
+            com.hexotronic.fluxplayer.vlc.VlcPlayerActivity.RESULT_NEXT -> player.nextMediaItemIndex
+            else -> C.INDEX_UNSET
+        }
+        if (next == C.INDEX_UNSET) {
+            // Zurück, Fehler oder Ende der Liste: der Standard-Player kann dieses Video ja nicht zeigen
+            finish()
+            return
+        }
+        vlcHandoff = false
+        formatCheckedFor = null
+        val id = player.getMediaItemAt(next).mediaId
+        if (next == cur) vlcTried.remove(id)
+        val start = if (next == cur) 0L else if (prefs.resumePlayback) resumePositionFor(id) else 0L
+        HeaderStore.headers = PlayerHolder.headersOf(player.getMediaItemAt(next))
+        player.seekTo(next, start)
+        player.prepare()
+        player.play()
     }
 
     private fun describeError(e: PlaybackException): String {
@@ -1085,6 +1325,58 @@ class PlayerActivity : ComponentActivity(),
         }
         if (player.isPlaying && System.currentTimeMillis() - lastHistorySave > 5000) saveHistory()
         updateChapter(if (seekTarget >= 0) seekTarget else pos)
+        updateUpNext(if (seekTarget >= 0) seekTarget else pos)
+    }
+
+    // ============================================================================== Countdown „Nächstes Video“
+
+    /** Für dieses Video „Abbrechen“ gewählt (mediaId) */
+    private var upNextCancelledFor: String? = null
+    /** Countdown war zu sehen (nach Ablauf im Abspann weiter) */
+    private var upNextArmed = false
+
+    private fun updateUpNext(pos: Long) {
+        val id = player.currentMediaItem?.mediaId
+        val w = if (id == null || id == upNextCancelledFor || ui.inPip || ui.sleepAtEnd ||
+            player.repeatMode == Player.REPEAT_MODE_ONE || !player.hasNextMediaItem()
+        ) null else com.hexotronic.fluxplayer.player.UpNext.window(ui.duration, ui.chapters, prefs.nextCountdown)
+        var card: com.hexotronic.fluxplayer.ui.player.UpNextCard? = null
+        if (w != null && pos >= w.startMs && pos < w.endMs) {
+            val next = runCatching { player.getMediaItemAt(player.nextMediaItemIndex) }.getOrNull()
+            if (next != null) {
+                upNextArmed = true
+                val rem = w.endMs - pos
+                card = com.hexotronic.fluxplayer.ui.player.UpNextCard(
+                    next.mediaMetadata.title?.toString().orEmpty(),
+                    ((rem + 999) / 1000).toInt(),
+                    (1f - rem.toFloat() / (w.endMs - w.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                )
+            }
+        } else if (w != null && pos < w.startMs - 1000) {
+            upNextArmed = false // zurückgespult
+        }
+        if (card != ui.upNext) ui.upNext = card
+        // Abspann: nach dem Countdown gleich weiter; sonst wechselt der Player am Ende von selbst
+        if (w != null && w.credits && upNextArmed && pos >= w.endMs && player.isPlaying) {
+            upNextArmed = false
+            ui.upNext = null
+            player.seekToNextMediaItem()
+        }
+    }
+
+    override fun upNextGo() {
+        upNextArmed = false
+        ui.upNext = null
+        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+    }
+
+    override fun upNextCancel() {
+        upNextCancelledFor = player.currentMediaItem?.mediaId
+        upNextArmed = false
+        ui.upNext = null
+        // am Ende dieses Videos anhalten statt weiterzuspielen
+        player.pauseAtEndOfMediaItems = true
+        showFeedback(FeedbackKind.INFO, "Dieses Mal nicht automatisch weiter", autoHideMs = 1500)
     }
 
     // ============================================================================== Steuerelemente
@@ -1489,6 +1781,7 @@ class PlayerActivity : ComponentActivity(),
         player.trackSelectionParameters = b.build()
         ui.tracksVersion++
         rememberTrack(type, option)
+        if (type == C.TRACK_TYPE_VIDEO) updateQualities()
     }
 
     // ------------------------------------------------------------------ je Video merken (Tonspur, Untertitel, Versatz)
@@ -1537,6 +1830,7 @@ class PlayerActivity : ComponentActivity(),
             .clearOverridesOfType(type)
             .setTrackTypeDisabled(type, false)
             .build()
+        if (type == C.TRACK_TYPE_VIDEO) updateQualities()
     }
 
     private fun trackLabel(f: MediaFormat, type: Int, n: Int): String {
@@ -2283,6 +2577,9 @@ class PlayerActivity : ComponentActivity(),
         }
         triedFfmpegExtractor.clear()
         triedSoftwareDecoder = false
+        formatCheckedFor = null
+        vlcTried.clear()
+        ui.errorVlc = false
         player.prepare()
         player.play()
     }
@@ -2417,6 +2714,8 @@ class PlayerActivity : ComponentActivity(),
             val kind = ChapterReader.skipKind(c.title)
             if (kind != null && pos < end - 1500 && end - c.startMs < 600_000) skip = kind
         }
+        // Countdown-Karte zeigt schon „Jetzt ansehen“
+        if (skip == ChapterReader.Skip.CREDITS && ui.upNext != null) skip = null
         if (skip != ui.skip) ui.skip = skip
     }
 

@@ -47,6 +47,7 @@ const DEFAULTS = {
   keepSpeed: true,
   defaultSpeed: 1,
   autoNext: true,
+  nextCountdown: 10, // s Countdown „Nächstes Video“ am Ende (0 = sofort)
   loopMode: 'off', // off | one | all
   volumeMax: 200,
   volumeStep: 10,
@@ -81,7 +82,8 @@ const DEFAULTS = {
   stream: {}, // Übertragungs-Einstellungen der Live-Spiegelung (siehe MirrorProtocol.streamSettings)
   // 3.0: Bibliothek, Bedienung, Ton, Untertitel (aus Nutzerwünschen)
   winBounds: null, // Fenstergröße/-position beim letzten Schließen
-  wheelAction: 'volume', // Mausrad über dem Video: volume | zoom | seek (Strg+Rad zoomt immer)
+  wheelAction: 'zoom', // Mausrad über dem Video: zoom | volume | seek (Strg+Rad: Lautstärke bzw. Zoom, Umschalt+Rad: Spulen)
+  migrations: [], // einmalige Umstellungen bestehender Einstellungen
   holdSpeed: 2, // Maustaste auf dem Video gedrückt halten = so schnell (0 = aus)
   rightClickMenu: true, // Rechtsklick auf das Video öffnet das Schnellmenü
   rememberPerFile: true, // Untertitel, Tonspur, Untertitel-Versatz und Seitenverhältnis je Video merken
@@ -97,6 +99,7 @@ const DEFAULTS = {
   nightMode: false, // leise Stellen lauter, laute leiser (Dynamikkompression)
   normalize: false, // Lautstärke zwischen Videos angleichen
   vpnBadge: 'always', // VPN-Anzeige oben: always | on (nur wenn verbunden) | off
+  ffmpegAuto: true, // Kompatibilitätsmodus: FFmpeg einmalig automatisch laden, sobald ein Video es braucht (Windows)
   vpnOnlyWeb: false, // Videos von Webseiten/Links nur starten, wenn ein VPN verbunden ist
   snapshotMode: 'folder', // folder = direkt in Bilder\FluxPlayer, ask = Speichern-Dialog
   seekPreview: true, // Vorschaubild an der Zeitleiste
@@ -113,7 +116,17 @@ class Settings {
     try {
       if (fs.existsSync(file)) Object.assign(this.data, JSON.parse(fs.readFileSync(file, 'utf8')));
     } catch (_) { /* beschädigt -> Standard */ }
+    Settings.migrate(this.data);
     this.timer = null;
+  }
+
+  /** Einmalige Umstellungen alter Einstellungsdateien */
+  static migrate(d) {
+    const done = Array.isArray(d.migrations) ? [...d.migrations] : []; // Kopie: nie die Standardwerte verändern
+    // 3.5: Mausrad zoomt direkt (ohne Strg); Lautstärke dann mit Strg+Rad
+    if (!done.includes('wheel-zoom')) { if (d.wheelAction === 'volume') d.wheelAction = 'zoom'; done.push('wheel-zoom'); }
+    d.migrations = done;
+    return d;
   }
 
   get(key) { return key ? this.data[key] : { ...this.data }; }

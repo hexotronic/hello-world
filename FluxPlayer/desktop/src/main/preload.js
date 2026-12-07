@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('flux', {
     audio: (ts, data) => ipcRenderer.send('mirror:audio', ts, data)
   },
   media: {
-    status: call('media:status'), probe: call('media:probe'), open: call('media:open'), close: call('media:close'), download: call('media:download'), extractSubtitle: call('media:extractSubtitle')
+    status: call('media:status'), probe: call('media:probe'), sniff: call('media:sniff'), open: call('media:open'), close: call('media:close'), download: call('media:download'), extractSubtitle: call('media:extractSubtitle')
   },
   enhance: {
     status: call('enhance:status'), plan: call('enhance:plan'), download: call('enhance:download'), start: call('enhance:start'),

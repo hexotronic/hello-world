@@ -179,6 +179,23 @@
   const INTRO_RE = /\b(intro|opening|vorspann|recap|rückblick|previously|zuvor|cold open)\b|^op\d*$|^op\s|^prologue$/i;
   const CREDITS_RE = /\b(credits?|abspann|ending|outro|end ?roll|nachspann)\b|^ed\d*$|^ed\s/i;
   /** Kapitel zum Überspringen? 'intro' | 'credits' | null */
+  /**
+   * Countdown „Nächstes Video“: von wann bis wann er läuft (Sekunden). Mit Abspann-Kapitel im letzten Teil ab dessen
+   * Beginn (n Sekunden, dann geht es weiter – der Rest des Abspanns wird übersprungen), sonst die letzten n Sekunden.
+   * n ≤ 0 (aus) oder zu kurze Videos (unter 1 min bzw. 3·n): null.
+   */
+  function upNextWindow(dur, chapters, n) {
+    if (!(n > 0) || !(dur > 0) || dur < Math.max(60, n * 3)) return null;
+    const list = chapters || [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const c = list[i];
+      if (skipKind(c.title) === 'credits' && c.start >= dur * 0.6 && c.start <= dur - n) {
+        return { start: c.start, end: Math.min(dur, c.start + n), credits: true };
+      }
+    }
+    return { start: dur - n, end: dur, credits: false };
+  }
+
   function skipKind(title) {
     const t = String(title || '').trim();
     if (!t) return null;
@@ -481,10 +498,10 @@
   ];
   const SETTINGS_INDEX = [
     ['playback', 'Springen', 'sprungweite pfeiltasten vor zurück sekunden seek'], ['playback', 'Tempo beim Öffnen', 'geschwindigkeit standard speed'],
-    ['playback', 'Wiedergabe fortsetzen', 'resume weiterschauen position merken'], ['playback', 'Nächstes Video automatisch', 'autoplay ordner liste'],
+    ['playback', 'Wiedergabe fortsetzen', 'resume weiterschauen position merken'], ['playback', 'Nächstes Video automatisch', 'autoplay ordner liste countdown nächste folge serie'],
     ['playback', 'Wiederholen', 'loop schleife repeat'], ['playback', 'Zufällige Reihenfolge', 'shuffle mischen'], ['playback', 'Intro überspringen', 'kapitel vorspann skip'],
     ['playback', 'Verlauf', 'zuletzt geöffnet history privat löschen'], ['playback', 'Je Video merken', 'tonspur untertitel versatz pro datei'],
-    ['playback', 'Schnappschuss', 'screenshot bild speichern png jpeg'],
+    ['playback', 'Schnappschuss', 'screenshot bild speichern png jpeg'], ['playback', 'Formate (Kompatibilitätsmodus)', 'ffmpeg avi wmv mkv hevc dts ac3 codec format abspielen'],
     ['subs', 'Untertitel automatisch laden', 'srt ass neben dem video ordner subs'], ['subs', 'Bevorzugte Sprachen', 'deutsch englisch sprache tonspur'],
     ['subs', 'Größe', 'schriftgröße untertitel'], ['subs', 'Farbe', 'untertitel farbe gelb'], ['subs', 'Kontur/Schatten', 'outline'],
     ['subs', 'Untertitel-Hintergrund', 'box kasten'], ['subs', 'Abstand vom unteren Rand', 'position höhe'], ['subs', 'Untertitel-Versatz', 'sync verzögerung delay'],
@@ -570,9 +587,38 @@
     return !isPrivateHost(host);
   }
 
+  // ------------------------------------------------------------------ Qualitätsstufen (HLS)
+  /** „2160p (4K)“, „1080p60“, „720p“ */
+  function qualityLabel(height, fps) {
+    const p = height + 'p' + (fps > 32 ? Math.round(fps) : '');
+    return height >= 2000 ? p + ' (4K)' : height >= 1400 ? p + ' (2K)' : p;
+  }
+  /** Kurz für den Knopf: „4K“, „1080p“ */
+  function qualityShort(height) { return height >= 2000 ? '4K' : height + 'p'; }
+  function fmtBitrate(b) { return !(b > 0) ? '' : b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' Mbit/s' : Math.round(b / 1000) + ' kbit/s'; }
+  /**
+   * Wählbare Stufen eines Streams (hls.js-Levels): je Höhe die mit der höchsten Bitrate, absteigend.
+   * Weniger als zwei verschiedene Höhen -> [] (dann kein Knopf). index = Index in levels.
+   */
+  function qualityLevels(levels) {
+    const best = new Map();
+    (levels || []).forEach((l, index) => {
+      if (!l) return;
+      const res = l.attrs && /x(\d+)$/.exec(String(l.attrs.RESOLUTION || ''));
+      const height = l.height || (res ? +res[1] : 0);
+      if (!(height > 0)) return;
+      const bitrate = l.bitrate || 0;
+      const fps = l.frameRate || (l.attrs && +l.attrs['FRAME-RATE']) || 0;
+      const b = best.get(height);
+      if (!b || bitrate > b.bitrate) best.set(height, { index, height, bitrate, fps });
+    });
+    const out = [...best.values()].sort((a, b) => b.height - a.height);
+    return out.length >= 2 ? out.map((x) => ({ ...x, label: qualityLabel(x.height, x.fps), detail: fmtBitrate(x.bitrate) })) : [];
+  }
+
   const api = {
-    isPrivateHost, isWebSource,
-    fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind,
+    isPrivateHost, isWebSource, qualityLevels, qualityLabel, qualityShort,
+    fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind, upNextWindow,
     normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
     LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost, NAS_SORTS, nasView, nasParse, nasSrc, nasTitle, nasDeviceMeta,
     SETTINGS_CATS, SETTINGS_INDEX, searchSettings, SHORTCUTS

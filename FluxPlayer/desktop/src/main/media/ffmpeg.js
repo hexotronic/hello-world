@@ -13,6 +13,13 @@ const zip = require('./zip');
 const EXE = process.platform === 'win32' ? '.exe' : '';
 /** Windows-Build (GPL, „shared“ ≈ 90 MB): ffmpeg/ffprobe mit H.264-Encoder und Hardware-Encodern. */
 const DOWNLOAD_URL = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip';
+/** Falls der Dateiname sich ändert: aktuelle Liste der Builds (GitHub-API) und dort ein win64-gpl-shared-Archiv nehmen. */
+const RELEASE_API = 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest';
+/** Aus der Liste der Builds: zuerst „master“, sonst die neueste Version (immer win64, GPL, shared, ZIP). */
+function pickAsset(assets) {
+  const ok = (assets || []).filter((a) => /win64-gpl-shared.*\.zip$/i.test(a.name || '') && a.browser_download_url);
+  return (ok.find((a) => /master/i.test(a.name)) || ok.sort((a, b) => String(b.name).localeCompare(String(a.name), 'en', { numeric: true }))[0] || {}).browser_download_url || null;
+}
 /** Reihenfolge der H.264-Encoder: Grafikkarte (NVIDIA, Intel, AMD, Windows Media Foundation), dann CPU. */
 const ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libx264'];
 
@@ -36,15 +43,16 @@ function which(name) {
 
 /** ffmpeg/ffprobe: Umgebungsvariable (Tests), selbst geladen (userData/ffmpeg), dann PATH. */
 function locate(dataDir) {
+  const own = dataDir && path.join(dataDir, 'ffmpeg');
+  const mine = () => (own && fs.existsSync(path.join(own, 'ffmpeg' + EXE)) && fs.existsSync(path.join(own, 'ffprobe' + EXE))
+    ? { ffmpeg: path.join(own, 'ffmpeg' + EXE), ffprobe: path.join(own, 'ffprobe' + EXE), source: 'download' } : null);
   if (process.env.FLUX_FFMPEG) {
+    // Tests: fester Pfad; fehlt er, zählt nur ein selbst geladenes FFmpeg (nie das aus dem PATH)
     const ff = process.env.FLUX_FFMPEG;
     const fp = process.env.FLUX_FFPROBE || path.join(path.dirname(ff), 'ffprobe' + EXE);
-    return fs.existsSync(ff) && fs.existsSync(fp) ? { ffmpeg: ff, ffprobe: fp, source: 'env' } : null;
+    return fs.existsSync(ff) && fs.existsSync(fp) ? { ffmpeg: ff, ffprobe: fp, source: 'env' } : mine();
   }
-  const own = dataDir && path.join(dataDir, 'ffmpeg');
-  if (own && fs.existsSync(path.join(own, 'ffmpeg' + EXE)) && fs.existsSync(path.join(own, 'ffprobe' + EXE))) {
-    return { ffmpeg: path.join(own, 'ffmpeg' + EXE), ffprobe: path.join(own, 'ffprobe' + EXE), source: 'download' };
-  }
+  if (mine()) return mine();
   const ff = which('ffmpeg');
   const fp = which('ffprobe');
   return ff && fp ? { ffmpeg: ff, ffprobe: fp, source: 'path' } : null;
@@ -170,7 +178,7 @@ class MediaTool {
   }
 
   get available() { return !!this.loc; }
-  status() { return { available: !!this.loc, source: this.loc ? this.loc.source : null, downloading: !!this.downloading, encoder: this.encoder, canDownload: process.platform === 'win32' }; }
+  status() { return { available: !!this.loc, source: this.loc ? this.loc.source : null, downloading: !!this.downloading, encoder: this.encoder, canDownload: process.platform === 'win32' || !!process.env.FLUX_FFMPEG_URL }; }
   refresh() { this.loc = locate(this.dataDir); return this.status(); }
 
   /** opts.deinterlace === false: Zeilensprung nicht prüfen (spart die Bildanalyse beim Öffnen). */
@@ -300,9 +308,20 @@ class MediaTool {
       const dir = path.join(this.dataDir, 'ffmpeg');
       const tmp = path.join(os.tmpdir(), 'fluxplayer-ffmpeg-' + process.pid + '.zip');
       try {
-        await fetchFile(process.env.FLUX_FFMPEG_URL || DOWNLOAD_URL, tmp, progress);
-        // nur bin/ (ffmpeg.exe, ffprobe.exe und ihre DLLs)
-        const files = zip.extract(tmp, dir, (name) => (/\/bin\/[^/]+\.(exe|dll)$/i.test(name) && !/ffplay/i.test(name) ? path.basename(name) : null));
+        const url = process.env.FLUX_FFMPEG_URL || DOWNLOAD_URL;
+        try {
+          await fetchFile(url, tmp, progress);
+        } catch (e) {
+          // Archiv umbenannt/entfernt: in der aktuellen Liste der Builds nachsehen
+          if (!/HTTP 404/.test(e.message)) throw e;
+          const alt = pickAsset((await fetchJson(process.env.FLUX_FFMPEG_API || RELEASE_API)).assets);
+          if (!alt || alt === url) throw e;
+          await fetchFile(alt, tmp, progress);
+        }
+        // nur bin/ (ffmpeg.exe, ffprobe.exe und ihre DLLs; unter Linux/macOS nur für Tests: ffmpeg, ffprobe)
+        const wanted = EXE ? /\/bin\/[^/]+\.(exe|dll)$/i : /\/bin\/(ffmpeg|ffprobe)$/;
+        const files = zip.extract(tmp, dir, (name) => (wanted.test(name) && !/ffplay/i.test(name) ? path.basename(name) : null));
+        if (!EXE) for (const f of files) fs.chmodSync(f, 0o755);
         if (!files.some((f) => /ffmpeg(\.exe)?$/i.test(f))) throw new Error('ffmpeg.exe nicht im Archiv');
         this.loc = locate(this.dataDir);
         if (!this.loc) throw new Error('FFmpeg nach dem Entpacken nicht gefunden');
@@ -321,6 +340,62 @@ class MediaTool {
     this.procs.clear();
     if (this.server) { this.server.close(); this.server = null; }
   }
+}
+
+/**
+ * Anfang und Ende einer Datei (je bis zu 512 KB) für die Codec-Erkennung ohne FFmpeg (TranscodePlan.sniff):
+ * lokale Pfade direkt, http(s) (NAS-Brücke, Medienserver im Heimnetz) über Range-Anfragen.
+ */
+async function readHeadTail(src, n = 512 * 1024) {
+  if (/^https?:/i.test(src)) {
+    const get = (range) => new Promise((resolve) => {
+      const lib = src.startsWith('https:') ? https : http;
+      const req = lib.get(src, { headers: { Range: range, 'User-Agent': 'FluxPlayer' } }, (res) => {
+        if (res.statusCode !== 206 && res.statusCode !== 200) { res.resume(); resolve(null); return; }
+        const parts = [];
+        let got = 0;
+        res.on('data', (d) => { parts.push(d); got += d.length; if (got >= n) { req.destroy(); resolve(Buffer.concat(parts).subarray(0, n)); } });
+        res.on('end', () => resolve(Buffer.concat(parts).subarray(0, n)));
+        res.on('error', () => resolve(parts.length ? Buffer.concat(parts) : null));
+        // ohne Range-Unterstützung nur den Anfang (für das Ende müsste alles geladen werden)
+        if (res.statusCode === 200 && range.startsWith('bytes=-')) { req.destroy(); resolve(null); }
+      });
+      req.on('error', () => resolve(null));
+      req.setTimeout(8000, () => { req.destroy(); resolve(null); });
+    });
+    const head = await get('bytes=0-' + (n - 1));
+    const tail = head && head.length >= n ? await get('bytes=-' + n) : null;
+    return [head, tail].filter(Boolean);
+  }
+  const fd = await fs.promises.open(src, 'r');
+  try {
+    const { size } = await fd.stat();
+    const head = Buffer.alloc(Math.min(n, size));
+    await fd.read(head, 0, head.length, 0);
+    if (size <= n) return [head];
+    const tail = Buffer.alloc(Math.min(n, size - n));
+    await fd.read(tail, 0, tail.length, size - tail.length);
+    return [head, tail];
+  } finally { await fd.close(); }
+}
+
+/** Kleine JSON-Antwort laden (Liste der Builds). */
+function fetchJson(url, depth = 0) {
+  return new Promise((resolve, reject) => {
+    if (depth > 4) { reject(new Error('Zu viele Weiterleitungen')); return; }
+    const lib = url.startsWith('https:') ? https : http;
+    const req = lib.get(url, { headers: { 'User-Agent': 'FluxPlayer', Accept: 'application/vnd.github+json' } }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) { res.resume(); resolve(fetchJson(new URL(res.headers.location, url).toString(), depth + 1)); return; }
+      if (res.statusCode !== 200) { res.resume(); reject(new Error('HTTP ' + res.statusCode)); return; }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { if (body.length < 4 << 20) body += d; });
+      res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(e); } });
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.setTimeout(20000, () => req.destroy(new Error('Zeitüberschreitung')));
+  });
 }
 
 /** HTTPS-Download mit Weiterleitungen und Fortschritt. */
@@ -349,4 +424,4 @@ function fetchFile(url, dest, progress, depth = 0) {
   });
 }
 
-module.exports = { MediaTool, locate, parseProbe, streamArgs, fetchFile, run, fieldParity, parseIdet, interlaceVerdict, mayBeInterlaced, ENCODERS, DOWNLOAD_URL };
+module.exports = { MediaTool, locate, pickAsset, parseProbe, streamArgs, fetchFile, readHeadTail, run, fieldParity, parseIdet, interlaceVerdict, mayBeInterlaced, ENCODERS, DOWNLOAD_URL };

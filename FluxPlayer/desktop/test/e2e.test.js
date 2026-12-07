@@ -61,12 +61,10 @@ test('FluxPlayer-App Ende-zu-Ende', { timeout: 240000 }, async (t) => {
       assert.ok((await page.textContent('#panel-body')).length > 20, 'Panel ' + p);
     }
     await page.screenshot({ path: path.join(os.tmpdir(), 'flux-e2e-network.png') });
-    // Zoom per Strg+Mausrad (Mausrad allein = Lautstärke)
+    // Zoom direkt mit dem Mausrad (ohne Strg)
     await page.evaluate(() => closePanel());
     await page.mouse.move(640, 360);
-    await page.keyboard.down('Control');
     for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
-    await page.keyboard.up('Control');
     await page.waitForTimeout(400);
     const zoomed = await page.evaluate(() => ({ zoom: Math.round(zoom.s * 100), info: R.upscaleInfo }));
     console.log('Zoom', zoomed);

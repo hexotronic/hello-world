@@ -53,6 +53,9 @@ let glLost = false; // WebGL-Kontext verloren (Grafikprozess abgestürzt) – Vi
 let glLostTimer = null;
 let gpuCrashAt = 0;
 let mediaRetries = 0;
+let nativeTry = null; // direkt abgespielt (Chromium): nach dem Start prüfen, ob Bild und Ton wirklich dekodiert werden
+let ffmpegDl = null; // laufender FFmpeg-Download
+let ffmpegAutoTried = false;
 let sessionTick = 0;
 let gpuChangedTimer = null;
 let gpuDiag = null; // Treiber, Overlays, Hardware-Dekodierung (Diagnose für RTX Video)
@@ -353,7 +356,7 @@ async function load(i, startPos, opts = {}) {
   $('#title').textContent = current.title;
   flux.window.title(current.title);
   zoom.s = 1; zoom.x = 0; zoom.y = 0;
-  if (hls) { hls.destroy(); hls = null; }
+  if (hls) { hls.destroy(); hls = null; updateQualityChip(); }
   stopStream();
   if (R) { R.markDiscontinuity(); R.resetContent(); }
   const seq = ++loadSeq;
@@ -363,13 +366,19 @@ async function load(i, startPos, opts = {}) {
   if (seq !== loadSeq) return;
   let url = current.src;
   let compat = null;
+  nativeTry = null;
   try {
-    if (current.kind === 'file' || current.dlna) {
-      // Medienserver im Heimnetz: wie eine Datei behandeln (FFmpeg liest die Adresse direkt), Endung aus dem Dateityp
-      compat = await compatPlan(current.src, current.dlna ? PlayerFeatures.dlnaNameFor(current.mime, current.src) : undefined);
+    if (compatSource(current, opts.forceCompat)) {
+      // Medienserver im Heimnetz und Links: wie eine Datei behandeln (FFmpeg liest die Adresse direkt), Endung aus dem Dateityp
+      const isUrl = current.kind === 'url' && !current.dlna;
+      compat = await compatPlan(current.src, current.dlna ? PlayerFeatures.dlnaNameFor(current.mime, current.src) : isUrl ? urlPath(current.src) : undefined,
+        { force: !!opts.forceCompat, sniff: !isUrl, url: isUrl });
       currentInfo = compat.info;
       if (seq !== loadSeq) return;
-      if (compat.plan.mode === 'needs-ffmpeg') return showNeedsFfmpeg();
+      if (compat.plan.mode === 'failed' || compat.plan.mode === 'needs-ffmpeg' && mediaStatus.available) {
+        return showError((isUrl ? 'Die Adresse' : 'Die Datei') + ' kann weder direkt noch über den Kompatibilitätsmodus geöffnet werden' + (compat.probeError ? ': ' + compat.probeError : '.'));
+      }
+      if (compat.plan.mode === 'needs-ffmpeg') return showNeedsFfmpeg(compat.plan.reason);
       if (compat.plan.mode === 'native') url = current.kind === 'file' ? await flux.files.url(current.src) : current.src;
       else compat.plan.audioIndex = audioIndexFor(current.src, opts); // gewählte Tonspur (FFmpeg wandelt nur eine um)
     }
@@ -401,10 +410,14 @@ async function load(i, startPos, opts = {}) {
   } else if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()) {
     hls = new Hls({ enableWorker: true });
     hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) showError('Stream-Fehler: ' + (d.details || d.type)); });
+    // Qualitäts-Schnellwahl in der Steuerleiste (nur bei mehreren Auflösungen)
+    for (const ev of [Hls.Events.MANIFEST_PARSED, Hls.Events.LEVEL_SWITCHED, Hls.Events.LEVELS_UPDATED]) hls.on(ev, () => { updateQualityChip(); if (panel === 'quality') renderPanel(); });
     hls.loadSource(url);
     hls.attachMedia(V);
   } else {
     V.src = url;
+    // direkt abgespielt: Kann Chromium Bild und Ton wirklich dekodieren? (sonst Kompatibilitätsmodus, siehe checkNativeDecode)
+    if (current.kind === 'file' || current.kind === 'url') nativeTry = { seq, info: compat && compat.info, forced: !!opts.forceCompat };
   }
   V.playbackRate = S.keepSpeed === false ? (S.defaultSpeed || 1) : (S.lastSpeed || 1);
   V.addEventListener('loadedmetadata', () => {
@@ -421,13 +434,106 @@ async function load(i, startPos, opts = {}) {
   if (panel) renderPanel();
 }
 
-/** Direkt abspielen, umverpacken oder umwandeln? (ffprobe, wenn FFmpeg vorhanden) */
-async function compatPlan(file, nameHint) {
-  if (!mediaStatus) mediaStatus = await flux.media.status();
+/**
+ * Direkt abspielen, umverpacken oder umwandeln? Mit FFmpeg entscheidet ffprobe, ohne FFmpeg die Codec-Kennungen aus
+ * dem Dateikopf (o.sniff). o.force: nie direkt (Chromium hat es versucht und kann es nicht), o.url: Link statt Datei.
+ */
+async function compatPlan(file, nameHint, o = {}) {
+  if (!mediaStatus || !mediaStatus.available) mediaStatus = await flux.media.status();
   let info = null;
-  if (mediaStatus.available) { try { info = await flux.media.probe(file, { deinterlace: S.deinterlace !== false }); } catch (_) { info = null; } }
+  let probeError = '';
+  if (mediaStatus.available) {
+    try { info = await flux.media.probe(file, { deinterlace: S.deinterlace !== false }); } catch (e) { info = null; probeError = shortError(e); }
+  }
+  let sniff = null;
+  if (!mediaStatus.available && o.sniff) { try { sniff = await flux.media.sniff(file); } catch (_) { sniff = null; } }
   const canPlay = (m) => !!(window.MediaSource && MediaSource.isTypeSupported(m));
-  return { info, plan: TranscodePlan.plan(info, nameHint || file, canPlay, { deinterlace: S.deinterlace !== false }) };
+  let plan = TranscodePlan.plan(info, nameHint || file, canPlay, { deinterlace: S.deinterlace !== false, force: !!o.force, sniff });
+  // FFmpeg kann den Link nicht lesen (z. B. Anmeldung/Kopfzeilen nötig): erst direkt versuchen
+  if (!info && mediaStatus.available && o.url) plan = o.force ? { mode: 'failed' } : { mode: 'native' };
+  else if (!info && o.force) plan = { mode: mediaStatus.available ? 'failed' : 'needs-ffmpeg' };
+  return { info, plan, probeError };
+}
+/** Letzte aussagekräftige Zeile einer FFmpeg-/IPC-Fehlermeldung */
+function shortError(e) {
+  const lines = String((e && e.message) || e || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const last = lines.filter((x) => !/^Command failed/.test(x)).pop() || lines.pop() || '';
+  return last.replace(/^\[[^\]]+\]\s*/, '').replace(/^(https?|file):\/\/\S+:\s*/, '').slice(0, 160);
+}
+/** Pfad einer Adresse (ohne ?…/#…) – für die Dateiendung */
+function urlPath(src) {
+  try { return decodeURIComponent(new URL(src).pathname); } catch (_) { return String(src || '').replace(/[?#].*$/, ''); }
+}
+/** Diese Quelle zuerst mit FFmpeg prüfen? Dateien, NAS, Medienserver immer; Links nur, wenn Chromium sie sicher nicht kann */
+const FFMPEG_SCHEMES = /^(rtsps?|rtmp[est]?|mms[ht]?|srt|udp|rtp|ftp):/i;
+function compatSource(item, force) {
+  if (!item) return false;
+  if (item.kind === 'file' || item.dlna) return true;
+  if (item.kind !== 'url') return false;
+  if (force || FFMPEG_SCHEMES.test(item.src)) return true;
+  const e = TranscodePlan.extOf(urlPath(item.src));
+  return /^https?:/i.test(item.src) && TranscodePlan.FFMPEG_EXT.includes(e);
+}
+
+/**
+ * Direkt abgespielt, aber Chromium kann eine Spur nicht dekodieren: Dann bleibt das Bild schwarz oder der Ton stumm –
+ * ohne Fehlermeldung. Nach gut einer Sekunde prüfen und in den Kompatibilitätsmodus wechseln (bzw. FFmpeg anbieten).
+ */
+async function checkNativeDecode() {
+  const nt = nativeTry;
+  if (!nt || nt.seq !== loadSeq || V.currentTime < 1.2 || stream) return;
+  nativeTry = null;
+  const item = current;
+  const ext = TranscodePlan.extOf(item.kind === 'url' ? urlPath(item.src) : item.src);
+  const noPicture = () => V.videoWidth === 0;
+  const noSound = () => typeof V.webkitAudioDecodedByteCount === 'number' && V.webkitAudioDecodedByteCount === 0;
+  let info = nt.info;
+  if (!info && (noPicture() || noSound())) {
+    // Link oder Datei ohne Prüfung: jetzt nachsehen, welche Spuren es gibt (FFmpeg) bzw. welche Codecs (Dateikopf)
+    if (mediaStatus && mediaStatus.available) {
+      try { info = await flux.media.probe(item.src, { deinterlace: false }); } catch (_) { info = null; }
+    } else {
+      let bad = [];
+      try { bad = TranscodePlan.blocking(await flux.media.sniff(item.src), (m) => !!(window.MediaSource && MediaSource.isTypeSupported(m))); } catch (_) { bad = []; }
+      if (nt.seq !== loadSeq) return;
+      if (bad.length) {
+        V.pause();
+        showNeedsFfmpeg(TranscodePlan.describe(bad));
+        return;
+      }
+    }
+    if (nt.seq !== loadSeq) return;
+  }
+  // ohne Angaben: Video-Endungen (nicht WebM/OGG – die gibt es oft auch nur mit Ton)
+  const wantsPicture = info ? !!info.video : ['mp4', 'm4v', 'mov', 'mkv', 'ogv', '3gp', '3g2'].includes(ext);
+  const picture = wantsPicture && noPicture();
+  const sound = !!(info && info.audio) && noSound();
+  if (picture || sound) nativeFailed(picture ? (sound ? 'both' : 'picture') : 'sound', nt);
+}
+const NATIVE_FAIL_TEXT = {
+  picture: ['Das Bild kann der eingebaute Player nicht dekodieren', 'Das Bild dieses Videos hat ein Format, das der eingebaute Player nicht dekodiert (es bliebe schwarz).'],
+  sound: ['Den Ton kann der eingebaute Player nicht dekodieren', 'Der Ton dieses Videos hat ein Format, das der eingebaute Player nicht dekodiert (es bliebe stumm).'],
+  both: ['Bild und Ton kann der eingebaute Player nicht dekodieren', 'Bild und Ton dieses Videos haben Formate, die der eingebaute Player nicht dekodiert.']
+};
+/** Chromium kann die Quelle nicht (vollständig) abspielen: mit FFmpeg umwandeln, sonst FFmpeg anbieten */
+function nativeFailed(what, nt) {
+  nativeTry = null;
+  const pos = V.currentTime > 1.5 ? V.currentTime : 0;
+  const t = NATIVE_FAIL_TEXT[what];
+  if (mediaStatus && mediaStatus.available && !(nt && nt.forced)) {
+    feedback((t ? t[0] : 'Format wird nicht direkt unterstützt') + ' – Kompatibilitätsmodus', 2600);
+    load(index, pos, { exact: true, forceCompat: true });
+    return;
+  }
+  V.pause();
+  if (t) { showNeedsFfmpeg('', t[1]); return; }
+  // Fehler beim Öffnen: welcher Codec? (Dateikopf)
+  const item = current;
+  showNeedsFfmpeg('');
+  flux.media.sniff(item.src).then((found) => {
+    const bad = TranscodePlan.blocking(found, (m) => !!(window.MediaSource && MediaSource.isTypeSupported(m)));
+    if (bad.length && current === item && !$('#error').hidden && !ffmpegDl) showNeedsFfmpeg(TranscodePlan.describe(bad));
+  }).catch(() => {});
 }
 
 function stopStream() {
@@ -438,25 +544,45 @@ function stopStream() {
   flux.media.close(s.base);
 }
 
-function showNeedsFfmpeg() {
-  showError(`„${TranscodePlan.extOf(current.src).toUpperCase()}“ kann der eingebaute Player nicht abspielen. Mit dem Kompatibilitätsmodus (FFmpeg) ` +
-    'laufen AVI, WMV, FLV, MPEG, TS, VOB, RMVB und Ton wie AC3/DTS – einmalig ca. 90 MB von GitHub laden (FFmpeg-Builds von BtbN, GPL).',
-  mediaStatus && mediaStatus.canDownload ? '<button class="btn primary" data-act="ffmpeg-download">FFmpeg laden</button>' : '');
+/**
+ * Ohne FFmpeg nicht abspielbar: klar sagen, was fehlt. reason: z. B. „Video im Format HEVC (H.265)“.
+ * Unter Windows wird FFmpeg dann einmalig automatisch geladen (Einstellung „FFmpeg bei Bedarf automatisch laden“).
+ */
+function showNeedsFfmpeg(reason, sentence) {
+  const ext = TranscodePlan.extOf(current.kind === 'url' ? urlPath(current.src) : current.src).toUpperCase();
+  const what = sentence || (reason ? `Diese Datei enthält ${reason} – das kann der eingebaute Player nicht abspielen.`
+    : ext ? `„${ext}“ kann der eingebaute Player nicht abspielen.` : 'Dieses Format kann der eingebaute Player nicht abspielen.');
+  const txt = what + ' Mit dem Kompatibilitätsmodus (FFmpeg) läuft praktisch jedes Format: AVI, WMV, FLV, MPEG, TS, VOB, RMVB, HEVC, ProRes, DivX/Xvid, Ton wie AC3, DTS, TrueHD …';
+  const can = mediaStatus && mediaStatus.canDownload;
+  if (can && (ffmpegDl || S.ffmpegAuto !== false && !ffmpegAutoTried)) {
+    ffmpegAutoTried = true;
+    showError(txt);
+    downloadFfmpeg(txt);
+    return;
+  }
+  showError(txt + (can ? ' Einmalig ca. 90 MB von GitHub laden (FFmpeg-Builds von BtbN, GPL).' : ''),
+    can ? '<button class="btn primary" data-act="ffmpeg-download">FFmpeg laden</button>' : '');
 }
 
-async function downloadFfmpeg() {
-  const off = flux.on('media:download-progress', (p) => { $('#error .err-text').textContent = `FFmpeg wird geladen … ${Math.round(p * 100)} %`; });
+/** FFmpeg laden (einmalig) und danach das Video, das darauf gewartet hat, abspielen. */
+async function downloadFfmpeg(why) {
+  const item = current;
+  const head = why ? why + '\n\n' : '';
+  const off = flux.on('media:download-progress', (p) => { if (current === item && !$('#error').hidden) $('#error .err-text').textContent = head + `Kompatibilitätsmodus wird eingerichtet (FFmpeg, einmalig ca. 90 MB) … ${Math.round(p * 100)} %`; });
   $('#error .err-extra').innerHTML = '';
-  $('#error .err-text').textContent = 'FFmpeg wird geladen …';
+  $('#error .err-text').textContent = head + 'Kompatibilitätsmodus wird eingerichtet (FFmpeg, einmalig ca. 90 MB) …';
+  if (!ffmpegDl) ffmpegDl = flux.media.download().finally(() => { ffmpegDl = null; });
   try {
-    mediaStatus = await flux.media.download();
+    mediaStatus = await ffmpegDl;
     if (typeof off === 'function') off();
-    hideError();
     feedback('Kompatibilitätsmodus bereit', 1800);
-    if (current) load(index);
+    if (current && current === item) { hideError(); load(index); }
   } catch (e) {
     if (typeof off === 'function') off();
-    showError('FFmpeg konnte nicht geladen werden: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    if (current === item) {
+      showError('FFmpeg konnte nicht geladen werden: ' + shortError(e) + ' – bitte Internetverbindung prüfen und erneut versuchen.',
+        '<button class="btn primary" data-act="ffmpeg-download">Erneut versuchen</button>');
+    }
   }
 }
 
@@ -736,11 +862,14 @@ function bindEvents() {
   for (const ev of ['loadeddata', 'play', 'pause', 'seeked']) V.addEventListener(ev, () => reportSession(true));
   V.addEventListener('ended', () => { savePosition(); onEnded(); });
   V.addEventListener('ratechange', () => { updateChips(); dirty = true; });
+  V.addEventListener('timeupdate', () => { if (nativeTry) checkNativeDecode(); });
   V.addEventListener('error', () => {
     const code = V.error ? V.error.code : 0;
     // Dekodierfehler mitten im Video oder kurz nach einem Grafikabsturz: an derselben Stelle neu laden
     if ((Date.now() - gpuCrashAt < 20000 || (code === 3 && V.currentTime > 0.5)) && reloadMedia()) return;
     if (stream) return; // Kompatibilitätsmodus meldet eigene Fehler
+    // direkt nicht abspielbar (Container/Codec): Kompatibilitätsmodus bzw. FFmpeg anbieten
+    if (nativeTry && nativeTry.seq === loadSeq && (code === 4 || code === 3 && V.currentTime < 1)) { nativeFailed('', nativeTry); return; }
     showError(code === 4 ? (mediaStatus && mediaStatus.available ? 'Dieses Video kann auch der Kompatibilitätsmodus nicht abspielen.'
       : 'Dieses Format kann der eingebaute Player nicht abspielen (z. B. AC3/DTS-Ton oder HEVC ohne Hardware-Unterstützung). Mit dem Kompatibilitätsmodus (FFmpeg) geht es.')
       : code === 2 ? 'Netzwerkfehler beim Laden.' : 'Video kann nicht abgespielt werden.',
@@ -828,7 +957,7 @@ function closeMedia() {
   savePosition();
   stopStream();
   V.removeAttribute('src');
-  if (hls) { hls.destroy(); hls = null; }
+  if (hls) { hls.destroy(); hls = null; updateQualityChip(); }
   V.load();
   current = null;
   playlist = [];
@@ -1009,6 +1138,14 @@ async function onAction(e) {
       case 'relaunch': flux.app.relaunch(sessionData()); break;
       case 'dismiss-error': hideError(); if (!current) showLibrary(true); break;
       case 'ffmpeg-download': await downloadFfmpeg(); break;
+      case 'ffmpeg-setup': {
+        // aus den Einstellungen: laden, ohne das laufende Video anzufassen
+        feedback('FFmpeg wird geladen …', 4000);
+        if (!ffmpegDl) ffmpegDl = flux.media.download().finally(() => { ffmpegDl = null; });
+        try { mediaStatus = await ffmpegDl; feedback('Kompatibilitätsmodus bereit', 1800); } catch (e) { feedback('FFmpeg konnte nicht geladen werden: ' + shortError(e), 5000); }
+        if (panel) renderPanel();
+        break;
+      }
       case 'panel': { const inPanel = !!el.closest('#panel'); openPanel(d.panel, { ...d, push: inPanel, wide: inPanel ? undefined : false }); break; }
       case 'close-panel': closePanel(); break;
       case 'enhance-opt': {
@@ -1044,6 +1181,7 @@ async function onAction(e) {
       case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else playList([r], 0); break; }
       case 'set': setS({ [d.key]: parseValue(d.value) }); renderPanel(); break;
       case 'speed': setSpeed(+d.value); renderPanel(); break;
+      case 'quality': setQuality(+d.value); break;
       case 'aspect': setS({ aspect: d.value }); resetZoom(); renderPanel(); break;
       case 'zoom-reset': resetZoom(); renderPanel(); break;
       case 'adj-reset': if (R) { R.adjustments = [0, 1, 1, 1]; dirty = true; } renderPanel(); break;
@@ -1326,7 +1464,7 @@ async function endRemote(takeBack) {
 // ------------------------------------------------------------------ Panels
 const TITLES = {
   enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Schnellmenü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen',
-  picture: 'Bild & Zoom', speed: 'Geschwindigkeit', network: 'Netzwerk (FluxLink)', cast: 'Senden, Spiegeln & Fernsteuern', stream: 'Übertragung (Live-Spiegelung)',
+  picture: 'Bild & Zoom', speed: 'Geschwindigkeit', quality: 'Qualität', network: 'Netzwerk (FluxLink)', cast: 'Senden, Spiegeln & Fernsteuern', stream: 'Übertragung (Live-Spiegelung)',
   appearance: 'Darstellung', playback: 'Wiedergabe', subs: 'Untertitel', audio: 'Ton & Equalizer', playlist: 'Wiedergabeliste', chapters: 'Kapitel & A-B-Wiederholung',
   sleep: 'Schlaf-Timer', vpn: 'VPN-Status', bookmarks: 'Lesezeichen', clip: 'Ausschnitt speichern', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
 };
@@ -1383,6 +1521,7 @@ async function renderPanel() {
     case 'catalog': h = catalogHtml(); break;
     case 'picture': h = pictureHtml(); break;
     case 'speed': h = speedHtml(); break;
+    case 'quality': h = qualityHtml(); break;
     case 'network': h = await networkHtml(); break;
     case 'cast': h = castHtml(); break;
     case 'stream': h = streamHtml(); break;
@@ -1880,6 +2019,40 @@ function pictureHtml() {
   h += `<div class="sec">Bildeinstellungen</div>` + row(0, 'Helligkeit', -0.5, 0.5, 0.01) + row(1, 'Kontrast', 0.5, 2, 0.01) + row(2, 'Sättigung', 0, 2.5, 0.01) + row(3, 'Gamma', 0.4, 2.5, 0.01);
   h += `<div style="margin-top:6px"><button class="btn small" data-act="adj-reset">Bild zurücksetzen</button></div>`;
   return h;
+}
+
+// ------------------------------------------------------------------ Qualität (Stufen eines HLS-Streams)
+function qualityLevelsNow() { return hls ? PlayerFeatures.qualityLevels(hls.levels) : []; }
+/** Knopf in der Steuerleiste: „Auto · 720p“ bzw. feste Stufe „1080p“; versteckt bei nur einer Qualität */
+function updateQualityChip() {
+  const el = $('#chip-quality');
+  if (!el) return;
+  const lv = qualityLevelsNow();
+  el.hidden = lv.length < 2;
+  if (el.hidden) return;
+  const auto = hls.manualLevel < 0;
+  const cur = hls.levels[hls.currentLevel];
+  const h = cur && cur.height;
+  el.textContent = auto ? 'Auto' + (h ? ' · ' + PlayerFeatures.qualityShort(h) : '') : (h ? PlayerFeatures.qualityShort(h) : 'Qualität');
+  el.classList.toggle('on', !auto);
+}
+function qualityHtml() {
+  const lv = qualityLevelsNow();
+  if (!lv.length) return '<div class="desc">Dieses Video gibt es nur in einer Qualität.</div>';
+  const manual = hls.manualLevel;
+  const cur = hls.levels[hls.currentLevel];
+  let h = `<label class="opt"><input type="radio" name="qual" data-act="quality" data-value="-1" ${manual < 0 ? 'checked' : ''}><div><div class="t">Automatisch</div><div class="desc">Passt sich der Verbindung an${cur && cur.height ? ' – gerade ' + PlayerFeatures.qualityShort(cur.height) : ''}</div></div></label>`;
+  for (const l of lv) h += `<label class="opt"><input type="radio" name="qual" data-act="quality" data-value="${l.index}" ${manual === l.index ? 'checked' : ''}><div><div class="t">${esc(l.label)}</div><div class="desc">${esc(l.detail || '')}</div></div></label>`;
+  return h;
+}
+/** Stufe wählen (-1 = Automatisch); wechselt sofort an derselben Stelle */
+function setQuality(i) {
+  if (!hls) return;
+  const lv = qualityLevelsNow().find((l) => l.index === i);
+  hls.currentLevel = lv ? i : -1;
+  updateQualityChip();
+  if (panel === 'quality') renderPanel();
+  feedback('Qualität: ' + (lv ? lv.label : 'Automatisch'), 1200);
 }
 
 function speedHtml() {

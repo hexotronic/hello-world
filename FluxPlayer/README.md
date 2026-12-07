@@ -7,6 +7,41 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**Neu in 3.5 – Fast jedes Format, Videos aus anderen Apps, Qualität per Knopf, nächste Folge, VPN-Schutz**
+
+- **Fremde Formate am Handy: VLC-Engine als Ausweich-Player**: Kann Android ein Video nicht dekodieren – DivX/Xvid,
+  WMV/VC-1, RealMedia, MPEG-2 auf vielen Geräten, FLV mit altem Codec, WMA/DTS-Ton ohne Ersatzspur … –, erkennt
+  FluxPlayer das an den Spuren (statt schwarzem Bild oder Stille) und übergibt **automatisch an die eingebaute
+  VLC-Engine** (libVLC 3.7). Dort laufen Spulen, Tonspur- und Untertitelwahl, Tempo, „Nächstes Video“, Weiterschauen
+  und „Web-Videos nur mit VPN“ weiter; Wiedergabelisten gehen nach dem Video im normalen Player weiter. NAS- und
+  Web-Quellen (mit Referer/Cookies) reicht der Player über eine lokale Brücke an VLC durch. Abschaltbar unter
+  Einstellungen → Wiedergabe → **„Fremde Formate mit VLC-Engine“**; ohne sie nennt die Meldung das genaue Format.
+- **Fremde Formate am PC**: Statt stumm oder schwarz zu spielen, prüft FluxPlayer jetzt Bild *und* Ton (auch bei
+  Links, NAS und Medienservern, ohne FFmpeg über den Dateikopf) und wechselt bei Bedarf in den
+  Kompatibilitätsmodus; fehlt FFmpeg, wird es **einmal automatisch geladen** (auch wenn sich der Dateiname der
+  FFmpeg-Builds ändert).
+- **Videos aus anderen Apps öffnen**: Downloader wie **VidGrab**, Browser und Stream-Apps finden FluxPlayer jetzt
+  als Player für alle gängigen Endungen (auch „Film.Name.2024.mkv“ mit mehreren Punkten, Großschreibung, Dateien
+  mit allgemeinem Typ „application/octet-stream“) und für **mehrere geteilte Videos** (→ Wiedergabeliste). Was solche
+  Apps einem externen Player mitgeben (Konventionen von MX Player/VLC), wird übernommen: **Titel, Referer/User-Agent/
+  Cookie** (ohne die viele Links mit 403 abbrechen), **Startposition**, **Untertitel** und ganze **Folgenlisten**.
+- **Qualität per Knopf in der Steuerleiste (Windows + Android)**: Gibt es ein Video in mehreren Auflösungen
+  (HLS/DASH-Streams oder eine Webseite mit 1080p/720p/480p-Fassungen), zeigt die Leiste **„Auto · 720p“**; antippen →
+  Automatisch oder feste Stufe (mit Bitrate). Der Wechsel passiert an derselben Stelle. Bei Webseiten mit mehreren
+  Fassungen startet gleich die beste, statt erst eine Auswahl zu zeigen.
+- **Nächste Folge mit Countdown (Windows + Android)**: Am Ende einer Folge erscheint „Nächstes Video in 10 s“ mit
+  Titel, **„Jetzt ansehen“** und **„Abbrechen“** (dann hält der Player am Ende an). Hat die Datei ein Abspann-Kapitel
+  („Abspann“, „Credits“, „Ending“ …), startet der Countdown dort und überspringt den Rest des Abspanns. Dauer
+  einstellbar (Sofort, 5–20 s oder eigener Wert) unter Wiedergabe; bei „Dieses Video wiederholen“, Schlaf-Timer
+  „Ende des Videos“ und der letzten Folge erscheint er nicht.
+- **Zoomen am PC einfach mit dem Mausrad** (ohne Strg); **Strg+Mausrad** = Lautstärke, Umschalt+Mausrad = Spulen,
+  Touchpad-Zoomgeste zoomt immer, **Z** setzt zurück. Wer lieber Lautstärke auf dem Rad hat: Einstellungen →
+  Bedienung → Mausrad.
+- **VPN-Status überall sichtbar (Windows + Android)**: WireGuard, NordLynx/NordVPN, Tailscale, OpenVPN,
+  Windows-VPN … werden erkannt und oben angezeigt. Neu: **„Web-Videos nur mit VPN“** – Webseiten, Stream-Links und
+  Downloads starten erst, wenn ein VPN verbunden ist (Dateien, NAS und Heimnetz ausgenommen). Fällt das VPN während
+  der Wiedergabe weg, hält FluxPlayer an und spielt danach an derselben Stelle weiter.
+
 **Neu in 3.4 – NAS: UGREEN NASync (und andere) direkt durchsuchen und abspielen**
 
 - **NAS über SMB (Windows + Android)**: FluxPlayer findet NAS-Geräte im Heimnetz von selbst – über **Bonjour/mDNS**,
@@ -557,8 +592,11 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - DRM-geschützte Streams (Netflix, Disney+ …) und Seiten wie YouTube, die keine direkten Videolinks
   ausliefern, werden nicht unterstützt.
 - Frame-Generierung kostet GPU-Leistung und Akku; bei schwachen Geräten „Leistung“ oder „Überblenden“ wählen.
-- Windows: Formatunterstützung wie Chromium (H.264, VP9, AV1, HEVC mit Hardware; MKV meist, AC3/DTS-Ton nicht);
-  langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Für exotische Formate das Video ans Handy senden.
+- Windows: direkt wie Chromium (H.264, VP9, AV1, HEVC mit Hardware); alles andere über den Kompatibilitätsmodus
+  mit FFmpeg (wird bei Bedarf geladen, ca. 90 MB). Langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Qualitätswahl nur bei HLS-Streams.
+- Android, VLC-Engine: einfache Bedienung (Spulen, Tonspur, Untertitel, Tempo, Weiterschauen) – **ohne**
+  Frame-Generierung, Upscaler, Zoom, Gesten, Kapitel und Bild-in-Bild. Die App wird dadurch rund 30 MB größer.
+  libVLC steht unter der LGPL 2.1 (Quelltext: code.videolan.org/videolan/vlc-android).
 - Android: Kapitel nur aus MKV/WebM und MP4/MOV (nicht aus Streams); „Lautstärke angleichen“ fehlt; Vorschaubild
   beim Spulen nur für Dateien auf dem Gerät (nicht für Streams).
 - FluxLink braucht beide Geräte im selben Netz – oder im selben **NordVPN Meshnet**/Tailscale-Netz (dann einmal per

@@ -53,11 +53,17 @@ object PlayerHolder {
     const val EXTRA_HEADERS_VALUES = "flux.headerValues"
     const val EXTRA_FFMPEG = "flux.ffmpeg"
 
-    fun get(context: Context): ExoPlayer {
-        player?.let { return it }
+    private var sources: DataSource.Factory? = null
+
+    /**
+     * Datenquellen des Players: Dateien, content://, http(s) mit Kopfzeilen des aktuellen Eintrags, nas:// (SMB/WebDAV).
+     * Ohne VPN keine Verbindung zu Internet-Adressen, wenn „Web-Videos nur mit VPN“ an ist. Auch für die VLC-Brücke.
+     */
+    @Synchronized
+    fun dataSources(context: Context): DataSource.Factory {
+        sources?.let { return it }
         val app = context.applicationContext
         val prefs = Prefs(app)
-
         val ok = OkHttpClient.Builder()
             .followRedirects(true)
             .followSslRedirects(true)
@@ -79,7 +85,16 @@ object PlayerHolder {
             if (h.isEmpty()) spec else spec.withAdditionalHeaders(h)
         }
         // nas:// (SMB/WebDAV vom NAS) direkt lesen, alles andere wie gehabt
-        val dataSourceFactory: DataSource.Factory = com.hexotronic.fluxplayer.nas.NasAwareDataSource.Factory(app, DefaultDataSource.Factory(app, withHeaders))
+        val f: DataSource.Factory = com.hexotronic.fluxplayer.nas.NasAwareDataSource.Factory(app, DefaultDataSource.Factory(app, withHeaders))
+        sources = f
+        return f
+    }
+
+    fun get(context: Context): ExoPlayer {
+        player?.let { return it }
+        val app = context.applicationContext
+        val prefs = Prefs(app)
+        val dataSourceFactory = dataSources(app)
 
         val extractors = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)

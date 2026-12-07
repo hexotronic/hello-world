@@ -5,7 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Settings } = require('./settings');
-const { MediaTool } = require('./media/ffmpeg');
+const { MediaTool, readHeadTail } = require('./media/ffmpeg');
+const TP = require('../renderer/player/transcode-plan');
 const { Enhancer } = require('./media/enhance');
 const extras = require('./player-extras');
 const libScan = require('./library-scan');
@@ -495,6 +496,15 @@ handle('media:status', () => media().refresh());
 handle('media:probe', async (file, opts) => { await vpnGuard(file); return media().available ? media().probe(file, opts || {}) : null; });
 handle('media:open', async (file, plan) => { await vpnGuard(file); return media().open(file, plan); });
 handle('media:close', (url) => media().close(url));
+// ohne FFmpeg: Codecs aus Kopf/Ende der Datei, damit statt schwarzem Bild/stummem Ton ein klarer Hinweis kommt
+handle('media:sniff', async (file) => {
+  const f = String(file || '');
+  try {
+    await vpnGuard(f);
+    const src = isNas(f) ? await nas().url(f) : f;
+    return TP.sniff(...(await readHeadTail(src)));
+  } catch (_) { return []; }
+});
 handle('media:download', () => media().download((p) => { if (win) win.webContents.send('media:download-progress', p); }));
 
 // „Video verbessern“: KI-Hochrechnung vorab (Real-ESRGAN / Real-CUGAN über Vulkan)

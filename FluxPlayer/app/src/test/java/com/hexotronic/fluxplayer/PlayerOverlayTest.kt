@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithText
@@ -57,7 +58,6 @@ class PlayerOverlayTest {
         override fun previous() {}
         override fun close() {}
         override fun toggleLock() {}
-        override fun openDialog(dialog: PlayerDialog?) {}
         override fun tracks(type: Int): List<TrackOption> = when (type) {
             C.TRACK_TYPE_AUDIO -> listOf(TrackOption("Deutsch", "AAC · Stereo", true, null), TrackOption("Englisch", "Dolby Digital · 5.1", false, null))
             C.TRACK_TYPE_TEXT -> listOf(TrackOption("Deutsch", "SRT", false, null))
@@ -130,10 +130,78 @@ class PlayerOverlayTest {
         override fun removeBookmark(ms: Long) { calls += "bm-del:$ms" }
         override fun renameBookmark(ms: Long, name: String) { calls += "bm-name:$ms:$name" }
         override fun resumeChoice(fromStart: Boolean) { calls += "resume:$fromStart" }
+        override fun openDialog(dialog: PlayerDialog?) { dialogs += dialog }
+        override fun upNextGo() { calls += "upnext-go" }
+        override fun upNextCancel() { calls += "upnext-cancel" }
+        override fun selectQuality(option: com.hexotronic.fluxplayer.ui.player.QualityOption?) { calls += "quality:${option?.label}" }
     }
     private var steps = 0
     private var night = false
     private val calls = mutableListOf<String>()
+    private val dialogs = mutableListOf<PlayerDialog?>()
+
+    @Test
+    fun upNextCountdownCard() {
+        val ui = PlayerUiState().apply { title = "Folge 1"; duration = 1_500_000; controlsVisible = false }
+        rule.setContent { FluxTheme { PlayerOverlay(ui, actions) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag("upnext").assertDoesNotExist()
+        rule.runOnIdle { ui.upNext = com.hexotronic.fluxplayer.ui.player.UpNextCard("Folge 2 – Die Rückkehr", 7, 0.3f) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Nächstes Video in 7 s").assertExists()
+        rule.onNodeWithText("Folge 2 – Die Rückkehr").assertExists()
+        rule.onNodeWithText("Jetzt ansehen").performClick()
+        rule.onNodeWithText("Abbrechen").performClick()
+        rule.runOnIdle { assertEquals(listOf("upnext-go", "upnext-cancel"), calls.toList()); calls.clear() }
+    }
+
+    @Test
+    fun qualityChipAndDialog() {
+        fun q(label: String, detail: String?, height: Int, key: Any?) = com.hexotronic.fluxplayer.ui.player.QualityOption(label, detail, height, key)
+        val ui = PlayerUiState().apply {
+            title = "Stream"
+            duration = 600_000
+            controlsVisible = true
+        }
+        rule.setContent { FluxTheme { PlayerOverlay(ui, actions) } }
+        rule.waitForIdle()
+        // nur eine Stufe -> kein Knopf
+        rule.onNodeWithTag("quality-chip").assertDoesNotExist()
+        rule.runOnIdle {
+            ui.qualities = listOf(q("1080p60", "5,2 Mbit/s", 1080, 0), q("720p", "2,1 Mbit/s", 720, 1), q("480p", null, 480, 2))
+            ui.qualityAuto = true
+            ui.qualityNow = 720
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("quality-chip").assertExists()
+        rule.onNodeWithText("Auto · 720p").performClick()
+        rule.runOnIdle { assertEquals(listOf(PlayerDialog.QUALITY), dialogs.toList()); ui.dialog = PlayerDialog.QUALITY }
+        rule.waitForIdle()
+        rule.onNodeWithText("Passt sich der Verbindung an – gerade 720p").assertExists()
+        rule.onNodeWithText("5,2 Mbit/s").assertExists()
+        rule.onNodeWithText("480p").performClick()
+        rule.runOnIdle { assertEquals(listOf("quality:480p"), calls.toList()); calls.clear() }
+        // feste Stufe: Knopf zeigt sie
+        rule.runOnIdle { ui.dialog = null; ui.qualityAuto = false; ui.qualitySelected = 0; ui.qualityNow = 1080 }
+        rule.waitForIdle()
+        rule.onNodeWithText("1080p").assertExists()
+        rule.onNodeWithText("Auto", substring = true).assertDoesNotExist()
+        // Fassungen einer Webseite: kein „Automatisch“
+        rule.runOnIdle {
+            ui.qualities = listOf(
+                q("2160p (4K)", "MP4", 2160, MediaEntry("https://x/film_4k.mp4", "Film")),
+                q("Andere Quelle (M3U8)", null, 0, MediaEntry("https://x/master.m3u8", "Film"))
+            )
+            ui.qualitySelected = 1
+            ui.dialog = PlayerDialog.QUALITY
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Automatisch").assertDoesNotExist()
+        rule.onNodeWithText("2160p (4K)").performClick()
+        rule.runOnIdle { assertEquals(listOf("quality:2160p (4K)"), calls.toList()); calls.clear(); ui.dialog = null; ui.qualitySelected = 0 }
+        rule.waitForIdle()
+        rule.onNodeWithText("4K").assertExists()
+    }
 
     @Test
     fun chaptersSkipBookmarksAndResume() {

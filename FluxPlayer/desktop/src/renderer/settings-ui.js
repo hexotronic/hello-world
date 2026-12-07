@@ -13,6 +13,7 @@ const CUSTOM_VALUES = {
   renderScale: { title: 'Render-Auflösung', min: 25, max: 100, step: 1, unit: '%' },
   seekStep: { title: 'Sprungweite', min: 1, max: 600, step: 1, unit: 's' },
   seekBig: { title: 'Großer Sprung (Umschalt)', min: 2, max: 3600, step: 1, unit: 's' },
+  nextCountdown: { title: 'Countdown bis zum nächsten Video', min: 0, max: 120, step: 1, unit: 's' },
   zoom: {
     title: 'Zoom', min: 25, max: 1000, step: 1, unit: '%', get: () => Math.round(zoom.s * 100),
     set: (v) => { zoom.s = v / 100; if (zoom.s <= 1) { zoom.x = 0; zoom.y = 0; } clampPan(); updateRect(); }
@@ -233,6 +234,10 @@ function playbackHtml() {
   h += `<div class="sec">Fortsetzen &amp; Liste</div>`;
   h += sw('resume', 'Wiedergabe fortsetzen', 'An der zuletzt gesehenen Stelle weitermachen (mit Knopf „Von vorn“)');
   h += sw('autoNext', 'Nächstes Video automatisch', 'Am Ende das nächste Video im Ordner/der Liste starten');
+  if (S.autoNext !== false) {
+    h += `<div class="desc">Countdown „Nächstes Video in … s“ mit „Jetzt ansehen“ und „Abbrechen“ – bei Serien ab dem Abspann-Kapitel:</div>` +
+      valueChips('nextCountdown', [[0, 'Sofort'], [5, '5 s'], [10, '10 s'], [15, '15 s'], [20, '20 s']]);
+  }
   h += sw('shuffle', 'Zufällige Reihenfolge', 'Die Wiedergabeliste gemischt abspielen – jedes Video einmal');
   h += `<div class="sec">Wiederholen</div><div class="chips">` + [['off', 'Aus'], ['one', 'Dieses Video'], ['all', 'Ganze Liste']].map(([v, l]) => chip((S.loopMode || 'off') === v, 'set', `data-key="loopMode" data-value="${v}"`, l)).join('') + `</div>`;
   h += sw('skipIntro', '„Intro überspringen“ anbieten', 'Bei Kapiteln wie „Intro“, „Opening“, „Rückblick“ oder „Abspann“ einen Knopf zum Überspringen zeigen');
@@ -240,6 +245,14 @@ function playbackHtml() {
   h += sw('rememberPerFile', 'Einstellungen je Video merken', 'Gewählte Untertitel, Tonspur und Untertitel-Versatz für jede Datei speichern');
   h += sw('history', 'Verlauf speichern', '„Weiterschauen“ und „Zuletzt geöffnet“ auf der Startseite');
   h += `<div class="btn-line"><button class="btn small" data-act="history-clear">Verlauf jetzt leeren</button></div>`;
+  h += `<div class="sec big">Formate (Kompatibilitätsmodus)</div>`;
+  const ms = mediaStatus;
+  h += `<div class="desc">${ms && ms.available ? `FFmpeg ist bereit${ms.source === 'path' ? ' (aus dem System-PATH)' : ''} – AVI, WMV, FLV, MPEG, TS, VOB, RMVB, HEVC, ProRes, DivX/Xvid und Ton wie AC3/DTS/TrueHD werden beim Abspielen umgewandelt.`
+    : 'Noch nicht eingerichtet: Ohne FFmpeg spielt der eingebaute Player nur MP4/MKV/WebM mit H.264, VP9, AV1 und Ton wie AAC, MP3, Opus, FLAC.'}</div>`;
+  if (!ms || ms.canDownload) {
+    h += sw('ffmpegAuto', 'FFmpeg bei Bedarf automatisch laden', 'Sobald ein Video es braucht, einmalig ca. 90 MB von GitHub laden (FFmpeg-Builds von BtbN, GPL) – ohne extra Klick');
+    if (ms && !ms.available) h += `<div class="btn-line"><button class="btn small" data-act="ffmpeg-setup">FFmpeg jetzt laden</button></div>`;
+  }
   h += `<div class="sec big">Schnappschuss (Taste S)</div><div class="chips">` +
     [['folder', 'In „Bilder\\FluxPlayer“ speichern'], ['ask', 'Jedes Mal fragen'], ['copy', 'In die Zwischenablage']].map(([v, l]) => chip((S.snapshotMode || 'folder') === v, 'set', `data-key="snapshotMode" data-value="${v}"`, l)).join('') + `</div>`;
   h += `<div class="desc">Strg+C kopiert das aktuelle Bild immer in die Zwischenablage.</div>`;
@@ -292,8 +305,8 @@ function audioSettingsHtml() {
 
 // ------------------------------------------------------------------ Einstellungen „Bedienung & Tasten“
 function controlsHtml() {
-  let h = `<div class="sec">Mausrad über dem Video</div><div class="chips">` + [['volume', 'Lautstärke'], ['seek', 'Spulen (±5 s)'], ['zoom', 'Zoom']].map(([v, l]) => chip((S.wheelAction || 'volume') === v, 'set', `data-key="wheelAction" data-value="${v}"`, l)).join('') + `</div>`;
-  h += `<div class="desc">Unabhängig davon: Strg+Mausrad = Zoom, Umschalt+Mausrad = Spulen.</div>`;
+  let h = `<div class="sec">Mausrad über dem Video</div><div class="chips">` + [['zoom', 'Zoom'], ['volume', 'Lautstärke'], ['seek', 'Spulen (±5 s)']].map(([v, l]) => chip((S.wheelAction || 'zoom') === v, 'set', `data-key="wheelAction" data-value="${v}"`, l)).join('') + `</div>`;
+  h += `<div class="desc">${(S.wheelAction || 'zoom') === 'zoom' ? 'Strg+Mausrad = Lautstärke' : 'Strg+Mausrad = Zoom'}, Umschalt+Mausrad = Spulen. Zoom folgt dem Mauszeiger, Taste Z setzt ihn zurück.</div>`;
   h += `<div class="sec">Maustaste gedrückt halten</div>` + valueChips('holdSpeed', [[0, 'Nichts'], [1.5, '1,5×'], [2, '2×'], [3, '3×']]);
   h += `<div class="desc">Solange die linke Maustaste auf dem Video gedrückt ist, läuft es schneller – loslassen = normales Tempo.</div>`;
   h += sw('rightClickMenu', 'Rechtsklick öffnet das Schnellmenü', 'Untertitel, Ton, Kapitel, Schlaf-Timer usw. mit einem Klick erreichbar');

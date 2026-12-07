@@ -17,3 +17,8 @@
 -dontwarn javax.security.auth.kerberos.**
 -dontwarn com.sun.security.**
 -dontwarn sun.security.**
+
+# VLC-Engine (JNI ruft Java-Klassen/Felder per Name auf)
+-keep class org.videolan.libvlc.** { *; }
+-keep class org.videolan.medialibrary.** { *; }
+-dontwarn org.videolan.**

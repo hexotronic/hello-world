@@ -18,6 +18,7 @@
     <pre id="stats" hidden></pre>
     <button id="enhance-chip" hidden data-act="panel" data-panel="enhance"></button>
     <button id="skip-btn" hidden data-act="skip-chapter" data-ic="ff"><span>Intro überspringen</span></button>
+    <div id="upnext" hidden><div class="un-head">Nächstes Video in <b class="un-sec">10</b> s</div><div class="un-title"></div><div class="un-bar"><i></i></div><div class="un-btns"><button class="btn primary" data-act="upnext-go" data-ic="next">Jetzt ansehen</button><button class="btn" data-act="upnext-cancel">Abbrechen</button></div></div>
     <div id="loading" hidden><div class="spinner"></div><span>Wird geladen…</span></div>
     <div id="error" hidden><div class="err-text"></div><div class="err-btns"><span class="err-extra"></span><button class="btn" data-act="dismiss-error">OK</button></div></div>
 
@@ -97,6 +98,7 @@
         <button id="time" class="time mini-keep" data-act="time-mode" title="Klick: Restzeit / Gesamtdauer"><span id="time-cur">0:00</span><span class="sep"> / </span><span id="time-dur">0:00</span></button>
         <span id="chapter-name"></span>
         <div class="spacer"></div>
+        <button class="chip" id="chip-quality" data-act="panel" data-panel="quality" title="Qualität (Auflösung des Streams)" hidden>Auto</button>
         <button class="chip" id="chip-speed" data-act="panel" data-panel="speed">1×</button>
         <button class="chip" id="chip-fg" data-act="panel" data-panel="framegen">Bewegung</button>
         <button class="chip" id="chip-up" data-act="toggle-upscaler" title="Tippen = an/aus, Rechtsklick = Einstellungen">Upscale</button>

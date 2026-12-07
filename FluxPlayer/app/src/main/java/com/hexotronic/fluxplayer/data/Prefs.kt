@@ -137,6 +137,10 @@ class Prefs(context: Context) {
     var closeAtEnd: Boolean
         get() = sp.getBoolean("close_at_end", false)
         set(v) = putBool("close_at_end", v)
+    /** Countdown „Nächstes Video“ am Ende in Sekunden (0 = sofort weiter, ohne Countdown). */
+    var nextCountdown: Int
+        get() = sp.getInt("next_countdown", 10).coerceIn(0, 120)
+        set(v) = putInt("next_countdown", v.coerceIn(0, 120))
     /** Tempo neuer Videos: true = letztes beibehalten, false = [defaultSpeed]. */
     var keepSpeed: Boolean
         get() = sp.getBoolean("keep_speed", false)
@@ -272,6 +276,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("night_mode", false)
         set(v) = putBool("night_mode", v)
 
+    /** Formate, die Android nicht dekodieren kann (WMV/VC-1, DivX, RealVideo …), automatisch mit der VLC-Engine abspielen. */
+    var vlcFallback: Boolean
+        get() = sp.getBoolean("vlc_fallback", true)
+        set(v) = putBool("vlc_fallback", v)
+
     /** Videos von Webseiten/Stream-Links nur starten, wenn ein VPN verbunden ist (Heimnetz, NAS, Dateien ausgenommen). */
     var vpnOnlyWeb: Boolean
         get() = sp.getBoolean("vpn_only_web", false)
@@ -355,6 +364,7 @@ class Prefs(context: Context) {
 
     private fun putString(key: String, value: String) = sp.edit().putString(key, value).apply()
     private fun putBool(key: String, value: Boolean) = sp.edit().putBoolean(key, value).apply()
+    private fun putInt(key: String, value: Int) = sp.edit().putInt(key, value).apply()
 
     companion object {
         const val DEFAULT_USER_AGENT =

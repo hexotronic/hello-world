@@ -613,6 +613,8 @@ private fun PlaybackPage(p: Prefs) {
     var perFile by remember { mutableStateOf(p.rememberPerFile) }
     var seekPreview by remember { mutableStateOf(p.seekPreview) }
     var skipIntro by remember { mutableStateOf(p.skipIntro) }
+    var vlcFallback by remember { mutableStateOf(p.vlcFallback) }
+    var nextCountdown by remember { mutableStateOf(p.nextCountdown) }
     Group("Allgemein") {
         SwitchSetting("Wiedergabe fortsetzen", "An der zuletzt gesehenen Stelle weitermachen", resume) { resume = it; p.resumePlayback = it }
         SwitchSetting("Spuren pro Video merken", "Tonspur, Untertitel und Untertitel-Verzögerung je Datei wiederherstellen", perFile) { perFile = it; p.rememberPerFile = it }
@@ -621,6 +623,16 @@ private fun PlaybackPage(p: Prefs) {
         SwitchSetting("Hintergrundwiedergabe", "Ton läuft weiter, wenn die App verlassen wird", background) { background = it; p.backgroundPlayback = it }
         SwitchSetting("Automatisch Bild-in-Bild", "Beim Verlassen der App als kleines Fenster weiterspielen", autoPip) { autoPip = it; p.autoPip = it }
         SwitchSetting("Player am Ende schließen", null, closeAtEnd) { closeAtEnd = it; p.closeAtEnd = it }
+        Inset {
+            Text("Countdown zum nächsten Video")
+            Text(
+                "„Nächstes Video in … s“ mit „Jetzt ansehen“ und „Abbrechen“ – bei Serien mit Kapiteln ab dem Abspann",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ValueChips(ValueSpec("Countdown", 0.0, 120.0, 1.0, "s"), listOf(0.0 to "Sofort", 5.0 to "5 s", 10.0 to "10 s", 15.0 to "15 s", 20.0 to "20 s"), nextCountdown.toDouble()) {
+                nextCountdown = it.roundToInt(); p.nextCountdown = nextCountdown
+            }
+        }
     }
     Group("Springen & Tempo") {
         Inset {
@@ -651,6 +663,13 @@ private fun PlaybackPage(p: Prefs) {
         }
         ChoiceSetting("Ausrichtung", orientation, OrientationMode.entries, { it.label }, { null }) { orientation = it; p.orientation = it }
         ChoiceSetting("Decoder", decoder, DecoderPreference.entries, { it.label }, { it.description }) { decoder = it; p.decoder = it }
+    }
+    Group("Formate") {
+        SwitchSetting(
+            "Fremde Formate mit VLC-Engine",
+            "Kann Android Bild oder Ton eines Videos nicht dekodieren (z. B. WMV/VC-1, DivX, RealVideo, ProRes), übernimmt automatisch die eingebaute VLC-Engine",
+            vlcFallback
+        ) { vlcFallback = it; p.vlcFallback = it }
     }
     if (ratioEdit) {
         CustomValueDialog(

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrightnessMedium
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.CornerRadius
@@ -116,6 +119,7 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
             val bottom = if (ui.controlsVisible) 116.dp else 36.dp
             val edge = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             ui.skip?.let { SkipButton(ui, it, actions, Modifier.align(Alignment.BottomEnd).then(edge).padding(end = 20.dp, bottom = bottom)) }
+            ui.upNext?.let { UpNextCardView(it, actions, Modifier.align(Alignment.BottomEnd).then(edge).padding(start = 20.dp, end = 20.dp, bottom = bottom)) }
             ui.resumedAt?.let { ResumePill(it, actions, Modifier.align(Alignment.BottomStart).then(edge).padding(start = 20.dp, bottom = bottom)) }
         }
 
@@ -154,7 +158,7 @@ fun PlayerOverlay(ui: PlayerUiState, actions: PlayerActions) {
             }
         }
 
-        ui.error?.let { err -> ErrorCard(err, actions, Modifier.align(Alignment.Center)) }
+        ui.error?.let { err -> ErrorCard(err, ui.errorVlc, actions, Modifier.align(Alignment.Center)) }
         if (ui.error == null) ui.vpnWait?.let { msg -> VpnWaitCard(msg, actions, Modifier.align(Alignment.Center)) }
 
         PlayerDialogs(ui, actions)
@@ -277,6 +281,7 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                             Text(Format.speed(ui.speed), color = Color.White, fontSize = 13.sp)
                         }
                     }
+                    if (ui.qualities.size >= 2) QualityChip(ui) { actions.openDialog(PlayerDialog.QUALITY) }
                     FrameGenChip(ui) { actions.openDialog(PlayerDialog.FRAME_GEN) }
                     UpscalerToggle(ui, actions)
                 }
@@ -300,6 +305,21 @@ private fun Controls(ui: PlayerUiState, actions: PlayerActions) {
                     Icon(Icons.Rounded.ScreenRotation, "Ausrichtung", tint = Color.White)
                 }
             }
+        }
+    }
+}
+
+/** Qualitäts-Schnellwahl: „Auto · 720p“ bzw. „1080p“ */
+@Composable
+private fun QualityChip(ui: PlayerUiState, onClick: () -> Unit) {
+    val q = com.hexotronic.fluxplayer.player.Quality
+    val text = if (ui.qualityAuto) "Auto" + (ui.qualityNow.takeIf { it > 0 }?.let { " · " + q.short(it) } ?: "")
+    else ui.qualities.getOrNull(ui.qualitySelected)?.let { q.short(it.height).takeIf { _ -> it.height > 0 } ?: it.label } ?: "Qualität"
+    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.12f), modifier = Modifier.testTag("quality-chip")) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.HighQuality, "Qualität", tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(text, color = Color.White, fontSize = 13.sp)
         }
     }
 }
@@ -453,6 +473,33 @@ private fun SkipButton(ui: PlayerUiState, kind: ChapterReader.Skip, actions: Pla
             Icon(Icons.Rounded.SkipNext, null, tint = Color.Black, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
             Text(label, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
+}
+
+/** Countdown „Nächstes Video in 7 s“ mit Titel, Fortschritt, „Jetzt ansehen“ und „Abbrechen“ */
+@Composable
+private fun UpNextCardView(card: UpNextCard, actions: PlayerActions, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xEB141418), modifier = modifier.widthIn(max = 340.dp).testTag("upnext")) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("Nächstes Video in ${card.seconds} s", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+            if (card.title.isNotEmpty()) {
+                Text(card.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { card.progress }, color = Accent, trackColor = Color.White.copy(alpha = 0.2f),
+                modifier = Modifier.fillMaxWidth().height(3.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { actions.upNextGo() }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black)) {
+                    Icon(Icons.Rounded.SkipNext, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Jetzt ansehen")
+                }
+                OutlinedButton(onClick = { actions.upNextCancel() }) { Text("Abbrechen", color = Color.White) }
+            }
         }
     }
 }
@@ -634,15 +681,20 @@ private fun VpnWaitCard(message: String, actions: PlayerActions, modifier: Modif
 }
 
 @Composable
-private fun ErrorCard(message: String, actions: PlayerActions, modifier: Modifier) {
+private fun ErrorCard(message: String, vlc: Boolean, actions: PlayerActions, modifier: Modifier) {
     Surface(modifier.widthIn(max = 480.dp).padding(24.dp), shape = RoundedCornerShape(20.dp), color = Color(0xEE1B1D22)) {
         Column(Modifier.padding(22.dp)) {
             Text("Wiedergabe nicht möglich", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.size(8.dp))
             Text(message, color = Color.White.copy(alpha = 0.85f), maxLines = 8, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.size(16.dp))
+            if (vlc) {
+                Button(onClick = { actions.openInVlc() }, modifier = Modifier.fillMaxWidth()) { Text("Mit VLC-Engine abspielen") }
+                Spacer(Modifier.size(8.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { actions.retry() }) { Text("Erneut versuchen") }
+                if (vlc) OutlinedButton(onClick = { actions.retry() }) { Text("Erneut versuchen") }
+                else Button(onClick = { actions.retry() }) { Text("Erneut versuchen") }
                 OutlinedButton(onClick = { actions.close() }) { Text("Schließen") }
             }
         }

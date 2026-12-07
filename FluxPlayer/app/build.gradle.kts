@@ -65,7 +65,11 @@ android {
     }
 
     packaging {
-        jniLibs { useLegacyPackaging = false }
+        jniLibs {
+            useLegacyPackaging = false
+            // VLC-Engine nur für Handys/Tablets (ARM); x86_64 (Emulator/Chromebook) spart ~60 MB
+            excludes += listOf("lib/x86_64/libvlc.so", "lib/x86_64/libvlcjni.so", "lib/x86_64/libc++_shared.so")
+        }
     }
 }
 
@@ -98,6 +102,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3")
     // FFmpeg-Decoder (AC3, E-AC3, DTS, TrueHD, Software-Video-Decoder ...)
     implementation("io.github.anilbeesetti:nextlib-media3ext:$media3-0.19.0")
+    // Ausweich-Engine für Formate, die Android/FFmpeg-Erweiterung nicht dekodieren (WMV/VC-1, DivX, RealVideo, ProRes …), LGPL 2.1
+    implementation("org.videolan.android:libvlc-all:3.7.7")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     // NAS über SMB2/3 (UGREEN & Co.); Krypto (MD4, AES-CMAC/CCM) liefert FluxPlayer selbst -> ohne BouncyCastle

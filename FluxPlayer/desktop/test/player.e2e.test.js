@@ -158,9 +158,16 @@ test('Player-Funktionen (Untertitel, Tonspuren, Kapitel, Bedienung)', { timeout:
     await page.mouse.up();
     await waitFor(() => V.playbackRate === 1, null, 3000);
     assert.equal(await ev(() => V.paused), false, 'Loslassen nach dem Halten pausiert nicht');
+    // Mausrad allein zoomt, Strg+Rad = Lautstärke
     const vol0 = await ev(() => S.volume);
     await page.mouse.wheel(0, -120);
+    await waitFor(() => zoom.s > 1.05, null, 3000);
+    assert.equal(await ev(() => S.volume), vol0, 'Rad ohne Strg ändert die Lautstärke nicht');
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Control');
     await waitFor((v) => S.volume > v, vol0, 3000);
+    await page.keyboard.press('z');
 
     // ---- Vorschaubild über der Zeitleiste
     await ev(() => { V.pause(); showControls(); });
