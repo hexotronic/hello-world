@@ -66,7 +66,9 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // komprimiert: libVLC/FFmpeg für alle Architekturen wären unkomprimiert ~140 MB Download; so wird beim
+            // Installieren nur die passende Architektur entpackt
+            useLegacyPackaging = true
             // VLC-Engine nur für Handys/Tablets (ARM); x86_64 (Emulator/Chromebook) spart ~60 MB
             excludes += listOf("lib/x86_64/libvlc.so", "lib/x86_64/libvlcjni.so", "lib/x86_64/libc++_shared.so")
         }

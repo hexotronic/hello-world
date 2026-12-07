@@ -609,7 +609,9 @@ Ende-zu-Ende-Tests der App: `FLUX_ELECTRON=<electron> xvfb-run node --test test/
 - Windows: direkt wie Chromium (H.264, VP9, AV1, HEVC mit Hardware); alles andere über den Kompatibilitätsmodus
   mit FFmpeg (wird bei Bedarf geladen, ca. 90 MB). Langsamste Geschwindigkeit 1/16 (0,06×) statt 0,05×. Qualitätswahl nur bei HLS-Streams.
 - Android, VLC-Engine: einfache Bedienung (Spulen, Tonspur, Untertitel, Tempo, Weiterschauen) – **ohne**
-  Frame-Generierung, Upscaler, Zoom, Gesten, Kapitel und Bild-in-Bild. Die App wird dadurch rund 30 MB größer.
+  Frame-Generierung, Upscaler, Zoom, Gesten, Kapitel und Bild-in-Bild. Sie macht die APK rund 45 MB größer
+  (Download ab 3.5 ca. 67 MB statt 46 MB – die übrigen Bibliotheken liegen jetzt komprimiert darin); installiert
+  belegt sie auf einem 64-Bit-Handy rund 55 MB. Nur für ARM-Geräte (Handys/Tablets), nicht für x86-Emulatoren.
   libVLC steht unter der LGPL 2.1 (Quelltext: code.videolan.org/videolan/vlc-android).
 - Android: Kapitel nur aus MKV/WebM und MP4/MOV (nicht aus Streams); Vorschaubild
   beim Spulen nur für Dateien auf dem Gerät (nicht für Streams).
