@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
 import androidx.test.core.app.ApplicationProvider
@@ -385,7 +386,7 @@ class GDriveTest {
         assertTrue(has("Meine Ablage") && has("Für mich freigegeben") && has("Geteilte Ablagen"))
         assertTrue(has("Öffentlich & Co"))
         shot("android-gdrive-karte.png")
-        rule.onAllNodesWithText("Meine Ablage").onFirst().performClick()
+        rule.onAllNodesWithText("Meine Ablage").onFirst().performScrollTo().performClick()
         rule.waitUntil(20000) { has("Filme") }
         rule.onAllNodesWithText("Filme").onFirst().performClick()
         rule.waitUntil(20000) { has("Film A") }
@@ -409,7 +410,7 @@ class GDriveTest {
         rule.setContent { FluxTheme { Surface(color = MaterialTheme.colorScheme.background) { NetworkScreen() } } }
         rule.waitUntil(10000) { has("Anmeldung einrichten") }
         assertFalse(has("Bei Google anmelden"))
-        rule.onAllNodesWithText("Anmeldung einrichten").onFirst().performClick()
+        rule.onAllNodesWithText("Anmeldung einrichten").onFirst().performScrollTo().performClick()
         rule.waitUntil(10000) { has("Desktop-App") }
         shot("android-gdrive-einrichtung.png")
     }
