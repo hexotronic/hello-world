@@ -273,7 +273,12 @@ test('Windows-Renderer: Zwischenbilder, Upscaler, KI, Zoom, Video', { timeout: 3
       const t0 = performance.now();
       let draws = 0;
       await new Promise((resolve) => {
-        function loop(now) { r.render(v.currentTime, !v.paused, v.playbackRate, now); draws++; if (performance.now() - t0 < 2000) requestAnimationFrame(loop); else resolve(); }
+        // mind. 2 s; in langsamer CPU-Grafikemulation weiter, bis genug Videobilder da sind (höchstens 10 s)
+        function loop(now) {
+          r.render(v.currentTime, !v.paused, v.playbackRate, now); draws++;
+          const el = performance.now() - t0;
+          if (el < 2000 || (frames < 12 && el < 10000)) requestAnimationFrame(loop); else resolve();
+        }
         requestAnimationFrame(loop);
       });
       v.pause();
