@@ -29,7 +29,7 @@ function outExt(format, file) {
  * Zeiten in Sekunden; der Ausschnitt ist mindestens 0,1 s lang.
  */
 /** Quelle noch da? NAS-Dateien (nas://) lassen sich hier nicht prüfen – FFmpeg meldet es sonst beim Lesen */
-const sourceExists = (f) => /^nas:\/\//i.test(String(f || '')) || fs.existsSync(f);
+const sourceExists = (f) => /^(nas|gdrive):\/\//i.test(String(f || '')) || fs.existsSync(f);
 
 function clipArgs(opts, out) {
   const start = Math.max(0, Number(opts.start) || 0);

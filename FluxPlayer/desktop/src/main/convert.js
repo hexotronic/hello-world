@@ -234,7 +234,7 @@ function readCsv(file) {
   } catch (_) { return []; }
 }
 
-const isRemote = (f) => /^nas:\/\//i.test(String(f || ''));
+const isRemote = (f) => /^(nas|gdrive):\/\//i.test(String(f || ''));
 
 /** Name der Ausgabedatei neben dem Original (oder im gewählten Ordner), ohne etwas zu überschreiben */
 function outName(file, opts, exists = fs.existsSync) {

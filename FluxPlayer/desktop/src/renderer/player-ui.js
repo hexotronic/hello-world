@@ -871,6 +871,7 @@ async function onActionExtra(a, d, el) {
       if (typeof onLibAction === 'function' && await onLibAction(a, d, el)) break;
       if (typeof onDlnaAction === 'function' && await onDlnaAction(a, d, el)) break;
       if (typeof onNasAction === 'function' && await onNasAction(a, d, el)) break;
+      if (typeof onGdAction === 'function' && await onGdAction(a, d, el)) break;
       if (typeof onConvAction === 'function' && await onConvAction(a, d, el)) break;
       if (typeof onToolAction === 'function') await onToolAction(a, d, el);
   }

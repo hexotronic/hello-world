@@ -101,6 +101,7 @@ flux.on('open-files', (files) => { if (earlyFiles) earlyFiles.push(...files); el
   initMediathek();
   if (typeof initDlna === 'function') initDlna();
   if (typeof initNas === 'function') initNas();
+  if (typeof initGdrive === 'function') initGdrive();
   if (typeof initConvert === 'function') initConvert();
   initTools();
   initVpn();
@@ -306,7 +307,7 @@ function resizeCanvas() {
 async function openPaths(paths) {
   const items = [];
   for (const p of paths) {
-    if (/\.(m3u8?|pls)$/i.test(p) && !/^(https?|nas):/i.test(p)) {
+    if (/\.(m3u8?|pls)$/i.test(p) && !/^(https?|nas|gdrive):/i.test(p)) {
       for (const e of await flux.files.readPlaylist(p)) items.push(/^[a-z]+:\/\//i.test(e) ? { src: e, title: titleFromUrl(e), kind: 'url' } : { src: e, title: baseName(e), kind: 'file' });
     } else items.push({ src: p, title: baseName(p), kind: 'file' });
   }
@@ -331,7 +332,7 @@ async function openDropped(paths) {
   else openPaths(r.files);
 }
 
-function baseName(p) { return /^nas:\/\//i.test(p) ? PlayerFeatures.nasTitle(p) : String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''); }
+function baseName(p) { return /^nas:\/\//i.test(p) ? PlayerFeatures.nasTitle(p) : /^gdrive:\/\//i.test(p) ? PlayerFeatures.gdTitle(p) : String(p).split(/[\\/]/).pop().replace(/\.[^.]+$/, ''); }
 function titleFromUrl(u) {
   try { const x = new URL(u); return decodeURIComponent(x.pathname.split('/').filter(Boolean).pop() || x.host).replace(/\.[^.]+$/, ''); } catch (_) { return u; }
 }
@@ -928,6 +929,8 @@ function bindEvents() {
   $('#url-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const u = $('#url-input').value.trim();
+    // Google-Drive-Freigabelink: über Drive öffnen (Spulen, Name, Untertitel) statt als Webseite
+    if (u && typeof gdOpenLink === 'function' && /^(https?:\/\/)?(drive|docs)\.google\.com\/|^https?:\/\/drive\.usercontent\.google\.com\//i.test(u)) { gdOpenLink(u); return; }
     if (u) playList([{ src: u, title: titleFromUrl(u), kind: 'url' }], 0);
   });
   $('#volume').addEventListener('input', (e) => setS({ volume: e.target.value / 100, muted: false }));

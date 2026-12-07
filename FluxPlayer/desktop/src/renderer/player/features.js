@@ -339,6 +339,8 @@
 
   /** Lesbarer Ordnername relativ zum Mediathek-Ordner („Serien › Staffel 1“) */
   function libDirTitle(dir, root) {
+    const gd = gdParse(root);
+    if (gd) { const d = gdParse(dir); return dir === root || !d ? gd.name || 'Google Drive' : `${gd.name || 'Google Drive'} › ${d.name}`; }
     const nas = /^nas:\/\//i.test(root);
     const dec = (x) => { if (!nas) return x; try { return decodeURIComponent(x); } catch (_) { return x; } };
     const sep = /\\/.test(dir) && !nas ? '\\' : '/';
@@ -481,6 +483,20 @@
   }
   /** Anzeigename einer nas://-Quelle (letzter Teil, ohne Endung) */
   function nasTitle(src) { const p = nasParse(src); return p && p.segs.length ? p.segs[p.segs.length - 1].replace(/\.[^.]+$/, '') : ''; }
+  /** gdrive://konto/ID~Schlüssel/Name → {acct, id, rk, name} */
+  function gdParse(src) {
+    const m = /^gdrive:\/\/([^/]+)\/([^/]+)\/?(.*)$/i.exec(String(src || ''));
+    if (!m) return null;
+    const dec = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
+    const [id, rk = ''] = dec(m[2]).split('~');
+    return { acct: dec(m[1]), id, rk, name: dec(m[3].replace(/\/+$/, '')) };
+  }
+  function gdSrc(acct, id, rk, name) {
+    const enc = (s) => String(s).replace(/[%/?#\\\x00-\x1f]/g, (c) => encodeURIComponent(c));
+    return `gdrive://${enc(acct)}/${id}${rk ? '~' + rk : ''}/${enc(name || '')}`;
+  }
+  /** Anzeigename einer gdrive://-Quelle (ohne Endung) */
+  function gdTitle(src) { const p = gdParse(src); return p ? p.name.replace(/\.[^.]+$/, '') : ''; }
   /** Untertitel unter einem Gerät: „SMB · 192.168.1.20 · DXP4800 Plus“ */
   function nasDeviceMeta(d) {
     if (!d) return '';
@@ -620,7 +636,7 @@
     isPrivateHost, isWebSource, qualityLevels, qualityLabel, qualityShort,
     fmtClock, parseClock, subHtml, balanceTags, parseSubtitles, activeCues, shiftToNeighbour, chapterAt, skipKind, upNextWindow,
     normLang, langName, pickTrack, EQ_BANDS, EQ_PRESETS, eqLabel, eqGains, agcGain, nextIndex, cleanTitle, continueList, pruneMap,
-    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost, NAS_SORTS, nasView, nasParse, nasSrc, nasTitle, nasDeviceMeta,
+    LIB_SORTS, libNorm, libDirTitle, libraryView, libFolderList, dlnaNameFor, DLNA_SORTS, dlnaView, dlnaHost, NAS_SORTS, nasView, nasParse, nasSrc, nasTitle, nasDeviceMeta, gdParse, gdSrc, gdTitle,
     SETTINGS_CATS, SETTINGS_INDEX, searchSettings, SHORTCUTS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

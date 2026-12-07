@@ -276,7 +276,7 @@ class FluxServer extends EventEmitter {
 
   async _sendFile(req, res, filePath) {
     // NAS-Datei (nas://…): über die lokale NAS-Brücke durchreichen (mit Range) – so kann auch ein Handy NAS-Videos vom PC bekommen
-    if (/^nas:\/\//i.test(filePath)) {
+    if (/^(nas|gdrive):\/\//i.test(filePath)) {
       if (!this.o.remote) return this._json(res, 404, { error: 'Datei nicht gefunden.' });
       let url;
       try { url = await this.o.remote(filePath); } catch (e) { return this._json(res, 502, { error: e.message }); }

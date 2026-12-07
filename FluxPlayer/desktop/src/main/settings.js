@@ -36,6 +36,8 @@ const DEFAULTS = {
   dlnaView: {}, // Medienserver-Ansicht: {mode: 'grid'|'list', sort: 'server'|'name'}
   nas: [], // eingerichtete NAS {id, proto, host, port|url, user, name, ugreen, model, serverGuid, trust} – Passwörter getrennt (nas-secrets.json)
   nasView: {}, // NAS-Ansicht: {mode: 'grid'|'list', sort: 'name'|'date'|'size'}
+  gdrive: {}, // Google Drive: {clientId, accounts:[{id, email, name}], links:[{src, name, kind}]} – Schlüssel getrennt (gdrive-secrets.json)
+  gdriveView: {}, // Drive-Ansicht: {mode, sort}
   convOpts: {}, // Umwandeln: Vorgabe, Qualität, Auflösung, Zielgröße, Grafikkarte, Zielordner
   libView: {}, // Mediathek: Sortierung, Ansicht, Ordnerfilter
   deviceName: '',

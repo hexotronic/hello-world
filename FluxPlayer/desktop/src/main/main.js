@@ -14,6 +14,7 @@ const clips = require('./clip-export');
 const convert = require('./convert');
 const dlna = require('./dlna');
 const { NasManager, isNas } = require('./nas');
+const { GDrive, isGdrive } = require('./gdrive');
 const nasDiscover = require('./nas/discover');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
@@ -58,7 +59,7 @@ function info() { return { name: deviceName(), platform: 'windows', version: VER
 async function startLan() {
   if (server || !settings.get('lanEnabled')) return;
   server = new FluxServer({
-    store, library, info, remote: (p) => nas().url(p),
+    store, library, info, remote: (p) => remoteUrl(p),
     onCast: async (p, from) => {
       if (!win) return false;
       win.webContents.send('lan:cast', { ...p, from: from.name });
@@ -462,7 +463,7 @@ app.whenReady().then(async () => {
   startVpn();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); if (nasMgr) nasMgr.close(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); if (nasMgr) nasMgr.close(); if (gdMgr) gdMgr.close(); app.quit(); });
 
 // ------------------------------------------------------------------ VPN-Status (solange FluxPlayer offen ist)
 let vpnMon = null;
@@ -498,7 +499,7 @@ let mediaTool = null;
 const media = () => {
   if (mediaTool) return mediaTool;
   mediaTool = new MediaTool(app.getPath('userData'));
-  mediaTool.resolve = (f) => (isNas(f) ? nas().url(f) : f); // NAS-Dateien liest FFmpeg über die lokale Brücke
+  mediaTool.resolve = (f) => (isRemote(f) ? remoteUrl(f) : f); // NAS-/Drive-Dateien liest FFmpeg über die lokale Brücke
   return mediaTool;
 };
 handle('media:status', () => media().refresh());
@@ -510,7 +511,7 @@ handle('media:sniff', async (file) => {
   const f = String(file || '');
   try {
     await vpnGuard(f);
-    const src = isNas(f) ? await nas().url(f) : f;
+    const src = isRemote(f) ? await remoteUrl(f) : f;
     return TP.sniff(...(await readHeadTail(src)));
   } catch (_) { return []; }
 });
@@ -621,34 +622,34 @@ handle('dialog:openSubtitle', async () => {
 });
 // Player-Extras: Untertitel neben dem Video, eingebettete Untertitel, Ordner, Vorschaubilder, Schnappschüsse, Mini-Player
 const thumbs = new extras.Thumbs(path.join(userData, 'thumbs'));
-handle('files:subtitlesFor', (file) => (isNas(file) ? nas().subtitlesFor(String(file)) : isFile(String(file)) ? extras.findSubtitles(String(file)) : []));
+handle('files:subtitlesFor', (file) => (isRemote(file) ? rem(file).subtitlesFor(String(file)) : isFile(String(file)) ? extras.findSubtitles(String(file)) : []));
 handle('files:readSubtitle', async (file) => {
-  if (!isNas(file)) return extras.readSubtitle(String(file));
+  if (!isRemote(file)) return extras.readSubtitle(String(file));
   if (!extras.SUB_EXT.includes(TranscodePlan.extOf(String(file)))) throw new Error('Keine Untertiteldatei');
-  return { name: path.basename(String(file)), path: String(file), format: TranscodePlan.extOf(String(file)), text: extras.decodeText(await nas().readFile(String(file), 20 << 20)) };
+  return { name: path.basename(String(file)), path: String(file), format: TranscodePlan.extOf(String(file)), text: extras.decodeText(await rem(file).readFile(String(file), 20 << 20)) };
 });
 handle('files:listVideos', (dir) => extras.listVideos(String(dir), TranscodePlan.VIDEO_EXT));
 handle('media:extractSubtitle', async (file, index, codec) => {
   await vpnGuard(file);
   if (!media().available) throw new Error('Eingebettete Untertitel brauchen den Kompatibilitätsmodus (FFmpeg)');
-  return Promise.resolve(isNas(file) ? nas().url(String(file)) : String(file)).then((f) => extras.extractSubtitle(media().loc.ffmpeg, f, index, codec));
+  return Promise.resolve(isRemote(file) ? remoteUrl(String(file)) : String(file)).then((f) => extras.extractSubtitle(media().loc.ffmpeg, f, index, codec));
 });
 // Mediathek: Ordner durchsuchen, abgelegte Ordner auflösen, Vorschaubilder per FFmpeg (für AVI & Co.)
 handle('library:scan', async (folders) => {
   const all = Array.isArray(folders) ? folders.map(String) : [];
-  const r = await libScan.scanFolders(all.filter((f) => !isNas(f)), TranscodePlan.VIDEO_EXT);
-  // NAS-Ordner (nas://…) über die NAS-Verbindung durchsuchen; nicht erreichbar = wie ein fehlender Ordner
-  for (const root of all.filter(isNas)) {
+  const r = await libScan.scanFolders(all.filter((f) => !isRemote(f)), TranscodePlan.VIDEO_EXT);
+  // NAS-/Drive-Ordner (nas://…, gdrive://…) übers Netz durchsuchen; nicht erreichbar = wie ein fehlender Ordner
+  for (const root of all.filter(isRemote)) {
     try {
-      for (const x of await nas().scan(root, { max: 5000 })) r.items.push({ path: x.src, name: x.name.replace(/\.[^.]+$/, ''), dir: x.folder, root, size: x.size, mtime: x.mtime });
+      for (const x of await rem(root).scan(root, { max: 5000 })) r.items.push({ path: x.src, name: x.name.replace(/\.[^.]+$/, ''), dir: x.folder, root, size: x.size, mtime: x.mtime });
     } catch (_) { r.missing.push(root); }
   }
   return r;
 });
 handle('files:expand', (paths) => libScan.expandPaths(Array.isArray(paths) ? paths.map(String) : [], TranscodePlan.VIDEO_EXT));
 handle('library:thumb', async (file) => {
-  if (!media().available || !(isFile(String(file)) || isNas(file))) return null;
-  const r = await libScan.ffmpegThumb(media().loc, isNas(file) ? await nas().url(String(file)) : String(file));
+  if (!media().available || !(isFile(String(file)) || isRemote(file))) return null;
+  const r = await libScan.ffmpegThumb(media().loc, isRemote(file) ? await remoteUrl(String(file)) : String(file));
   thumbs.save(String(file), r.dataUrl);
   return r;
 });
@@ -697,17 +698,17 @@ handle('dlna:text', async (url) => {
 handle('clip:export', async (opts) => {
   if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
   const file = String((opts || {}).file || '');
-  if (!isFile(file) && !isNas(file)) throw new Error('Nur lokale Dateien und NAS-Dateien');
+  if (!isFile(file) && !isRemote(file)) throw new Error('Nur lokale Dateien, NAS- und Drive-Dateien');
   const ext = clips.outExt(opts.format, file);
   const fmt = (t) => { const s = Math.floor(t); return `${Math.floor(s / 3600) ? Math.floor(s / 3600) + '-' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}-${String(s % 60).padStart(2, '0')}`; };
   let base = path.basename(file, path.extname(file));
-  if (isNas(file)) { try { base = decodeURIComponent(base); } catch (_) { /* wie es ist */ } }
+  if (isRemote(file)) { try { base = decodeURIComponent(base); } catch (_) { /* wie es ist */ } }
   const name = `${base} (${fmt(opts.start)} bis ${fmt(opts.end)}).${ext}`.replace(/[\\/:*?"<>|]+/g, '_');
   const dir = opts.format === 'gif' ? app.getPath('pictures') : app.getPath('videos');
   const r = await saveDialog({ defaultPath: path.join(dir, name), filters: [{ name: clips.FORMATS[opts.format] ? clips.FORMATS[opts.format].label : 'Video', extensions: [ext] }] });
   if (r.canceled || !r.filePath) return null;
   if (path.resolve(r.filePath) === path.resolve(file)) throw new Error('Bitte einen anderen Dateinamen wählen');
-  const input = isNas(file) ? await nas().url(file) : file;
+  const input = isRemote(file) ? await remoteUrl(file) : file;
   return clipper().run(media().loc.ffmpeg, { ...opts, file, input }, r.filePath, (f) => { if (win) win.webContents.send('clip:progress', f); });
 });
 handle('clip:cancel', () => clipper().cancel());
@@ -716,7 +717,7 @@ handle('clip:pending', () => clipper().takePending());
 handle('clip:redo', () => {
   if (!media().available) throw new Error('Ausschnitte speichern braucht den Kompatibilitätsmodus (FFmpeg)');
   const p = clipper().offer;
-  return Promise.resolve(p && isNas(p.file) ? nas().url(p.file) : undefined)
+  return Promise.resolve(p && isRemote(p.file) ? remoteUrl(p.file) : undefined)
     .then((input) => clipper().redo(media().loc.ffmpeg, (f) => { if (win) win.webContents.send('clip:progress', f); }, input));
 });
 // Umwandeln & verkleinern (Stapel)
@@ -732,8 +733,8 @@ function getConverter() {
     probe: (f) => m.probe(f, { deinterlace: false }),
     encoder: (codec, hw) => (process.env.FLUX_CONVERT_SW ? Promise.resolve(convert.SW[codec]) : pick(codec, hw)),
     // Quellen auf dem NAS: über die Brücke lesen, Größe/Datum übers Netz, Ergebnis lokal speichern
-    resolve: (f) => nas().url(f),
-    stat: (f) => nas().stat(f),
+    resolve: (f) => remoteUrl(f),
+    stat: (f) => rem(f).stat(f),
     remoteOutDir: path.join(app.getPath('videos'), 'FluxPlayer')
   }, app.getPath('userData'));
   converter.on('update', (list) => { if (win && !win.isDestroyed()) win.webContents.send('convert:update', list); });
@@ -749,7 +750,7 @@ handle('convert:info', () => {
   return { available: m.available, presets: convert.PRESETS, jobs: converter ? converter.list() : [], seg: convert.SEG };
 });
 handle('convert:add', (files, opts) => {
-  const list = (Array.isArray(files) ? files : []).map(String).filter((f) => isFile(f) || isNas(f));
+  const list = (Array.isArray(files) ? files : []).map(String).filter((f) => isFile(f) || isRemote(f));
   if (!list.length) throw new Error('Keine Dateien zum Umwandeln');
   const o = opts || {};
   const clean = {
@@ -814,7 +815,7 @@ handle('dialog:saveSnapshot', async (dataUrl, name) => {
 });
 handle('files:siblings', (file) => {
   // weitere Videos im selben Ordner (für Weiter/Zurück) – auch auf dem NAS
-  if (isNas(file)) return nas().siblings(String(file)).catch(() => [String(file)]);
+  if (isRemote(file)) return rem(file).siblings(String(file)).catch(() => [String(file)]);
   try {
     const dir = path.dirname(file);
     return fs.readdirSync(dir).filter((f) => TranscodePlan.VIDEO_EXT.includes(TranscodePlan.extOf(f)))
@@ -829,9 +830,9 @@ handle('files:readPlaylist', (file) => {
 });
 // lokale Datei über einen nur lokal erreichbaren Server abspielen (Range-Anfragen, WebGL-tauglich)
 handle('files:url', async (file) => {
-  if (isNas(file)) return nas().url(String(file));
+  if (isRemote(file)) return remoteUrl(String(file));
   if (!localServer) {
-    localServer = new FluxServer({ store, library: null, info, port: 0, host: '127.0.0.1', remote: (p) => nas().url(p) });
+    localServer = new FluxServer({ store, library: null, info, port: 0, host: '127.0.0.1', remote: (p) => remoteUrl(p) });
     await localServer.start();
   }
   return localServer.shareUrl(localServer.shareFile(file, path.basename(file)), '127.0.0.1');
@@ -839,8 +840,9 @@ handle('files:url', async (file) => {
 
 // NAS (UGREEN & Co.): einrichten, suchen, durchsuchen – Dateien laufen als nas://… durch den ganzen Player
 let nasMgr = null;
-function nasSecrets() {
-  const file = path.join(app.getPath('userData'), 'nas-secrets.json');
+/** Schlüsselspeicher in einer eigenen Datei (Windows: per DPAPI ans Benutzerkonto gebunden) */
+function secretFile(name) {
+  const file = path.join(app.getPath('userData'), name);
   let data = {};
   try { data = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (_) { data = {}; }
   const save = () => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); };
@@ -877,10 +879,41 @@ function nas() {
   if (nasMgr) return nasMgr;
   nasMgr = new NasManager({
     store: { get: () => settings.get('nas') || [], set: (list) => settings.set({ nas: list }) },
-    secrets: nasSecrets(), videoExt: TranscodePlan.VIDEO_EXT, discoverOpts: nasOpts()
+    secrets: secretFile('nas-secrets.json'), videoExt: TranscodePlan.VIDEO_EXT, discoverOpts: nasOpts()
   });
   return nasMgr;
 }
+// Google Drive: Anmeldung mit eigener App-Kennung, Freigabe-Links – Dateien laufen als gdrive://… durch den ganzen Player
+let gdMgr = null;
+function gdrive() {
+  if (gdMgr) return gdMgr;
+  // Test-Haken: FLUX_GDRIVE_BASE=http://127.0.0.1:port (nachgebauter Server), FLUX_GDRIVE_BROWSER=fetch (Anmeldung ohne Browser)
+  const base = process.env.FLUX_GDRIVE_BASE;
+  gdMgr = new GDrive({
+    store: { get: () => settings.get('gdrive') || {}, set: (o) => settings.set({ gdrive: o }) },
+    secrets: secretFile('gdrive-secrets.json'), videoExt: TranscodePlan.VIDEO_EXT,
+    endpoints: base ? { auth: base + '/o/oauth2/v2/auth', token: base + '/token', revoke: base + '/revoke', api: base + '/drive/v3', download: base + '/download', web: base } : undefined,
+    openExternal: process.env.FLUX_GDRIVE_BROWSER === 'fetch' ? async (u) => { await (await fetch(u)).text(); } : (u) => shell.openExternal(u)
+  });
+  gdMgr.on('changed', () => { if (win && !win.isDestroyed()) win.webContents.send('gdrive:changed', gdMgr.state()); });
+  return gdMgr;
+}
+const isRemote = (f) => isNas(f) || isGdrive(f);
+const rem = (f) => (isGdrive(f) ? gdrive() : nas());
+const remoteUrl = (f) => rem(f).url(String(f));
+async function gdResult(fn) {
+  try { return { ok: true, ...(await fn()) }; } catch (e) { return { ok: false, error: e.message, code: e.code || '' }; }
+}
+const gdId = (x) => String(x || '').slice(0, 200);
+handle('gdrive:state', () => gdrive().state());
+handle('gdrive:setClient', (id, secret) => gdResult(() => ({ state: gdrive().setClient(String(id || '').slice(0, 300), secret === null || secret === undefined ? null : String(secret).slice(0, 300)) })));
+handle('gdrive:login', () => gdResult(async () => ({ account: await gdrive().login() })));
+handle('gdrive:cancelLogin', () => gdrive().cancelLogin());
+handle('gdrive:logout', (acct) => gdrive().logout(gdId(acct)));
+handle('gdrive:list', (acct, id, rk) => gdResult(() => gdrive().list(gdId(acct), gdId(id) || 'root', gdId(rk))));
+handle('gdrive:openLink', (link, acct) => gdResult(() => gdrive().openLink(String(link || '').slice(0, 2000), acct ? gdId(acct) : undefined)));
+handle('gdrive:forgetLink', (src) => gdrive().forgetLink(String(src || '')));
+handle('gdrive:thumb', (src) => gdrive().thumb(String(src || '')).catch(() => null));
 /** Fehler strukturiert an die Oberfläche (Zertifikat-Rückfrage braucht Fingerabdruck & Co.) */
 async function nasResult(fn) {
   try { return { ok: true, ...(await fn()) }; } catch (e) {

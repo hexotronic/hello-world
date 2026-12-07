@@ -284,6 +284,18 @@ test('NAS-Ansicht: Filter, Sortierung, Fortschritt, nas://-Adressen', () => {
   assert.equal(F.nasDeviceMeta({ proto: 'webdav', url: 'https://nas.example.org:5006/', guest: true }), 'WebDAV (HTTPS) · nas.example.org:5006 · Gast');
 });
 
+test('Google-Drive-Adressen in der Oberfläche (gleiches Format wie im Hauptprozess)', () => {
+  const G = require('../src/main/gdrive');
+  const s = F.gdSrc('g1', 'abc_DEF-1', '0-key', 'Ordner/Film 50% #1.mkv');
+  assert.equal(s, G.makeSrc('g1', 'abc_DEF-1', '0-key', 'Ordner/Film 50% #1.mkv'));
+  assert.deepEqual(F.gdParse(s), G.parseSrc(s));
+  assert.equal(F.gdTitle(s), 'Ordner/Film 50% #1');
+  assert.equal(F.gdParse('nas://x/y'), null);
+  const root = F.gdSrc('g1', 'fA', '', 'Serien');
+  assert.equal(F.libDirTitle(root, root), 'Serien');
+  assert.equal(F.libDirTitle(F.gdSrc('g1', 'fB', '', 'Staffel 1'), root), 'Serien › Staffel 1');
+});
+
 test('Qualitätsstufen eines Streams', () => {
   // hls.js-Levels: doppelte Höhe (zwei Bitraten), Angabe nur über RESOLUTION, Stufe ohne Höhe
   const levels = [
