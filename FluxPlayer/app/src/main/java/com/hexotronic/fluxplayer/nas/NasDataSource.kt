@@ -20,7 +20,9 @@ import java.util.concurrent.Future
  * Hintergrund, damit SMB-/WebDAV-Laufzeiten im WLAN nicht ruckeln. Spulen = einfach an anderer Stelle weiterlesen.
  */
 @OptIn(UnstableApi::class)
-class NasDataSource(private val mgr: NasManager) : BaseDataSource(true) {
+class NasDataSource(private val opener: (String) -> NasReader) : BaseDataSource(true) {
+    constructor(mgr: NasManager) : this({ mgr.open(it) })
+
     private class Chunk(val start: Long, val data: ByteArray, val len: Int)
 
     private var reader: NasReader? = null
@@ -34,7 +36,7 @@ class NasDataSource(private val mgr: NasManager) : BaseDataSource(true) {
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         transferInitializing(dataSpec)
-        val r = try { mgr.open(dataSpec.uri.toString()) } catch (e: Exception) { throw asDataSourceException(e) }
+        val r = try { opener(dataSpec.uri.toString()) } catch (e: Exception) { throw asDataSourceException(e) }
         reader = r
         if (r.size >= 0 && dataSpec.position > r.size) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         pos = dataSpec.position
@@ -117,7 +119,7 @@ class NasDataSource(private val mgr: NasManager) : BaseDataSource(true) {
             val code = when {
                 ne == null -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED
                 ne.code == "ENOENT" || ne.status == SmbStatus.OBJECT_NAME_NOT_FOUND || ne.status == SmbStatus.OBJECT_PATH_NOT_FOUND || ne.status == SmbStatus.NO_SUCH_FILE -> PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
-                ne.code == "EAUTH" || ne.code == "EACCES" || ne.status in SmbStatus.AUTH || ne.code.startsWith("CERT_") -> PlaybackException.ERROR_CODE_IO_NO_PERMISSION
+                ne.code == "EAUTH" || ne.code == "EACCES" || ne.code == "EPRIVATE" || ne.code == "ECLIENT" || ne.code == "ENOCLIENT" || ne.status in SmbStatus.AUTH || ne.code.startsWith("CERT_") -> PlaybackException.ERROR_CODE_IO_NO_PERMISSION
                 else -> PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
             }
             return DataSourceException(ne?.message ?: e.message, e, code)
@@ -125,18 +127,24 @@ class NasDataSource(private val mgr: NasManager) : BaseDataSource(true) {
     }
 }
 
-/** Wählt je Adresse: nas:// → NAS, sonst die normale Datenquelle (Datei, content://, http …) */
+/** Wählt je Adresse: nas:// → NAS, gdrive:// → Google Drive, sonst die normale Datenquelle (Datei, content://, http …) */
 @OptIn(UnstableApi::class)
-class NasAwareDataSource(private val nas: DataSource, private val other: DataSource) : DataSource {
+class NasAwareDataSource(private val nas: DataSource, private val other: DataSource, private val gdrive: DataSource? = null) : DataSource {
     private var active: DataSource? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         nas.addTransferListener(transferListener)
+        gdrive?.addTransferListener(transferListener)
         other.addTransferListener(transferListener)
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val ds = if (dataSpec.uri.scheme.equals("nas", true)) nas else other
+        val scheme = dataSpec.uri.scheme
+        val ds = when {
+            scheme.equals("nas", true) -> nas
+            scheme.equals("gdrive", true) && gdrive != null -> gdrive
+            else -> other
+        }
         active = ds
         return ds.open(dataSpec)
     }
@@ -152,7 +160,10 @@ class NasAwareDataSource(private val nas: DataSource, private val other: DataSou
     }
 
     class Factory(private val context: Context, private val fallback: DataSource.Factory) : DataSource.Factory {
-        override fun createDataSource(): DataSource = NasAwareDataSource(NasDataSource(NasManager.get(context)), fallback.createDataSource())
+        override fun createDataSource(): DataSource {
+            val gd = com.hexotronic.fluxplayer.gdrive.GDrive.get(context)
+            return NasAwareDataSource(NasDataSource(NasManager.get(context)), fallback.createDataSource(), NasDataSource { gd.open(it) })
+        }
     }
 }
 

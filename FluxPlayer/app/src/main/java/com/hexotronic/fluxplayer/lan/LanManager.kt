@@ -368,8 +368,8 @@ object LanManager {
      */
     fun castTo(id: String, uri: String, title: String, positionMs: Long) {
         val t = target(id)
-        val url = if (com.hexotronic.fluxplayer.nas.NasManager.isNas(uri)) {
-            // Video vom NAS: das Handy reicht es durch (das andere Gerät kennt die NAS-Anmeldung nicht)
+        val url = if (com.hexotronic.fluxplayer.nas.NasManager.isNas(uri) || com.hexotronic.fluxplayer.gdrive.GDrive.isGdrive(uri)) {
+            // Video vom NAS / aus Google Drive: das Handy reicht es durch (das andere Gerät kennt die Anmeldung nicht)
             val s = server ?: throw LanClient.LanException("FluxLink ist ausgeschaltet.")
             requireReach(id)
             s.shareUrl(s.share(nasFile(uri, title)), Discovery.addressFor(t.host))
@@ -384,6 +384,12 @@ object LanManager {
     }
 
     private fun nasFile(src: String, title: String): LanFile {
+        if (com.hexotronic.fluxplayer.gdrive.GDrive.isGdrive(src)) {
+            val gd = com.hexotronic.fluxplayer.gdrive.GDrive.get(app)
+            val name = runCatching { com.hexotronic.fluxplayer.gdrive.GDrive.parseSrc(src).name }.getOrDefault(title)
+            val size = try { gd.stat(src).first } catch (e: Exception) { throw LanClient.LanException(e.message ?: "Google Drive nicht erreichbar.") }
+            return LanFile(name, LanProtocol.mimeFor(name).takeIf { it != "application/octet-stream" } ?: "video/mp4", size) { off -> gd.inputStream(src, off) }
+        }
         val nas = com.hexotronic.fluxplayer.nas.NasManager.get(app)
         val size = try { nas.stat(src).size } catch (e: Exception) { throw LanClient.LanException(e.message ?: "NAS nicht erreichbar.") }
         val name = com.hexotronic.fluxplayer.nas.NasManager.parseSrc(src).second.lastOrNull() ?: title

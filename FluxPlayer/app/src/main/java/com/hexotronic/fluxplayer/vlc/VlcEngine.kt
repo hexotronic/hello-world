@@ -85,7 +85,7 @@ object VlcSource {
         // HLS/DASH: VLC lädt die Teilstücke selbst (relative Adressen) – direkt, nur User-Agent/Referer
         val manifest = StreamResolver.extensionOf(uri) in setOf("m3u8", "mpd") || uri.contains(".ism/manifest", ignoreCase = true)
         return when {
-            scheme == "nas" || scheme == "content" -> Plan(true, uri, emptyList())
+            scheme == "nas" || scheme == "gdrive" || scheme == "content" -> Plan(true, uri, emptyList())
             (scheme == "http" || scheme == "https") && !manifest -> Plan(true, uri, emptyList())
             // Pfad ohne Schema -> file://
             scheme == null && uri.startsWith("/") -> Plan(false, Uri.fromFile(java.io.File(uri)).toString(), emptyList())

@@ -549,7 +549,7 @@ class NasManager(private val sp: SharedPreferences, private val secrets: NasSecr
             "sv" to "Schwedisch", "swe" to "Schwedisch"
         )
 
-        private fun normName(s: String) = s.lowercase().replace(Regex("[\\s._\\-\\[\\]()]+"), " ").trim()
+        fun normName(s: String) = s.lowercase().replace(Regex("[\\s._\\-\\[\\]()]+"), " ").trim()
 
         /** Sprache aus „Film.de.srt“ / „Film.German.forced.srt“ → (Sprache, erzwungen, Anzeige) */
         fun subtitleLabel(videoBase: String, file: String): Triple<String, Boolean, String> {

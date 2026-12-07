@@ -77,6 +77,16 @@ fun NetworkScreen() {
         NasSetupPage(f, onBack = { nasForm = null }) { e -> nasForm = null; nas = e }
         return
     }
+    var gd by remember { mutableStateOf<GdNav?>(null) }
+    var gdSetup by remember { mutableStateOf(false) }
+    gd?.let { n ->
+        GDriveBrowser(n) { gd = null }
+        return
+    }
+    if (gdSetup) {
+        GDriveSetupPage { gdSetup = false }
+        return
+    }
 
     fun play(target: String) {
         val u = target.trim()
@@ -155,6 +165,8 @@ fun NetworkScreen() {
             )
             Spacer(Modifier.height(16.dp))
             NasSection(onOpen = { nas = it }, onSetup = { nasForm = it })
+            Spacer(Modifier.height(12.dp))
+            GDriveSection(onOpen = { gd = it }, onSetup = { gdSetup = true })
             Spacer(Modifier.height(12.dp))
             DlnaSection { server = it }
             if (recent.isNotEmpty()) {

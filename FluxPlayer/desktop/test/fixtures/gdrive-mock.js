@@ -280,6 +280,25 @@ function createMock(o = {}) {
 module.exports = { createMock };
 
 if (require.main === module) {
+  // Eigenständig (z. B. für die Android-Kreuztests): erste Zeile {"port","base"}; Befehle zeilenweise über stdin
+  // (expire | revoke | deny on|off | counts) → je eine JSON-Zeile; Ende von stdin beendet den Server.
   const m = createMock({ pageMax: Number(process.env.GD_PAGE_MAX) || 1000 });
-  m.start(Number(process.argv[2]) || 0).then(() => { process.stdout.write(JSON.stringify({ port: m.server.address().port }) + '\n'); });
+  m.start(Number(process.argv[2]) || 0).then((base) => {
+    process.stdout.write(JSON.stringify({ port: m.server.address().port, base }) + '\n');
+    let buf = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const [cmd, arg] = buf.slice(0, i).trim().split(/\s+/);
+        buf = buf.slice(i + 1);
+        if (cmd === 'expire') m.expireAccess();
+        else if (cmd === 'revoke') m.revokeAll();
+        else if (cmd === 'deny') m.state.deny = arg === 'on';
+        process.stdout.write(JSON.stringify({ ok: true, cmd, counts: m.state.counts }) + '\n');
+      }
+    });
+    process.stdin.on('end', () => { m.close().finally(() => process.exit(0)); });
+  });
 }

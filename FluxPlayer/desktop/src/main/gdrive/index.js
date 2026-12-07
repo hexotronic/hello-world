@@ -31,6 +31,11 @@ const MIME_EXT = { 'video/mp4': 'mp4', 'video/x-matroska': 'mkv', 'video/webm': 
 const LOGIN_MS = 5 * 60 * 1000;
 const extOf = (n) => (String(n).match(/\.([^./\\]+)$/) || [])[1]?.toLowerCase() || '';
 const isGdrive = (p) => /^gdrive:\/\//i.test(String(p || ''));
+/** Kennung eines Kontos: g + 10 Hex-Zeichen von sha256(E-Mail klein); ohne E-Mail zufällig */
+const acctIdFor = (email) => {
+  const e = String(email || '').trim().toLowerCase();
+  return 'g' + (e ? crypto.createHash('sha256').update(e).digest('hex').slice(0, 10) : crypto.randomBytes(5).toString('hex'));
+};
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const ID_RE = /^[\w-]{1,200}$/;
 
@@ -239,7 +244,8 @@ class GDrive extends EventEmitter {
       const list = this._cfg().accounts || [];
       const email = String(user.emailAddress || '');
       let a = email ? list.find((x) => x.email === email) : null;
-      if (!a) { a = { id: 'g' + crypto.randomBytes(5).toString('hex'), addedAt: Date.now() }; list.push(a); }
+      // Konto-Kennung aus der E-Mail abgeleitet: gleiche Adressen auf PC und Handy (Weiterschauen-Abgleich)
+      if (!a) { a = { id: acctIdFor(email), addedAt: Date.now() }; list.push(a); }
       a.email = email; a.name = String(user.displayName || ''); a.expired = false;
       this.secrets.set('rt:' + a.id, tok.refresh_token);
       this.tokens.set(a.id, { token: tok.access_token, exp: Date.now() + (Number(tok.expires_in) || 3600) * 1000 });
@@ -673,4 +679,4 @@ class GDrive extends EventEmitter {
   }
 }
 
-module.exports = { GDrive, parseSrc, makeSrc, parseLink, parseFolderView, dispositionName, isGdrive, LINK, SPECIAL, SCOPE, ENDPOINTS };
+module.exports = { GDrive, acctIdFor, parseSrc, makeSrc, parseLink, parseFolderView, dispositionName, isGdrive, LINK, SPECIAL, SCOPE, ENDPOINTS };

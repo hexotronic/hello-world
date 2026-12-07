@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MimeTypes
 import com.hexotronic.fluxplayer.data.MediaEntry
+import com.hexotronic.fluxplayer.gdrive.GDrive
+import com.hexotronic.fluxplayer.nas.NasManager
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -60,6 +62,22 @@ class StreamResolver(private val context: Context, private val userAgent: String
         }
 
         if (scheme in STREAM_SCHEMES || scheme == "nas") return single(url, null, headers)
+        if (scheme == "gdrive") return driveEntries(listOf(url), 0)
+        // Google-Drive-Freigabelinks: über die Drive-Anbindung (mit Anmeldung oder öffentlich), Ordner = Wiedergabeliste
+        if (GDrive.parseLink(url) != null && Regex("^https?://(drive|docs)\\.google\\.com/|^https?://drive\\.usercontent\\.google\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(url)) {
+            return try {
+                val g = GDrive.get(context)
+                val r = g.openLink(url)
+                if (r.kind == "file") driveEntries(listOf(r.src), 0)
+                else {
+                    val s = GDrive.parseSrc(r.src)
+                    val files = (r.listing ?: g.list(s.acct, s.id, s.rk)).files.filter { it.kind != "sub" }
+                    if (files.isEmpty()) Result.Failed("In diesem Drive-Ordner liegen keine Videos.") else driveEntries(files.map { it.src }, 0)
+                }
+            } catch (e: Exception) {
+                Result.Failed(e.message ?: "Google-Drive-Link konnte nicht geöffnet werden.")
+            }
+        }
         if (scheme != "http" && scheme != "https") {
             return Result.Failed("Nicht unterstütztes Protokoll: ${scheme ?: "?"}")
         }
@@ -134,6 +152,11 @@ class StreamResolver(private val context: Context, private val userAgent: String
         return Result.Play(entries.map { e ->
             e.copy(headers = headers + e.headers, mimeType = e.mimeType ?: mimeFor(e.uri))
         })
+    }
+
+    private fun driveEntries(srcs: List<String>, start: Int): Result {
+        val subs = runCatching { GDrive.get(context).subtitlesForAll(srcs.filter { NasManager.kindOf(GDrive.parseSrc(it).name) == "video" }) }.getOrDefault(emptyMap())
+        return Result.Play(srcs.map { GDrive.entry(it, subs[it].orEmpty()) }, start)
     }
 
     private fun single(url: String, mime: String?, headers: Map<String, String>) =
