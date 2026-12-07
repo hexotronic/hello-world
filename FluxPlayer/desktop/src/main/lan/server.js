@@ -119,7 +119,7 @@ class FluxServer extends EventEmitter {
       const i = this.o.info();
       return this._json(res, 200, {
         flux: PROTOCOL, id: this.o.store.deviceId, name: i.name, platform: i.platform, version: i.version,
-        features: ['library', 'cast', 'control', 'mirror', 'screen', 'remote', 'continue']
+        features: ['library', 'cast', 'control', 'mirror', 'screen', 'remote', 'continue', 'party']
       });
     }
     if (p === '/api/pair' && req.method === 'POST') {
@@ -172,6 +172,12 @@ class FluxServer extends EventEmitter {
       const hub = this.mirrors.get(p.slice(8));
       if (!hub) return this._json(res, 404, { error: 'Spiegelung beendet.' });
       return hub.attach(req, res);
+    }
+    if (p.startsWith('/party/')) {
+      // „Gemeinsam schauen“: der Schlüssel der Runde ist die Berechtigung (Freunde ohne Kopplung sehen nur dieses Video)
+      const party = this.o.party ? this.o.party() : null;
+      if (party && await party.handle(req, res, url, ip, this, this._token(req, url))) return;
+      return this._json(res, 404, { error: 'Diese Runde gibt es nicht (mehr).' });
     }
     if (p.startsWith('/cast/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const share = this.shares.get(p.slice(6));
@@ -238,6 +244,12 @@ class FluxServer extends EventEmitter {
       // „Weiterschauen“: angefangene Videos mit Position, damit das andere Gerät dort weitermachen kann
       const items = this.o.continueList ? await this.o.continueList(client) : [];
       return this._json(res, 200, { items: Array.isArray(items) ? items.slice(0, 20) : [] });
+    }
+    if (p === '/api/party' && req.method === 'GET') {
+      // eigene Geräte sehen eine laufende Runde und treten ohne Einladung bei
+      const party = this.o.party ? this.o.party() : null;
+      if (!party || !party.active) return this._json(res, 200, { active: false });
+      return this._json(res, 200, { active: true, key: party.key, title: party.media.title, members: party.members.size + 1 });
     }
     if (p === '/api/status' && req.method === 'GET') {
       const st = this.o.getStatus ? await this.o.getStatus() : { state: 'idle' };

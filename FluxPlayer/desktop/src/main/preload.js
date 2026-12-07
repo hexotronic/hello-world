@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld('flux', {
   clip: { export: call('clip:export'), cancel: call('clip:cancel'), pending: call('clip:pending'), redo: call('clip:redo') },
   convert: { info: call('convert:info'), add: call('convert:add'), list: call('convert:list'), cancel: call('convert:cancel'), remove: call('convert:remove'), pause: call('convert:pause'), resume: call('convert:resume') },
   nas: { devices: call('nas:devices'), discover: call('nas:discover'), probe: call('nas:probe'), add: call('nas:add'), rename: call('nas:rename'), remove: call('nas:remove'), list: call('nas:list') },
+  party: {
+    start: call('party:start'), end: call('party:end'), setMedia: call('party:setMedia'), update: call('party:update'), hostStatus: call('party:hostStatus'),
+    rights: call('party:rights'), kick: call('party:kick'), say: call('party:say'), react: call('party:react'), act: call('party:act'),
+    join: call('party:join'), leave: call('party:leave'), view: call('party:view'), clock: call('party:clock'), nearby: call('party:nearby')
+  },
   gdrive: { state: call('gdrive:state'), setClient: call('gdrive:setClient'), login: call('gdrive:login'), cancelLogin: call('gdrive:cancelLogin'), logout: call('gdrive:logout'), list: call('gdrive:list'), openLink: call('gdrive:openLink'), forgetLink: call('gdrive:forgetLink'), thumb: call('gdrive:thumb') },
   dlna: { discover: call('dlna:discover'), add: call('dlna:add'), forget: call('dlna:forget'), browse: call('dlna:browse'), text: call('dlna:text') },
   snapshot: { save: call('snapshot:save'), copy: call('clipboard:image'), show: call('shell:showItem') },
@@ -51,7 +56,7 @@ contextBridge.exposeInMainWorld('flux', {
     input: (url, events) => ipcRenderer.send('remote:input', url, events)
   },
   on: (channel, fn) => {
-    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress', 'dlna:found', 'convert:update', 'nas:found', 'vpn:changed', 'gdrive:changed'];
+    const allowed = ['lan:cast', 'lan:control', 'lan:status-request', 'lan:devices', 'lan:paired', 'lan:error', 'lan:mirror', 'mirror:need-key', 'mirror:clients', 'mirror:backlog', 'screen:state', 'open-files', 'window:fullscreen', 'media:download-progress', 'enhance:progress', 'enhance:download-progress', 'gpu:changed', 'gpu:crashed', 'window:mini', 'clip:progress', 'dlna:found', 'convert:update', 'nas:found', 'vpn:changed', 'gdrive:changed', 'party:event', 'party:command', 'party:view'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, ...args) => fn(...args);
     ipcRenderer.on(channel, h);

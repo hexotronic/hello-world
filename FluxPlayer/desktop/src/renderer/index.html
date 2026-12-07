@@ -13,6 +13,7 @@
     <video id="rtxvideo" muted playsinline hidden></video>
     <div id="subs2" class="subs-top" aria-live="polite"></div>
     <div id="subs" aria-live="polite"></div>
+    <div id="party-layer"><div class="pl-chat"></div><div class="pl-react"></div><div class="pl-wait" hidden></div></div>
     <div id="feedback" hidden></div>
     <div id="toast" hidden><span class="toast-text"></span><button class="btn small" data-act="toast-action"></button><button class="icon" data-act="toast-close" data-ic="close" title="Schließen"></button></div>
     <pre id="stats" hidden></pre>
@@ -34,6 +35,7 @@
         <button class="nav-item" data-act="open-folder" data-ic="folder"><span class="lbl">Ordner abspielen</span></button>
         <button class="nav-item" data-act="panel" data-panel="network" data-ic="phone"><span class="lbl">Netzwerk &amp; Handy</span></button>
         <button class="nav-item" data-act="panel" data-panel="cast" data-ic="cast"><span class="lbl">Senden &amp; Fernsteuern</span></button>
+        <button class="nav-item" data-act="panel" data-panel="party" data-ic="group"><span class="lbl">Gemeinsam schauen</span></button>
         <button class="nav-item" data-act="panel" data-panel="enhance" data-ic="sparkle"><span class="lbl">Video verbessern</span></button>
         <button class="nav-item" data-act="conv-show" data-ic="compress"><span class="lbl">Umwandeln</span></button>
         <div class="spacer"></div>
@@ -74,6 +76,7 @@
       <button id="vpn-badge" class="chip vpn" data-act="panel" data-panel="vpn" data-ic="shieldOff" hidden><span></span></button>
       <button id="sleep-badge" class="chip" data-act="panel" data-panel="sleep" data-ic="moon" hidden><span></span></button>
       <button id="live-badge" class="chip live" data-act="panel" data-panel="cast" hidden>● LIVE</button>
+      <button id="party-badge" class="chip party" data-act="panel" data-panel="party" data-ic="group" title="Gemeinsam schauen (C = Chat)" hidden><span></span></button>
       <button class="icon" data-act="panel" data-panel="cast" data-ic="cast" title="An Gerät senden / Spiegeln"><span class="lbl">Senden</span></button>
       <button class="icon" data-act="panel" data-panel="network" data-ic="wifi" title="Netzwerk (FluxLink)"><span class="lbl">Netzwerk</span></button>
       <button class="icon" id="btn-pin" data-act="on-top" data-ic="pin" title="Immer im Vordergrund (Strg+T)"></button>
@@ -143,6 +146,7 @@
   <script src="player/flux-renderer.js"></script>
   <script src="player/mirror-protocol.js"></script>
   <script src="player/remote-protocol.js"></script>
+  <script src="player/party-protocol.js"></script>
   <script src="player/ui-theme.js"></script>
   <script src="player/features.js"></script>
   <script src="player/continue-sync.js"></script>
@@ -166,5 +170,6 @@
   <script src="mirror.js"></script>
   <script src="remote.js"></script>
   <script src="vpn.js"></script>
+  <script src="party.js"></script>
 </body>
 </html>

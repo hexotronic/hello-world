@@ -15,6 +15,8 @@ const convert = require('./convert');
 const dlna = require('./dlna');
 const { NasManager, isNas } = require('./nas');
 const { GDrive, isGdrive } = require('./gdrive');
+const { PartyHost, PartyClient } = require('./party');
+const PartyP = require('../renderer/player/party-protocol');
 const nasDiscover = require('./nas/discover');
 const TranscodePlan = require('../renderer/player/transcode-plan');
 const { PairingStore } = require('./lan/pairing');
@@ -22,7 +24,7 @@ const { FluxServer } = require('./lan/server');
 const { Discovery, addressFor, localAddresses, vpnAdapters, meshAddresses, isMeshAddress } = require('./lan/discovery');
 const { FolderLibrary } = require('./lan/library');
 const ContinueSync = require('../renderer/player/continue-sync');
-const { client } = require('./lan/client');
+const { client, request: lanRequest } = require('./lan/client');
 const MpvHook = require('../renderer/player/mpvhook');
 const firewall = require('./firewall');
 const { VpnMonitor } = require('./vpn');
@@ -56,10 +58,10 @@ function deviceName() {
 function info() { return { name: deviceName(), platform: 'windows', version: VERSION }; }
 
 // ------------------------------------------------------------------ FluxLink
-async function startLan() {
-  if (server || !settings.get('lanEnabled')) return;
+async function startLan(force) {
+  if (server || (!force && !settings.get('lanEnabled'))) return;
   server = new FluxServer({
-    store, library, info, remote: (p) => remoteUrl(p),
+    store, library, info, remote: (p) => remoteUrl(p), party: () => partyHost,
     onCast: async (p, from) => {
       if (!win) return false;
       win.webContents.send('lan:cast', { ...p, from: from.name });
@@ -106,6 +108,7 @@ async function startLan() {
 }
 
 function stopLan() {
+  if (partyHost && partyHost.active) { partyHost.end('Der Gastgeber hat FluxLink ausgeschaltet'); }
   if (screenHost) screenHost.stop('FluxLink aus');
   screenHost = null;
   if (discovery) discovery.stop();
@@ -463,7 +466,7 @@ app.whenReady().then(async () => {
   startVpn();
   await startLan();
 });
-app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); if (nasMgr) nasMgr.close(); if (gdMgr) gdMgr.close(); app.quit(); });
+app.on('window-all-closed', () => { settings.flush(); if (converter) converter.shutdown(); if (enhancer) enhancer.shutdown(); if (mediaTool) mediaTool.stopAll(); for (const ch of inputs.values()) ch.close(); stopLan(); if (localServer) localServer.stop(); if (nasMgr) nasMgr.close(); if (gdMgr) gdMgr.close(); if (partyClient) partyClient.leave().catch(() => {}); app.quit(); });
 
 // ------------------------------------------------------------------ VPN-Status (solange FluxPlayer offen ist)
 let vpnMon = null;
@@ -914,6 +917,129 @@ handle('gdrive:list', (acct, id, rk) => gdResult(() => gdrive().list(gdId(acct),
 handle('gdrive:openLink', (link, acct) => gdResult(() => gdrive().openLink(String(link || '').slice(0, 2000), acct ? gdId(acct) : undefined)));
 handle('gdrive:forgetLink', (src) => gdrive().forgetLink(String(src || '')));
 handle('gdrive:thumb', (src) => gdrive().thumb(String(src || '')).catch(() => null));
+
+// ------------------------------------------------------------------ Gemeinsam schauen
+// Gastgeber: Runde im eigenen FluxLink-Server (läuft für die Runde auch, wenn FluxLink sonst aus ist).
+// Gast: verbindet sich direkt mit dem Gastgeber (Heimnetz oder Meshnet/Tailscale).
+let partyHost = null;
+let partyClient = null;
+const partySend = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); };
+
+function partyAddresses() {
+  const list = localAddresses();
+  const mesh = meshAddresses(list).map((a) => a.address);
+  const lan = list.map((a) => a.address).filter((a) => !mesh.includes(a) && !/^169\.254\./.test(a));
+  return [...mesh.map((a) => ({ host: a, mesh: true })), ...lan.map((a) => ({ host: a, mesh: false }))];
+}
+
+function hostView() {
+  if (!partyHost || !partyHost.active) return null;
+  const addrs = partyAddresses();
+  let invite = '';
+  try { invite = PartyP.makeInvite(addrs.length ? addrs.map((a) => a.host) : ['127.0.0.1'], server ? server.port : 0, partyHost.key); } catch (_) { /* ohne Netz */ }
+  const snap = partyHost.snapshot(null);
+  return { role: 'host', key: partyHost.key, invite, addresses: addrs, port: server ? server.port : 0, ...snap, waiting: [...partyHost.waiting] };
+}
+
+function guestView() {
+  if (!partyClient || partyClient.closed || !partyClient.hello) return null;
+  const h = partyClient.hello;
+  return { role: 'guest', ...h, offset: partyClient.offset, rtt: partyClient.rtt, base: partyClient.base, mediaUrl: partyClient.mediaUrl(), subUrls: (h.media.subs || []).map((s) => ({ ...s, url: partyClient.subUrl(s.i) })) };
+}
+
+const partyName = () => PartyP.cleanName(settings.get('partyName'), deviceName());
+
+function ensurePartyHost() {
+  if (partyHost) return partyHost;
+  partyHost = new PartyHost({ name: () => partyName(), platform: 'windows', isPaired: (t) => store.clientForToken(t) });
+  partyHost.on('command', (c) => partySend('party:command', c));
+  partyHost.on('event', (ev) => partySend('party:event', { role: 'host', ev }));
+  let t = null;
+  partyHost.on('changed', () => { clearTimeout(t); t = setTimeout(() => partySend('party:view', hostView()), 30); });
+  return partyHost;
+}
+
+/** geteiltes Video prüfen: Datei, NAS/Drive oder Internet-Adresse; Untertitel nur als Dateien (keine beliebigen Pfade) */
+function partyMedia(media) {
+  const m = { ...(media || {}) };
+  if (typeof m.src !== 'string') m.src = '';
+  if (!m.src && !/^https?:\/\//i.test(m.url || '')) throw new Error('Dieses Video kann nicht geteilt werden.');
+  if (m.src && !isRemote(m.src) && !isFile(m.src)) throw new Error('Datei nicht gefunden.');
+  m.subs = (Array.isArray(m.subs) ? m.subs : []).filter((x) => x && typeof x.path === 'string' && (isRemote(x.path) || isFile(x.path)) && /\.(srt|vtt|ass|ssa)$/i.test(x.path))
+    .map((x) => ({ ...x, name: path.basename(String(x.path).replace(/^.*[\\/]/, '')) }));
+  return m;
+}
+
+handle('party:start', async (media, state, opts) => {
+  if (partyClient && !partyClient.closed) throw new Error('Du bist gerade Gast in einer Runde – erst verlassen.');
+  const m = partyMedia(media);
+  await startLan(true);
+  if (!server) throw new Error('Netzwerk-Dienst konnte nicht starten.');
+  ensurePartyHost().start(m, state || {}, opts || {});
+  return hostView();
+});
+handle('party:end', () => {
+  if (partyHost) partyHost.end();
+  if (!settings.get('lanEnabled')) stopLan();
+  return null;
+});
+handle('party:setMedia', (media, state) => { if (partyHost && partyHost.active) partyHost.setMedia(partyMedia(media), state || {}); return hostView(); });
+handle('party:update', (st) => (partyHost && partyHost.active ? partyHost.update(st || {}) : false));
+handle('party:hostStatus', (st) => { if (partyHost) partyHost.hostStatus(st || {}); });
+handle('party:rights', (r) => {
+  if (!partyHost || !partyHost.active) return null;
+  if (r && 'all' in r) partyHost.setAllControl(!!r.all);
+  if (r && 'autoWait' in r) partyHost.setAutoWait(!!r.autoWait);
+  if (r && r.id) partyHost.setControl(String(r.id), !!r.control);
+  return hostView();
+});
+handle('party:kick', (id) => { if (partyHost) partyHost.kick(String(id)); return hostView(); });
+handle('party:say', async (text) => {
+  if (partyHost && partyHost.active) return !!partyHost.say(text);
+  if (partyClient && !partyClient.closed) { await partyClient.act('chat', { text: String(text || '') }); return true; }
+  return false;
+});
+handle('party:react', async (emoji) => {
+  if (partyHost && partyHost.active) return partyHost.react(String(emoji));
+  if (partyClient && !partyClient.closed) { await partyClient.act('react', { emoji: String(emoji) }); return true; }
+  return false;
+});
+handle('party:act', async (type, payload) => {
+  if (!partyClient || partyClient.closed) throw new Error('Keine Runde.');
+  if (!['play', 'pause', 'seek', 'rate', 'status'].includes(type)) throw new Error('Unbekannte Aktion.');
+  return partyClient.act(type, payload || {});
+});
+handle('party:join', async (invite) => {
+  const inv = PartyP.parseInvite(String(invite || ''));
+  if (!inv) throw new Error('Das ist keine FluxPlayer-Einladung.');
+  if (partyHost && partyHost.active) throw new Error('Du leitest gerade eine Runde – erst beenden.');
+  if (partyClient) partyClient.close();
+  const c = new PartyClient({
+    name: partyName(), platform: 'windows', device: store.deviceId,
+    // eigenes Gerät (gekoppelt): ohne Einschränkung dabei
+    pairedToken: (h) => { const p = store.peers().find((x) => x.host === h || (x.hosts || []).includes(h)); return p ? p.token : null; }
+  });
+  partyClient = c;
+  for (const t of ['hello', 'state', 'members', 'rights', 'chat', 'react', 'media', 'offline', 'online']) c.on(t, (ev) => { if (partyClient === c) partySend('party:event', { role: 'guest', ev: { type: t === 'offline' || t === 'online' ? t : ev.type || t, ...(ev || {}) } }); });
+  c.on('end', (r) => { if (partyClient === c) { partyClient = null; partySend('party:event', { role: 'guest', ev: { type: 'end', ...r } }); } });
+  try { await c.join(inv); } catch (e) { if (partyClient === c) partyClient = null; c.close(); throw e; }
+  return guestView();
+});
+handle('party:leave', async () => { const c = partyClient; partyClient = null; if (c) await c.leave(); return null; });
+handle('party:view', () => hostView() || guestView());
+handle('party:clock', () => (partyClient ? { offset: partyClient.offset, rtt: partyClient.rtt } : null));
+// eigene Geräte mit laufender Runde (ohne Einladung beitreten)
+handle('party:nearby', async () => {
+  const out = [];
+  await Promise.all(devices().filter((d) => d.paired && d.online).map(async (d) => {
+    try {
+      const t = peerTarget(d.id);
+      const r = await lanRequest('GET', t.host, t.port, '/api/party', { token: t.token, timeout: 2500 });
+      if (r.status === 200 && r.json && r.json.active && PartyP.KEY_RE.test(r.json.key)) out.push({ id: d.id, name: d.name, title: String(r.json.title || ''), invite: PartyP.makeInvite([t.host], t.port, r.json.key) });
+    } catch (_) { /* nicht erreichbar */ }
+  }));
+  return out;
+});
 /** Fehler strukturiert an die Oberfläche (Zertifikat-Rückfrage braucht Fingerabdruck & Co.) */
 async function nasResult(fn) {
   try { return { ok: true, ...(await fn()) }; } catch (e) {

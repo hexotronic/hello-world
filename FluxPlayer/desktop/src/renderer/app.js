@@ -182,7 +182,7 @@ function reloadMedia() {
 }
 /** Aktueller Wiedergabestand (Liste, Position, Pause) – null bei „Video verbessern“-Vorschau */
 function sessionData() {
-  if (!current || current.kind === 'enhance') return null;
+  if (!current || current.kind === 'enhance' || current.party) return null; // Gemeinsam schauen: Runde wird neu verbunden (party.js)
   const plain = playlist.every((x) => x.kind !== 'enhance');
   const items = (plain ? playlist : [current]).map(({ src, title, kind }) => ({ src, title, kind }));
   return { items, index: plain ? index : 0, time: V.currentTime || 0, paused: V.paused };
@@ -597,7 +597,7 @@ function addRecent(item) {
 }
 
 function savePosition() {
-  if (!current || current.kind === 'enhance' || !isFinite(V.duration)) return;
+  if (!current || current.kind === 'enhance' || current.party || !isFinite(V.duration)) return;
   noteProgress(); // Vorschaubild, Dauer, „fertig gesehen“ (player-ui.js)
   if (V.duration < 60) return;
   const pos = (V.currentTime > V.duration - 10) ? 0 : V.currentTime;
@@ -929,6 +929,8 @@ function bindEvents() {
   $('#url-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const u = $('#url-input').value.trim();
+    // Einladung zu „Gemeinsam schauen“
+    if (u && typeof partyJoin === 'function' && PartyProtocol.parseInvite(u)) { $('#url-input').value = ''; partyJoin(u); return; }
     // Google-Drive-Freigabelink: über Drive öffnen (Spulen, Name, Untertitel) statt als Webseite
     if (u && typeof gdOpenLink === 'function' && /^(https?:\/\/)?(drive|docs)\.google\.com\/|^https?:\/\/drive\.usercontent\.google\.com\//i.test(u)) { gdOpenLink(u); return; }
     if (u) playList([{ src: u, title: titleFromUrl(u), kind: 'url' }], 0);
@@ -1089,6 +1091,7 @@ function onKey(e) {
     case 'n': case 'N': case 'PageDown': next(); break;
     case 'p': case 'P': case 'PageUp': prev(); break;
     case 'i': case 'I': setS({ showStats: !S.showStats }); break;
+    case 'c': case 'C': if (typeof partyActive === 'function' && partyActive()) openPanel('party', { focus: 'party-chat' }); break;
     case 'u': case 'U': toggleUpscaler(); break;
     case 'g': case 'G': {
       const ids = D.modes.map((m) => m.id);
@@ -1549,7 +1552,7 @@ const TITLES = {
   enhance: 'Video verbessern (KI, vorberechnet)', menu: 'Schnellmenü', framegen: 'Frame-Generierung', upscaler: 'Upscaler', catalog: 'Upscaler herunterladen',
   picture: 'Bild & Zoom', speed: 'Geschwindigkeit', quality: 'Qualität', network: 'Netzwerk (FluxLink)', cast: 'Senden, Spiegeln & Fernsteuern', stream: 'Übertragung (Live-Spiegelung)',
   appearance: 'Darstellung', playback: 'Wiedergabe', subs: 'Untertitel', audio: 'Ton & Equalizer', playlist: 'Wiedergabeliste', chapters: 'Kapitel & A-B-Wiederholung',
-  sleep: 'Schlaf-Timer', vpn: 'VPN-Status', bookmarks: 'Lesezeichen', clip: 'Ausschnitt speichern', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
+  sleep: 'Schlaf-Timer', vpn: 'VPN-Status', party: 'Gemeinsam schauen', bookmarks: 'Lesezeichen', clip: 'Ausschnitt speichern', info: 'Medien-Info', keys: 'Tastenkürzel', goto: 'Gehe zu', controls: 'Bedienung & Tasten', about: 'Über FluxPlayer'
 };
 // Einstellungen als großer Dialog mit Kategorien (wide) – Schnellmenüs als Leiste rechts; Unterseiten mit „Zurück“
 let panelWide = false;
@@ -1570,6 +1573,7 @@ function openPanel(name, d = {}) {
   if (panelWide) renderNav();
   if (name === 'network' || name === 'cast') flux.lan.devices().then((l) => { devices = l; renderPanel(); });
   if (name === 'enhance') { enhanceUi.msg = null; refreshEnhancePreview(true); }
+  if (name === 'party' && typeof partyOpened === 'function') partyOpened();
   if (name === 'upscaler' && rtxOn) flux.app.gpuDiag().then((x) => { gpuDiag = x; if (panel === 'upscaler') renderPanel(); }).catch(() => {});
   renderPanel().then(() => { if (d.focus) { const el = document.getElementById(d.focus); if (el) { el.focus(); el.select && el.select(); } } });
   updateEnhanceChip();
@@ -1624,6 +1628,7 @@ async function renderPanel() {
     case 'goto': h = gotoHtml(); break;
     case 'controls': h = controlsHtml(); break;
     case 'about': h = await aboutHtml(); break;
+    case 'party': h = partyHtml(); break;
     default:
   }
   if (!panel) return;

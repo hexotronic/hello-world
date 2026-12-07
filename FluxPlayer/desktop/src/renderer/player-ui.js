@@ -139,6 +139,8 @@ async function onMediaReady(seq, opts = {}) {
   }
   // Untertitel, die der Medienserver mitliefert
   if (current.dlna && current.sub) list.push({ id: 'u:' + current.sub, kind: 'url', url: current.sub, label: 'Vom Medienserver' });
+  // Gemeinsam schauen: Untertitel-Dateien des Gastgebers
+  if (current.party) for (const s of current.partySubs || []) list.push({ id: 'u:' + s.url, kind: 'url', url: s.url, lang: s.lang, label: (s.label || 'Untertitel') + ' · vom Gastgeber' });
   if (info && info.tracks) {
     for (const t of info.tracks.subs) {
       const lang = PF.langName(t.lang);
@@ -149,6 +151,7 @@ async function onMediaReady(seq, opts = {}) {
   }
   if (seq !== loadSeq) return;
   subList = list;
+  if (typeof partyMediaReady === 'function') partyMediaReady(); // Gemeinsam schauen: neues Video an die Gäste
   const remember = S.rememberPerFile !== false;
   // Tonspur (direkt abgespielt): gemerkte Spur wieder einschalten
   if (!stream && remember && fs.audio > 0) selectAudio(fs.audio, { quiet: true, noSave: true });
@@ -872,6 +875,7 @@ async function onActionExtra(a, d, el) {
       if (typeof onDlnaAction === 'function' && await onDlnaAction(a, d, el)) break;
       if (typeof onNasAction === 'function' && await onNasAction(a, d, el)) break;
       if (typeof onGdAction === 'function' && await onGdAction(a, d, el)) break;
+      if (typeof onPartyAction === 'function' && await onPartyAction(a, d, el)) break;
       if (typeof onConvAction === 'function' && await onConvAction(a, d, el)) break;
       if (typeof onToolAction === 'function') await onToolAction(a, d, el);
   }
@@ -942,6 +946,7 @@ function menuHtml() {
     tile({ icon: 'pin', t: 'Im Vordergrund', v: onTop ? 'An' : 'Strg+T', act: 'on-top', on: onTop }) +
     tile({ icon: 'cast', t: 'Senden & Spiegeln', v: remote ? 'Läuft auf ' + remote.name : 'Handy, anderer PC', panel: 'cast' }) +
     tile({ icon: 'wifi', t: 'Netzwerk', v: S.lanEnabled ? 'FluxLink an' : 'Aus', panel: 'network', on: !!S.lanEnabled }) +
+    tile({ icon: 'group', t: 'Gemeinsam schauen', v: partyActive() ? (partyIsHost() ? 'Runde · ' : 'Zu Gast · ') + (party.view.members || []).length + ' dabei' : 'Mit Freunden', panel: 'party', on: partyActive() }) +
     (current ? tile({ icon: 'timer', t: 'Gehe zu …', v: 'Strg+G', panel: 'goto', attrs: 'data-focus="goto-input"' }) : '') +
     tile({ icon: 'keyboard', t: 'Tastenkürzel', v: '? oder F1', panel: 'keys' }) + `</div>`;
   h += `<div class="btn-line"><button class="btn primary small" data-act="settings">${ic('settings')}Alle Einstellungen</button><button class="btn small" data-act="open-files">${ic('folderOpen')}Datei öffnen</button>` +

@@ -38,6 +38,10 @@ const DEFAULTS = {
   nasView: {}, // NAS-Ansicht: {mode: 'grid'|'list', sort: 'name'|'date'|'size'}
   gdrive: {}, // Google Drive: {clientId, accounts:[{id, email, name}], links:[{src, name, kind}]} – Schlüssel getrennt (gdrive-secrets.json)
   gdriveView: {}, // Drive-Ansicht: {mode, sort}
+  partyAllControl: true, // Gemeinsam schauen: alle Gäste dürfen steuern
+  partyAutoWait: true, // Gemeinsam schauen: bei Puffern auf alle warten
+  partyName: '', // Name in der Runde (leer = Gerätename)
+  partyOverlay: true, // Gemeinsam schauen: Chat im Bild
   convOpts: {}, // Umwandeln: Vorgabe, Qualität, Auflösung, Zielgröße, Grafikkarte, Zielordner
   libView: {}, // Mediathek: Sortierung, Ansicht, Ordnerfilter
   deviceName: '',
