@@ -26,7 +26,12 @@ const { Discovery } = require('../src/main/lan/discovery');
     info: () => ({ name: 'Node-PC', platform: 'windows', version: '1.7.0' }),
     onCast: async (p) => { casts.push(p); return true; },
     onControl: async (p) => { controls.push(p); },
-    getStatus: async () => ({ state: 'paused', title: 'Testfilm', position: 4200, duration: 60000, speed: 1 })
+    getStatus: async () => ({ state: 'paused', title: 'Testfilm', position: 4200, duration: 60000, speed: 1 }),
+    // „Weiterschauen“ wie am PC: eigene Datei aus der Bibliothek + fertig gesehene Folge
+    continueList: async () => [
+      { key: 'testfilm', title: 'Testfilm', position: 42000, duration: 60000, updated: 1765000000000, media: idFor(file) },
+      { key: 'serie s01e01', title: 'Serie S01E01', position: 0, duration: 1500000, updated: 1765000100000, done: true }
+    ]
   });
   // Fernsteuerung: sofort zustimmen, Eingaben sammeln
   server.o.onRemote = async () => {

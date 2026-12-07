@@ -46,6 +46,13 @@ object LanClient {
 
     fun status(target: Target): JSONObject = request("GET", target, "/api/status", null, 3000)
 
+    /** Angefangene Videos der Gegenstelle („Weiterschauen“); leer bei älteren Versionen ohne /api/continue */
+    fun continueList(target: Target, timeout: Int = 2500): List<ContinueSync.Item> = try {
+        ContinueSync.parseItems(request("GET", target, "/api/continue", null, timeout).optJSONArray("items"))
+    } catch (e: LanException) {
+        if (e.status == 404) emptyList() else throw e
+    }
+
     fun cast(target: Target, url: String, title: String, positionMs: Long): JSONObject =
         request("POST", target, "/api/cast", JSONObject().put("url", url).put("title", title).put("position", positionMs))
 

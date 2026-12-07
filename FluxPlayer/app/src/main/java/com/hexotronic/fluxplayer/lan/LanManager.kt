@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import com.hexotronic.fluxplayer.BuildConfig
 import com.hexotronic.fluxplayer.PlayerActivity
 import com.hexotronic.fluxplayer.R
+import com.hexotronic.fluxplayer.data.HistoryStore
 import com.hexotronic.fluxplayer.data.MediaRepository
 import com.hexotronic.fluxplayer.data.Prefs
 import org.json.JSONObject
@@ -443,6 +444,107 @@ object LanManager {
         override fun onPaired(client: PairingStore.Client) {
             main.post { rebuildDevices() }
         }
+
+        override fun continueList(from: PairingStore.Client): List<ContinueSync.Item> =
+            if (!prefs.syncContinue) emptyList() else ContinueSync.localItems(HistoryStore(app).all(), ::mediaIdFor)
+    }
+
+    /** Kennung eines Handy-Videos in der FluxLink-Bibliothek („v<MediaStore-ID>“), wenn Videos freigegeben sind */
+    internal fun mediaIdFor(uri: String): String? {
+        if (!prefs.lanShare) return null
+        return Regex("^content://media/[^/]+/video/media/(\\d+)$").find(uri)?.let { "v" + it.groupValues[1] }
+    }
+
+    // ------------------------------------------------------------------ „Weiterschauen“ mit gekoppelten Geräten abgleichen
+
+    /** Auf einem gekoppelten Gerät angefangenes Video, das es hier nicht gibt */
+    data class RemoteContinue(val peer: String, val peerName: String, val platform: String, val item: ContinueSync.Item)
+
+    /** Für die Oberfläche: Angebote vom PC (Compose-Zustand) */
+    var remoteContinue by mutableStateOf<List<RemoteContinue>>(emptyList())
+        private set
+    @Volatile private var syncAt = 0L
+    @Volatile private var syncPeers = ""
+
+    /**
+     * Abgleich mit allen erreichbaren gekoppelten Geräten (blockierend – im Hintergrund aufrufen), höchstens jede Minute
+     * oder sofort, wenn ein Gerät dazukommt: neuere Positionen in den Verlauf übernehmen (mit dem Zeitpunkt von dort),
+     * dort angefangene Videos anbieten. true = Verlauf oder Angebote haben sich geändert.
+     */
+    fun syncContinue(force: Boolean = false): Boolean {
+        if (!isReady) return false
+        val peers = devices.filter { it.paired && it.online }
+        val sig = peers.map { it.id }.sorted().joinToString(",")
+        if (!prefs.syncContinue || peers.isEmpty()) {
+            syncPeers = ""
+            if (remoteContinue.isEmpty()) return false
+            main.post { remoteContinue = emptyList() }
+            return true
+        }
+        if (!force && sig == syncPeers && System.currentTimeMillis() - syncAt < 60_000) return false
+        syncAt = System.currentTimeMillis()
+        syncPeers = sig
+        val results = peers.map { d ->
+            io.submit<Pair<LanDevice, List<ContinueSync.Item>>?> {
+                try {
+                    d to LanClient.continueList(target(d.id))
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }.mapNotNull { runCatching { it.get() }.getOrNull() }
+        return applyContinue(results)
+    }
+
+    internal fun applyContinue(results: List<Pair<LanDevice, List<ContinueSync.Item>>>): Boolean {
+        val history = HistoryStore(app)
+        var changed = false
+        val extras = ArrayList<RemoteContinue>()
+        for ((d, items) in results) {
+            val plan = ContinueSync.plan(ContinueSync.localList(history.all()), items)
+            for (u in plan.updates) {
+                val h = history.get(u.src) ?: continue
+                history.applySync(u.src, h.title, u.position, u.duration, u.updated, u.done)
+                changed = true
+            }
+            plan.extras.forEach { extras += RemoteContinue(d.id, d.name, d.platform, it) }
+        }
+        // dasselbe Video auf mehreren Geräten: das neueste; hier entfernte erst nach neuem Fortschritt wieder anbieten
+        val dismissed = prefs.continueDismissed
+        val next = extras.sortedByDescending { it.item.updated }.distinctBy { it.item.key }
+            .filter { (dismissed[it.item.key] ?: -1L) < it.item.updated }.take(8)
+        if (next != remoteContinue) changed = true
+        if (Looper.myLooper() == Looper.getMainLooper()) remoteContinue = next else main.post { remoteContinue = next }
+        return changed
+    }
+
+    /** Angebot vom anderen Gerät hier nicht mehr zeigen (bis dort weitergeschaut wird) */
+    fun dismissRemote(r: RemoteContinue) {
+        prefs.continueDismissed = prefs.continueDismissed + (r.item.key to r.item.updated)
+        remoteContinue = remoteContinue.filter { it != r }
+    }
+
+    /**
+     * Angebot abspielen: Eintrag im Verlauf anlegen (Position und Zeitpunkt von dort, Schlüssel und Gerät merken),
+     * dann starten. Blockiert nicht; Fehler kommen über [onError].
+     */
+    fun playRemote(context: Context, r: RemoteContinue) {
+        val title = ContinueSync.displayTitle(r.item.title)
+        val url = if (r.item.media != null) LanClient.mediaUrl(target(r.peer), r.item.media) else r.item.url ?: return
+        HistoryStore(app).applySync(url, title, r.item.position, r.item.duration, r.item.updated, false, r.item.key, r.peer, r.item.media ?: "")
+        remoteContinue = remoteContinue.filter { it != r }
+        context.startActivity(PlayerActivity.urlIntent(context, url, title, r.item.position).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Video eines gekoppelten Geräts aus dem Verlauf: Adresse neu holen (das Gerät kann eine neue IP haben) */
+    fun refreshRemoteUrl(uri: String, peer: String, media: String): String {
+        val fresh = try {
+            LanClient.mediaUrl(target(peer), media)
+        } catch (_: Exception) {
+            return uri
+        }
+        if (fresh != uri) HistoryStore(app).rename(uri, fresh)
+        return fresh
     }
 
     /** Video vom anderen Gerät: im Vordergrund direkt abspielen, sonst Benachrichtigung. */
@@ -475,6 +577,7 @@ object LanManager {
     fun requestRemote(deviceId: String): JSONObject = withPeer(deviceId) { LanClient.remote(it) }
 
     fun deviceName(id: String): String = store.peer(id)?.name ?: "Gerät"
+    fun deviceNameOrNull(id: String): String? = if (isReady) store.peer(id)?.name else null
 
     private const val REMOTE_CHANNEL = "fluxlink_remote"
 

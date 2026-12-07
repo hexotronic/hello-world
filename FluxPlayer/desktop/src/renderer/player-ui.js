@@ -50,7 +50,7 @@ function resetMediaState() {
 }
 
 // ------------------------------------------------------------------ Je Video merken (Untertitel, Tonspur, Versatz, Dauer)
-function fileKey() { return current && current.kind !== 'enhance' && !(current.kind === 'url' && !current.dlna && /\/(cast|media)\//.test(current.src)) ? current.src : null; }
+function fileKey() { return current && current.kind !== 'enhance' && !(current.kind === 'url' && !current.dlna && !current.remote && /\/(cast|media)\//.test(current.src)) ? current.src : null; }
 function fileState() { const k = fileKey(); return (k && S.fileState && S.fileState[k]) || {}; }
 function rememberFile(patch) {
   const k = fileKey();
@@ -846,13 +846,22 @@ async function onActionExtra(a, d, el) {
     }
     case 'continue-remove': {
       const r = (S.recent || [])[+d.i];
-      if (r) { const pos = { ...(S.positions || {}) }; delete pos[r.src]; setS({ positions: pos }); }
+      // Zeitpunkt merken: ältere Positionen von anderen Geräten holen es nicht zurück
+      if (r) { const pos = { ...(S.positions || {}) }; delete pos[r.src]; setS({ positions: pos, posAt: { ...(S.posAt || {}), [r.src]: Date.now() } }); }
+      renderStart();
+      break;
+    }
+    case 'continue-remote': playRemoteContinue(+d.i); break;
+    case 'continue-remote-remove': {
+      const e = remoteCont[+d.i];
+      if (e) { setS({ contDismissed: PF.pruneMap({ ...(S.contDismissed || {}), [e.key]: e.updated }, 200) }); remoteCont = remoteCont.filter((x) => x !== e); }
       renderStart();
       break;
     }
     case 'history-clear': {
       for (const r of S.recent || []) flux.thumbs.remove(r.src);
-      setS({ recent: [], positions: {}, watched: {} });
+      setS({ recent: [], positions: {}, watched: {}, posAt: {} });
+      remoteCont = [];
       feedback('Verlauf geleert', 1200);
       renderStart();
       if (panel) renderPanel();

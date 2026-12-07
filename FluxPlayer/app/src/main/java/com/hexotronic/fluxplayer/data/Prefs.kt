@@ -74,6 +74,19 @@ class Prefs(context: Context) {
     var lanShare: Boolean
         get() = sp.getBoolean("lan_share", true)
         set(v) = putBool("lan_share", v)
+    /** „Weiterschauen“ mit gekoppelten Geräten abgleichen (FluxLink). */
+    var syncContinue: Boolean
+        get() = sp.getBoolean("sync_continue", true)
+        set(v) = putBool("sync_continue", v)
+    /** Schlüssel -> Zeitpunkt: vom anderen Gerät angebotene Videos, die hier entfernt wurden */
+    var continueDismissed: Map<String, Long>
+        get() = try {
+            val o = org.json.JSONObject(sp.getString("continue_dismissed", null) ?: "{}")
+            o.keys().asSequence().associateWith { o.optLong(it) }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        set(v) = sp.edit().putString("continue_dismissed", org.json.JSONObject(v.entries.sortedByDescending { it.value }.take(200).associate { it.key to it.value }).toString()).apply()
     /** Name dieses Geräts im Netzwerk. */
     var deviceName: String
         get() = sp.getString("device_name", null)?.takeIf { it.isNotBlank() }

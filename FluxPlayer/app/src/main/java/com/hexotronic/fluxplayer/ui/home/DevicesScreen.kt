@@ -88,6 +88,7 @@ fun DevicesScreen() {
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(prefs.lanEnabled) }
     var share by remember { mutableStateOf(prefs.lanShare) }
+    var syncCont by remember { mutableStateOf(prefs.syncContinue) }
     var background by remember { mutableStateOf(prefs.lanBackground) }
     var name by remember { mutableStateOf(prefs.deviceName) }
     var renaming by remember { mutableStateOf(false) }
@@ -163,6 +164,17 @@ fun DevicesScreen() {
                                 )
                             }
                             Switch(checked = share, onCheckedChange = { share = it; prefs.lanShare = it })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Weiterschauen abgleichen")
+                                Text(
+                                    "Am Handy weiterschauen, wo du am PC aufgehört hast – und umgekehrt",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = syncCont, onCheckedChange = { syncCont = it; prefs.syncContinue = it })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

@@ -37,6 +37,7 @@ function get(port, p, headers = {}) {
   await client.cast(peer, { url: 'http://10.0.0.2:47821/cast/abc', title: 'Vom PC', position: 1234 });
   await client.control(peer, { action: 'pause' });
   out.status = await client.status(peer);
+  out.continue = await client.continueList(peer);
   out.probeOk = await client.probe(peer, `http://127.0.0.1:${port}/api/info`);
   out.probeDead = await client.probe(peer, 'http://127.0.0.1:9/api/info');
   // Fernsteuerung des Handys: Anfrage + Eingabekanal (chunked)

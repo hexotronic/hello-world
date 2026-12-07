@@ -500,7 +500,7 @@
     ['playback', 'Springen', 'sprungweite pfeiltasten vor zurück sekunden seek'], ['playback', 'Tempo beim Öffnen', 'geschwindigkeit standard speed'],
     ['playback', 'Wiedergabe fortsetzen', 'resume weiterschauen position merken'], ['playback', 'Nächstes Video automatisch', 'autoplay ordner liste countdown nächste folge serie'],
     ['playback', 'Wiederholen', 'loop schleife repeat'], ['playback', 'Zufällige Reihenfolge', 'shuffle mischen'], ['playback', 'Intro überspringen', 'kapitel vorspann skip'],
-    ['playback', 'Verlauf', 'zuletzt geöffnet history privat löschen'], ['playback', 'Je Video merken', 'tonspur untertitel versatz pro datei'],
+    ['playback', 'Verlauf', 'zuletzt geöffnet history privat löschen'], ['playback', 'Weiterschauen abgleichen', 'sync handy pc gekoppelt fluxlink fortsetzen synchronisieren'], ['playback', 'Je Video merken', 'tonspur untertitel versatz pro datei'],
     ['playback', 'Schnappschuss', 'screenshot bild speichern png jpeg'], ['playback', 'Formate (Kompatibilitätsmodus)', 'ffmpeg avi wmv mkv hevc dts ac3 codec format abspielen'],
     ['subs', 'Untertitel automatisch laden', 'srt ass neben dem video ordner subs'], ['subs', 'Bevorzugte Sprachen', 'deutsch englisch sprache tonspur'],
     ['subs', 'Größe', 'schriftgröße untertitel'], ['subs', 'Farbe', 'untertitel farbe gelb'], ['subs', 'Kontur/Schatten', 'outline'],

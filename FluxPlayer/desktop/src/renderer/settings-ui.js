@@ -244,6 +244,7 @@ function playbackHtml() {
   h += `<div class="sec">Merken</div>`;
   h += sw('rememberPerFile', 'Einstellungen je Video merken', 'Gewählte Untertitel, Tonspur und Untertitel-Versatz für jede Datei speichern');
   h += sw('history', 'Verlauf speichern', '„Weiterschauen“ und „Zuletzt geöffnet“ auf der Startseite');
+  if (S.history !== false) h += sw('syncContinue', 'Weiterschauen mit gekoppelten Geräten abgleichen', 'Am Handy weiterschauen, wo du am PC aufgehört hast – und umgekehrt (FluxLink, im selben Netzwerk)');
   h += `<div class="btn-line"><button class="btn small" data-act="history-clear">Verlauf jetzt leeren</button></div>`;
   h += `<div class="sec big">Formate (Kompatibilitätsmodus)</div>`;
   const ms = mediaStatus;

@@ -90,6 +90,9 @@ const DEFAULTS = {
   fileState: {}, // src -> {subDelayMs, sub, audio, aspect, aspectCustom}
   history: true, // „Weiterschauen“ und „Zuletzt geöffnet“ führen
   watched: {}, // src -> Zeitpunkt (fertig gesehen)
+  posAt: {}, // src -> Zeitpunkt der gespeicherten Position (Abgleich „Weiterschauen“ mit gekoppelten Geräten)
+  syncContinue: true, // „Weiterschauen“ mit gekoppelten Geräten abgleichen (FluxLink)
+  contDismissed: {}, // Schlüssel -> Zeitpunkt: vom anderen Gerät angebotene Videos, die hier entfernt wurden
   subAuto: true, // Untertitel neben dem Video automatisch laden
   subLangs: 'de,en', // bevorzugte Sprachen (Untertitel und Tonspur)
   sub2Size: 85, // zweiter Untertitel (oben), Größe in %

@@ -13,6 +13,8 @@ import com.hexotronic.fluxplayer.lan.PairingStore
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -66,6 +68,11 @@ class LanTest {
             controls += action to positionMs
         }
         override fun status(): JSONObject = JSONObject().put("state", "playing").put("title", "Urlaub").put("position", 1500L).put("duration", 9000L).put("speed", 1.0)
+        override fun continueList(from: PairingStore.Client): List<com.hexotronic.fluxplayer.lan.ContinueSync.Item> = listOf(
+            com.hexotronic.fluxplayer.lan.ContinueSync.Item("urlaub", "Urlaub.mp4", 61_000, 80_000, 1_765_000_000_000, media = "v1"),
+            com.hexotronic.fluxplayer.lan.ContinueSync.Item("clip", "Clip", 9_000, 0, 1_765_000_000_500, url = "https://cdn.example.com/clip.mp4"),
+            com.hexotronic.fluxplayer.lan.ContinueSync.Item("fertig", "Fertig", 0, 80_000, 1_764_000_000_000, done = true)
+        )
     }
 
     private fun startServer(rec: Recorder, dir: File): Pair<FluxServer, PairingStore> {
@@ -480,6 +487,14 @@ class LanTest {
             LanClient.cast(t, "http://192.168.0.7:47821/cast/xyz", "Vom Handy", 3300)
             LanClient.control(t, "toggle")
             assertEquals("paused", LanClient.status(t).getString("state"))
+            // „Weiterschauen“ vom Node-PC
+            val cont = LanClient.continueList(t)
+            assertEquals(listOf("testfilm", "serie s01e01"), cont.map { it.key })
+            assertEquals(item.id, cont[0].media)
+            assertEquals(42_000L, cont[0].position)
+            assertEquals(1_765_000_000_000L, cont[0].updated)
+            assertTrue(cont[1].done)
+            assertNull(cont[1].media)
             // Handy steuert den PC: Anfrage + Eingabekanal (chunked) zum Node-Server
             val remote = LanClient.remote(t)
             assertEquals("windows", remote.getString("platform"))
@@ -547,6 +562,15 @@ class LanTest {
             assertEquals("*", r.getString("cors"))
             assertEquals(401, r.getInt("unauthorized"))
             assertEquals("playing", r.getJSONObject("status").getString("state"))
+            // „Weiterschauen“ vom Handy, gelesen vom Windows-Client
+            val cont = r.getJSONArray("continue")
+            assertEquals(3, cont.length())
+            assertEquals("urlaub", cont.getJSONObject(0).getString("key"))
+            assertEquals("v1", cont.getJSONObject(0).getString("media"))
+            assertEquals(1_765_000_000_000L, cont.getJSONObject(0).getLong("updated"))
+            assertEquals("https://cdn.example.com/clip.mp4", cont.getJSONObject(1).getString("url"))
+            assertFalse(cont.getJSONObject(1).has("media"))
+            assertTrue(cont.getJSONObject(2).getBoolean("done"))
             assertEquals("http://10.0.0.2:47821/cast/abc", rec.casts.single().first)
             assertEquals("pause", rec.controls.single().first)
             // Windows steuert das Handy: Anfrage + Eingaben über den Kotlin-Server

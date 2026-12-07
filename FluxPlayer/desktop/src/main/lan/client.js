@@ -53,6 +53,13 @@ const client = {
     return expectOk(r);
   },
   async library(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/library', { token: peer.token, timeout: 15000 })).items || []; },
+  /** Angefangene Videos der Gegenstelle („Weiterschauen“); [] bei älteren Versionen ohne /api/continue */
+  async continueList(peer, timeout = 2500) {
+    const r = await request('GET', peer.host, peer.port, '/api/continue', { token: peer.token, timeout });
+    if (r.status === 404) return [];
+    const items = expectOk(r).items;
+    return Array.isArray(items) ? items : [];
+  },
   async status(peer) { return expectOk(await request('GET', peer.host, peer.port, '/api/status', { token: peer.token, timeout: 3000 })); },
   async cast(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/cast', { token: peer.token, body: payload })); },
   async mirror(peer, payload) { return expectOk(await request('POST', peer.host, peer.port, '/api/mirror', { token: peer.token, body: payload })); },

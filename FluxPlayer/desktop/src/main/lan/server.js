@@ -14,7 +14,8 @@ const LOCK_MS = 30000;
 /**
  * FluxLink-HTTP-Server.
  * options: store (PairingStore), info() -> {name, platform, version}, library {list(), resolve(id)},
- * onCast(payload, client), onControl(payload, client), getStatus(), port (0 = beliebig), host.
+ * onCast(payload, client), onControl(payload, client), getStatus(), continueList(client) -> [{key, title, position, duration,
+ * updated, media?, url?}] (ms), port (0 = beliebig), host.
  */
 class FluxServer extends EventEmitter {
   constructor(options) {
@@ -118,7 +119,7 @@ class FluxServer extends EventEmitter {
       const i = this.o.info();
       return this._json(res, 200, {
         flux: PROTOCOL, id: this.o.store.deviceId, name: i.name, platform: i.platform, version: i.version,
-        features: ['library', 'cast', 'control', 'mirror', 'screen', 'remote']
+        features: ['library', 'cast', 'control', 'mirror', 'screen', 'remote', 'continue']
       });
     }
     if (p === '/api/pair' && req.method === 'POST') {
@@ -232,6 +233,11 @@ class FluxServer extends EventEmitter {
       if (!allowed.includes(body.action)) return this._json(res, 400, { error: 'Unbekannte Aktion.' });
       if (this.o.onControl) await this.o.onControl({ action: body.action, position: Number(body.position) || 0, value: Number(body.value) }, client);
       return this._json(res, 200, { ok: true });
+    }
+    if (p === '/api/continue' && req.method === 'GET') {
+      // „Weiterschauen“: angefangene Videos mit Position, damit das andere Gerät dort weitermachen kann
+      const items = this.o.continueList ? await this.o.continueList(client) : [];
+      return this._json(res, 200, { items: Array.isArray(items) ? items.slice(0, 20) : [] });
     }
     if (p === '/api/status' && req.method === 'GET') {
       const st = this.o.getStatus ? await this.o.getStatus() : { state: 'idle' };

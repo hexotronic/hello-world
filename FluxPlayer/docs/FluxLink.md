@@ -30,6 +30,7 @@ Alle Antworten haben `Access-Control-Allow-Origin: *`. JSON in UTF-8.
 | POST | `/api/cast` | Token | `{url, title, position}` – dieses Gerät spielt die Adresse ab (Position in ms) |
 | POST | `/api/control` | Token | `{action: play\|pause\|toggle\|seek\|stop\|volume, position?, value?}` |
 | GET | `/api/status` | Token | `{state: idle\|playing\|paused, title, position, duration, speed}` |
+| GET | `/api/continue` | Token | „Weiterschauen“: `{items:[{key, title, position, duration, updated, done?, media?, url?}]}` – siehe unten (ab 3.5, Feature `continue`) |
 | POST | `/api/mirror` | Token | `{url, title, kind?: "mirror"\|"screen", input?, platform?}` – dieses Gerät zeigt den Live-Stream unter `url`; mit `input` (Eingabekanal) darf es das Gerät steuern |
 | POST | `/api/remote` | Token | Fernsteuerung anfragen: das Gerät fragt seinen Nutzer (bis 60 s) und teilt dann seinen ganzen Bildschirm → `{url, input \| null, platform, title, control, note}`; abgelehnt 403, keine Antwort 408, schon geteilt 409 |
 | POST | `/remote/<key>/input` | Schlüssel | Eingabekanal (lang laufend, `Transfer-Encoding: chunked`, NDJSON) – siehe „Fernsteuerung“ |
@@ -49,6 +50,23 @@ Server-Gerät wieder entfernen; ein neuer Code macht alte Codes ungültig (Token
 - Internet-Adresse: wird unverändert per `/api/cast` geschickt.
 - Lokale Datei: der Sender gibt sie unter `/cast/<zufälliger Schlüssel>` frei und schickt diese Adresse.
 - Danach steuert der Sender per `/api/control` und liest `/api/status` (Fernbedienung).
+
+## „Weiterschauen“ abgleichen (ab 3.5)
+
+`GET /api/continue` liefert höchstens 20 Videos, neueste Verlaufseinträge zuerst: angefangene (`position` ≥ 5000 ms)
+und mit bekanntem Zeitpunkt fertig gesehene (`done: true`, `position` 0). Zeiten in ms, `updated` = wann die Position
+gespeichert bzw. das Video fertig wurde (0 = unbekannt, von einer älteren Version gespeichert).
+
+- `key`: Vergleichsschlüssel, weil dasselbe Video auf beiden Geräten andere Adressen hat (`C:\…`, `content://…`).
+  Dateiname ohne Medien-Endung, sonst der Titel (ohne Endung); dann NFC, klein, `[\s._-]+` → ein Leerzeichen.
+  FluxLink-Adressen (`/media/<id>`, `/cast/<key>`) haben keinen Dateinamen → Titel. Ein Video, das von einem
+  anderen Gerät übernommen wurde, behält dessen Schlüssel.
+- `media`: Kennung in `/api/library` dieses Geräts, wenn die Datei freigegeben ist – die Gegenstelle spielt dann
+  `/media/<media>` ab. `url`: Internet- oder Heimnetz-Adresse (nicht `localhost`, keine `/media`, `/cast`, `/mirror`).
+- Abgleich bei der Gegenstelle: gleicher Schlüssel und `updated` mehr als 2 s neuer → Position (Unterschied > 3 s)
+  bzw. „fertig“ übernehmen, mit dem Zeitpunkt von dort (kein Hin und Her). Hat das eigene Video eine Position, aber
+  keinen Zeitpunkt, bleibt es unverändert. Videos ohne Gegenstück mit `media`/`url` erscheinen als „vom Handy/PC“.
+- Gemeinsame Testfälle: `desktop/test/fixtures/continue-sync.json` (Node und Kotlin).
 
 ## Bildschirm live spiegeln
 

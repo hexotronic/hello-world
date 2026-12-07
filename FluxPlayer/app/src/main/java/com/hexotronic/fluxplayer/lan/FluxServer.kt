@@ -31,6 +31,8 @@ class FluxServer(
          * (bis 60 s); bei Ablehnung [RemoteRefused].
          */
         fun onRemote(from: PairingStore.Client): RemoteGrant = throw RemoteRefused(501, "Fernsteuerung wird von diesem Gerät nicht unterstützt.")
+        /** „Weiterschauen“: hier angefangene (und fertig gesehene) Videos für das andere Gerät */
+        fun continueList(from: PairingStore.Client): List<ContinueSync.Item> = emptyList()
     }
 
     /** Einladung, einen Live-Stream zu zeigen; mit [input] ist Steuerung erlaubt (geteilter Bildschirm). */
@@ -96,7 +98,7 @@ class FluxServer(
                     200,
                     JSONObject().put("flux", LanProtocol.VERSION).put("id", store.deviceId).put("name", i.name)
                         .put("platform", i.platform).put("version", i.version)
-                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror", "screen", "remote"))).toString()
+                        .put("features", JSONArray(listOf("library", "cast", "control", "mirror", "screen", "remote", "continue"))).toString()
                 )
                 return
             }
@@ -244,6 +246,14 @@ class FluxServer(
                 res.json(200, "{\"ok\":true}")
             }
             p == "/api/status" && req.method == "GET" -> res.json(200, callbacks.status().toString())
+            p == "/api/continue" && req.method == "GET" -> {
+                val items = try {
+                    callbacks.continueList(client)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                res.json(200, JSONObject().put("items", ContinueSync.itemsJson(items)).toString())
+            }
             else -> error(res, 404, "Unbekannter Pfad.")
         }
     }

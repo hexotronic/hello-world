@@ -20,6 +20,7 @@ const { PairingStore } = require('./lan/pairing');
 const { FluxServer } = require('./lan/server');
 const { Discovery, addressFor, localAddresses, vpnAdapters, meshAddresses, isMeshAddress } = require('./lan/discovery');
 const { FolderLibrary } = require('./lan/library');
+const ContinueSync = require('../renderer/player/continue-sync');
 const { client } = require('./lan/client');
 const MpvHook = require('../renderer/player/mpvhook');
 const firewall = require('./firewall');
@@ -74,6 +75,7 @@ async function startLan() {
       win.show(); win.focus();
       return true;
     },
+    continueList: () => continueItems(),
     getStatus: () => new Promise((resolve) => {
       if (!win) return resolve({ state: 'idle' });
       const id = ++statusSeq;
@@ -164,6 +166,13 @@ function parseHostInput(input) {
   const t = String(input || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
   const [host, p] = t.split(':');
   return { host: (host || '').trim(), port: Number(p) || 47821 };
+}
+
+function syncContinueOn() { return settings.get('syncContinue') !== false && settings.get('history') !== false; }
+/** Für /api/continue: hier angefangene (und kürzlich fertig gesehene) Videos */
+function continueItems() {
+  if (!syncContinueOn()) return [];
+  return ContinueSync.localItems(settings.get(), (p) => library.idIfShared(p));
 }
 
 function peerTarget(id) {
@@ -934,6 +943,15 @@ handle('firewall:allow', async () => {
 });
 handle('lan:removeClient', (id) => { store.removeClient(id); return store.clients(); });
 handle('lan:library', (id) => withPeer(id, (t) => client.library(t)));
+// „Weiterschauen“ abgleichen: angefangene Videos aller erreichbaren gekoppelten Geräte
+handle('lan:continue', async () => {
+  if (!syncContinueOn()) return [];
+  const peers = devices().filter((d) => d.paired && d.online);
+  const got = await Promise.all(peers.map(async (d) => {
+    try { return { id: d.id, name: d.name, platform: d.platform, items: await client.continueList(peerTarget(d.id)) }; } catch (_) { return null; }
+  }));
+  return got.filter(Boolean);
+});
 handle('lan:mediaUrl', (id, itemId) => client.mediaUrl(peerTarget(id), itemId));
 handle('lan:status', (id) => withPeer(id, (t) => client.status(t)));
 handle('lan:control', (id, payload) => withPeer(id, (t) => client.control(t, payload)));

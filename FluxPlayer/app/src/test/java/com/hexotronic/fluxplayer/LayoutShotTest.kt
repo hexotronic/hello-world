@@ -101,7 +101,7 @@ class LayoutShotTest {
             VideoItem(i + 1L, Uri.parse(uri), "$n.mp4", 3_600_000, 1L shl 30, 1920, 1080, "Kamera", "k", now) to
                 HistoryEntry(uri, n, (i + 1) * 900_000L, 3_600_000, now - i)
         }
-        rule.setContent { FluxTheme { ContinueRow(items) {} } }
+        rule.setContent { FluxTheme { ContinueRow(items, onRemove = {}) } }
         rule.waitForIdle()
         assertTrue(rule.onAllNodesWithText("Weiterschauen").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Noch 45 Min.").fetchSemanticsNodes().isNotEmpty())

@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -85,6 +87,8 @@ import com.hexotronic.fluxplayer.data.HistoryStore
 import com.hexotronic.fluxplayer.data.MediaEntry
 import com.hexotronic.fluxplayer.data.MediaRepository
 import com.hexotronic.fluxplayer.data.Prefs
+import com.hexotronic.fluxplayer.lan.ContinueSync
+import com.hexotronic.fluxplayer.lan.LanManager
 import com.hexotronic.fluxplayer.data.SortOrder
 import com.hexotronic.fluxplayer.data.ThumbCache
 import com.hexotronic.fluxplayer.data.VideoFolder
@@ -162,6 +166,13 @@ fun VideosScreen() {
         history = h
         loading = false
     }
+    // „Weiterschauen“ mit gekoppelten Geräten abgleichen (höchstens jede Minute, sofort wenn ein Gerät dazukommt)
+    val onlinePeers = LanManager.devices.count { it.paired && it.online }
+    LaunchedEffect(refresh, onlinePeers) {
+        if (!LanManager.isReady) return@LaunchedEffect
+        val changed = withContext(Dispatchers.IO) { runCatching { LanManager.syncContinue() }.getOrDefault(false) }
+        if (changed) history = withContext(Dispatchers.IO) { historyStore.all().associateBy { it.uri } }
+    }
 
     var showFolders by rememberSaveable { mutableStateOf(true) }
     var openFolderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -177,11 +188,26 @@ fun VideosScreen() {
     val continueList = remember(videos, history) {
         history.values.filter { it.inProgress && it.uri in byUri }.sortedByDescending { it.lastPlayed }.take(12).mapNotNull { h -> byUri[h.uri]?.let { it to h } }
     }
-    val header: (@Composable () -> Unit)? = if (continueList.isEmpty()) null else {
+    // Videos von gekoppelten Geräten: hier schon angefangen (Verlauf) oder nur dort (Angebot)
+    val offers = LanManager.remoteContinue
+    val remoteCards = remember(videos, history, offers) {
+        history.values.filter { it.inProgress && it.uri !in byUri && it.peer.isNotEmpty() }.map { h ->
+            val d = LanManager.devices.firstOrNull { it.id == h.peer }
+            RemoteCard(ContinueSync.displayTitle(h.title), d?.name ?: LanManager.deviceNameOrNull(h.peer) ?: "Gerät", d?.platform ?: "windows",
+                h.position, h.duration, h.lastPlayed, entry = h)
+        } + offers.map { RemoteCard(ContinueSync.displayTitle(it.item.title), it.peerName, it.platform, it.item.position, it.item.duration, it.item.updated, offer = it) }
+    }
+    val header: (@Composable () -> Unit)? = if (continueList.isEmpty() && remoteCards.isEmpty()) null else {
         {
             ContinueRow(continueList, onRemove = { uri ->
                 historyStore.remove(uri)
                 history = history - uri
+            }, remote = remoteCards, onRemoteRemove = { c ->
+                c.entry?.let {
+                    historyStore.remove(it.uri)
+                    history = history - it.uri
+                }
+                c.offer?.let { LanManager.dismissRemote(it) }
             })
         }
     }
@@ -440,10 +466,11 @@ private fun ListTitle(text: String) {
     )
 }
 
-private fun leftLabel(h: HistoryEntry, fallbackDuration: Long): String {
-    val dur = if (h.duration > 0) h.duration else fallbackDuration
-    if (dur <= 0) return "Bei " + Format.time(h.position)
-    val min = ((dur - h.position).coerceAtLeast(0) / 60_000.0).let { kotlin.math.round(it).toLong() }
+private fun leftLabel(h: HistoryEntry, fallbackDuration: Long): String = leftLabel(h.position, if (h.duration > 0) h.duration else fallbackDuration)
+
+private fun leftLabel(position: Long, dur: Long): String {
+    if (dur <= 0) return "Bei " + Format.time(position)
+    val min = ((dur - position).coerceAtLeast(0) / 60_000.0).let { kotlin.math.round(it).toLong() }
     return when {
         min < 1 -> "Noch unter 1 Min."
         min < 60 -> "Noch $min Min."
@@ -451,50 +478,112 @@ private fun leftLabel(h: HistoryEntry, fallbackDuration: Long): String {
     }
 }
 
-/** Waagerechte Reihe „Weiterschauen“ mit Vorschaubild, Fortschritt und Restzeit. Lange drücken = entfernen. */
+/** Karte „Weiterschauen“ von einem gekoppelten Gerät: hier schon angefangen ([entry]) oder nur dort ([offer]) */
+internal data class RemoteCard(
+    val title: String, val from: String, val platform: String, val position: Long, val duration: Long, val updated: Long,
+    val entry: HistoryEntry? = null, val offer: LanManager.RemoteContinue? = null
+)
+
+/**
+ * Waagerechte Reihe „Weiterschauen“ mit Vorschaubild, Fortschritt und Restzeit (neueste zuerst), dazu Videos von
+ * gekoppelten Geräten („vom PC · Name“). Lange drücken = entfernen.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ContinueRow(entries: List<Pair<VideoItem, HistoryEntry>>, onRemove: (String) -> Unit) {
+internal fun ContinueRow(
+    entries: List<Pair<VideoItem, HistoryEntry>>,
+    onRemove: (String) -> Unit,
+    remote: List<RemoteCard> = emptyList(),
+    onRemoteRemove: (RemoteCard) -> Unit = {}
+) {
     val context = LocalContext.current
     var menuFor by remember { mutableStateOf<String?>(null) }
+    // gemeinsam nach Zeitpunkt sortiert
+    val cards: List<Any> = remember(entries, remote) {
+        (entries.map { it to it.second.lastPlayed } + remote.map { it to it.updated }).sortedByDescending { it.second }.map { it.first }
+    }
     Column(Modifier.fillMaxWidth()) {
         ListTitle("Weiterschauen")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(entries, key = { it.second.uri }) { (v, h) ->
-                val thumb by produceState(initialValue = ThumbCache.peek(v.uri.toString()), v.uri) {
-                    if (value == null) value = withContext(Dispatchers.IO) { ThumbCache.load(context, v) }
+            items(cards, key = { c ->
+                @Suppress("UNCHECKED_CAST")
+                when (c) {
+                    is RemoteCard -> "r:" + (c.entry?.uri ?: (c.offer!!.peer + "/" + c.offer.item.key))
+                    else -> (c as Pair<VideoItem, HistoryEntry>).second.uri
                 }
-                Box {
-                    Column(
-                        Modifier
-                            .width(176.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .combinedClickable(
-                                onClick = { PlayerActivity.playEntries(context, listOf(MediaEntry(v.uri.toString(), v.name)), 0) },
-                                onLongClick = { menuFor = h.uri }
-                            )
-                    ) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                            thumb?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                            Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.Center)) {
-                                Icon(Icons.Rounded.PlayArrow, "Weiterschauen", tint = Color.White, modifier = Modifier.padding(6.dp).size(26.dp))
+            }) { c ->
+                if (c is RemoteCard) {
+                    val id = "r:" + (c.entry?.uri ?: (c.offer!!.peer + "/" + c.offer.item.key))
+                    val fromLabel = (if (c.platform == "android") "Vom Handy · " else "Vom PC · ") + c.from
+                    ContinueCard(
+                        title = c.title, detail = fromLabel + " · " + leftLabel(c.position, c.duration),
+                        progress = if (c.duration > 0) (c.position.toFloat() / c.duration).coerceIn(0f, 1f) else 0f,
+                        thumb = null, placeholder = { Icon(if (c.platform == "android") Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.TopStart).padding(10.dp).size(22.dp)) },
+                        menuOpen = menuFor == id, onMenu = { menuFor = if (it) id else null },
+                        removeLabel = if (c.offer != null) "Hier nicht mehr anbieten" else "Aus „Weiterschauen“ entfernen",
+                        onRemove = { onRemoteRemove(c) },
+                        onClick = {
+                            try {
+                                if (c.offer != null) LanManager.playRemote(context, c.offer)
+                                else c.entry?.let { h ->
+                                    val url = if (h.remote) LanManager.refreshRemoteUrl(h.uri, h.peer, h.media) else h.uri
+                                    context.startActivity(PlayerActivity.urlIntent(context, url, c.title, h.position))
+                                }
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, e.message ?: "Gerät nicht erreichbar", android.widget.Toast.LENGTH_SHORT).show()
                             }
-                            LinearProgressIndicator(
-                                progress = { h.progress },
-                                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp),
-                                color = Accent,
-                                trackColor = Color.Black.copy(alpha = 0.4f)
-                            )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(v.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(leftLabel(h, v.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                } else {
+                    @Suppress("UNCHECKED_CAST")
+                    val (v, h) = c as Pair<VideoItem, HistoryEntry>
+                    val thumb by produceState(initialValue = ThumbCache.peek(v.uri.toString()), v.uri) {
+                        if (value == null) value = withContext(Dispatchers.IO) { ThumbCache.load(context, v) }
                     }
-                    DropdownMenu(expanded = menuFor == h.uri, onDismissRequest = { menuFor = null }) {
-                        DropdownMenuItem(text = { Text("Aus „Weiterschauen“ entfernen") }, onClick = { menuFor = null; onRemove(h.uri) })
-                    }
+                    ContinueCard(
+                        title = v.name, detail = leftLabel(h, v.durationMs), progress = h.progress, thumb = thumb, placeholder = {},
+                        menuOpen = menuFor == h.uri, onMenu = { menuFor = if (it) h.uri else null },
+                        removeLabel = "Aus „Weiterschauen“ entfernen", onRemove = { onRemove(h.uri) },
+                        onClick = { PlayerActivity.playEntries(context, listOf(MediaEntry(v.uri.toString(), v.name)), 0) }
+                    )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ContinueCard(
+    title: String, detail: String, progress: Float, thumb: android.graphics.Bitmap?,
+    placeholder: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+    menuOpen: Boolean, onMenu: (Boolean) -> Unit, removeLabel: String, onRemove: () -> Unit, onClick: () -> Unit
+) {
+    Box {
+        Column(
+            Modifier
+                .width(176.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .combinedClickable(onClick = onClick, onLongClick = { onMenu(true) })
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                if (thumb != null) Image(thumb.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else placeholder()
+                Surface(color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.Center)) {
+                    Icon(Icons.Rounded.PlayArrow, "Weiterschauen", tint = Color.White, modifier = Modifier.padding(6.dp).size(26.dp))
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp),
+                    color = Accent,
+                    trackColor = Color.Black.copy(alpha = 0.4f)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }) {
+            DropdownMenuItem(text = { Text(removeLabel) }, onClick = { onMenu(false); onRemove() })
         }
     }
 }

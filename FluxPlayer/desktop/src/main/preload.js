@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('flux', {
     me: call('lan:me'), regenerateCode: call('lan:regenerateCode'), devices: call('lan:devices'), addManual: call('lan:addManual'),
     pair: call('lan:pair'), forget: call('lan:forget'), removeClient: call('lan:removeClient'), library: call('lan:library'),
     mediaUrl: call('lan:mediaUrl'), status: call('lan:status'), control: call('lan:control'), cast: call('lan:cast'),
-    check: call('lan:check'),
+    check: call('lan:check'), continue: call('lan:continue'),
     replyStatus: (id, st) => ipcRenderer.send('lan:status-reply', id, st)
   },
   upscalers: { list: call('upscalers:list'), read: call('upscalers:read'), remove: call('upscalers:delete'), import: call('upscalers:import'), download: call('upscalers:download') },

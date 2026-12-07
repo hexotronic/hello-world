@@ -588,9 +588,10 @@ async function downloadFfmpeg(why) {
 
 function addRecent(item) {
   if (item.kind === 'enhance' || S.history === false) return; // Vorschau während der Berechnung
-  if (item.kind === 'url' && !item.dlna && /\/(cast|media)\//.test(item.src)) return; // FluxLink-Adressen sind kurzlebig
+  // FluxLink-Adressen sind kurzlebig – außer „Weiterschauen“ von einem gekoppelten Gerät (Adresse wird beim Öffnen erneuert)
+  if (item.kind === 'url' && !item.dlna && !item.remote && /\/(cast|media)\//.test(item.src)) return;
   const recent = (S.recent || []).filter((r) => r.src !== item.src);
-  recent.unshift({ src: item.src, title: item.title, kind: item.kind, ...(item.dlna ? { dlna: true, mime: item.mime || '', sub: item.sub || '', server: item.server || '' } : {}) });
+  recent.unshift({ src: item.src, title: item.title, kind: item.kind, ...(item.syncKey ? { syncKey: item.syncKey } : {}), ...(item.remote ? { remote: item.remote } : {}), ...(item.dlna ? { dlna: true, mime: item.mime || '', sub: item.sub || '', server: item.server || '' } : {}) });
   setS({ recent: recent.slice(0, 15) });
 }
 
@@ -604,7 +605,12 @@ function savePosition() {
   const keys = Object.keys(positions);
   if (keys.length > 200) delete positions[keys[0]];
   S.positions = positions;
-  flux.settings.set({ positions });
+  // Zeitpunkt für den Abgleich mit gekoppelten Geräten (neuere Position gewinnt)
+  const posAt = { ...(S.posAt || {}) };
+  delete posAt[current.src];
+  posAt[current.src] = Date.now();
+  S.posAt = PlayerFeatures.pruneMap(posAt, 200);
+  flux.settings.set({ positions, posAt: S.posAt });
 }
 
 
@@ -1178,7 +1184,7 @@ async function onAction(e) {
       case 'enhance-play': if (enhanceJob && enhanceJob.output) { enhanceUi.hideDone = true; updateEnhanceChip(); closePanel(); openPaths([enhanceJob.output]); } break;
       case 'enhance-reveal': if (enhanceJob && enhanceJob.output) flux.enhance.reveal(enhanceJob.output); break;
       case 'enhance-new': enhanceJob = null; enhanceUi.hideDone = true; updateEnhanceChip(); renderPanel(); break;
-      case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else playList([r], 0); break; }
+      case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else if (r.remote) openRecentRemote(r); else playList([r], 0); break; }
       case 'set': setS({ [d.key]: parseValue(d.value) }); renderPanel(); break;
       case 'speed': setSpeed(+d.value); renderPanel(); break;
       case 'quality': setQuality(+d.value); break;

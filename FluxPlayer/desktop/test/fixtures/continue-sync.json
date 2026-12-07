@@ -1,0 +1,521 @@
+{
+  "_comment": "Gemeinsame Testfälle für „Weiterschauen“-Abgleich: desktop/test/continue-sync.test.js und app/src/test/.../ContinueSyncTest.kt",
+  "syncKey": [
+    {
+      "src": "C:\\Videos\\Serie.S01E02.German.1080p.mkv",
+      "title": "",
+      "key": "serie s01e02 german 1080p"
+    },
+    {
+      "src": "/storage/emulated/0/Movies/Serie_S01E02_German_1080p.MKV",
+      "title": "egal",
+      "key": "serie s01e02 german 1080p"
+    },
+    {
+      "src": "content://media/external/video/media/123",
+      "title": "Serie.S01E02.German.1080p.mkv",
+      "key": "serie s01e02 german 1080p"
+    },
+    {
+      "src": "http://192.168.1.5:8765/media/3f2a9c1b?t=abc",
+      "title": "Serie.S01E02.German.1080p",
+      "key": "serie s01e02 german 1080p"
+    },
+    {
+      "src": "http://192.168.1.5:8765/cast/0123456789abcdef",
+      "title": "Serie - S01E02 - German  1080p",
+      "key": "serie s01e02 german 1080p"
+    },
+    {
+      "src": "https://cdn.example.com/v/Mein%20Film.mp4?sig=1#t=3",
+      "title": "irgendwas",
+      "key": "mein film"
+    },
+    {
+      "src": "https://example.com/watch?v=abc",
+      "title": "Ein Video – Teil 2",
+      "key": "ein video – teil 2"
+    },
+    {
+      "src": "nas://nas1/Filme/Der Film (2020).mkv",
+      "title": "",
+      "key": "der film (2020)"
+    },
+    {
+      "src": "D:\\Musik\\Lied.flac",
+      "title": "Lied",
+      "key": "lied"
+    },
+    {
+      "src": "content://com.android.providers.downloads.documents/document/msf%3A42",
+      "title": "Urlaub.mp4",
+      "key": "urlaub"
+    },
+    {
+      "src": "content://com.vidgrab.provider/files/Video%201.MP4",
+      "title": "",
+      "key": "video 1"
+    },
+    {
+      "src": "/sdcard/Café.mp4",
+      "title": "",
+      "key": "café"
+    },
+    {
+      "src": "/sdcard/Ohne Endung",
+      "title": "  Titel.Mit.Punkten  ",
+      "key": "titel mit punkten"
+    },
+    {
+      "src": "",
+      "title": "",
+      "key": ""
+    }
+  ],
+  "sharableUrl": [
+    {
+      "src": "https://cdn.example.com/a.mp4?x=1",
+      "url": "https://cdn.example.com/a.mp4?x=1"
+    },
+    {
+      "src": "http://192.168.1.20:9000/MediaItems/22.mkv",
+      "url": "http://192.168.1.20:9000/MediaItems/22.mkv"
+    },
+    {
+      "src": "http://127.0.0.1:9000/x.mp4",
+      "url": null
+    },
+    {
+      "src": "http://localhost:8080/x.mp4",
+      "url": null
+    },
+    {
+      "src": "http://[::1]:8080/x.mp4",
+      "url": null
+    },
+    {
+      "src": "http://192.168.1.5:8765/media/abc",
+      "url": null
+    },
+    {
+      "src": "http://192.168.1.5:8765/cast/abc",
+      "url": null
+    },
+    {
+      "src": "http://192.168.1.5:8765/mirror/abc",
+      "url": null
+    },
+    {
+      "src": "C:\\Videos\\a.mp4",
+      "url": null
+    },
+    {
+      "src": "content://media/external/video/media/1",
+      "url": null
+    },
+    {
+      "src": "nas://nas1/a.mkv",
+      "url": null
+    }
+  ],
+  "plan": [
+    {
+      "name": "neuere Position vom anderen Gerät übernehmen, ältere/gleiche nicht",
+      "local": [
+        {
+          "key": "serie s01e02",
+          "src": "C:\\Serie.S01E02.mkv",
+          "position": 600000,
+          "duration": 1500000,
+          "updated": 1000000
+        },
+        {
+          "key": "film a",
+          "src": "C:\\Film.A.mkv",
+          "position": 900000,
+          "duration": 5400000,
+          "updated": 5000000
+        },
+        {
+          "key": "film b",
+          "src": "C:\\Film_B.mp4",
+          "position": 100000,
+          "duration": 0,
+          "updated": 1000000
+        }
+      ],
+      "remote": [
+        {
+          "key": "serie s01e02",
+          "title": "Serie S01E02",
+          "position": 1200000,
+          "duration": 1500000,
+          "updated": 2000000,
+          "media": "v12"
+        },
+        {
+          "key": "film a",
+          "title": "Film A",
+          "position": 100000,
+          "duration": 5400000,
+          "updated": 4000000
+        },
+        {
+          "key": "film b",
+          "title": "Film B",
+          "position": 101000,
+          "duration": 3600000,
+          "updated": 9000000
+        }
+      ],
+      "updates": [
+        {
+          "src": "C:\\Serie.S01E02.mkv",
+          "position": 1200000,
+          "duration": 1500000,
+          "updated": 2000000,
+          "done": false
+        }
+      ],
+      "extras": []
+    },
+    {
+      "name": "unbekannter Zeitpunkt hier (ältere Version) mit Position: behalten; ohne Position: übernehmen",
+      "local": [
+        {
+          "key": "alt",
+          "src": "C:\\alt.mkv",
+          "position": 3000000,
+          "duration": 0,
+          "updated": 0
+        },
+        {
+          "key": "neu angefangen",
+          "src": "C:\\neu angefangen.mkv",
+          "position": 0,
+          "duration": 0,
+          "updated": 0
+        }
+      ],
+      "remote": [
+        {
+          "key": "alt",
+          "title": "alt",
+          "position": 60000,
+          "duration": 4000000,
+          "updated": 7000000
+        },
+        {
+          "key": "neu angefangen",
+          "title": "neu angefangen",
+          "position": 60000,
+          "duration": 4000000,
+          "updated": 7000000
+        }
+      ],
+      "updates": [
+        {
+          "src": "C:\\neu angefangen.mkv",
+          "position": 60000,
+          "duration": 4000000,
+          "updated": 7000000,
+          "done": false
+        }
+      ],
+      "extras": []
+    },
+    {
+      "name": "nur dort angefangen: abspielbar (Bibliothek/Adresse) als Zusatz, neueste zuerst, doppelte und zu kurze weg",
+      "local": [],
+      "remote": [
+        {
+          "key": "aus bibliothek",
+          "title": "Aus Bibliothek",
+          "position": 300000,
+          "duration": 2000000,
+          "updated": 3000000,
+          "media": "3f2a9c1b"
+        },
+        {
+          "key": "web",
+          "title": "Web",
+          "position": 50000,
+          "duration": 0,
+          "updated": 8000000,
+          "url": "https://cdn.example.com/web.mp4"
+        },
+        {
+          "key": "nicht erreichbar",
+          "title": "Nur am Handy",
+          "position": 400000,
+          "duration": 2000000,
+          "updated": 9000000
+        },
+        {
+          "key": "kurz",
+          "title": "Kurz",
+          "position": 4000,
+          "duration": 2000000,
+          "updated": 9500000,
+          "media": "v9"
+        },
+        {
+          "key": "web",
+          "title": "Web alt",
+          "position": 20000,
+          "duration": 0,
+          "updated": 1000,
+          "url": "https://cdn.example.com/web.mp4"
+        },
+        {
+          "title": "ohne Schlüssel",
+          "position": 400000,
+          "duration": 2000000,
+          "updated": 9000000,
+          "media": "v1"
+        }
+      ],
+      "updates": [],
+      "extras": [
+        {
+          "key": "web",
+          "title": "Web",
+          "position": 50000,
+          "duration": 0,
+          "updated": 8000000,
+          "url": "https://cdn.example.com/web.mp4"
+        },
+        {
+          "key": "aus bibliothek",
+          "title": "Aus Bibliothek",
+          "position": 300000,
+          "duration": 2000000,
+          "updated": 3000000,
+          "media": "3f2a9c1b"
+        }
+      ]
+    },
+    {
+      "name": "kleine Unterschiede (unter 3 s) oder knapp neuer (unter 2 s) ändern nichts",
+      "local": [
+        {
+          "key": "x",
+          "src": "/x.mkv",
+          "position": 500000,
+          "duration": 900000,
+          "updated": 1000000
+        },
+        {
+          "key": "y",
+          "src": "/y.mkv",
+          "position": 500000,
+          "duration": 900000,
+          "updated": 1000000
+        }
+      ],
+      "remote": [
+        {
+          "key": "x",
+          "title": "x",
+          "position": 502000,
+          "duration": 900000,
+          "updated": 9000000
+        },
+        {
+          "key": "y",
+          "title": "y",
+          "position": 800000,
+          "duration": 900000,
+          "updated": 1001500
+        }
+      ],
+      "updates": [],
+      "extras": []
+    },
+    {
+      "name": "fertig gesehen: dort neuer -> hier fertig; hier fertig, dort neuer weitergeschaut -> wieder angefangen; fertige sind keine Zusätze",
+      "local": [
+        {
+          "key": "folge 1",
+          "src": "/folge 1.mkv",
+          "position": 1200000,
+          "duration": 1500000,
+          "updated": 1000000
+        },
+        {
+          "key": "folge 2",
+          "src": "/folge 2.mkv",
+          "position": 0,
+          "duration": 1500000,
+          "updated": 2000000,
+          "done": true
+        },
+        {
+          "key": "folge 3",
+          "src": "/folge 3.mkv",
+          "position": 0,
+          "duration": 1500000,
+          "updated": 9000000,
+          "done": true
+        }
+      ],
+      "remote": [
+        {
+          "key": "folge 1",
+          "title": "Folge 1",
+          "position": 0,
+          "duration": 1500000,
+          "updated": 3000000,
+          "done": true
+        },
+        {
+          "key": "folge 2",
+          "title": "Folge 2",
+          "position": 600000,
+          "duration": 1500000,
+          "updated": 4000000
+        },
+        {
+          "key": "folge 3",
+          "title": "Folge 3",
+          "position": 0,
+          "duration": 1500000,
+          "updated": 9500000,
+          "done": true
+        },
+        {
+          "key": "folge 4",
+          "title": "Folge 4",
+          "position": 0,
+          "duration": 1500000,
+          "updated": 9500000,
+          "done": true,
+          "media": "v4"
+        }
+      ],
+      "updates": [
+        {
+          "src": "/folge 2.mkv",
+          "position": 600000,
+          "duration": 1500000,
+          "updated": 4000000,
+          "done": false
+        },
+        {
+          "src": "/folge 1.mkv",
+          "position": 0,
+          "duration": 1500000,
+          "updated": 3000000,
+          "done": true
+        }
+      ],
+      "extras": []
+    }
+  ],
+  "localItems": {
+    "settings": {
+      "recent": [
+        {
+          "src": "/home/u/Videos/Serie.S01E03.mkv",
+          "title": "Serie.S01E03",
+          "kind": "file"
+        },
+        {
+          "src": "/home/u/Videos/Serie.S01E02.mkv",
+          "title": "Serie.S01E02",
+          "kind": "file"
+        },
+        {
+          "src": "/home/u/Anderes/Film.mp4",
+          "title": "Film",
+          "kind": "file"
+        },
+        {
+          "src": "https://cdn.example.com/clip.mp4",
+          "title": "Clip",
+          "kind": "url"
+        },
+        {
+          "src": "http://192.168.1.9:8765/media/v7?t=abc",
+          "title": "Vom Handy.mp4",
+          "kind": "url",
+          "syncKey": "vom handy"
+        },
+        {
+          "src": "/home/u/Videos/kurz.mkv",
+          "title": "kurz",
+          "kind": "file"
+        },
+        {
+          "src": "/home/u/Videos/alt fertig.mkv",
+          "title": "alt fertig",
+          "kind": "file"
+        }
+      ],
+      "positions": {
+        "/home/u/Videos/Serie.S01E03.mkv": 754,
+        "/home/u/Anderes/Film.mp4": 3000,
+        "https://cdn.example.com/clip.mp4": 61,
+        "http://192.168.1.9:8765/media/v7?t=abc": 90,
+        "/home/u/Videos/kurz.mkv": 3
+      },
+      "posAt": {
+        "/home/u/Videos/Serie.S01E03.mkv": 1765000000000,
+        "https://cdn.example.com/clip.mp4": 1765000100000
+      },
+      "fileState": {
+        "/home/u/Videos/Serie.S01E03.mkv": {
+          "dur": 1500.4
+        },
+        "/home/u/Videos/Serie.S01E02.mkv": {
+          "dur": 1490
+        }
+      },
+      "watched": {
+        "/home/u/Videos/Serie.S01E02.mkv": 1764000000000,
+        "/home/u/Videos/alt fertig.mkv": true
+      }
+    },
+    "shared": "/home/u/Videos",
+    "items": [
+      {
+        "key": "serie s01e03",
+        "title": "Serie.S01E03",
+        "position": 754000,
+        "duration": 1500400,
+        "updated": 1765000000000,
+        "media": "@/home/u/Videos/Serie.S01E03.mkv"
+      },
+      {
+        "key": "serie s01e02",
+        "title": "Serie.S01E02",
+        "position": 0,
+        "duration": 1490000,
+        "updated": 1764000000000,
+        "done": true
+      },
+      {
+        "key": "film",
+        "title": "Film",
+        "position": 3000000,
+        "duration": 0,
+        "updated": 0
+      },
+      {
+        "key": "clip",
+        "title": "Clip",
+        "position": 61000,
+        "duration": 0,
+        "updated": 1765000100000,
+        "url": "https://cdn.example.com/clip.mp4"
+      },
+      {
+        "key": "vom handy",
+        "title": "Vom Handy.mp4",
+        "position": 90000,
+        "duration": 0,
+        "updated": 0
+      }
+    ]
+  }
+}

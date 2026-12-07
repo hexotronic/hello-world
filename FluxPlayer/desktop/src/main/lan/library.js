@@ -60,6 +60,23 @@ class FolderLibrary {
     }
   }
 
+  /** Kennung einer Datei, wenn sie in einem freigegebenen Ordner liegt (für „Weiterschauen“ am anderen Gerät), sonst null */
+  idIfShared(file) {
+    if (typeof file !== 'string' || !file || /^[a-z][a-z0-9+.-]*:\/\//i.test(file) || !isMediaFile(file)) return null;
+    const abs = path.resolve(file);
+    const norm = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+    for (const f of this.getFolders() || []) {
+      if (typeof f !== 'string' || !f || /^[a-z][a-z0-9+.-]*:\/\//i.test(f)) continue;
+      const rel = path.relative(norm(path.resolve(f)), norm(abs));
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+      const parts = rel.split(path.sep);
+      // wie beim Durchsuchen: versteckte Ordner und zu tiefe Ebenen gehören nicht zur Bibliothek
+      if (parts.length - 1 > MAX_DEPTH || parts.some((x) => x.startsWith('.') || x === 'node_modules' || x === '$RECYCLE.BIN')) continue;
+      return idFor(abs);
+    }
+    return null;
+  }
+
   async resolve(id) {
     if (!this.byId.has(id)) await this.list();
     const p = this.byId.get(id);
