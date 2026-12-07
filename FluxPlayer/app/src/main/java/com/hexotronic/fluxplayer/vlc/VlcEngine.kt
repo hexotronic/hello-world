@@ -43,6 +43,10 @@ interface VideoEngine {
     fun subtitleTracks(): List<Track>
     val subtitleTrack: Int
     fun selectSubtitle(id: Int)
+    /** Ton-Versatz in ms (positiv = Ton später) */
+    fun setAudioDelay(ms: Int) {}
+    /** Dialog verstärken (off, light, strong) */
+    fun setDialog(level: String) {}
     fun detach()
     fun release()
 }
@@ -154,6 +158,20 @@ class VlcEngine(context: Context) : VideoEngine {
     override fun subtitleTracks() = (mp.spuTracks ?: emptyArray()).map { VideoEngine.Track(it.id, if (it.id < 0) "Aus" else it.name ?: "Untertitel ${it.id}") }
     override val subtitleTrack: Int get() = mp.spuTrack
     override fun selectSubtitle(id: Int) { mp.setSpuTrack(id) }
+    override fun setAudioDelay(ms: Int) { runCatching { mp.setAudioDelay(ms * 1000L) } }
+    override fun setDialog(level: String) {
+        // VLC hat keine Mitte/Seite-Trennung: Sprachbereich per Equalizer anheben
+        runCatching {
+            val bands = com.hexotronic.fluxplayer.player.DialogBoost.vlcBands(level)
+            if (bands == null) mp.setEqualizer(null) else {
+                val eq = MediaPlayer.Equalizer.create()
+                val n = minOf(bands.size, MediaPlayer.Equalizer.getBandCount())
+                for (i in 0 until n) eq.setAmp(i, bands[i])
+                eq.setPreAmp(if (level == "strong") -4f else -2f)
+                mp.setEqualizer(eq)
+            }
+        }
+    }
 
     override fun detach() {
         mp.detachViews()

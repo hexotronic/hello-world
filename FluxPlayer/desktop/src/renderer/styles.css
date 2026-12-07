@@ -644,3 +644,8 @@ body.mini #btn-mini { display: inline-flex !important; }
 .vpn-state.on .ic { color: #3ddc84; }
 .vpn-state.off .ic { color: var(--muted); }
 .vpn-state .t { font-weight: 600; font-size: 15px; }
+
+/* Testsignal Ton-Versatz (im Abschnitt „Synchronität“) */
+.av-test { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; }
+.av-test .dot { flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--surface3); border: 2px solid var(--line); }
+.av-test .dot.on { background: #fff; box-shadow: 0 0 28px #fff; }

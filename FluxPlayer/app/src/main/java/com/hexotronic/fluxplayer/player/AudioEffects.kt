@@ -23,7 +23,17 @@ class AudioEffects(private val prefs: Prefs) {
 
     init {
         Loudness.enabled = prefs.loudnessNormalize
+        DialogBoost.level = prefs.dialogLevel
     }
+
+    /** Dialog verstärken: off, light, strong (eigener Ton-Prozessor im Player, siehe [DialogProcessor]) */
+    var dialog: String
+        get() = prefs.dialogLevel
+        set(v) {
+            val id = DialogBoost.LEVELS.firstOrNull { it.id == v }?.id ?: "off"
+            prefs.dialogLevel = id
+            DialogBoost.level = id
+        }
 
     /** Lautstärke angleichen (eigener Ton-Prozessor im Player, siehe [Loudness]) */
     var normalize: Boolean

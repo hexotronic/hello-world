@@ -129,8 +129,35 @@ test('Darstellung und eigene Werte', { timeout: 240000 }, async (t) => {
     await page.click('#pn-list .pn-item[data-cat="audio"]');
     await custom('volumeMax', '300');
     assert.equal(await page.evaluate(() => document.querySelector('#volume').max), '300');
+    // Ton-Versatz: allgemein (kein Gerät erkannt), je Gerät gemerkt, negativ = Bild verzögern
+    await page.evaluate(() => { audioOut = { key: '', label: '' }; renderPanel(); });
     await custom('audioDelayMs', '120');
     assert.equal(await page.evaluate(() => S.audioDelayMs), 120);
+    await page.evaluate(() => { audioOut = { key: 'Kopfhörer (Test-Buds)', label: 'Kopfhörer (Test-Buds)' }; onAudioOutChanged(audioOut); });
+    assert.match(await page.textContent('#panel-body'), /Ausgabegerät: Kopfhörer \(Test-Buds\)/);
+    await custom('audioDelayMs', '-220');
+    assert.deepEqual(await page.evaluate(() => [S.audioDelays['Kopfhörer (Test-Buds)'], S.audioDelayMs, currentAudioDelay()]), [-220, 120, -220]);
+    await page.evaluate(() => markDirty());
+    await page.waitForFunction(() => R && Math.abs(R.videoDelay - 0.22 * (V.playbackRate || 1)) < 1e-6, null, { timeout: 5000 });
+    await page.evaluate(() => { audioOut = { key: 'Lautsprecher (Test)', label: 'Lautsprecher (Test)' }; onAudioOutChanged(audioOut); markDirty(); });
+    assert.equal(await page.evaluate(() => currentAudioDelay()), 120, 'anderes Gerät: allgemeiner Wert');
+    await page.waitForFunction(() => R.videoDelay === 0, null, { timeout: 5000 });
+    await page.evaluate(() => { audioOut = { key: 'Kopfhörer (Test-Buds)', label: 'Kopfhörer (Test-Buds)' }; onAudioOutChanged(audioOut); });
+    assert.equal(await page.evaluate(() => currentAudioDelay()), -220, 'zurück am Kopfhörer: gemerkter Wert');
+    await page.click('#panel-body [data-act="av-test"]');
+    assert.ok(await page.$('#av-dot'), 'Testsignal sichtbar');
+    await page.waitForFunction(() => document.querySelector('#av-dot.on'), null, { timeout: 5000 }); // blitzt
+    await page.evaluate(() => document.querySelector('#av-dot').scrollIntoView());
+    await page.screenshot({ path: path.join(os.tmpdir(), 'flux-ui-avtest.png') });
+    await page.click('#panel-body [data-act="av-test"]');
+    assert.equal(await page.$('#av-dot'), null);
+    await page.click('#panel-body [data-act="av-delay-reset"]');
+    assert.deepEqual(await page.evaluate(() => [Object.keys(S.audioDelays), currentAudioDelay()]), [[], 120]);
+    // Dialog verstärken
+    await page.click('#panel-body [data-act="set"][data-key="dialog"][data-value="strong"]');
+    assert.deepEqual(await page.evaluate(() => [S.dialog, dialogFx && dialogFx.level]), ['strong', 'strong']);
+    await page.click('#panel-body [data-act="set"][data-key="dialog"][data-value="off"]');
+    assert.deepEqual(await page.evaluate(() => [S.dialog, dialogFx && dialogFx.level]), ['off', 'off']);
     await page.click('#panel-body [data-act="eq-preset"][data-id="voice"]');
     assert.deepEqual(await page.evaluate(() => [S.eqOn, S.eqPreset, S.eqGains[6]]), [true, 'voice', 5]);
     await page.click('#pn-list .pn-item[data-cat="subs"]');

@@ -108,6 +108,9 @@ object PlayerHolder {
 
         val dm = DecoderManager(modeFor(prefs.decoder), DecoderMode.AUTO)
         decoderManager = dm
+        // Ton: Dialog-Stufe und Versatz je Ausgabegerät (Bluetooth) von Anfang an
+        DialogBoost.level = prefs.dialogLevel
+        AudioOutput.start(app)
         val renderers = FluxRenderersFactory(app)
             .setDecoderManager(dm)
             .setEnableDecoderFallback(true)
@@ -268,10 +271,11 @@ class FluxRenderersFactory(context: Context) : NextRenderersFactory(context) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? {
         val inner = androidx.media3.exoplayer.audio.DefaultAudioSink.DefaultAudioProcessorChain()
         val loudness: androidx.media3.common.audio.AudioProcessor = LoudnessProcessor()
+        val dialog: androidx.media3.common.audio.AudioProcessor = DialogProcessor()
         val chain = object : androidx.media3.common.audio.AudioProcessorChain {
-            // Lautstärke angleichen vor Tempo-Anpassung und Spiegel-Abgriff
+            // Dialog verstärken und Lautstärke angleichen vor Tempo-Anpassung und Spiegel-Abgriff
             override fun getAudioProcessors(): Array<androidx.media3.common.audio.AudioProcessor> =
-                arrayOf(loudness) + inner.audioProcessors + com.hexotronic.fluxplayer.lan.MirrorAudio.tee
+                arrayOf(dialog, loudness) + inner.audioProcessors + com.hexotronic.fluxplayer.lan.MirrorAudio.tee
             override fun applyPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) = inner.applyPlaybackParameters(playbackParameters)
             override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean) = inner.applySkipSilenceEnabled(skipSilenceEnabled)
             override fun getMediaDuration(playoutDuration: Long) = inner.getMediaDuration(playoutDuration)
@@ -285,8 +289,14 @@ class FluxRenderersFactory(context: Context) : NextRenderersFactory(context) {
         // misst die Ausgabe-Verzögerung, damit Bild und Ton beim Spiegeln synchron beim Empfänger ankommen
         val latency = com.hexotronic.fluxplayer.lan.MirrorAudio.latency
         return object : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
-            override fun getCurrentPositionUs(sourceEnded: Boolean): Long =
-                super.getCurrentPositionUs(sourceEnded).also { latency.position(it, System.nanoTime() / 1000) }
+            override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+                val p = super.getCurrentPositionUs(sourceEnded)
+                if (p == androidx.media3.exoplayer.audio.AudioSink.CURRENT_POSITION_NOT_SET) return p
+                latency.position(p, System.nanoTime() / 1000)
+                // Ton-Versatz: die Uhr, nach der das Bild läuft, verschieben (Ton früher = Bild später, z. B. Bluetooth)
+                val shift = AudioOutput.clockShiftUs(playbackParameters.speed)
+                return if (shift == 0L) p else maxOf(0L, p + shift)
+            }
 
             override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
                 if (com.hexotronic.fluxplayer.lan.MirrorAudio.sink != null) latency.input(presentationTimeUs, System.nanoTime() / 1000, playbackParameters.speed)

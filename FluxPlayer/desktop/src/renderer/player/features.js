@@ -507,7 +507,7 @@
     ['subs', 'Untertitel-Hintergrund', 'box kasten'], ['subs', 'Abstand vom unteren Rand', 'position höhe'], ['subs', 'Untertitel-Versatz', 'sync verzögerung delay'],
     ['subs', 'Zweiter Untertitel', 'zwei sprachen dual'],
     ['audio', 'Lautstärke', 'maximal 200 boost verstärkung'], ['audio', 'Equalizer', 'eq bass höhen klang'], ['audio', 'Nachtmodus', 'dynamik leise laut kompressor'],
-    ['audio', 'Lautstärke angleichen', 'normalisieren normalize pegel'], ['audio', 'Ton-Versatz', 'audio delay lippensynchron'], ['audio', 'Ton automatisch angleichen', 'frame generierung verzögerung sync'],
+    ['audio', 'Lautstärke angleichen', 'normalisieren normalize pegel'], ['audio', 'Dialog verstärken', 'stimmen sprache dialog boost leise dialoge verständlich'], ['audio', 'Ton-Versatz', 'audio delay lippensynchron bluetooth kopfhörer verzögerung'], ['audio', 'Ton automatisch angleichen', 'frame generierung verzögerung sync'],
     ['picture', 'Zoom', 'vergrößern'], ['picture', 'Seitenverhältnis', '16:9 4:3 21:9 strecken füllen aspect'], ['picture', 'Bildeinstellungen', 'helligkeit kontrast sättigung gamma'],
     ['framegen', 'Modus', 'frame generierung interpolation flüssig 60 fps'], ['framegen', 'Qualität der Bewegungsschätzung', 'qualität ultra'], ['framegen', 'Artefakt-Schutz', 'geisterbilder ghosting'],
     ['framegen', 'Zeilensprung entfernen', 'deinterlace interlaced'], ['framegen', 'Ziel-Bildrate', 'fps hz monitor'], ['framegen', 'Downscaler – Ressourcen sparen', 'render auflösung leistung'],

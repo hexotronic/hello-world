@@ -22,7 +22,15 @@ const CUSTOM_VALUES = {
   aspectCustom: { title: 'Seitenverhältnis', ratio: true, set: (v) => { setS({ aspect: 'CUSTOM', aspectCustom: v }); resetZoom(); } },
   shareBanner: { title: 'Hinweis-Leiste beim Teilen zeigen für', min: 1, max: 600, step: 1, unit: 's', get: () => S.shareBannerSec ?? 5, set: (v) => setS({ shareBannerSec: Math.round(v) }) },
   controlsHide: { title: 'Steuerleiste ausblenden nach', min: 0.5, max: 60, step: 0.5, unit: 's', get: () => (S.controlsHideMs || 2600) / 1000, set: (v) => setS({ controlsHideMs: Math.round(v * 1000) }) },
-  audioDelayMs: { title: 'Ton-Versatz', min: -1000, max: 2000, step: 10, unit: 'ms' },
+  // je Ausgabegerät gemerkt (Bluetooth-Kopfhörer brauchen meist „Ton früher“); ohne erkanntes Gerät allgemein
+  audioDelayMs: {
+    title: 'Ton-Versatz', min: -1000, max: 1000, step: 10, unit: 'ms',
+    get: () => (typeof currentAudioDelay === 'function' ? currentAudioDelay() : S.audioDelayMs || 0),
+    set: (v) => {
+      const key = typeof audioOut !== 'undefined' ? audioOut.key : '';
+      if (key) setS({ audioDelays: AudioFx.withDelay(S.audioDelays, key, v) }); else setS({ audioDelayMs: AudioFx.clampDelay(v) });
+    }
+  },
   subDelayMs: { title: 'Untertitel-Versatz', min: -60000, max: 60000, step: 50, unit: 'ms', set: (v) => { setS({ subDelayMs: Math.round(v) }); if (typeof rememberFile === 'function') rememberFile({ subDelayMs: Math.round(v) }); } },
   sub2Size: { title: 'Zweiter Untertitel', min: 40, max: 200, step: 5, unit: '%' },
   holdSpeed: { title: 'Tempo beim Gedrückthalten', min: 0, max: 16, step: 0.05, unit: '×' },
@@ -291,6 +299,8 @@ function audioSettingsHtml() {
   h += `<div class="sec">Leise Stimmen, laute Explosionen?</div>`;
   h += sw('nightMode', 'Nachtmodus (Dynamik begrenzen)', 'Laute Stellen leiser, leise lauter – Dialoge verständlich, ohne die Nachbarn zu wecken');
   h += sw('normalize', 'Lautstärke angleichen', 'Gleicht Unterschiede zwischen Videos und Szenen langsam aus (automatische Verstärkung)');
+  h += `<div class="sec">Dialog verstärken</div><div class="chips">` + AudioFx.DIALOG_IDS.map((id) => chip((S.dialog || 'off') === id, 'set', `data-key="dialog" data-value="${id}"`, esc(AudioFx.DIALOG[id].label))).join('') + `</div>`;
+  h += `<div class="desc">Hebt Stimmen im Sprachbereich an und nimmt Musik und Effekte an den Seiten zurück – gut bei leisen Dialogen. 5.1-Ton wird dafür auf Stereo gemischt.</div>`;
   h += `<div class="sec big">Equalizer</div>`;
   h += sw('eqOn', 'Equalizer an', '10 Bänder von 31 Hz bis 16 kHz');
   h += `<div class="chips">` + Object.entries(PF.EQ_PRESETS).map(([id, p]) => chip(S.eqOn && S.eqPreset === id, 'eq-preset', `data-id="${id}"`, esc(p.label))).join('') +
@@ -299,7 +309,16 @@ function audioSettingsHtml() {
     `<div class="band"><span class="v" id="eq-v-${i}">${g[i] > 0 ? '+' : ''}${g[i]}</span><input type="range" min="-12" max="12" step="1" value="${g[i]}" data-eq="${i}" aria-label="${PF.eqLabel(f)}"><span class="f">${PF.eqLabel(f)}</span></div>`).join('') + `</div>`;
   h += `<div class="desc">Regler in dB. Ziehen schaltet auf „Eigene“.</div>`;
   h += `<div class="sec big">Synchronität</div>`;
-  h += valueSlider('audioDelayMs', -500, 1000, 10, 'Positiv = Ton später. Wird zusätzlich zum automatischen Angleich an die Frame-Generierung angewendet (insgesamt nie früher als ohne Verzögerung).');
+  const dev = typeof audioOut !== 'undefined' ? audioOut.key : '';
+  const own = dev && S.audioDelays && Object.prototype.hasOwnProperty.call(S.audioDelays, dev);
+  h += `<div class="desc">Ausgabegerät: <b>${esc(dev || 'nicht erkannt')}</b>${dev ? (own ? ' – eigener Versatz gemerkt' : ' – Versatz wird für dieses Gerät gemerkt') : ''}</div>`;
+  h += valueSlider('audioDelayMs', -800, 800, 10, 'Negativ = Ton früher (dafür wird das Bild verzögert) – Bluetooth-Kopfhörer brauchen meist −150 bis −300 ms. Positiv = Ton später.' +
+    (rtxOn && !rtxFg ? ' Bei NVIDIA RTX Video (ohne Frame-Generierung) lässt sich das Bild nicht verzögern – dort wirkt nur „Ton später“.' : ''));
+  if (dev && !own && AudioFx.isBluetooth(dev) && !currentAudioDelay()) h += `<div class="desc">Bluetooth erkannt: Kommt der Ton zu spät, den Regler nach links ziehen – mit dem Testsignal geht es am genauesten.</div>`;
+  const testing = typeof avTestOn === 'function' && avTestOn();
+  h += `<div class="btn-line"><button class="btn small" data-act="av-test">${testing ? 'Testsignal beenden' : 'Testsignal (Blitz + Piepton)'}</button>` +
+    (own ? `<button class="btn small" data-act="av-delay-reset">Für dieses Gerät zurücksetzen</button>` : '') + `</div>`;
+  if (testing) h += `<div class="av-test"><div id="av-dot" class="dot"></div><div class="desc">Blitz und Piepton sollen gleichzeitig kommen. Piept es nach dem Blitz, den Regler nach links ziehen.</div></div>`;
   h += sw('audioSync', 'Ton automatisch angleichen', 'Verzögert den Ton um die Bildpuffer-Zeit der Frame-Generierung');
   return h;
 }

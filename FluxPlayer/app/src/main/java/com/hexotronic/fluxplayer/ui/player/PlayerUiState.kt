@@ -148,6 +148,12 @@ class PlayerUiState {
     var previewMs by mutableLongStateOf(-1L)
     var nightMode by mutableStateOf(false)
     var normalize by mutableStateOf(false)
+    /** Dialog verstärken: off, light, strong */
+    var dialogBoost by mutableStateOf("off")
+    /** Ton-Versatz (ms, positiv = Ton später) für das aktuelle Ausgabegerät */
+    var audioDelay by mutableIntStateOf(0)
+    var audioDevice by mutableStateOf("")
+    var audioDelayOwn by mutableStateOf(false)
     /** Kapitel der Datei (MKV/MP4), aktuelles Kapitel und ob „Intro/Abspann überspringen“ gezeigt wird */
     var chapters by mutableStateOf<List<com.hexotronic.fluxplayer.player.Chapter>>(emptyList())
     var chapterIndex by mutableIntStateOf(-1)
@@ -252,6 +258,9 @@ interface PlayerActions {
     fun frameStep(dir: Int)
     fun setNightMode(on: Boolean)
     fun setNormalize(on: Boolean) {}
+    fun setDialog(level: String) {}
+    fun setAudioDelay(ms: Int) {}
+    fun resetAudioDelay() {}
 
     // Kapitel, Lesezeichen, Fortsetzen
     fun seekTo(ms: Long) {}

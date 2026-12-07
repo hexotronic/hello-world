@@ -616,6 +616,9 @@ private fun PlaybackPage(p: Prefs) {
     var vlcFallback by remember { mutableStateOf(p.vlcFallback) }
     var nextCountdown by remember { mutableStateOf(p.nextCountdown) }
     var normalize by remember { mutableStateOf(p.loudnessNormalize) }
+    var dialog by remember { mutableStateOf(p.dialogLevel) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var audioDelay by remember { mutableStateOf(com.hexotronic.fluxplayer.player.AudioOutput.run { start(ctx); offsetMs }) }
     Group("Allgemein") {
         SwitchSetting("Wiedergabe fortsetzen", "An der zuletzt gesehenen Stelle weitermachen", resume) { resume = it; p.resumePlayback = it }
         SwitchSetting("Spuren pro Video merken", "Tonspur, Untertitel und Untertitel-Verzögerung je Datei wiederherstellen", perFile) { perFile = it; p.rememberPerFile = it }
@@ -626,6 +629,31 @@ private fun PlaybackPage(p: Prefs) {
         SwitchSetting("Player am Ende schließen", null, closeAtEnd) { closeAtEnd = it; p.closeAtEnd = it }
         SwitchSetting("Lautstärke angleichen", "Leise und laute Videos auf ähnliche Lautstärke bringen (auch im Equalizer des Players)", normalize) {
             normalize = it; p.loudnessNormalize = it; com.hexotronic.fluxplayer.player.Loudness.enabled = it
+        }
+        Inset {
+            Text("Dialog verstärken")
+            Text(
+                "Stimmen anheben, Musik und Effekte an den Seiten leiser – auch im Equalizer des Players",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                com.hexotronic.fluxplayer.player.DialogBoost.LEVELS.forEach { lv ->
+                    androidx.compose.material3.FilterChip(selected = dialog == lv.id, onClick = {
+                        dialog = lv.id; p.dialogLevel = lv.id; com.hexotronic.fluxplayer.player.DialogBoost.level = lv.id
+                    }, label = { Text(lv.label) })
+                }
+            }
+        }
+        Inset {
+            val o = com.hexotronic.fluxplayer.player.AudioOutput
+            Text("Ton-Versatz: " + (if (audioDelay > 0) "+" else "") + "$audioDelay ms")
+            Text(
+                "Ausgabegerät: " + o.deviceKey.ifEmpty { "nicht erkannt" } + " – wird je Gerät gemerkt. Negativ = Ton früher (Bluetooth-Kopfhörer meist −150 bis −300 ms).",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            androidx.compose.material3.Slider(value = audioDelay.toFloat(), onValueChange = {
+                audioDelay = (it / 10f).roundToInt() * 10; o.set(p, audioDelay)
+            }, valueRange = -800f..800f)
         }
         Inset {
             Text("Countdown zum nächsten Video")

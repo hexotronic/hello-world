@@ -291,6 +291,10 @@ class PlayerActivity : ComponentActivity(),
         effects = AudioEffects(prefs)
         ui.nightMode = prefs.nightMode
         ui.normalize = prefs.loudnessNormalize
+        ui.dialogBoost = prefs.dialogLevel
+        com.hexotronic.fluxplayer.player.AudioOutput.start(this)
+        com.hexotronic.fluxplayer.player.AudioOutput.addListener(audioOutListener)
+        syncAudioOut()
         seekPreview = SeekPreview(this) { ms, bmp ->
             ui.previewImage = bmp?.asImageBitmap()
             ui.previewMs = ms
@@ -385,7 +389,26 @@ class PlayerActivity : ComponentActivity(),
         glView.onPause()
     }
 
+    // Ausgabegerät gewechselt (z. B. Bluetooth-Kopfhörer verbunden): gemerkten Ton-Versatz anzeigen
+    private val audioOutListener: () -> Unit = {
+        runOnUiThread {
+            val before = ui.audioDevice
+            syncAudioOut()
+            if (before.isNotEmpty() && before != ui.audioDevice && ui.audioDelay != 0) {
+                showFeedback(FeedbackKind.VOLUME, "${ui.audioDevice}: Ton-Versatz ${if (ui.audioDelay > 0) "+" else ""}${ui.audioDelay} ms", autoHideMs = 2000)
+            }
+        }
+    }
+
+    private fun syncAudioOut() {
+        val o = com.hexotronic.fluxplayer.player.AudioOutput
+        ui.audioDevice = o.deviceKey
+        ui.audioDelay = o.offsetMs
+        ui.audioDelayOwn = o.hasOwn(prefs)
+    }
+
     override fun onDestroy() {
+        com.hexotronic.fluxplayer.player.AudioOutput.removeListener(audioOutListener)
         com.hexotronic.fluxplayer.net.VpnMonitor.stop()
         if (!isChangingConfigurations) clipCancelled = true
         // Spiegelung hängt am Renderer dieser Activity
@@ -2680,6 +2703,23 @@ class PlayerActivity : ComponentActivity(),
         effects.normalize = on
         ui.normalize = on
         showFeedback(FeedbackKind.VOLUME, if (on) "Lautstärke angleichen an" else "Lautstärke angleichen aus", autoHideMs = 1000)
+    }
+
+    override fun setDialog(level: String) {
+        effects.dialog = level
+        ui.dialogBoost = effects.dialog
+        val lv = com.hexotronic.fluxplayer.player.DialogBoost.LEVELS.firstOrNull { it.id == ui.dialogBoost }
+        showFeedback(FeedbackKind.VOLUME, "Dialog verstärken: ${lv?.label ?: "Aus"}", autoHideMs = 1000)
+    }
+
+    override fun setAudioDelay(ms: Int) {
+        com.hexotronic.fluxplayer.player.AudioOutput.set(prefs, ms)
+        syncAudioOut()
+    }
+
+    override fun resetAudioDelay() {
+        com.hexotronic.fluxplayer.player.AudioOutput.resetDevice(prefs)
+        syncAudioOut()
     }
 
     override fun toggleRemainingTime() {

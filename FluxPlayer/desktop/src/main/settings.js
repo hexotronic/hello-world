@@ -52,6 +52,8 @@ const DEFAULTS = {
   volumeMax: 200,
   volumeStep: 10,
   audioDelayMs: 0,
+  audioDelays: {}, // Ton-Versatz je Ausgabegerät (Name -> ms), z. B. Bluetooth-Kopfhörer
+  dialog: 'off', // Dialog verstärken: off | light | strong
   aspectCustom: 2.39,
   customQuality: { fineLod: 2, coarseLod: 5, bidirectional: false },
   screenshotFormat: 'png',

@@ -293,6 +293,28 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("loudness_normalize", false)
         set(v) = putBool("loudness_normalize", v)
 
+    /** „Dialog verstärken“: off, light, strong */
+    var dialogLevel: String
+        get() = sp.getString("dialog_level", "off") ?: "off"
+        set(v) = putString("dialog_level", v)
+
+    /** Ton-Versatz in ms (positiv = Ton später), wenn kein Gerät erkannt wird bzw. für Geräte ohne eigenen Wert */
+    var audioDelayMs: Int
+        get() = sp.getInt("audio_delay_ms", 0)
+        set(v) = putInt("audio_delay_ms", v)
+
+    /** Ton-Versatz je Ausgabegerät (Name -> ms), z. B. Bluetooth-Kopfhörer */
+    var audioDelays: Map<String, Int>
+        get() = try {
+            val o = org.json.JSONObject(sp.getString("audio_delays", null) ?: "{}")
+            val m = LinkedHashMap<String, Int>()
+            o.keys().forEach { m[it] = o.optInt(it) }
+            m
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        set(v) = putString("audio_delays", org.json.JSONObject(v as Map<*, *>).toString())
+
     /** Formate, die Android nicht dekodieren kann (WMV/VC-1, DivX, RealVideo …), automatisch mit der VLC-Engine abspielen. */
     var vlcFallback: Boolean
         get() = sp.getBoolean("vlc_fallback", true)

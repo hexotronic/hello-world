@@ -204,6 +204,10 @@ class VlcPlayerActivity : ComponentActivity() {
             }
             e?.listener = listener
             engine = e
+            // Ton-Versatz je Ausgabegerät (Bluetooth) und Dialog verstärken – auch bei Gerätewechsel
+            com.hexotronic.fluxplayer.player.AudioOutput.start(this)
+            com.hexotronic.fluxplayer.player.AudioOutput.addListener(audioListener)
+            applyAudio()
         }
         // VPN: Web-Videos nur mit VPN – bei Verlust anhalten, bei Rückkehr weiterspielen
         lifecycleScope.launch {
@@ -246,7 +250,15 @@ class VlcPlayerActivity : ComponentActivity() {
         outState.putBoolean("vlc.playing", if (opened) state.playing else resumePlaying)
     }
 
+    private val audioListener: () -> Unit = { runOnUiThread { applyAudio() } }
+    private fun applyAudio() {
+        val e = engine ?: return
+        e.setAudioDelay(com.hexotronic.fluxplayer.player.AudioOutput.offsetMs)
+        e.setDialog(com.hexotronic.fluxplayer.player.DialogBoost.level)
+    }
+
     override fun onDestroy() {
+        com.hexotronic.fluxplayer.player.AudioOutput.removeListener(audioListener)
         engine?.listener = null
         engine?.release()
         engine = null
@@ -298,6 +310,7 @@ class VlcPlayerActivity : ComponentActivity() {
             fail("VLC kann diese Quelle nicht öffnen: ${it.message ?: it.javaClass.simpleName}")
             return
         }
+        applyAudio()
         if (state.speed != 1f) e.setRate(state.speed)
         opened = true
         scheduleHide()

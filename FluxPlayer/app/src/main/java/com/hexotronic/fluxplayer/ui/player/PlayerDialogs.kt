@@ -75,6 +75,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1155,6 +1156,15 @@ private fun EqualizerDialog(ui: PlayerUiState, actions: PlayerActions, close: ()
             "Leise und laute Videos (auch laute Werbung oder Musik) auf ähnliche Lautstärke bringen – passt sich in wenigen Sekunden an.",
             ui.normalize
         ) { actions.setNormalize(it) }
+        SectionTitle("Dialog verstärken")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.hexotronic.fluxplayer.player.DialogBoost.LEVELS.forEach { lv ->
+                FilterChip(selected = ui.dialogBoost == lv.id, onClick = { actions.setDialog(lv.id) }, label = { Text(lv.label) })
+            }
+        }
+        Text("Stimmen im Sprachbereich anheben, Musik und Effekte an den Seiten leiser – gut bei leisen Dialogen.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AudioDelaySection(ui, actions)
         SectionTitle("Lautstärke-Boost: ${boost.roundToInt()} %")
         Slider(
             value = boost,
@@ -1166,6 +1176,29 @@ private fun EqualizerDialog(ui: PlayerUiState, actions: PlayerActions, close: ()
         )
         Text("Achtung: Hohe Verstärkung kann verzerren und Lautsprecher belasten.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Ton-Versatz für das aktuelle Ausgabegerät (Bluetooth-Kopfhörer: Ton kommt später -> nach links) */
+@Composable
+internal fun AudioDelaySection(ui: PlayerUiState, actions: PlayerActions) {
+    val d = ui.audioDelay
+    SectionTitle("Ton-Versatz: " + (if (d > 0) "+" else "") + "$d ms")
+    Text(
+        "Ausgabegerät: " + ui.audioDevice.ifEmpty { "nicht erkannt" } +
+            (if (ui.audioDevice.isNotEmpty()) (if (ui.audioDelayOwn) " – eigener Versatz gemerkt" else " – wird für dieses Gerät gemerkt") else ""),
+        style = MaterialTheme.typography.bodySmall
+    )
+    Slider(
+        value = d.toFloat(),
+        onValueChange = { actions.setAudioDelay(((it / 10f).roundToInt() * 10)) },
+        valueRange = -800f..800f
+    )
+    Text("Negativ = Ton früher (dafür wird das Bild verzögert) – Bluetooth-Kopfhörer brauchen meist −150 bis −300 ms. Positiv = Ton später.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(-250, -150, 0).forEach { v -> AssistChip(onClick = { actions.setAudioDelay(v) }, label = { Text(if (v == 0) "0" else "$v ms") }) }
+        if (ui.audioDelayOwn) TextButton(onClick = { actions.resetAudioDelay() }) { Text("Zurücksetzen") }
     }
 }
 

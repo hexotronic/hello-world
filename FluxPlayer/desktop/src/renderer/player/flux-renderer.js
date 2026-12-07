@@ -208,6 +208,9 @@ void main() {
       this.frameW = 0; this.frameH = 0; this.frameLevels = 1;
       this.srcTex = null; this.srcFbo = null; this.srcW = 0; this.srcH = 0; this.srcValid = false;
       this.videoTex = gl.createTexture();
+      // Bildverzögerung (Ton kommt z. B. über Bluetooth später): Videobilder in Originalgröße puffern und erst
+      // nach videoDelay Sekunden in die Pipeline geben
+      this.videoDelay = 0; this.delayQueue = []; this.delayPool = [];
       this.levelTex = []; this.levelFbo = [];
       this.seq = 0; this.lastIngest = null; this.displayed = null; this.discontinuity = false;
       this.interval = 0; // Medienzeit zwischen Bildern (EMA)
@@ -363,6 +366,7 @@ void main() {
     }
     markDiscontinuity() {
       this.discontinuity = true;
+      if (this.delayQueue) this.dropDelayed();
       for (const s of this.slots) if (s !== this.displayed) s.valid = false;
     }
     /** Eigene Qualitätsstufe: fineLod 0–4 (feinste Stufe des Bewegungsfelds), coarseLod 3–7, bidirektional. */
@@ -585,22 +589,66 @@ void main() {
     // ------------------------------------------------------------------ Bildannahme
     /** Neues Videobild (aus requestVideoFrameCallback). mediaTime in Sekunden. */
     ingest(source, mediaTime) {
-      const gl = this.gl;
       if (!this.videoW) return;
-      gl.bindTexture(gl.TEXTURE_2D, this.videoTex);
+      const q = this.delayQueue;
+      if (this.videoDelay > 0.001 && this.playing) {
+        // Sprung (Spulen) oder Lücke: Puffer verwerfen, sonst zeigt die Anzeige kurz Bilder von vorher
+        const lastQ = q.length ? q[q.length - 1].ts : null;
+        if (lastQ !== null && (mediaTime <= lastQ || mediaTime - lastQ > Math.max(1, this.videoDelay * 2))) this.dropDelayed();
+        const e = this.delayPool.pop() || { tex: this.gl.createTexture() };
+        if (!this.upload(e.tex, source)) { this.delayPool.push(e); return; }
+        e.ts = mediaTime;
+        q.push(e);
+        // Speicher begrenzen (~400 MB): ältestes Bild sofort zeigen (dann etwas weniger Verzögerung)
+        const limit = Math.max(4, Math.floor(400e6 / Math.max(1, this.videoW * this.videoH * 4)));
+        while (q.length > limit) this.feedDelayed(q.shift());
+        return;
+      }
+      if (q.length) this.flushDelayed();
+      if (!this.upload(this.videoTex, source)) return;
+      this.processVideo(mediaTime);
+    }
+
+    /** Videobild in eine Textur laden; false, wenn die Quelle keinen Zugriff erlaubt */
+    upload(tex, source) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       try {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       } catch (e) {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         this.onError('Videobild kann nicht gelesen werden (Quelle erlaubt keinen Zugriff).');
-        return;
+        return false;
       }
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return true;
+    }
+
+    /** Gepuffertes Bild in die Pipeline geben (Textur tauschen statt kopieren) */
+    feedDelayed(e) {
+      const t = this.videoTex;
+      this.videoTex = e.tex;
+      e.tex = t;
+      this.delayPool.push(e);
+      this.processVideo(e.ts);
+    }
+    /** Alle gepufferten Bilder bis Medienzeit `upTo` einspeisen */
+    pumpDelayed(upTo) {
+      const q = this.delayQueue;
+      while (q.length && q[0].ts <= upTo) this.feedDelayed(q.shift());
+    }
+    flushDelayed() { this.pumpDelayed(Infinity); }
+    dropDelayed() { while (this.delayQueue.length) this.delayPool.push(this.delayQueue.shift()); }
+    /** Gepufferte Bilder (für Tests/Statistik) */
+    get delayedFrames() { return this.delayQueue.length; }
+
+    /** Bild aus this.videoTex verarbeiten (Quelle kopieren, hochrechnen, Bewegungsfeld) */
+    processVideo(mediaTime) {
       this.videoReady = true;
       this.prepare();
       const ts = mediaTime;
@@ -1169,7 +1217,10 @@ void main() {
       gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      const sel = this.videoReady ? this.select(pos) : null;
+      // Bildverzögerung: fällige Bilder einspeisen; in der Pause alles (Standbild = aktuelle Stelle)
+      const delay = playing ? Math.max(0, this.videoDelay) : 0;
+      if (this.delayQueue.length) this.pumpDelayed(playing ? pos - delay : Infinity);
+      const sel = this.videoReady ? this.select(pos - delay) : null;
       if (!sel) { this.updateStats(now, false, false); return false; }
       const generated = !!sel.b && sel.t > 0.02 && sel.t < 0.98;
       const shown = sel.b && sel.t >= 0.98 ? sel.b : sel.a;

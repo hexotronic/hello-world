@@ -707,6 +707,72 @@ let analyser = null;
 let agcBuf = null;
 let agcValue = 1;
 let agcTick = 0;
+let dialogFx = null;
+// aktuelles Ausgabegerät (für den Ton-Versatz je Gerät, z. B. Bluetooth-Kopfhörer)
+let audioOut = { key: '', label: '' };
+async function refreshAudioOut() {
+  try {
+    const list = await navigator.mediaDevices.enumerateDevices();
+    const outs = list.filter((d) => d.kind === 'audiooutput');
+    const d = outs.find((x) => x.deviceId === 'default') || outs[0];
+    const label = d ? d.label || '' : '';
+    const key = AudioFx.deviceKey(label);
+    if (key !== audioOut.key) {
+      audioOut = { key, label: key };
+      if (typeof onAudioOutChanged === 'function') onAudioOutChanged(audioOut);
+    }
+  } catch (_) { /* keine Geräteliste: allgemeiner Versatz */ }
+}
+if (navigator.mediaDevices) {
+  navigator.mediaDevices.addEventListener('devicechange', () => refreshAudioOut());
+  refreshAudioOut();
+}
+/** Ton-Versatz (ms) für das aktuelle Ausgabegerät */
+function currentAudioDelay() { return AudioFx.delayFor(S.audioDelays, audioOut.key, S.audioDelayMs); }
+/** Kopfhörer an/ab: gemerkten Versatz anwenden und kurz anzeigen */
+function onAudioOutChanged(out) {
+  if (!S || !out.key) return;
+  const ms = currentAudioDelay();
+  if (ms && current) feedback(`${out.key}: Ton-Versatz ${ms > 0 ? '+' : ''}${ms} ms`, 2200);
+  if (panel) renderPanel();
+}
+
+// Testsignal für den Ton-Versatz: jede Sekunde ein Piepton und ein Lichtblitz – so verschoben, wie das Video es wäre.
+// Den Regler so stellen, dass beides gleichzeitig ankommt.
+let avTest = null;
+function avTestOn() { return !!avTest; }
+function toggleAvTest() {
+  if (avTest) { avTest.stop(); avTest = null; return; }
+  ensureAudio();
+  if (!actx) { feedback('Ton nicht verfügbar', 1500); return; }
+  if (!V.paused) V.pause();
+  const t0 = actx.currentTime + 0.3;
+  let nextBeep = 0;
+  let raf = 0;
+  const loop = () => {
+    raf = requestAnimationFrame(loop);
+    const off = AudioFx.split(currentAudioDelay());
+    // Pieptöne vorausplanen (Ton-Teil des Versatzes wirkt wie die Verzögerung im Video-Ton)
+    while (t0 + nextBeep + off.audio < actx.currentTime + 0.5) {
+      const at = t0 + nextBeep + off.audio;
+      if (at >= actx.currentTime) {
+        const o = actx.createOscillator(); const g = actx.createGain();
+        o.frequency.value = 1000; g.gain.value = 0;
+        g.gain.setValueAtTime(0.5, at); g.gain.setValueAtTime(0, at + 0.06);
+        o.connect(g).connect(actx.destination); o.start(at); o.stop(at + 0.08);
+      }
+      nextBeep += 1;
+    }
+    // Blitz: Kontextzeit -> Bildschirmzeit, Bild-Teil des Versatzes wirkt wie die Bildverzögerung
+    const ts = actx.getOutputTimestamp ? actx.getOutputTimestamp() : null;
+    const ctxNow = ts && ts.contextTime ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000 : actx.currentTime;
+    const ph = (ctxNow - t0 - off.video) % 1;
+    const dot = document.getElementById('av-dot'); // steht im Einstellungs-Abschnitt „Synchronität“
+    if (dot) dot.classList.toggle('on', ph >= 0 && ph < 0.06);
+  };
+  loop();
+  avTest = { stop: () => cancelAnimationFrame(raf) };
+}
 function ensureAudio() {
   if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
   try {
@@ -727,7 +793,9 @@ function ensureAudio() {
     analyser = actx.createAnalyser();
     analyser.fftSize = 2048;
     agcBuf = new Float32Array(analyser.fftSize);
-    let n = src.connect(delayNode);
+    dialogFx = AudioFx.createDialogStage(actx);
+    src.connect(delayNode).connect(dialogFx.input);
+    let n = dialogFx.output;
     for (const b of eqNodes) n = n.connect(b);
     n.connect(compNode).connect(agcNode).connect(gainNode).connect(actx.destination);
     delayNode.connect(analyser); // Pegel vor EQ und Kompressor messen
@@ -740,6 +808,7 @@ function applyAudioFx() {
   if (!actx) return;
   const g = PlayerFeatures.eqGains(S.eqOn ? S.eqGains : null);
   eqNodes.forEach((b, i) => b.gain.setTargetAtTime(g[i], actx.currentTime, 0.03));
+  if (dialogFx && dialogFx.level !== (S.dialog || 'off')) dialogFx.set(S.dialog || 'off');
   // Nachtmodus: laute Stellen stark zusammendrücken, der Kompressor hebt den Rest automatisch an; aus = durchlässig
   const night = !!S.nightMode;
   compNode.threshold.value = night ? -34 : 0;
@@ -750,11 +819,14 @@ function applyAudioFx() {
   if (!S.normalize) { agcValue = 1; agcNode.gain.setTargetAtTime(1, actx.currentTime, 0.05); }
 }
 function updateAudio(playing) {
-  if (!actx || !delayNode) return;
   const rate = V.playbackRate || 1;
+  // eigener Ton-Versatz (je Ausgabegerät): positiv verzögert den Ton, negativ das Bild (Bluetooth) – in Medienzeit
+  const off = AudioFx.split(currentAudioDelay());
+  if (R) R.videoDelay = pipelineNeeded() ? off.video * rate : 0;
+  if (!actx || !delayNode) return;
   let target = 0;
   if (S.audioSync && R && R.mode !== 'OFF' && (!rtxOn || rtxFg) && playing && rate >= 0.25) target = Math.min(2.5, R.lag() / rate + (rtxFg ? rtxFg.delay() : 0));
-  target = Math.max(0, Math.min(2.95, target + (S.audioDelayMs || 0) / 1000)); // eigener Ton-Versatz
+  target = Math.max(0, Math.min(2.95, target + off.audio));
   if (Math.abs(delayNode.delayTime.value - target) > 0.004) delayNode.delayTime.setTargetAtTime(target, actx.currentTime, 0.05);
   const g = (S.muted ? 0 : (S.volume ?? 1)) * (rate < 0.1 ? 0 : 1) * sleepFade();
   if (Math.abs(gainNode.gain.value - g) > 0.001) gainNode.gain.setTargetAtTime(g, actx.currentTime, 0.02);
@@ -1186,6 +1258,8 @@ async function onAction(e) {
       case 'enhance-new': enhanceJob = null; enhanceUi.hideDone = true; updateEnhanceChip(); renderPanel(); break;
       case 'recent': { const r = S.recent[+d.i]; if (r.kind === 'file') openPaths([r.src]); else if (r.remote) openRecentRemote(r); else playList([r], 0); break; }
       case 'set': setS({ [d.key]: parseValue(d.value) }); renderPanel(); break;
+      case 'av-test': toggleAvTest(); renderPanel(); break;
+      case 'av-delay-reset': setS({ audioDelays: AudioFx.withDelay(S.audioDelays, audioOut.key, null) }); renderPanel(); break;
       case 'speed': setSpeed(+d.value); renderPanel(); break;
       case 'quality': setQuality(+d.value); break;
       case 'aspect': setS({ aspect: d.value }); resetZoom(); renderPanel(); break;
@@ -1499,6 +1573,7 @@ function openPanel(name, d = {}) {
   showControls();
 }
 function closePanel() {
+  if (avTest) { avTest.stop(); avTest = null; }
   const fe = document.activeElement;
   if (fe && fe.closest && fe.closest('#panel')) fe.blur(); // Tasten gehen sofort wieder an den Player
   panel = null; panelWide = false; panelStack = [];
