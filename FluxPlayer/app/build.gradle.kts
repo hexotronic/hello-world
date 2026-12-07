@@ -103,7 +103,11 @@ dependencies {
     // FFmpeg-Decoder (AC3, E-AC3, DTS, TrueHD, Software-Video-Decoder ...)
     implementation("io.github.anilbeesetti:nextlib-media3ext:$media3-0.19.0")
     // Ausweich-Engine für Formate, die Android/FFmpeg-Erweiterung nicht dekodieren (WMV/VC-1, DivX, RealVideo, ProRes …), LGPL 2.1
-    implementation("org.videolan.android:libvlc-all:3.7.7")
+    implementation("org.videolan.android:libvlc-all:3.7.7") {
+        // zieht sonst legacy-support-v4 mit Fragment 1.0.0 (Lint-Fehler im Release); libVLC selbst nutzt nur
+        // annotation, core, collection und lifecycle – die bringt die App in neueren Versionen mit
+        exclude(group = "androidx.legacy")
+    }
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     // NAS über SMB2/3 (UGREEN & Co.); Krypto (MD4, AES-CMAC/CCM) liefert FluxPlayer selbst -> ohne BouncyCastle
