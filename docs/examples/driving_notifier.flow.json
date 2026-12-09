@@ -24,7 +24,7 @@
         "params": {
           "activities": { "value": ["in_vehicle", "on_bicycle", "on_foot", "running", "still", "tilting", "unknown", "walking"] },
           "minConfidence": { "value": 50 },
-          "detectionInterval": { "value": 120000 }
+          "detectionInterval": { "value": 120 }
         },
         "outputs": { "currentActivity": "valActivity" },
         "exits": { "ok": 10 }

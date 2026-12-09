@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – FlowPilot
 
-Stand: Phase 1 (Entwurf, wartet auf Freigabe). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
+Stand: Phase 2 (Module `model`, `expression`, `engine` umgesetzt; Android-Module folgen ab Phase 3). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 1. Festgelegte Entscheidungen
 | Nr. | Entscheidung | Begründung |
@@ -39,6 +39,8 @@ Begründung:
 - `blocks` enthält alles, was Android-APIs braucht; die Engine kennt nur die Schnittstelle.
 - `build-logic` hält die Build-Dateien der Module kurz und einheitlich.
 
+**Umsetzungsstand Phase 2:** `build-logic` (Plugins `flowpilot.jvm.library`, `flowpilot.kotlin.serialization`), `model`, `expression`, `engine` sind fertig und getestet. Kotlin-Paket: `app.flowpilot.<modul>`. Bauen und testen: `./gradlew test` (JDK 17 oder neuer).
+
 ## 3. Flow-Format (JSON) und Datenmodell
 - Schema: [docs/schema/flow.schema.json](docs/schema/flow.schema.json) (JSON Schema 2020-12). Beispiele (gegen das Schema geprüft): [driving_notifier](docs/examples/driving_notifier.flow.json), [settings_finder](docs/examples/settings_finder.flow.json).
 - Kernideen:
@@ -68,6 +70,20 @@ Einstellungen (Log-Level, Autostart, Sicherheitslimits) liegen in **DataStore**.
 - **Schutz:** Schrittbegrenzung pro Zeit (Endlosschleifen ohne Warten werden gedrosselt und geloggt), Sicherheitslimits für SMS/Anrufe (wie Automate: max. 10 in 12 h, einstellbar).
 - **Debugging-Haken:** Engine meldet Ereignisse (FiberStarted, BlockEntered, VariableChanged, FiberStopped) als `Flow` → Laufzeitansicht, Schritt-für-Schritt-Modus (Phase 4).
 
+### Umsetzung (Phase 2)
+| Klasse | Aufgabe |
+|---|---|
+| `FlowEngine` | `start(flow, beginning?, payload)`, `stop`, `stopAll`, `stopFiber(uri)`, `fibers`, `snapshot`/`resume`, `events: SharedFlow<EngineEvent>`, `running: StateFlow<Map<flowId, Fiberzahl>>`, `log: EngineLog`. Alles läuft auf `dispatcher.limitedParallelism(1)`. |
+| `CompiledFlow` | Prüft einen Flow gegen die Registry (unbekannte Blocktypen, falsche Anschlüsse/Proceed-Modi, Syntaxfehler) und parst jeden Parameter einmal. Konstante Ausdrücke werden vorab berechnet. Ein Flow mit Fehlern startet nicht (`FlowStartException` mit Liste). |
+| `Fiber` / `FiberSnapshot` | Variablen, Blockzustände (z. B. For-each-Position), aktiver Failure catch. Der Snapshot ist verlustfrei als JSON speicherbar (`ValueCodec`: bigint, NaN, Umwandlungstypen). |
+| `EngineClock`, `EngineTimer` | Uhr und Warten sind austauschbar: Tests nutzen virtuelle Zeit, Android ersetzt das Warten später durch AlarmManager (Exact/Inexact, Wake up). |
+| `EngineSettings` | Logging an/aus, Schrittgrenze pro Sekunde (Standard 1000, danach Drosselung + Warnung im Log), Log-Puffergröße, Zeitzone und Sprache für Ausdrücke. |
+| `LogEntry` | Format `MM-dd HH:mm:ss.SSS L Fiber@Block: Text` mit L = D/I/W/F. |
+
+Fehlerbehandlung: Jede Ausnahme in `execute()` wird zu einem Blockfehler mit Typ (z. B. `ExpressionError`, `IllegalArgument`) und Text. Ist ein Failure catch aktiv und das Retry limit nicht erreicht, setzt die Fiber am FAIL-Anschluss fort; sonst endet sie mit `Stopped by failure`.
+
+Dauern sind wie in Automate **Sekunden** (auch feste Werte im JSON).
+
 ### Block-API (Kern)
 ```kotlin
 interface BlockDefinition {
@@ -86,19 +102,31 @@ interface BlockDefinition {
 `BlockContext` bietet ausgewertete Parameter, `setOutput()`, Proceed-Modus, Logger, Zugriff auf Fiber-Operationen (fork, stop, subroutine) und – nur im Modul `blocks` – einen Android-`Context`-Adapter.
 
 ## 5. Ausdruckssprache (Modul `expression`)
-- Handgeschriebener **Lexer → Pratt-Parser → AST → Tree-Walking-Interpreter**; AST wird pro Parameter beim Laden des Flows einmal geparst und zwischengespeichert. Syntaxfehler werden im Block-Editor sofort angezeigt.
-- Werte: `Null`, `Num(Double)`, `BigInt`, `Text`, `Arr`, `Dict` (geordnet, Text-Schlüssel).
-- Operatoren/Funktionen nach Automate; was die Recherche noch nicht abdeckt (RESEARCH §7), wird markiert und nachgezogen.
+- Handgeschriebener **Lexer → Pratt-Parser → AST → Tree-Walking-Interpreter** (`Expression.parse`, `Expression.parseTemplate` für feste Textwerte). Der AST wird pro Parameter beim Laden des Flows einmal geparst (`CompiledFlow`). Syntaxfehler tragen die Position im Quelltext, damit der Editor sie markieren kann.
+- Werte (`Value`): `Null`, `Num(Double)`, `Big(BigInteger)`, `Text`, `Arr` (veränderbar), `Dict` (Reihenfolge bleibt erhalten, Text-Schlüssel, optionale Umwandlungstypen). Wahrheitswerte und Vergleiche liefern 1/0.
+- Operatoren (Rangfolge niedrig → hoch, Annahme siehe RESEARCH §10.4): `?:` · `||` · `&&` · `|` · `^` · `&` · `=` `!=` · `<` `<=` `>` `>=` · `<<` `>>` `>>>` · `++` · `+` `-` · `*` `/` `//` `%` · Präfix `-` `+` `++` `!` `~` `#` · `[ ]` und Funktionsaufruf.
+- Text: `"…{ausdruck}…"`, `"{wert;funktion;arg}"`. Escapes `\n \t \r \" \\ \{ \} \uXXXX`. In festen Textwerten (fx aus) gelten nur `\{` und `\}` als Escape.
+- Eingebaute Variablen `Now` (Sekunden, pro Block fest) und `NaN`. Unbekannte Variablen ergeben `null`.
+- 41 eingebaute Funktionen (`Builtins`): Mathe, Text/Regex, Container, Typen/JSON, Datum/Zeit. Jede hat eine englische Beschreibung für die spätere Hilfe im Editor. Unbekannte Funktionen und falsche Argumentzahlen sind Syntaxfehler.
+- `JsonValues` (für `jsonEncode`/`jsonDecode` und feste Werte) und `ValueCodec` (verlustfreie Speicherung).
 
 ## 6. UI (Module `ui-editor`, `app`)
 Material 3, Hell/Dunkel, alle Texte **Englisch** in `strings.xml` (E8). Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
 
-## 7. Neuen Block hinzufügen (Kurzanleitung, wird ab Phase 2 konkret)
-1. Klasse in `blocks/…/<kategorie>/` anlegen, die `BlockDefinition` implementiert (Typ-ID `kategorie.name`).
-2. Parameter/Ausgaben/Anschlüsse/Berechtigungen deklarieren, `summary()` und `execute()` implementieren.
-3. Strings (Name, Beschreibung, Hilfe) englisch in `blocks/src/main/res/values/strings.xml`.
-4. Im Hilt-Modul per `@IntoSet` in die Registry eintragen.
-5. Unit-Test mit Fake-Context; Blockliste in `RESEARCH.md` §4 abhaken.
+## 7. Neuen Block hinzufügen
+1. Ein `object` anlegen, das `BlockDefinition` implementiert: Typ-ID `kategorie.name`, `displayName` wie in Automate, `description`, `category`, `kind` (ACTION/DECISION, bei SPECIAL eigene `ports`).
+   - Reine Ablaufblöcke kommen nach `engine/src/main/kotlin/app/flowpilot/engine/blocks/`.
+   - Android-Blöcke kommen ab Phase 3 nach `blocks/…/<kategorie>/`.
+2. `params` (`ParamSpec` mit `ParamType` und Standardwert), `outputs` (`OutputSpec`), `proceedModes` (erster Eintrag ist der Standard) und `permissions` deklarieren.
+3. `execute(ctx)` umsetzen:
+   - Eingaben mit `ctx.param(id)` lesen, Ausgaben mit `ctx.setOutput(id, wert)` schreiben.
+   - Zum Warten `ctx.sleep(...)` oder eigene suspend-Funktionen nutzen.
+   - Bei Fehlern `BlockFailure(text, typ)` werfen.
+   - Den Anschluss zurückgeben.
+   - Zustand über mehrere Eintritte (wie For each) gehört in `ctx.state`, nie in Felder des Objekts.
+4. `summary(block)` für den Kurztext im Diagramm.
+5. In die Registry eintragen: `CoreBlocks.all`, auf Android später per Hilt `@IntoSet`.
+6. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), danach die Blockliste in `RESEARCH.md` §4 abhaken.
 
 ## 8. Konventionen
 - Kotlin offizieller Stil, keine Platzhalter-Dateien, jede Datei kompilierbar.

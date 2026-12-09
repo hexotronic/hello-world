@@ -96,7 +96,7 @@
           "additionalProperties": false,
           "properties": {
             "value": {
-              "description": "Fester Wert. Text/Zahl direkt; Mehrfachauswahl als Array; dreistufige Checkbox als true/false/null; Dauer in Millisekunden.",
+              "description": "Fester Wert. Text/Zahl direkt; Mehrfachauswahl als Array; dreistufige Checkbox als true/false/null; Dauer in Sekunden (wie Automate, Bruchteile erlaubt).",
               "type": ["string", "number", "boolean", "array", "null"]
             }
           }

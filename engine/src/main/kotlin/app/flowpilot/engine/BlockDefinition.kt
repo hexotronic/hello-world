@@ -1,0 +1,110 @@
+package app.flowpilot.engine
+
+import app.flowpilot.expression.Value
+import app.flowpilot.model.Block
+import app.flowpilot.model.Port
+
+/** Block categories as in the Automate block picker (RESEARCH.md §3), plus FlowPilot additions. */
+enum class BlockCategory(val displayName: String) {
+    APPS("Apps"),
+    BATTERY_POWER("Battery & power"),
+    CAMERA_SOUND("Camera & sound"),
+    CONCURRENCY("Concurrency"),
+    CONNECTIVITY("Connectivity"),
+    CONTENT("Content"),
+    DATE_TIME("Date & time"),
+    FILE_STORAGE("File & storage"),
+    FLOW("Flow"),
+    GENERAL("General"),
+    INTERFACE("Interface"),
+    LOCATION("Location"),
+    MESSAGING("Messaging"),
+    SENSOR("Sensor"),
+    SETTINGS("Settings"),
+    TELEPHONY("Telephony"),
+}
+
+/** Action blocks have an OK port, decision blocks YES/NO; special blocks define their own ports. */
+enum class BlockKind { ACTION, DECISION, SPECIAL }
+
+/** How a field is edited and how a fixed (fx off) value is interpreted. */
+enum class ParamType {
+    /** Text; fixed values are templates with `{expr}` substitution (E5). */
+    TEXT,
+
+    /** Number (fixed values are JSON numbers). */
+    NUMBER,
+
+    /** Duration in seconds, fractions allowed (as Automate). */
+    DURATION,
+
+    /** Check box; fixed values true/false, or null for tri-state "unchanged". */
+    BOOLEAN,
+
+    /** One value out of [ParamSpec.choices]. */
+    CHOICE,
+
+    /** Any value; normally given as expression (e.g. the value of Variable set). */
+    ANY,
+}
+
+data class Choice(val id: String, val label: String)
+
+data class ParamSpec(
+    val id: String,
+    val label: String,
+    val type: ParamType,
+    val default: Value = Value.Null,
+    val choices: List<Choice> = emptyList(),
+    val help: String = "",
+)
+
+data class OutputSpec(val id: String, val label: String, val help: String = "")
+
+/** A proceed option; [id] is stored in the flow JSON (`"proceed"`). */
+data class ProceedMode(val id: String, val label: String, val help: String = "") {
+    companion object {
+        val IMMEDIATELY = ProceedMode("immediately", "Immediately", "Proceed at once.")
+    }
+}
+
+/** Android permission a block needs; requested only when a flow using the block is started. */
+data class PermissionSpec(val permission: String, val rationale: String)
+
+/**
+ * A block type. Implementations must be stateless: per-fiber state goes through
+ * [BlockContext.state], variables through [BlockContext.setOutput].
+ */
+interface BlockDefinition {
+    /** Stable id stored in flow files, e.g. `flow.fork`. */
+    val typeId: String
+    val typeVersion: Int get() = 1
+
+    /** English display name, identical to Automate (decision E8). */
+    val displayName: String
+    val description: String
+    val category: BlockCategory
+    val kind: BlockKind
+    val ports: List<Port>
+        get() = when (kind) {
+            BlockKind.ACTION -> listOf(Port.OK)
+            BlockKind.DECISION -> listOf(Port.YES, Port.NO)
+            BlockKind.SPECIAL -> error("Special block $typeId must declare its ports")
+        }
+
+    /** Empty = the block always proceeds immediately. The first entry is the default. */
+    val proceedModes: List<ProceedMode> get() = emptyList()
+    val params: List<ParamSpec> get() = emptyList()
+    val outputs: List<OutputSpec> get() = emptyList()
+    val permissions: List<PermissionSpec> get() = emptyList()
+
+    /** Short text shown inside the block in the flowchart. */
+    fun summary(block: Block): String = displayName
+
+    /** Runs the block and returns the port to continue with. Throw [BlockFailure] on failure. */
+    suspend fun execute(ctx: BlockContext): Port
+}
+
+/** A block failure; [type] becomes the "Failure type" output of Failure catch. */
+open class BlockFailure(message: String, val type: String = "Failure", cause: Throwable? = null) :
+    Exception(message, cause)

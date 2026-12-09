@@ -1,6 +1,6 @@
 # RESEARCH.md – Recherche-Ergebnisse FlowPilot
 
-Stand: 2026-12-09 (Phase 0). Alle Angaben mit Quelle; ⚠ markiert Unbestätigtes.
+Stand: 2026-12-09 (Phase 0, ergänzt in Phase 1 und 2). Alle Angaben mit Quelle; ⚠ markiert Unbestätigtes.
 Video-Details: [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 0. Zugriffslage bei der Recherche (wichtig)
@@ -34,7 +34,7 @@ Video-Details: [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 | Indexierung | `a[i]`, negativer Index zählt vom Ende (`split(uri,"/")[-1]`, auch im Video). | [examples.html](https://llamalab.com/automate/doc/examples.html), Video V1 |
 | Gleichheit | `=` ist Vergleich (Video: `valActivity = 1`). | Video V1 |
 | Funktionen (belegt) | `abs`, `ceil`, `date(year, month0-11, day, tz)`, `dateFormat(ts, pattern, tz, lang)` mit Mustern "datetime"/"date"/"time"/"iso8601", `numberFormat`, `jsonEncode` (+ `jsonDecode`), `indexOf` (−1 wenn nicht gefunden), `substr`, `split(text, regex)` (Capture-Gruppen landen im Ergebnis, ohne Regex → Einzelzeichen), `matches` (ganzer Text, erster Treffer), `findAll` (alle Treffer inkl. Gruppen, sonst null), `replaceAll`, `contains`, `values`, `sift`, `type`, `xpathEncode`, `bigint`. | [function/index](https://llamalab.com/automate/doc/function/index.html) + Einzelseiten [split](https://llamalab.com/automate/doc/function/split.html), [findAll](https://llamalab.com/automate/doc/function/find_all.html), [matches](https://llamalab.com/automate/doc/function/matches.html), [dateFormat](https://llamalab.com/automate/doc/function/date_format.html), [date](https://llamalab.com/automate/doc/function/date.html), [indexOf](https://llamalab.com/automate/doc/function/index_of.html) |
-| ⚠ Fehlt | **Vollständige Funktionsliste**, exakte **Operator-Rangfolge**, Liste der Spezialoperatoren (z. B. `??`, `#` Länge, `in`, Typumwandlung), Text-Verkettung. Ohne Zugriff auf llamalab.com nicht verlässlich klärbar. | – |
+| ⚠ Fehlt | **Vollständige Funktionsliste** und exakte **Operator-Rangfolge**. Spezialoperatoren und Verkettung sind seit Phase 2 geklärt → §10. | – |
 
 ## 3. Automate – vollständige Blockliste (aus deinen Videos, Version 1.54.0)
 `?` am Ende = Entscheidungsblock (YES/NO). ~~durchgestrichen~~ = in der App als veraltet markiert. „(…)“ = Name im Video abgeschnitten.
@@ -147,7 +147,7 @@ Aktuelle Plattform: **Android 17 = API 37** (AGP 9.5 unterstützt max. API 37) �
 Hinweis: Mit Kotlin ≥ 2.0 wird Compose über das Compose-Compiler-Gradle-Plugin aktiviert, eine separate Kompatibilitätstabelle entfällt ([Compose–Kotlin](https://developer.android.com/jetpack/androidx/releases/compose-kotlin)).
 
 ## 7. Offene Recherche-Fragen
-1. Vollständige **Funktionsliste** und **Operator-Rangfolge** der Automate-Ausdruckssprache (llamalab.com gesperrt).
+1. Vollständige **Funktionsliste** und **Operator-Rangfolge** der Automate-Ausdruckssprache (llamalab.com gesperrt). Teilweise geklärt in §10; Rest als Annahme markiert.
 2. Parameter von **Time await / Time window?** (Wochentage, Wiederholung), **Location at?**, **Flow beginning** im Detail.
 3. Exakte Bedeutung von **Physical activity → Current activity** (Bitmaske bestätigen).
 4. Genaues **Log-Format** (Zeitstempel) und Log-Speicherort.
@@ -156,6 +156,7 @@ Hinweis: Mit Kotlin ≥ 2.0 wird Compose über das Compose-Compiler-Gradle-Plugi
 
 ## 8. Quellenliste
 - Automate-Doku (über Websuche-Auszüge): [flow.html](https://llamalab.com/automate/doc/flow.html), [value.html](https://llamalab.com/automate/doc/value.html), [expression.html](https://www.llamalab.com/automate/doc/expression.html), [examples.html](https://llamalab.com/automate/doc/examples.html), [function/index](https://llamalab.com/automate/doc/function/index.html), [split](https://llamalab.com/automate/doc/function/split.html), [findAll](https://llamalab.com/automate/doc/function/find_all.html), [matches](https://llamalab.com/automate/doc/function/matches.html), [dateFormat](https://llamalab.com/automate/doc/function/date_format.html), [date](https://llamalab.com/automate/doc/function/date.html), [indexOf](https://llamalab.com/automate/doc/function/index_of.html), [flow_beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), [fork](https://llamalab.com/automate/doc/block/fork.html), [subroutine](https://llamalab.com/automate/doc/block/subroutine.html), [atomic_load](https://llamalab.com/automate/doc/block/atomic_load.html), [variables_give](https://llamalab.com/automate/doc/block/variables_give.html), [physical_activity](https://llamalab.com/automate/doc/block/physical_activity.html), [bluetooth_set_state](https://llamalab.com/automate/doc/block/bluetooth_set_state.html), [delay](https://llamalab.com/automate/doc/block/delay.html), [fiber_stopped](https://llamalab.com/automate/doc/block/fiber_stopped.html)
+- Phase 2: siehe Quellen in §10.
 - Android: alle in Abschnitt 5 verlinkten developer.android.com-Seiten (direkt abgerufen)
 - Versionen: dl.google.com/android/maven2, repo1.maven.org, services.gradle.org (direkt abgefragt)
 - Sonstiges: [Google Groups automate-user](https://groups.google.com/g/automate-user), [APKPure](https://apkpure.com/automate/com.llamalab.automate/amp), [Uptodown](https://automate-beta.en.uptodown.com/android), [Android Authority](https://androidauthority.com/android-15-restricted-settings-sideloading-3481098), [Kaspersky](https://kaspersky.com/blog/android-restricted-settings/49991)
@@ -172,3 +173,58 @@ Hinweis: Mit Kotlin ≥ 2.0 wird Compose über das Compose-Compiler-Gradle-Plugi
 | Room-Version-Korrektur | Abschnitt 6 nannte Room 2.8.5 – das ist die letzte 2.x. **Aktuell ist Room 3.0.3**, das wird verwendet. | Google Maven `androidx.room3` |
 
 Video-Detail nachgetragen: In V1 enthält das Feld *Content URI* bei **ausgeschaltetem fx** den Text `content://settings/{categoryName}` → feste Textwerte werden als Vorlage mit `{…}`-Ersetzung behandelt.
+
+## 10. Phase-2-Recherche (Ausdruckssprache, Basisblöcke)
+Zugriff weiterhin nur über Suchauszüge (llamalab.com gesperrt). Was belegt ist, steht mit Quelle; ⚠ = eigene Annahme, im Code umgesetzt und hier gelistet, damit du sie prüfen kannst.
+
+### 10.1 Operatoren (belegt)
+| Operator | Bedeutung laut Doku | Beispiele aus der Doku | Quelle |
+|---|---|---|---|
+| unär `+` | in Zahl umwandeln | `+"2"` → 2, `+"0xFF"` → 255, `+2n` → 2 | [expression.html](https://www.llamalab.com/automate/doc/expression.html) |
+| unär `++` | in Text umwandeln | `++2` → "2" | ebd. |
+| binär `++` | Textverkettung | `"Good"++"bye"` → "Goodbye", `2++2` → "22" | ebd. |
+| `? :` | Bedingung | `2=2 ? "two" : "other"` → "two" | ebd. |
+| `#` | Länge: Zeichen, Elemente, Einträge, sonst 0 | `#"Hi"` → 2, `#[1,2]` → 2 | ebd. |
+| `[ ]` | Text → Zeichencode, Array → Element, Dictionary → Wert, sonst null | – | ebd. |
+| `%` | Rest | `12 % 5` → 2; Zahl % 0 → NaN, bigint → Fehler | ebd. |
+| `//` | Ganzzahl-Division | `10 // 3` → 3; Zahl // 0 → Infinity, bigint → Fehler | ebd. |
+| `&&`, `\|\|` | logisch; `\|\|` liefert den ersten wahren Operanden | `null \|\| 0 \|\| "Hi"` → "Hi" | ebd. |
+| Bitweise | Zahl als 32-Bit-Wert; bigint mit number mischen = Fehler | – | ebd. |
+| Mischen bigint/number | schlägt fehl, Umwandlung mit `+` oder `bigint()` | – | ebd. |
+| `!` | logisches Nicht, bindet enger als `=` | `!var1 = !var2` (boolesche Gleichheit) | [examples.html](https://llamalab.com/automate/doc/examples.html) |
+| Exponent | **kein** Operator, Funktion `pow` | – | [function/index](https://llamalab.com/automate/doc/function/index.html) |
+| `??`, `in` | **nicht gefunden** → nicht umgesetzt (`contains()` existiert) | – | – |
+
+### 10.2 Interpolation und eingebaute Variablen (belegt)
+- `"1 times 3 is {1*3}"`; Formatfunktion nach Semikolon `"{1*3;numberFormat}"`; weitere Argumente als **roher Text**: `"Today is {Now;dateFormat;MMM dd}"` = `dateFormat(Now,"MMM dd")`. `\{` verhindert die Interpolation. Quelle: [value.html](https://llamalab.com/automate/doc/value.html), [examples.html](https://llamalab.com/automate/doc/examples.html).
+- `Now`: unveränderliche Variable mit dem Unix-Zeitstempel **in Sekunden**, innerhalb einer Blockausführung gleichbleibend. `clock(type)` mit "boottime"/"monotonic"/"realtime" ist **nicht** idempotent. `timeMerge(Now, 0)` = Tagesbeginn. `NaN` ist ebenfalls eingebaut. Quelle: [variable.html](https://www.llamalab.com/automate/doc/variable.html), [clock](https://llamalab.com/automate/doc/function/clock.html), [examples.html](https://llamalab.com/automate/doc/examples.html).
+- Dictionary-Einträge können einen Umwandlungstyp tragen: `{"link" as Uri: …}`, abfragbar mit `convType`. Quelle: [value.html](https://llamalab.com/automate/doc/value.html), [convType](https://llamalab.com/automate/doc/function/conv_type.html).
+- Weitere belegte Funktionsnamen: `sqrt`, `exp`, `log`, `sin`, `cos`, `random`, `sum`, `floor`, `min`, `max`, `round`, `lowerCase`, `upperCase`, `trim`, `concat`, `join`, `slice`, `sort`, `keys`, `values`, `replaceAll`, `clock`, `timeMerge`, `time`. Quelle: [function/index](https://llamalab.com/automate/doc/function/index.html), [sum](https://www.llamalab.com/automate/doc/function/sum.html), [substr](https://llamalab.com/automate/doc/function/substr.html), [concat](https://llamalab.com/automate/doc/function/concat.html), [slice](https://llamalab.com/automate/doc/function/slice.html).
+
+### 10.3 Basisblöcke (belegt)
+| Block | Fakten | Quelle |
+|---|---|---|
+| Delay | Dauer in **Sekunden**, Bruchteile per Ausdruck (`0.5`); Proceed **Inexact** (Alarme werden gebündelt, spart Akku) / **Exact**; Eingabe „Wake up“. Android 6–11: bis 15 min ungenau. | [delay](https://llamalab.com/automate/doc/block/delay.html) |
+| Failure catch | Eingabe **Retry limit** (Standard 3). Ausgaben **Retry count** (Wiederholungen über FAIL, zurückgesetzt beim Eintritt über IN), **Failure block id**, **Failure type**, **Failure message**. Fängt nur Fehler der eigenen Fiber, nicht von Fork-Kindern. Zwei Failure catch hintereinander: nur der letzte greift. | [failure_catch](https://llamalab.com/automate/doc/block/failure_catch.html), [Community](https://llamalab.com/automate/community/flows/24850) |
+| For each | Container: Array, Dictionary, Text oder **Anzahl**. Ausgaben **Entry value**, **Entry index**, **Dictionary key**; Bedingung **Until**. Iteriert eine **flache Kopie**. Schleife muss zu Ende laufen oder sauber verlassen werden. | [for_each](https://llamalab.com/automate/doc/block/for_each.html), [Community](https://llamalab.com/automate/community/flows/20704) |
+| Fork | OK = Elternfiber, NEW = Kindfiber mit **Klon** der Variablen. Kind-URI wird nur im Eltern-, Eltern-URI nur im Kind zugewiesen. Option „Stop with parent“. | [fork](https://llamalab.com/automate/doc/block/fork.html) |
+| Fiber stopped? | Prüft, ob eine Kindfiber gestoppt ist (manuell oder durch Fehler); URI null = gestoppt; Proceed **When stopped** wartet. | [fiber_stopped](https://llamalab.com/automate/doc/block/fiber_stopped.html) |
+| Fiber stop | Stoppt eine andere Fiber (URI aus Fork oder Flow start). | [fiber_stop](https://www.llamalab.com/automate/doc/block/fiber_stop.html) |
+
+### 10.4 ⚠ Annahmen (nicht belegt, im Code umgesetzt)
+1. **Operator-Rangfolge** (niedrig → hoch): `?:` · `||` · `&&` · `|` · `^` · `&` · `=` `!=` · `<` `<=` `>` `>=` · `<<` `>>` `>>>` · `++` · `+` `-` · `*` `/` `//` `%` · Präfix `- + ++ ! ~ #` · `[]` / Aufruf. Damit gilt `"Sum: " ++ 1 + 2` → "Sum: 3".
+2. Bitweise Operatoren `& | ^ ~ << >> >>>` (nur „32 Bit“ ist belegt, nicht die Zeichen).
+3. Umwandlungen: null → 0 bzw. "", Text ohne Zahl → NaN (auch leerer Text), Array/Dictionary → NaN bzw. JSON-Text. Zahlen als Text ohne `.0`.
+4. Vergleich: Text mit Text lexikografisch, Arrays elementweise, sonst numerisch (`"5" = 5` ist wahr); NaN ist mit nichts gleich.
+5. `//` rundet Richtung −∞ (auch bei negativen Werten); `%` hat das Vorzeichen des Dividenden.
+6. Funktionen: `round` rundet .5 auf; `random(min,max)`; `matches`/`findAll` liefern Arrays `[Treffer, Gruppe1, …]`; `contains` prüft bei Dictionaries den **Schlüssel**; `time(h, m, s)` = Sekunden des Tages; `substr` mit negativem Start zählt vom Ende.
+7. Fiber stop ohne URI stoppt die eigene Fiber.
+8. Failure catch: Retry limit ≤ 0 = unbegrenzt; Retry count beim ersten gefangenen Fehler = 1.
+9. For each mit Zahl n: Entry value = Entry index = 0 … n−1.
+10. Fork: Blockzustände (z. B. For-each-Position) werden mit kopiert, der Failure-catch-Zustand nicht.
+11. Log-Zeitformat `MM-dd HH:mm:ss.SSS` (Automate-Format nur grob aus dem Video bekannt).
+12. Gleichzeitiger Start eines laufenden Flows fügt eine Fiber hinzu („Parallel launch“ wird erst mit dem Startdialog in Phase 3/4 ausgewertet).
+
+### 10.5 Build-Umgebung (direkt geprüft)
+- Gradle 9.9.3 (Wrapper), Kotlin 2.5.0, kotlinx-serialization 1.13.0, kotlinx-coroutines 1.11.0, JUnit 6.1.3 – alle von Maven Central/Gradle-Portal geladen, Build und 93 Tests erfolgreich mit JDK 21 (Bytecode-Ziel 17).
+- Im Test werden Delays über virtuelle Zeit (`kotlinx-coroutines-test`) geprüft. Wichtig: `advanceUntilIdle()` ignoriert Arbeit im `backgroundScope`, daher läuft die Test-Engine in einem eigenen Scope.

@@ -2,6 +2,29 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 2] – 2026-12-09 – Engine, Ausdruckssprache, Basisblöcke
+### Hinzugefügt
+- **Gradle-Projekt:** Wrapper 9.9.3, Version Catalog (`gradle/libs.versions.toml`), `build-logic` mit Convention-Plugins, `.gitignore`.
+- **Modul `model`:** Flow-Datenmodell (`Flow`, `Block`, `ParamValue`, `Port`), JSON lesen/schreiben (`FlowJson`), schrittweise Schema-Migration (`FlowMigrator`), Strukturprüfung (`FlowValidator`). 12 Tests, unter anderem Hin- und Rückweg der beiden Beispiel-Flows.
+- **Modul `expression`:** Automate-nahe Ausdruckssprache.
+  - Lexer, Pratt-Parser und Interpreter.
+  - Typen null/number/bigint/text/array/dictionary.
+  - Alle belegten Operatoren (`++`, `#`, `?:`, `//`, `%`, `+`-Umwandlung), Interpolation `{x;funktion;arg}`, Textvorlagen für feste Werte.
+  - `Now`/`NaN` und 41 Funktionen.
+  - 54 Tests, viele davon mit den Beispielen aus der Automate-Doku.
+- **Modul `engine`:**
+  - Fiber-Engine auf einem einzigen Ausführungs-Thread mit Block-Registry und vorab geprüften Flows (`CompiledFlow`).
+  - Failure-catch-Logik mit Retry limit, Fork mit Variablenkopie, Stop with parent.
+  - Drosselung von Endlosschleifen, Ereignisstrom für den Debugger, Log im Format `Zeit Level Fiber@Block: Text`.
+  - Snapshot und Fortsetzen wartender Fibers.
+  - 27 Tests mit virtueller Zeit.
+- **10 Basisblöcke:** Flow beginning, Variable set, Expression true?, Delay, Fork, Fiber stop, Fiber stopped?, Failure catch, For each, Log append.
+- `RESEARCH.md` §10: Phase-2-Recherche mit Quellen und Liste der Annahmen (⚠).
+
+### Geändert
+- Dauern im Flow-Format sind jetzt **Sekunden** wie in Automate (vorher Millisekunden). Schema-Beschreibung und Beispiel `driving_notifier` (`detectionInterval` 120) angepasst.
+- `ARCHITECTURE.md`: Abschnitte Engine, Ausdruckssprache und „Neuen Block hinzufügen“ konkretisiert.
+
 ## [Phase 1] – 2026-12-09 – Architektur (Entwurf)
 ### Geändert
 - Entscheidung E8: App-Oberfläche **Englisch** statt Deutsch; Blocknamen wie in Automate.
