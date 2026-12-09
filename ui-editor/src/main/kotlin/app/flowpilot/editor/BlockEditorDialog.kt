@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,6 +55,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
@@ -123,6 +128,7 @@ fun BlockEditorDialog(
                         }
                     },
                 )
+                NeonDivider()
                 Column(
                     Modifier
                         .verticalScroll(rememberScrollState())
@@ -187,14 +193,7 @@ fun BlockEditorDialog(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 12.dp),
-    )
-}
+private fun SectionTitle(text: String) = NeonSectionTitle(text)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,6 +263,11 @@ private fun ParamField(
                 Icons.Default.Functions,
                 contentDescription = stringResource(if (isExpr) R.string.fx_toggle_on else R.string.fx_toggle_off),
                 tint = if (isExpr) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = if (isExpr) {
+                    Modifier.neonGlow(MaterialTheme.colorScheme.primary, CircleShape, LocalNeon.current.glow * 0.5f, 6.dp)
+                } else {
+                    Modifier
+                },
             )
         }
     }

@@ -1,6 +1,7 @@
 package app.flowpilot.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.neonGlow
+import app.flowpilot.editor.style.neonShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -78,6 +83,7 @@ fun BlockPickerDialog(
                         }
                     },
                 )
+                NeonDivider()
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -112,11 +118,18 @@ fun BlockPickerDialog(
                                     expanded = if (category in expanded) expanded - category else expanded + category
                                 },
                             )
-                            HorizontalDivider()
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                         if (open) {
                             items(blocks, key = { it.typeId }) { def ->
                                 ListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            BlockIcons.of(def.typeId, def.category),
+                                            contentDescription = null,
+                                            tint = EditorColors.category(def.category, LocalNeon.current.dark),
+                                        )
+                                    },
                                     headlineContent = {
                                         Text(
                                             def.displayName,
@@ -137,12 +150,21 @@ fun BlockPickerDialog(
     }
 }
 
+/** Category icon in a small glowing cut-corner tile. */
 @Composable
 internal fun CategoryDot(category: BlockCategory) {
+    val neon = LocalNeon.current
+    val color = EditorColors.category(category, neon.dark)
+    val shape = neonShape(6.dp)
     Box(
         Modifier
-            .size(14.dp)
-            .clip(CircleShape)
-            .background(EditorColors.category(category)),
-    )
+            .size(34.dp)
+            .neonGlow(color, shape, neon.glow * 0.6f, 6.dp)
+            .clip(shape)
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.8f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(BlockIcons.of(category), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+    }
 }

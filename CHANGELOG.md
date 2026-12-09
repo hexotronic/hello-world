@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 3.1] – 2026-12-09 – Neon-Design
+### Geändert
+- **Neues Erscheinungsbild „Night city“** (Entscheidung E12): Neon-Cyan/Magenta auf Blau-Schwarz, abgeschrägte Ecken und leichter Bloom.
+  - **Flowchart:** Kacheln mit Symbol wie in Automate, leuchtende Kanten und Anschlüsse, Hauptraster.
+  - **Liste:** Karten; laufende Flows leuchten und haben ein pulsierendes Statuslicht.
+  - **Detailseite:** Neon-Knöpfe START/STOP, Log als Terminal mit farbigen Log-Stufen.
+  - **Block-Editor und Picker:** Abschnittstitel `// …`, Kategorie-Symbole.
+  - **Launcher-Icon** in Neon.
+  - **Hellmodus** mit gedämpften Farben.
+- Dynamische Wallpaper-Farben standardmäßig aus.
+- Blockhöhe 72 → 84 dp, Anschluss-Radius 7 → 6 dp.
+- 4 zusätzliche Screenshot-Tests (dunkle Varianten, Fehlermarkierung).
+
 ## [Phase 3] – 2026-12-09 – Flow-Liste und einfacher Editor
 ### Hinzugefügt
 - **Android-Build:** Convention-Plugins für Android-Library/-App, Compose, Hilt (KSP) und Room 3; compileSdk 37.2, targetSdk 37, minSdk 26. Debug-APK baut (`./gradlew :app:assembleDebug`).

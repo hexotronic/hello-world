@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
@@ -27,11 +26,9 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +55,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.flowpilot.R
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.Neon
+import app.flowpilot.editor.style.NeonButton
+import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonTextShadow
+import app.flowpilot.ui.list.StatusLight
 import app.flowpilot.model.Flow
 
 @Composable
@@ -113,48 +127,60 @@ fun FlowDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(flow?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.detail_back))
-                    }
-                },
-                actions = {
-                    if (flow != null) {
-                        IconButton(onClick = onEditFlowchart) {
-                            Icon(Icons.Outlined.AccountTree, contentDescription = stringResource(R.string.detail_edit_flowchart))
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            flow?.title.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                shadow = neonTextShadow(MaterialTheme.colorScheme.primary, LocalNeon.current.glow * 0.6f),
+                            ),
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.detail_back))
                         }
-                        Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.detail_more))
+                    },
+                    actions = {
+                        if (flow != null) {
+                            IconButton(onClick = onEditFlowchart) {
+                                Icon(Icons.Outlined.AccountTree, contentDescription = stringResource(R.string.detail_edit_flowchart))
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_edit_properties)) },
-                                    leadingIcon = { Icon(Icons.Default.Edit, null) },
-                                    onClick = { menuOpen = false; editProperties = true },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_duplicate)) },
-                                    leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
-                                    onClick = { menuOpen = false; onDuplicate() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_clear_log)) },
-                                    leadingIcon = { Icon(Icons.Outlined.ClearAll, null) },
-                                    onClick = { menuOpen = false; onClearLog() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_delete)) },
-                                    leadingIcon = { Icon(Icons.Default.Delete, null) },
-                                    onClick = { menuOpen = false; confirmDelete = true },
-                                )
+                            Box {
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.detail_more))
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.detail_edit_properties)) },
+                                        leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                        onClick = { menuOpen = false; editProperties = true },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.detail_duplicate)) },
+                                        leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                                        onClick = { menuOpen = false; onDuplicate() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.detail_clear_log)) },
+                                        leadingIcon = { Icon(Icons.Outlined.ClearAll, null) },
+                                        onClick = { menuOpen = false; onClearLog() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.detail_delete)) },
+                                        leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                        onClick = { menuOpen = false; confirmDelete = true },
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                )
+                NeonDivider()
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -202,72 +228,120 @@ private fun DetailBody(
     onEditFlowchart: () -> Unit,
 ) {
     val running = state.runningFibers > 0
+    val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     LaunchedEffect(state.log.size) {
-        if (state.log.isNotEmpty()) listState.animateScrollToItem(state.log.size)
+        if (state.log.isNotEmpty()) listState.animateScrollToItem(state.log.size + 1)
     }
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (flow.description.isNotBlank()) {
                     Text(flow.description, style = MaterialTheme.typography.bodyLarge)
                 }
                 Text(
-                    stringResource(R.string.detail_blocks, flow.blocks.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(R.string.detail_blocks, flow.blocks.size).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, letterSpacing = 1.sp),
+                    color = colors.onSurfaceVariant,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     if (running) {
-                        Button(onClick = onStop) {
-                            Icon(Icons.Default.Stop, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.detail_stop))
-                        }
+                        NeonButton(stringResource(R.string.detail_stop), onStop, color = colors.error, icon = Icons.Default.Stop)
                     } else {
-                        Button(onClick = onStart) {
-                            Icon(Icons.Default.PlayArrow, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.detail_start))
-                        }
+                        NeonButton(stringResource(R.string.detail_start), onStart, icon = Icons.Default.PlayArrow)
                     }
                     Spacer(Modifier.width(12.dp))
-                    FilledTonalButton(onClick = onEditFlowchart) {
-                        Text(stringResource(R.string.detail_edit_flowchart))
-                    }
-                }
-                Text(
-                    if (running) stringResource(R.string.detail_running, state.runningFibers) else stringResource(R.string.detail_stopped),
-                    color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(stringResource(R.string.detail_privileges), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.detail_no_privileges), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.detail_log), style = MaterialTheme.typography.titleSmall)
-                if (state.log.isEmpty()) {
-                    Text(
-                        stringResource(R.string.detail_log_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    NeonButton(
+                        stringResource(R.string.detail_edit_flowchart),
+                        onEditFlowchart,
+                        color = colors.secondary,
+                        glow = false,
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (running) StatusLight(colors.primary)
+                    Text(
+                        (if (running) stringResource(R.string.detail_running, state.runningFibers) else stringResource(R.string.detail_stopped)).uppercase(),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp,
+                            shadow = if (running) neonTextShadow(colors.primary, LocalNeon.current.glow * 0.7f) else null,
+                        ),
+                        color = if (running) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = if (running) 6.dp else 0.dp),
+                    )
+                }
+                NeonSectionTitle(stringResource(R.string.detail_privileges))
+                Text(stringResource(R.string.detail_no_privileges), style = MaterialTheme.typography.bodyMedium)
+                NeonSectionTitle(stringResource(R.string.detail_log))
             }
         }
-        items(state.log) { line ->
-            Text(
-                line,
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-                softWrap = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(2.dp))
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
+        item { TerminalEdge(top = true) }
+        if (state.log.isEmpty()) {
+            item { TerminalLine(AnnotatedString("> " + stringResource(R.string.detail_log_empty)), dim = true) }
         }
+        items(state.log) { line -> TerminalLine(colorize(line)) }
+        item { TerminalLine(AnnotatedString("> _"), dim = true) }
+        item { TerminalEdge(top = false) }
         item { Spacer(Modifier.padding(bottom = 24.dp)) }
     }
+}
+
+private val TerminalText = Color(0xFFB8F7FF)
+private val TerminalDim = Color(0xFF5D6F8C)
+
+/** Log line colours: timestamp dim, level letter by severity, message bright. */
+private fun colorize(line: String): AnnotatedString = buildAnnotatedString {
+    // format: "MM-dd HH:mm:ss.SSS L where: message"
+    val levelAt = 19
+    if (line.length > levelAt + 1 && line[levelAt + 1] == ' ') {
+        withStyle(SpanStyle(color = TerminalDim)) { append(line.substring(0, levelAt)) }
+        val level = line[levelAt]
+        val levelColor = when (level) {
+            'F' -> Neon.Red
+            'W' -> Neon.Amber
+            'D' -> TerminalDim
+            else -> Neon.Cyan
+        }
+        withStyle(SpanStyle(color = levelColor, fontWeight = FontWeight.Bold)) { append(level) }
+        withStyle(SpanStyle(color = if (level == 'F') Neon.Red else TerminalText)) { append(line.substring(levelAt + 1)) }
+    } else {
+        withStyle(SpanStyle(color = TerminalText)) { append(line) }
+    }
+}
+
+@Composable
+private fun TerminalLine(text: AnnotatedString, dim: Boolean = false) {
+    Text(
+        text,
+        fontFamily = FontFamily.Monospace,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (dim) TerminalDim else TerminalText,
+        softWrap = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .background(Neon.Terminal)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+    )
+}
+
+/** Top/bottom edge of the terminal panel with a neon rim. */
+@Composable
+private fun TerminalEdge(top: Boolean) {
+    val color = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(10.dp)
+            .background(Neon.Terminal)
+            .drawBehind {
+                val y = if (top) 0f else size.height
+                drawLine(color.copy(alpha = 0.8f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            },
+    )
 }
 
 @Composable

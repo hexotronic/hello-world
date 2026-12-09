@@ -1,6 +1,7 @@
 package app.flowpilot.editor
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,7 +15,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -32,6 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.NeonFab
+import app.flowpilot.editor.style.neonTextShadow
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Block
 import app.flowpilot.model.Port
@@ -94,60 +99,68 @@ fun FlowEditorScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(flow.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.editor_back))
-                    }
-                },
-                actions = {
-                    if (state.locked) {
-                        Icon(Icons.Default.Lock, contentDescription = lockedText)
-                    }
-                    IconButton(onClick = actions::undo, enabled = state.canUndo && !state.locked) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.editor_undo))
-                    }
-                    IconButton(onClick = actions::redo, enabled = state.canRedo && !state.locked) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.editor_redo))
-                    }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.editor_more))
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            flow.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                shadow = neonTextShadow(MaterialTheme.colorScheme.primary, LocalNeon.current.glow * 0.6f),
+                            ),
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.editor_back))
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_lock)) },
-                                trailingIcon = { Checkbox(checked = state.locked, onCheckedChange = null) },
-                                onClick = {
-                                    menuOpen = false
-                                    actions.setLocked(!state.locked)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_go_to)) },
-                                onClick = { menuOpen = false; dialog = EditorDialog.GoTo },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_variables)) },
-                                onClick = { menuOpen = false; dialog = EditorDialog.Variables },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.editor_properties)) },
-                                onClick = { menuOpen = false; dialog = EditorDialog.Properties },
-                            )
+                    },
+                    actions = {
+                        if (state.locked) {
+                            Icon(Icons.Default.Lock, contentDescription = lockedText)
                         }
-                    }
-                },
-            )
+                        IconButton(onClick = actions::undo, enabled = state.canUndo && !state.locked) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.editor_undo))
+                        }
+                        IconButton(onClick = actions::redo, enabled = state.canRedo && !state.locked) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.editor_redo))
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.editor_more))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.editor_lock)) },
+                                    trailingIcon = { Checkbox(checked = state.locked, onCheckedChange = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        actions.setLocked(!state.locked)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.editor_go_to)) },
+                                    onClick = { menuOpen = false; dialog = EditorDialog.GoTo },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.editor_variables)) },
+                                    onClick = { menuOpen = false; dialog = EditorDialog.Variables },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.editor_properties)) },
+                                    onClick = { menuOpen = false; dialog = EditorDialog.Properties },
+                                )
+                            }
+                        }
+                    },
+                )
+                NeonDivider()
+            }
         },
         floatingActionButton = {
             if (!state.locked) {
-                FloatingActionButton(onClick = { dialog = EditorDialog.Picker }) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.editor_add_block))
-                }
+                NeonFab(Icons.Default.Add, stringResource(R.string.editor_add_block), onClick = { dialog = EditorDialog.Picker })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },

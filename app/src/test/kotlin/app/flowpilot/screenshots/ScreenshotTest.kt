@@ -95,6 +95,8 @@ class ScreenshotTest {
             "12-09 10:15:00.120 I 1@1: Flow beginning",
             "12-09 10:15:00.131 I 1@4: Count 1",
             "12-09 10:15:01.140 I 1@4: Count 2",
+            "12-09 10:15:02.150 W 1@5: Delay took longer than expected",
+            "12-09 10:15:02.151 F 1@7: Stopped by failure",
         ),
     )
 
@@ -132,6 +134,28 @@ class ScreenshotTest {
     @Test
     fun flowEditorDark() = shot("flow_editor_dark", dark = true) {
         FlowEditorScreen(FlowEditorController(demo, registry).state.value, registry, NoActions, onBack = {})
+    }
+
+    @Test
+    fun flowDetailDark() = shot("flow_detail_dark", dark = true) {
+        FlowDetailScreen(detailState, SnackbarHostState(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
+    }
+
+    @Test
+    fun blockPickerDark() = shot("block_picker_dark", dark = true, dialog = true) {
+        BlockPickerDialog(registry, onPick = {}, onDismiss = {})
+    }
+
+    @Test
+    fun blockEditorDark() = shot("block_editor_dark", dark = true, dialog = true) {
+        val block = demo.block(3)!!
+        BlockEditorDialog(block, registry[block.type], listOf("items", "n"), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun flowEditorHighlighted() = shot("flow_editor_dark_error", dark = true) {
+        val broken = demo.copy(blocks = demo.blocks.map { if (it.id == 6) it.copy(params = mapOf("formula" to ParamValue.Expr("#items ="))) else it })
+        FlowEditorScreen(FlowEditorController(broken, registry).state.value, registry, NoActions, onBack = {})
     }
 
     @Test

@@ -10,8 +10,8 @@ data class Pt(val x: Float, val y: Float)
 /** Geometry of the flowchart: block size, port positions and orthogonal edge routes. */
 object FlowLayout {
     const val BLOCK_WIDTH = 136f
-    const val BLOCK_HEIGHT = 72f
-    const val PORT_RADIUS = 7f
+    const val BLOCK_HEIGHT = 84f
+    const val PORT_RADIUS = 6f
     const val GRID = 24f
 
     /** Distance an edge keeps from blocks before turning. */

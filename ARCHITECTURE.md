@@ -15,6 +15,7 @@ Stand: Phase 3 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `ap
 | E8 | **App-Sprache Englisch.** Alle Texte in `strings.xml` (Standard-Ressourcen englisch), damit später weitere Sprachen ergänzt werden können. Blocknamen identisch zu Automate (z. B. „Variable set“, „Call incoming“). | Deine Vorgabe (ersetzt „Deutsch“ aus dem ursprünglichen Prompt); gleiche Namen erleichtern das 1:1-Nachbauen. |
 | E9 | **Navigation 3** (`NavDisplay`, Back-Stack als Liste von `@Serializable`-Schlüsseln) statt Navigation-Compose; jede Ziel-Seite bekommt einen eigenen ViewModel-Speicher. | Googles aktuelle Empfehlung für reine Compose-Apps (RESEARCH §11). |
 | E10 | **Editor speichert automatisch** 0,6 s nach jeder Änderung (auch beim Verlassen); Undo/Redo bis 100 Schritte pro Sitzung. | Automate hat im Flowchart-Editor keinen Speichern-Knopf (Video-Analyse). |
+| E12 | **Neon-Design („Night city“):** dunkles Blau-Schwarz, Neon-Cyan als Hauptfarbe, Magenta als Zweitfarbe, abgeschrägte Ecken (Cut corners), leichter **Bloom** um Blöcke, Kanten, Anschlüsse, aktive Karten und den FAB. Blockkacheln wie in Automate mit Symbol, Kurztext und Nummer. Hellmodus mit gedämpften Farben und schwachem Glühen. Dynamische Wallpaper-Farben sind aus, weil sie die Neon-Palette ersetzen würden. | Deine Vorgabe („moderner, bisschen Cyberpunk, leichtes Bloom“). |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
@@ -119,7 +120,14 @@ interface BlockDefinition {
 - `JsonValues` (für `jsonEncode`/`jsonDecode` und feste Werte) und `ValueCodec` (verlustfreie Speicherung).
 
 ## 6. UI (Module `ui-editor`, `app`)
-Material 3, Hell/Dunkel (ab Android 12 dynamische Farben, sonst eigene Türkis/Bernstein-Palette), alle Texte **Englisch** in `strings.xml` (E8). Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
+Material 3 mit eigenem Neon-Theme (E12), Hell/Dunkel, alle Texte **Englisch** in `strings.xml` (E8).
+
+**Stil-Bausteine** (`ui-editor/…/editor/style/Neon.kt`, von der App mitbenutzt):
+- `Neon` (Farbpalette), `NeonStyle`/`LocalNeon` (Dunkel/Hell und Glühstärke; das App-Theme setzt sie).
+- `Modifier.neonGlow(color, shape, intensity)`: weicher Bloom aus 12 dünnen, durchscheinenden Konturen mit quadratischem Abfall. Läuft auf allen Android-Versionen gleich, weil `BlurMaskFilter` vor API 28 nicht hardwarebeschleunigt ist.
+- `drawNeonPath` (Kanten als „Leuchtröhre“: Bloom, farbiger Kern und im Dunkeln eine helle Innenlinie), `drawNeonDot` (Anschlüsse, Statuslicht), `neonTextShadow` (leuchtende Schrift).
+- `NeonSectionTitle` (`// TITEL` in Monospace), `NeonDivider` (Cyan→Magenta-Linie unter der Toolbar), `NeonFab`, `NeonButton`.
+- Blocksymbole: `BlockIcons` (Material Symbols, Apache-2.0), je Blocktyp oder ersatzweise je Kategorie. Farben je Port und Kategorie in `EditorColors`, getrennt für Dunkel und Hell. Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
 
 ### Umsetzung (Phase 3)
 | Teil | Datei(en) | Inhalt |
@@ -128,7 +136,7 @@ Material 3, Hell/Dunkel (ab Android 12 dynamische Farben, sonst eigene Türkis/B
 | Flow-Liste | `ui/list/*` | Suche (Titel + Beschreibung), Sortierung Titel/geändert/erstellt (bleibt bei Drehung erhalten), laufende Fibers je Flow, FAB legt „Untitled“ mit einem Flow-beginning-Block an. |
 | Flow-Detail | `ui/detail/*` | Beschreibung, Start/Stop, Anzahl laufender Fibers, Privilegien (Phase 3: immer „No privileges required“), Log in Monospace (letzte 500 Zeilen, live). Menü: Edit properties, Duplicate, Clear log, Delete (mit Rückfrage; stoppt den Flow vorher). |
 | Editor-Logik | `ui-editor/…/FlowEdits.kt`, `EditHistory.kt`, `FlowEditorController.kt` | Reine Funktionen: Block hinzufügen (nächste freie Nummer, Nummern werden nie wiederverwendet), verschieben (Raster 12 dp), verbinden/trennen, löschen (inkl. eingehender Verbindungen), duplizieren (ohne Verbindungen), Variablen sammeln und umbenennen (auch in Ausdrücken und Textvorlagen), sperren. Probleme kommen aus `CompiledFlow`. |
-| Flowchart | `FlowchartCanvas.kt`, `FlowLayout.kt` | Punktraster, Pan/Zoom (0,3–2,5×), Blöcke 136×72 dp mit Nummer, Kategorie-Farbstreifen und Kurztext. OK/YES/GO unten, NO/FAIL/DO/NEW rechts, IN oben. Kanten rechtwinklig; Rückwärtskanten laufen in einer Spur rechts neben den Blöcken. **Ziehen am Block** verschiebt, **Ziehen am Ausgang** auf einen Block verbindet, auf leere Fläche trennt; Tippen öffnet den Block-Editor, langes Drücken das Menü Edit/Duplicate/Delete. |
+| Flowchart | `FlowchartCanvas.kt`, `FlowLayout.kt` | Punktraster, Pan/Zoom (0,3–2,5×), Blöcke 136×84 dp mit Nummer, Kategoriesymbol und Kurztext, Rahmen und Bloom in Kategoriefarbe (rot bei Problemen, Cyan beim Hervorheben). OK/YES/GO unten, NO/FAIL/DO/NEW rechts, IN oben. Kanten rechtwinklig; Rückwärtskanten laufen in einer Spur rechts neben den Blöcken. **Ziehen am Block** verschiebt, **Ziehen am Ausgang** auf einen Block verbindet, auf leere Fläche trennt; Tippen öffnet den Block-Editor, langes Drücken das Menü Edit/Duplicate/Delete. |
 | Block-Picker | `BlockPicker.kt` | Vollbild, Suche, aufklappbare Kategorien mit Anzahl, veraltete Blöcke durchgestrichen. |
 | Block-Editor | `BlockEditorDialog.kt`, `ParamValues.kt` | Abschnitte Options (Proceed mit Erklärung), Input arguments, Output variables, Conditions, Comment; fx-Schalter je Argument wandelt Werte sinngemäß um. Felder je Typ: Text (Vorlagen-Prüfung), Zahl, Dauer (h/m/s), Kontrollkästchen (dreiwertig, wenn kein Standard), Auswahl. Syntaxfehler und Variablenvorschläge direkt am Feld; „?“ zeigt die Block-Hilfe. |
 | Editor-Menü | `EditorDialogs.kt`, `FlowEditorScreen.kt` | Lock (sperrt alle Änderungen), Go to (Blocknummer → zentrieren + hervorheben), Variables (Liste + Umbenennen), Properties. |

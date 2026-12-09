@@ -6,16 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,16 +33,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +50,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.NeonStyle
+import app.flowpilot.editor.style.drawNeonDot
+import app.flowpilot.editor.style.drawNeonPath
+import app.flowpilot.editor.style.neonGlow
+import app.flowpilot.editor.style.neonShape
+import app.flowpilot.editor.style.neonTextShadow
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
@@ -103,9 +109,9 @@ class ViewportState {
 fun rememberViewportState(): ViewportState = remember { ViewportState() }
 
 /**
- * The flowchart: dotted grid, blocks with number, summary and coloured ports, orthogonal edges.
- * Blocks are moved by dragging, connected by dragging from an exit port onto another block, and
- * disconnected by dragging an exit port onto empty space.
+ * The flowchart: dotted grid with a faint major grid, neon tiles with icon, number and summary,
+ * glowing orthogonal edges. Blocks are moved by dragging, connected by dragging from an exit port
+ * onto another block, and disconnected by dragging an exit port onto empty space.
  */
 @Composable
 fun FlowchartCanvas(
@@ -121,12 +127,18 @@ fun FlowchartCanvas(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
+    val neon = LocalNeon.current
     val flow = state.flow
     val currentFlow by rememberUpdatedState(flow)
     var dragLine by remember { mutableStateOf<Pair<Pt, Pt>?>(null) }
     var dragColor by remember { mutableStateOf(Color.Unspecified) }
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val background = MaterialTheme.colorScheme.surfaceContainerLowest
+    val colors = MaterialTheme.colorScheme
+    val dotColor = colors.outline.copy(alpha = if (neon.dark) 0.55f else 0.45f)
+    val majorColor = colors.primary.copy(alpha = if (neon.dark) 0.07f else 0.06f)
+    val background = Brush.radialGradient(
+        listOf(colors.surfaceContainer, colors.background),
+        radius = 1600f,
+    )
 
     LaunchedEffect(viewport.viewSize) {
         if (!viewport.initialized && viewport.viewSize != IntSize.Zero) {
@@ -141,7 +153,7 @@ fun FlowchartCanvas(
             .clipToBounds()
             .onSizeChanged { viewport.viewSize = it }
             .background(background)
-            .drawBehind { drawGrid(viewport, gridColor) }
+            .drawBehind { drawGrid(viewport, dotColor, majorColor) }
             .pointerInput(Unit) {
                 detectTransformGestures { centroid, pan, zoom, _ -> viewport.transform(centroid, pan, zoom) }
             },
@@ -159,15 +171,13 @@ fun FlowchartCanvas(
                     transformOrigin = TransformOrigin(0f, 0f)
                 }
                 .drawBehind {
-                    drawEdges(flow)
+                    drawEdges(flow, neon)
                     dragLine?.let { (a, b) ->
-                        drawLine(
-                            color = dragColor,
-                            start = Offset(a.x * density, a.y * density),
-                            end = Offset(b.x * density, b.y * density),
-                            strokeWidth = 3.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
-                        )
+                        val path = Path().apply {
+                            moveTo(a.x * density, a.y * density)
+                            lineTo(b.x * density, b.y * density)
+                        }
+                        drawNeonPath(path, dragColor, 2.5f * density, neon.glow, dashed = true)
                     }
                 },
         ) {
@@ -182,7 +192,7 @@ fun FlowchartCanvas(
                         onClick = { onBlockClick(block.id) },
                         onLongClick = { onBlockLongClick(block.id) },
                         onMove = { x, y -> onMoveBlock(block.id, x, y) },
-                        onPortDrag = { port, start, current, color ->
+                        onPortDrag = { _, start, current, color ->
                             dragColor = color
                             dragLine = if (current == null) null else start to current
                         },
@@ -198,43 +208,53 @@ fun FlowchartCanvas(
     }
 }
 
-private fun DrawScope.drawGrid(viewport: ViewportState, color: Color) {
+private fun DrawScope.drawGrid(viewport: ViewportState, dot: Color, major: Color) {
     val step = FlowLayout.GRID * density * viewport.scale
     if (step < 6f) return
-    val radius = max(1f, 1.2f * density * viewport.scale)
+    // faint major grid every 5 cells
+    val majorStep = step * 5
+    var mx = viewport.offset.x.mod(majorStep)
+    while (mx < size.width) {
+        drawLine(major, Offset(mx, 0f), Offset(mx, size.height), strokeWidth = density)
+        mx += majorStep
+    }
+    var my = viewport.offset.y.mod(majorStep)
+    while (my < size.height) {
+        drawLine(major, Offset(0f, my), Offset(size.width, my), strokeWidth = density)
+        my += majorStep
+    }
+    val radius = max(0.8f, 1.1f * density * viewport.scale)
     var x = viewport.offset.x.mod(step)
     while (x < size.width) {
         var y = viewport.offset.y.mod(step)
         while (y < size.height) {
-            drawCircle(color, radius, Offset(x, y))
+            drawCircle(dot, radius, Offset(x, y))
             y += step
         }
         x += step
     }
 }
 
-private fun DrawScope.drawEdges(flow: Flow) {
-    val stroke = Stroke(width = 2.5f * density)
+private fun DrawScope.drawEdges(flow: Flow, neon: NeonStyle) {
     for (block in flow.blocks) {
         for ((port, targetId) in block.exits) {
             val target = flow.block(targetId) ?: continue
             val points = FlowLayout.route(block, port, target).map { Offset(it.x * density, it.y * density) }
-            val color = EditorColors.port(port)
+            val color = EditorColors.port(port, neon.dark)
             val path = Path().apply {
                 moveTo(points[0].x, points[0].y)
                 for (p in points.drop(1)) lineTo(p.x, p.y)
             }
-            drawPath(path, color, style = stroke)
-            // arrow head pointing down into the IN port
-            val tip = points.last()
-            val a = 6f * density
+            drawNeonPath(path, color, 2.2f * density, neon.glow)
+            // chevron pointing down into the IN port
+            val tip = Offset(points.last().x, points.last().y - FlowLayout.PORT_RADIUS * density)
+            val a = 5f * density
             val head = Path().apply {
-                moveTo(tip.x, tip.y)
-                lineTo(tip.x - a, tip.y - a * 1.4f)
-                lineTo(tip.x + a, tip.y - a * 1.4f)
-                close()
+                moveTo(tip.x - a, tip.y - a * 1.2f)
+                lineTo(tip.x, tip.y)
+                lineTo(tip.x + a, tip.y - a * 1.2f)
             }
-            drawPath(head, color)
+            drawNeonPath(head, color, 2.2f * density, neon.glow)
         }
     }
 }
@@ -258,13 +278,21 @@ private fun BlockNode(
 ) {
     val definition = registry[block.type]
     val density = LocalDensity.current.density
+    val neon = LocalNeon.current
     var drag by remember { mutableStateOf(Offset.Zero) }
     val currentBlock by rememberUpdatedState(block)
     val colors = MaterialTheme.colorScheme
-    val borderColor = when {
-        highlighted -> colors.primary
-        hasIssues || definition == null -> colors.error
-        else -> colors.outline
+    val category = definition?.category
+    val accent = when {
+        definition == null || hasIssues -> colors.error
+        else -> EditorColors.category(category!!, neon.dark)
+    }
+    val frame = if (highlighted) colors.primary else accent
+    val shape = neonShape(12.dp)
+    val glow = neon.glow * when {
+        highlighted -> 1.6f
+        hasIssues || definition == null -> 1.1f
+        else -> 0.55f
     }
 
     Box(
@@ -281,9 +309,23 @@ private fun BlockNode(
             Modifier
                 .offset(PAD.dp, PAD.dp)
                 .size(FlowLayout.BLOCK_WIDTH.dp, FlowLayout.BLOCK_HEIGHT.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceContainerHigh)
-                .border(if (highlighted) 3.dp else 1.dp, borderColor, RoundedCornerShape(10.dp))
+                .neonGlow(frame, shape, glow, if (highlighted) 14.dp else 9.dp)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(colors.surfaceContainerHigh, colors.surfaceContainer),
+                    ),
+                )
+                .drawBehind {
+                    // tinted top band, like light falling on the tile
+                    drawRect(
+                        Brush.verticalGradient(
+                            listOf(accent.copy(alpha = if (neon.dark) 0.16f else 0.10f), Color.Transparent),
+                            endY = size.height * 0.6f,
+                        ),
+                    )
+                }
+                .border(if (highlighted) 2.dp else 1.dp, frame.copy(alpha = if (highlighted) 1f else 0.8f), shape)
                 .pointerInput(block.id, locked) {
                     if (locked) return@pointerInput
                     detectDragGestures(
@@ -300,38 +342,46 @@ private fun BlockNode(
                 }
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
-            val category = definition?.category
-            Box(
-                Modifier
-                    .width(5.dp)
-                    .fillMaxHeight()
-                    .background(category?.let { EditorColors.category(it) } ?: colors.error),
-            )
             Text(
                 text = block.id.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 9.dp, top = 3.dp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    shadow = neonTextShadow(accent, neon.glow * 0.8f, 10f),
+                ),
+                color = accent,
+                modifier = Modifier.padding(start = 7.dp, top = 4.dp),
             )
-            Text(
-                text = definition?.summary(block) ?: block.type,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 14.sp),
-                color = colors.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(start = 12.dp, end = 6.dp, top = 12.dp, bottom = 4.dp),
-            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    BlockIcons.of(block.type, category),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = definition?.summary(block) ?: block.type,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 13.sp),
+                    color = colors.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
 
         // IN port (target only)
         PortDot(
             centerX = PAD + FlowLayout.BLOCK_WIDTH / 2,
             centerY = PAD,
-            color = EditorColors.inPort,
+            color = EditorColors.inPort(neon.dark),
             filled = false,
         )
         for (port in definition?.ports ?: emptyList()) {
@@ -340,7 +390,7 @@ private fun BlockNode(
                 FlowLayout.Side.BOTTOM -> PAD + FlowLayout.BLOCK_WIDTH / 2 to PAD + FlowLayout.BLOCK_HEIGHT
                 else -> PAD + FlowLayout.BLOCK_WIDTH to PAD + FlowLayout.BLOCK_HEIGHT / 2
             }
-            val color = EditorColors.port(port)
+            val color = EditorColors.port(port, neon.dark)
             PortDot(
                 centerX = cx,
                 centerY = cy,
@@ -378,19 +428,14 @@ private fun PortDot(
     modifier: Modifier = Modifier,
 ) {
     val half = PORT_TOUCH.value / 2
+    val neon = LocalNeon.current
+    val hole = MaterialTheme.colorScheme.background
     Box(
         modifier
             .offset((centerX - half).dp, (centerY - half).dp)
-            .size(PORT_TOUCH),
-        contentAlignment = Alignment.Center,
-    ) {
-        val r = (FlowLayout.PORT_RADIUS * 2).dp
-        Box(
-            Modifier
-                .size(r)
-                .clip(CircleShape)
-                .background(if (filled) color else MaterialTheme.colorScheme.surface)
-                .border(2.5.dp, color, CircleShape),
-        )
-    }
+            .size(PORT_TOUCH)
+            .drawBehind {
+                drawNeonDot(center, FlowLayout.PORT_RADIUS * density, color, neon.glow, filled, hole)
+            },
+    )
 }
