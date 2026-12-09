@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – FlowPilot
 
-Stand: Phase 2 (Module `model`, `expression`, `engine` umgesetzt; Android-Module folgen ab Phase 3). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
+Stand: Phase 3 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `app` umgesetzt; `blocks` folgt in Phase 5). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 1. Festgelegte Entscheidungen
 | Nr. | Entscheidung | Begründung |
@@ -11,8 +11,11 @@ Stand: Phase 2 (Module `model`, `expression`, `engine` umgesetzt; Android-Module
 | E4 | Gesperrte Systemschalter (WLAN, BT, mobile Daten, Flugmodus) über **Shizuku** (Bibliothek von Maven Central, kein Google-Dienst) bzw. optional Root. | Für normale Apps seit API 29/33 gesperrt (RESEARCH §5). |
 | E5 | Feste Textwerte (fx aus) sind **Textvorlagen**: `{ausdruck}` darin wird ersetzt. | Im Video V1 sichtbar: `content://settings/{categoryName}` bei fx aus. |
 | E6 | Engine läuft als **Foreground Service Typ `specialUse`**, Neustart nach Boot über `BOOT_COMPLETED`. | Einziger Typ ohne Laufzeit-Voraussetzungen, darf aus BOOT_COMPLETED starten (RESEARCH §5). |
-| E7 | compileSdk/targetSdk **37**, minSdk **26**, AGP 9.5 mit **eingebautem Kotlin** (kein `kotlin-android`-Plugin), KSP statt kapt, **Room 3** (Coroutines, SQLiteDriver). | Aktuelle stabile Versionen (RESEARCH §6, Phase-1-Recherche unten). |
+| E7 | compileSdk **37.2** (Compose 1.13 verlangt ≥ 37.1), targetSdk **37**, minSdk **26**, AGP 9.5 mit **eingebautem Kotlin** (kein `kotlin-android`-Plugin), KSP statt kapt, **Room 3** (Coroutines, SQLiteDriver). | Aktuelle stabile Versionen (RESEARCH §6, Phase-1-Recherche unten). |
 | E8 | **App-Sprache Englisch.** Alle Texte in `strings.xml` (Standard-Ressourcen englisch), damit später weitere Sprachen ergänzt werden können. Blocknamen identisch zu Automate (z. B. „Variable set“, „Call incoming“). | Deine Vorgabe (ersetzt „Deutsch“ aus dem ursprünglichen Prompt); gleiche Namen erleichtern das 1:1-Nachbauen. |
+| E9 | **Navigation 3** (`NavDisplay`, Back-Stack als Liste von `@Serializable`-Schlüsseln) statt Navigation-Compose; jede Ziel-Seite bekommt einen eigenen ViewModel-Speicher. | Googles aktuelle Empfehlung für reine Compose-Apps (RESEARCH §11). |
+| E10 | **Editor speichert automatisch** 0,6 s nach jeder Änderung (auch beim Verlassen); Undo/Redo bis 100 Schritte pro Sitzung. | Automate hat im Flowchart-Editor keinen Speichern-Knopf (Video-Analyse). |
+| E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
 ```
@@ -39,7 +42,12 @@ Begründung:
 - `blocks` enthält alles, was Android-APIs braucht; die Engine kennt nur die Schnittstelle.
 - `build-logic` hält die Build-Dateien der Module kurz und einheitlich.
 
-**Umsetzungsstand Phase 2:** `build-logic` (Plugins `flowpilot.jvm.library`, `flowpilot.kotlin.serialization`), `model`, `expression`, `engine` sind fertig und getestet. Kotlin-Paket: `app.flowpilot.<modul>`. Bauen und testen: `./gradlew test` (JDK 17 oder neuer).
+**Umsetzungsstand Phase 3:**
+- `build-logic`: Plugins `flowpilot.jvm.library`, `flowpilot.kotlin.serialization`, `flowpilot.android.library`, `flowpilot.android.application`, `flowpilot.android.compose`, `flowpilot.hilt`, `flowpilot.room`; SDK-Stufen in `FlowPilotSdk.kt`.
+- Fertig und getestet: `model`, `expression`, `engine`, `data`, `ui-editor`, `app`. Das Modul `blocks` (Android-Blöcke) entsteht in Phase 5.
+- Kotlin-Paket: `app.flowpilot.<modul>` (`ui-editor` → `app.flowpilot.editor`).
+- Bauen: `./gradlew :app:assembleDebug` (Android-SDK mit Plattform `android-37.2`, JDK 17+). Testen: `./gradlew test`.
+- Screenshot-Tests (Robolectric + Roborazzi) schreiben PNGs nach `app/build/outputs/roborazzi/`; eine Kopie liegt in [docs/screenshots](docs/screenshots).
 
 ## 3. Flow-Format (JSON) und Datenmodell
 - Schema: [docs/schema/flow.schema.json](docs/schema/flow.schema.json) (JSON Schema 2020-12). Beispiele (gegen das Schema geprüft): [driving_notifier](docs/examples/driving_notifier.flow.json), [settings_finder](docs/examples/settings_finder.flow.json).
@@ -111,12 +119,26 @@ interface BlockDefinition {
 - `JsonValues` (für `jsonEncode`/`jsonDecode` und feste Werte) und `ValueCodec` (verlustfreie Speicherung).
 
 ## 6. UI (Module `ui-editor`, `app`)
-Material 3, Hell/Dunkel, alle Texte **Englisch** in `strings.xml` (E8). Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
+Material 3, Hell/Dunkel (ab Android 12 dynamische Farben, sonst eigene Türkis/Bernstein-Palette), alle Texte **Englisch** in `strings.xml` (E8). Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
+
+### Umsetzung (Phase 3)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Navigation | `app/…/ui/nav/Navigation.kt` | Schlüssel `FlowListKey`, `FlowDetailKey(id)`, `FlowEditorKey(id)`; ViewModels mit Assisted Injection (`hiltViewModel<VM, VM.Factory>`). Neuer Flow → Detail und Editor werden gestapelt (Zurück führt zur Detailseite). |
+| Flow-Liste | `ui/list/*` | Suche (Titel + Beschreibung), Sortierung Titel/geändert/erstellt (bleibt bei Drehung erhalten), laufende Fibers je Flow, FAB legt „Untitled“ mit einem Flow-beginning-Block an. |
+| Flow-Detail | `ui/detail/*` | Beschreibung, Start/Stop, Anzahl laufender Fibers, Privilegien (Phase 3: immer „No privileges required“), Log in Monospace (letzte 500 Zeilen, live). Menü: Edit properties, Duplicate, Clear log, Delete (mit Rückfrage; stoppt den Flow vorher). |
+| Editor-Logik | `ui-editor/…/FlowEdits.kt`, `EditHistory.kt`, `FlowEditorController.kt` | Reine Funktionen: Block hinzufügen (nächste freie Nummer, Nummern werden nie wiederverwendet), verschieben (Raster 12 dp), verbinden/trennen, löschen (inkl. eingehender Verbindungen), duplizieren (ohne Verbindungen), Variablen sammeln und umbenennen (auch in Ausdrücken und Textvorlagen), sperren. Probleme kommen aus `CompiledFlow`. |
+| Flowchart | `FlowchartCanvas.kt`, `FlowLayout.kt` | Punktraster, Pan/Zoom (0,3–2,5×), Blöcke 136×72 dp mit Nummer, Kategorie-Farbstreifen und Kurztext. OK/YES/GO unten, NO/FAIL/DO/NEW rechts, IN oben. Kanten rechtwinklig; Rückwärtskanten laufen in einer Spur rechts neben den Blöcken. **Ziehen am Block** verschiebt, **Ziehen am Ausgang** auf einen Block verbindet, auf leere Fläche trennt; Tippen öffnet den Block-Editor, langes Drücken das Menü Edit/Duplicate/Delete. |
+| Block-Picker | `BlockPicker.kt` | Vollbild, Suche, aufklappbare Kategorien mit Anzahl, veraltete Blöcke durchgestrichen. |
+| Block-Editor | `BlockEditorDialog.kt`, `ParamValues.kt` | Abschnitte Options (Proceed mit Erklärung), Input arguments, Output variables, Conditions, Comment; fx-Schalter je Argument wandelt Werte sinngemäß um. Felder je Typ: Text (Vorlagen-Prüfung), Zahl, Dauer (h/m/s), Kontrollkästchen (dreiwertig, wenn kein Standard), Auswahl. Syntaxfehler und Variablenvorschläge direkt am Feld; „?“ zeigt die Block-Hilfe. |
+| Editor-Menü | `EditorDialogs.kt`, `FlowEditorScreen.kt` | Lock (sperrt alle Änderungen), Go to (Blocknummer → zentrieren + hervorheben), Variables (Liste + Umbenennen), Properties. |
+| Speichern | `app/…/ui/editor/FlowEditorViewModel.kt` | Autosave (E10); beim Verlassen vor Ablauf der Wartezeit speichert ein App-weiter Scope. |
+| DI | `app/…/di/AppModule.kt` | Datenbank, `FlowRepository`, `BlockRegistry.core()`, `FlowEngine` als Singleton im App-Prozess (Foreground Service folgt in Phase 4). |
 
 ## 7. Neuen Block hinzufügen
 1. Ein `object` anlegen, das `BlockDefinition` implementiert: Typ-ID `kategorie.name`, `displayName` wie in Automate, `description`, `category`, `kind` (ACTION/DECISION, bei SPECIAL eigene `ports`).
    - Reine Ablaufblöcke kommen nach `engine/src/main/kotlin/app/flowpilot/engine/blocks/`.
-   - Android-Blöcke kommen ab Phase 3 nach `blocks/…/<kategorie>/`.
+   - Android-Blöcke kommen ab Phase 5 nach `blocks/…/<kategorie>/`.
 2. `params` (`ParamSpec` mit `ParamType` und Standardwert), `outputs` (`OutputSpec`), `proceedModes` (erster Eintrag ist der Standard) und `permissions` deklarieren.
 3. `execute(ctx)` umsetzen:
    - Eingaben mit `ctx.param(id)` lesen, Ausgaben mit `ctx.setOutput(id, wert)` schreiben.

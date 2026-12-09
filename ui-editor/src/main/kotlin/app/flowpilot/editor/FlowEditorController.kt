@@ -1,0 +1,82 @@
+package app.flowpilot.editor
+
+import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.engine.CompiledFlow
+import app.flowpilot.model.Block
+import app.flowpilot.model.Flow
+import app.flowpilot.model.FlowIssue
+import app.flowpilot.model.Port
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** State shown by the flowchart editor. */
+data class EditorState(
+    val flow: Flow,
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    /** Problems per block number (null key = whole flow). */
+    val issues: Map<Int?, List<FlowIssue>>,
+    val variables: List<String>,
+) {
+    val locked: Boolean get() = flow.editor.locked
+}
+
+/**
+ * Holds the flow being edited with undo/redo. UI-independent so it can be unit tested; the app's
+ * ViewModel owns one instance and persists [state] changes.
+ */
+class FlowEditorController(initial: Flow, private val registry: BlockRegistry) {
+    private var history = EditHistory(initial)
+    private val _state = MutableStateFlow(stateOf(history))
+    val state: StateFlow<EditorState> = _state.asStateFlow()
+
+    val flow: Flow get() = history.present
+
+    private fun stateOf(h: EditHistory<Flow>): EditorState {
+        val issues = CompiledFlow(h.present, registry).issues.groupBy { it.blockId }
+        return EditorState(h.present, h.canUndo, h.canRedo, issues, FlowEdits.variables(h.present))
+    }
+
+    private fun commit(next: EditHistory<Flow>) {
+        if (next === history) return
+        history = next
+        _state.value = stateOf(next)
+    }
+
+    /** Applies an edit; refused while the flowchart is locked (except unlocking). */
+    fun edit(change: (Flow) -> Flow) {
+        if (flow.editor.locked) return
+        commit(history.push(change(flow)))
+    }
+
+    fun undo() = commit(history.undo())
+    fun redo() = commit(history.redo())
+
+    /** Swaps in the saved version (new modification time) without creating an undo step. */
+    fun replaceSaved(saved: Flow) {
+        if (saved.copy(modifiedAt = null, createdAt = null) == flow.copy(modifiedAt = null, createdAt = null)) {
+            history = history.replace(saved)
+            _state.value = _state.value.copy(flow = saved)
+        }
+    }
+
+    fun addBlock(type: String, x: Double, y: Double): Int? {
+        if (flow.editor.locked || registry[type] == null) return null
+        val (next, id) = FlowEdits.addBlock(flow, type, x, y)
+        commit(history.push(next))
+        return id
+    }
+
+    fun moveBlock(id: Int, x: Double, y: Double) = edit { FlowEdits.moveBlock(it, id, x, y) }
+    fun connect(from: Int, port: Port, to: Int) = edit { FlowEdits.connect(it, from, port, to) }
+    fun disconnect(from: Int, port: Port) = edit { FlowEdits.disconnect(it, from, port) }
+    fun updateBlock(block: Block) = edit { FlowEdits.updateBlock(it, block) }
+    fun deleteBlock(id: Int) = edit { FlowEdits.deleteBlock(it, id) }
+    fun duplicateBlock(id: Int) = edit { FlowEdits.duplicateBlock(it, id)?.first ?: it }
+    fun renameVariable(from: String, to: String) = edit { FlowEdits.renameVariable(it, from, to) }
+    fun setProperties(title: String, description: String) = edit { FlowEdits.setProperties(it, title, description) }
+
+    /** Locking is itself undoable but works while locked. */
+    fun setLocked(locked: Boolean) = commit(history.push(FlowEdits.setLocked(flow, locked)))
+}

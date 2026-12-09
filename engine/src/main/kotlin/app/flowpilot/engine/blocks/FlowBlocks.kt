@@ -158,7 +158,7 @@ object LogAppendBlock : BlockDefinition {
     override val category = BlockCategory.FLOW
     override val kind = BlockKind.ACTION
     override val params = listOf(
-        ParamSpec("message", "Message", ParamType.TEXT),
+        ParamSpec("message", "Message", ParamType.TEXT, multiline = true),
         ParamSpec("onlyWhenLoggingEnabled", "Only when logging enabled", ParamType.BOOLEAN, Value.FALSE),
     )
 

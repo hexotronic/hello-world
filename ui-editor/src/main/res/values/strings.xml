@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_back">Back</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_more">More options</string>
+    <string name="editor_lock">Lock</string>
+    <string name="editor_go_to">Go to</string>
+    <string name="editor_variables">Variables</string>
+    <string name="editor_properties">Properties</string>
+    <string name="editor_add_block">Add block</string>
+    <string name="editor_locked">Flowchart is locked</string>
+    <string name="editor_problems">%1$d problem(s) in this flow</string>
+
+    <string name="picker_title">Add block</string>
+    <string name="picker_search">Search blocks…</string>
+    <string name="picker_none">No matching blocks</string>
+    <string name="picker_count">%1$d</string>
+
+    <string name="block_save">Save</string>
+    <string name="block_close">Close</string>
+    <string name="block_help">Help</string>
+    <string name="section_options">Options</string>
+    <string name="section_inputs">Input arguments</string>
+    <string name="section_outputs">Output variables</string>
+    <string name="section_conditions">Conditions</string>
+    <string name="section_comment">Comment</string>
+    <string name="block_proceed">Proceed</string>
+    <string name="block_comment_hint">Note shown only in the editor</string>
+    <string name="fx_toggle_on">Switch to fixed value</string>
+    <string name="fx_toggle_off">Switch to expression</string>
+    <string name="field_default">Default: %1$s</string>
+    <string name="field_unset">Not set</string>
+    <string name="field_variable_hint">Variable name</string>
+    <string name="field_invalid_variable">Not a valid variable name</string>
+    <string name="field_invalid_number">Not a number</string>
+    <string name="duration_hours">h</string>
+    <string name="duration_minutes">m</string>
+    <string name="duration_seconds">s</string>
+    <string name="block_unknown">Unknown block type “%1$s”. It cannot be edited or run with this version of FlowPilot.</string>
+    <string name="block_problems">Problems</string>
+    <string name="help_inputs">Input arguments</string>
+    <string name="help_outputs">Output variables</string>
+    <string name="help_proceed">Proceed options</string>
+
+    <string name="menu_block_title">%1$s (block %2$d)</string>
+    <string name="menu_edit">Edit</string>
+    <string name="menu_duplicate">Duplicate</string>
+    <string name="menu_delete">Delete</string>
+
+    <string name="go_to_title">Go to block</string>
+    <string name="go_to_label">Block number</string>
+    <string name="go_to_missing">There is no block %1$d</string>
+
+    <string name="variables_title">Variables</string>
+    <string name="variables_empty">This flow has no variables yet.</string>
+    <string name="variables_new_name">New name</string>
+    <string name="variables_rename">Rename</string>
+    <string name="variables_exists">A variable with this name already exists</string>
+
+    <string name="properties_title">Flow properties</string>
+    <string name="properties_name">Title</string>
+    <string name="properties_description">Description</string>
+
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+</resources>

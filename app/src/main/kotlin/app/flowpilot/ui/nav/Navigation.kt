@@ -1,0 +1,67 @@
+package app.flowpilot.ui.nav
+
+import androidx.compose.runtime.Composable
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import app.flowpilot.ui.detail.FlowDetailRoute
+import app.flowpilot.ui.detail.FlowDetailViewModel
+import app.flowpilot.ui.editor.FlowEditorRoute
+import app.flowpilot.ui.editor.FlowEditorViewModel
+import app.flowpilot.ui.list.FlowListRoute
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object FlowListKey : NavKey
+
+@Serializable
+data class FlowDetailKey(val flowId: String) : NavKey
+
+@Serializable
+data class FlowEditorKey(val flowId: String) : NavKey
+
+/** Back stack and screens (Navigation 3). Every entry gets its own ViewModel store. */
+@Composable
+fun FlowPilotNavigation() {
+    val backStack = rememberNavBackStack(FlowListKey)
+    NavDisplay(
+        backStack = backStack,
+        onBack = { backStack.removeLastOrNull() },
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
+        entryProvider = entryProvider {
+            entry<FlowListKey> {
+                FlowListRoute(
+                    onOpenFlow = { backStack.add(FlowDetailKey(it)) },
+                    onFlowCreated = { id ->
+                        backStack.add(FlowDetailKey(id))
+                        backStack.add(FlowEditorKey(id))
+                    },
+                )
+            }
+            entry<FlowDetailKey> { key ->
+                val vm = hiltViewModel<FlowDetailViewModel, FlowDetailViewModel.Factory>(
+                    creationCallback = { it.create(key.flowId) },
+                )
+                FlowDetailRoute(
+                    viewModel = vm,
+                    onBack = { backStack.removeLastOrNull() },
+                    onEditFlowchart = { backStack.add(FlowEditorKey(key.flowId)) },
+                    onOpenFlow = { backStack.add(FlowDetailKey(it)) },
+                )
+            }
+            entry<FlowEditorKey> { key ->
+                val vm = hiltViewModel<FlowEditorViewModel, FlowEditorViewModel.Factory>(
+                    creationCallback = { it.create(key.flowId) },
+                )
+                FlowEditorRoute(viewModel = vm, onBack = { backStack.removeLastOrNull() })
+            }
+        },
+    )
+}

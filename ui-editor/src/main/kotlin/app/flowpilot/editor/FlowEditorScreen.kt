@@ -1,0 +1,252 @@
+package app.flowpilot.editor
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.model.Block
+import app.flowpilot.model.Port
+import kotlinx.coroutines.delay
+
+/** Everything the editor screen can ask its owner to do. Implemented by the app's ViewModel. */
+interface FlowEditorActions {
+    fun undo()
+    fun redo()
+    fun addBlock(type: String, x: Double, y: Double): Int?
+    fun moveBlock(id: Int, x: Double, y: Double)
+    fun connect(from: Int, port: Port, to: Int)
+    fun disconnect(from: Int, port: Port)
+    fun updateBlock(block: Block)
+    fun deleteBlock(id: Int)
+    fun duplicateBlock(id: Int)
+    fun renameVariable(from: String, to: String)
+    fun setProperties(title: String, description: String)
+    fun setLocked(locked: Boolean)
+}
+
+/** Which dialog the editor currently shows. */
+private sealed interface EditorDialog {
+    data object Picker : EditorDialog
+    data class Edit(val blockId: Int) : EditorDialog
+    data class Menu(val blockId: Int) : EditorDialog
+    data object GoTo : EditorDialog
+    data object Variables : EditorDialog
+    data object Properties : EditorDialog
+}
+
+/** The flowchart editor: top bar with undo/redo and menu, canvas, and an add-block button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FlowEditorScreen(
+    state: EditorState,
+    registry: BlockRegistry,
+    actions: FlowEditorActions,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewport = rememberViewportState()
+    val density = LocalDensity.current.density
+    var dialog by remember { mutableStateOf<EditorDialog?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var highlighted by remember { mutableStateOf<Int?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val flow = state.flow
+    val issueCount = state.issues.values.sumOf { it.size }
+    val problemsText = if (issueCount > 0) stringResource(R.string.editor_problems, issueCount) else null
+    val lockedText = stringResource(R.string.editor_locked)
+
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            delay(2_000)
+            highlighted = null
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(flow.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.editor_back))
+                    }
+                },
+                actions = {
+                    if (state.locked) {
+                        Icon(Icons.Default.Lock, contentDescription = lockedText)
+                    }
+                    IconButton(onClick = actions::undo, enabled = state.canUndo && !state.locked) {
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.editor_undo))
+                    }
+                    IconButton(onClick = actions::redo, enabled = state.canRedo && !state.locked) {
+                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.editor_redo))
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.editor_more))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.editor_lock)) },
+                                trailingIcon = { Checkbox(checked = state.locked, onCheckedChange = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    actions.setLocked(!state.locked)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.editor_go_to)) },
+                                onClick = { menuOpen = false; dialog = EditorDialog.GoTo },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.editor_variables)) },
+                                onClick = { menuOpen = false; dialog = EditorDialog.Variables },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.editor_properties)) },
+                                onClick = { menuOpen = false; dialog = EditorDialog.Properties },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (!state.locked) {
+                FloatingActionButton(onClick = { dialog = EditorDialog.Picker }) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.editor_add_block))
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        FlowchartCanvas(
+            state = state,
+            registry = registry,
+            viewport = viewport,
+            highlightedBlock = highlighted,
+            onBlockClick = { dialog = EditorDialog.Edit(it) },
+            onBlockLongClick = { dialog = EditorDialog.Menu(it) },
+            onMoveBlock = actions::moveBlock,
+            onConnect = actions::connect,
+            onDisconnect = actions::disconnect,
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        )
+    }
+
+    LaunchedEffect(problemsText) {
+        if (problemsText != null) snackbar.showSnackbar(problemsText)
+    }
+
+    when (val d = dialog) {
+        null -> Unit
+        EditorDialog.Picker -> BlockPickerDialog(
+            registry = registry,
+            onPick = { type ->
+                val center = viewport.center(density)
+                val id = actions.addBlock(
+                    type,
+                    (center.x - FlowLayout.BLOCK_WIDTH / 2).toDouble(),
+                    (center.y - FlowLayout.BLOCK_HEIGHT / 2).toDouble(),
+                )
+                dialog = id?.let { EditorDialog.Edit(it) }
+            },
+            onDismiss = { dialog = null },
+        )
+        is EditorDialog.Edit -> {
+            val block = flow.block(d.blockId)
+            if (block == null) {
+                dialog = null
+            } else {
+                BlockEditorDialog(
+                    block = block,
+                    definition = registry[block.type],
+                    variables = state.variables,
+                    issues = state.issues[block.id].orEmpty(),
+                    readOnly = state.locked,
+                    onSave = {
+                        actions.updateBlock(it)
+                        dialog = null
+                    },
+                    onDismiss = { dialog = null },
+                )
+            }
+        }
+        is EditorDialog.Menu -> {
+            val block = flow.block(d.blockId)
+            if (block == null) {
+                dialog = null
+            } else {
+                BlockMenuDialog(
+                    title = stringResource(R.string.menu_block_title, registry[block.type]?.displayName ?: block.type, block.id),
+                    locked = state.locked,
+                    onEdit = { dialog = EditorDialog.Edit(block.id) },
+                    onDuplicate = { actions.duplicateBlock(block.id); dialog = null },
+                    onDelete = { actions.deleteBlock(block.id); dialog = null },
+                    onDismiss = { dialog = null },
+                )
+            }
+        }
+        EditorDialog.GoTo -> GoToDialog(
+            exists = { flow.block(it) != null },
+            onGo = { id ->
+                flow.block(id)?.let { b ->
+                    viewport.centerOn(
+                        Pt(b.x.toFloat() + FlowLayout.BLOCK_WIDTH / 2, b.y.toFloat() + FlowLayout.BLOCK_HEIGHT / 2),
+                        density,
+                    )
+                    highlighted = id
+                }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        EditorDialog.Variables -> VariablesDialog(
+            variables = state.variables,
+            readOnly = state.locked,
+            onRename = { from, to -> actions.renameVariable(from, to); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        EditorDialog.Properties -> PropertiesDialog(
+            title = flow.title,
+            description = flow.description,
+            readOnly = state.locked,
+            onSave = { t, desc -> actions.setProperties(t, desc); dialog = null },
+            onDismiss = { dialog = null },
+        )
+    }
+}

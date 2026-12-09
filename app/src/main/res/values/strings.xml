@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FlowPilot</string>
+
+    <string name="list_title">Flows</string>
+    <string name="list_search">Search flows</string>
+    <string name="list_close_search">Close search</string>
+    <string name="list_sort">Sort</string>
+    <string name="list_sort_title">Title</string>
+    <string name="list_sort_modified">Last modified</string>
+    <string name="list_sort_created">Created</string>
+    <string name="list_new_flow">New flow</string>
+    <string name="list_empty">No flows yet. Tap + to create one.</string>
+    <string name="list_no_match">No flows match “%1$s”.</string>
+    <string name="list_running">Running · %1$d fiber(s)</string>
+
+    <string name="detail_back">Back</string>
+    <string name="detail_start">Start</string>
+    <string name="detail_stop">Stop</string>
+    <string name="detail_running">%1$d running fiber(s)</string>
+    <string name="detail_stopped">Not running</string>
+    <string name="detail_privileges">Privileges</string>
+    <string name="detail_no_privileges">No privileges required</string>
+    <string name="detail_log">Log</string>
+    <string name="detail_log_empty">Nothing logged yet.</string>
+    <string name="detail_clear_log">Clear log</string>
+    <string name="detail_edit_flowchart">Edit flowchart</string>
+    <string name="detail_edit_properties">Edit properties</string>
+    <string name="detail_duplicate">Duplicate</string>
+    <string name="detail_delete">Delete</string>
+    <string name="detail_delete_title">Delete flow?</string>
+    <string name="detail_delete_text">“%1$s” will be stopped and deleted. This cannot be undone.</string>
+    <string name="detail_duplicated">Copy created</string>
+    <string name="detail_broken">This flow cannot be opened: %1$s</string>
+    <string name="detail_more">More options</string>
+    <string name="detail_blocks">%1$d block(s)</string>
+
+    <string name="loading">Loading…</string>
+    <string name="not_found">This flow no longer exists.</string>
+</resources>

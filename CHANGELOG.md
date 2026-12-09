@@ -2,6 +2,29 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 3] – 2026-12-09 – Flow-Liste und einfacher Editor
+### Hinzugefügt
+- **Android-Build:** Convention-Plugins für Android-Library/-App, Compose, Hilt (KSP) und Room 3; compileSdk 37.2, targetSdk 37, minSdk 26. Debug-APK baut (`./gradlew :app:assembleDebug`).
+- **Modul `data`:** Room-3-Datenbank (Tabelle `flows`, Schema exportiert) und `FlowRepository` (beobachten, laden, speichern, anlegen, duplizieren, löschen; unlesbare Flows werden gemeldet statt verworfen). 4 Tests.
+- **Modul `ui-editor`:**
+  - Flowchart mit Raster, Pan/Zoom, Verschieben, Verbinden/Trennen per Ziehen, rechtwinkligen Kanten, Fehlermarkierung.
+  - Block-Picker mit Suche und Kategorien.
+  - Block-Editor mit fx-Schalter, typgerechten Feldern, Syntaxprüfung, Variablenvorschlägen und Block-Hilfe.
+  - Undo/Redo, Sperren, Go to, Variablen umbenennen, Eigenschaften.
+  - 36 Tests.
+- **Modul `app`:**
+  - Navigation 3, Hilt, Material-3-Theme (hell/dunkel, dynamische Farben), eigenes Launcher-Icon.
+  - Flow-Liste (Suche, Sortierung, laufende Fibers).
+  - Flow-Detail (Start/Stop über die Engine, Log live, Eigenschaften, Duplizieren, Löschen).
+  - Editor mit Autosave.
+  - 4 Logik-Tests + 8 Screenshot-Tests (Robolectric/Roborazzi, Bilder in `docs/screenshots`).
+- `expression`: `VariableRenamer` (Variable in Ausdrücken und Textvorlagen umbenennen, Funktionsnamen bleiben unberührt). 3 Tests.
+- `RESEARCH.md` §11: Phase-3-Recherche, Workarounds und Quellen.
+
+### Geändert
+- `engine`: `BlockDefinition.deprecated`, `ParamSpec.section` (Input/Conditions) und `multiline`, `Choice.help`. For each „Until“ steht unter *Conditions*.
+- `ARCHITECTURE.md`: Entscheidungen E9–E11, Umsetzungstabelle UI, Modulstand.
+
 ## [Phase 2] – 2026-12-09 – Engine, Ausdruckssprache, Basisblöcke
 ### Hinzugefügt
 - **Gradle-Projekt:** Wrapper 9.9.3, Version Catalog (`gradle/libs.versions.toml`), `build-logic` mit Convention-Plugins, `.gitignore`.

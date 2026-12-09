@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamSection
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -68,7 +69,8 @@ object ForEachBlock : BlockDefinition {
     override val ports = listOf(Port.OK, Port.DO)
     override val params = listOf(
         ParamSpec("container", "Container", ParamType.ANY, help = "Array, dictionary, text or number of iterations."),
-        ParamSpec("until", "Until", ParamType.ANY, help = "Stop iterating when true; may use the output variables."),
+        ParamSpec("until", "Until", ParamType.ANY, help = "Stop iterating when true; may use the output variables.",
+            section = ParamSection.CONDITION),
     )
     override val outputs = listOf(
         OutputSpec("entryValue", "Entry value", "Element, dictionary value or character (number: the index; assumed)."),

@@ -17,7 +17,12 @@ dependencyResolutionManagement {
 
 rootProject.name = "FlowPilot"
 
-// Phase 2: pure Kotlin/JVM modules. Android modules (blocks, data, ui-editor, app) follow in Phase 3.
+// Pure Kotlin/JVM modules
 include(":model")
 include(":expression")
 include(":engine")
+
+// Android modules (the Android block package "blocks" follows in Phase 5)
+include(":data")
+include(":ui-editor")
+include(":app")

@@ -48,8 +48,17 @@ enum class ParamType {
     ANY,
 }
 
-data class Choice(val id: String, val label: String)
+data class Choice(val id: String, val label: String, val help: String = "")
 
+/** Where the block editor shows an argument (as in Automate: Input arguments / Conditions). */
+enum class ParamSection { INPUT, CONDITION }
+
+/**
+ * An input argument.
+ * @property default used when the flow does not set the argument; for BOOLEAN a default of
+ *   [Value.Null] makes the check box tri-state.
+ * @property multiline the editor shows a multi-line text field.
+ */
 data class ParamSpec(
     val id: String,
     val label: String,
@@ -57,6 +66,8 @@ data class ParamSpec(
     val default: Value = Value.Null,
     val choices: List<Choice> = emptyList(),
     val help: String = "",
+    val section: ParamSection = ParamSection.INPUT,
+    val multiline: Boolean = false,
 )
 
 data class OutputSpec(val id: String, val label: String, val help: String = "")
@@ -85,6 +96,9 @@ interface BlockDefinition {
     val description: String
     val category: BlockCategory
     val kind: BlockKind
+
+    /** Deprecated blocks stay runnable but are shown struck through in the block picker. */
+    val deprecated: Boolean get() = false
     val ports: List<Port>
         get() = when (kind) {
             BlockKind.ACTION -> listOf(Port.OK)

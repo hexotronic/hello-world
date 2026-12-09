@@ -1,0 +1,83 @@
+package app.flowpilot.editor
+
+import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.model.Block
+import app.flowpilot.model.Flow
+import app.flowpilot.model.Port
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.time.Instant
+
+class FlowEditorControllerTest {
+    private val registry = BlockRegistry.core()
+    private fun newFlow() = Flow(id = "f", title = "T", blocks = listOf(Block(1, "flow.flow_beginning")))
+
+    @Test
+    fun `add block connect and undo`() {
+        val c = FlowEditorController(newFlow(), registry)
+        val id = c.addBlock("flow.log_append", 0.0, 120.0)!!
+        c.connect(1, Port.OK, id)
+        assertEquals(id, c.state.value.flow.block(1)!!.exit(Port.OK))
+        assertTrue(c.state.value.canUndo)
+        c.undo()
+        assertNull(c.state.value.flow.block(1)!!.exit(Port.OK))
+        c.undo()
+        assertNull(c.state.value.flow.block(id))
+        c.redo()
+        assertEquals(2, c.state.value.flow.blocks.size)
+    }
+
+    @Test
+    fun `unknown block types are not added`() {
+        val c = FlowEditorController(newFlow(), registry)
+        assertNull(c.addBlock("nope.nope", 0.0, 0.0))
+        assertFalse(c.state.value.canUndo)
+    }
+
+    @Test
+    fun `locked flowchart refuses edits until unlocked`() {
+        val c = FlowEditorController(newFlow(), registry)
+        c.setLocked(true)
+        assertTrue(c.state.value.locked)
+        assertNull(c.addBlock("flow.log_append", 0.0, 0.0))
+        c.moveBlock(1, 300.0, 300.0)
+        assertEquals(0.0, c.state.value.flow.block(1)!!.x)
+        c.setLocked(false)
+        c.moveBlock(1, 300.0, 300.0)
+        assertEquals(300.0, c.state.value.flow.block(1)!!.x)
+    }
+
+    @Test
+    fun `issues are grouped by block`() {
+        val c = FlowEditorController(newFlow(), registry)
+        val id = c.addBlock("flow.fiber_stop", 0.0, 120.0)!!
+        c.connect(id, Port.OK, 99)
+        val flow = c.state.value.flow
+        val broken = flow.copy(blocks = flow.blocks.map { if (it.id == id) it.copy(exits = mapOf(Port.OK to 99)) else it })
+        val c2 = FlowEditorController(broken, registry)
+        assertTrue(c2.state.value.issues[id].orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun `replaceSaved swaps timestamps without undo step`() {
+        val c = FlowEditorController(newFlow(), registry)
+        c.setProperties("New", "")
+        val saved = c.flow.copy(modifiedAt = Instant.parse("2026-01-01T00:00:00Z"))
+        c.replaceSaved(saved)
+        assertEquals(saved, c.state.value.flow)
+        c.undo()
+        assertEquals("T", c.state.value.flow.title)
+    }
+
+    @Test
+    fun `replaceSaved ignores stale versions`() {
+        val c = FlowEditorController(newFlow(), registry)
+        val stale = c.flow
+        c.setProperties("New", "")
+        c.replaceSaved(stale.copy(modifiedAt = Instant.EPOCH))
+        assertEquals("New", c.state.value.flow.title)
+    }
+}

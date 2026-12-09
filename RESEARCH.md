@@ -157,6 +157,7 @@ Hinweis: Mit Kotlin ≥ 2.0 wird Compose über das Compose-Compiler-Gradle-Plugi
 ## 8. Quellenliste
 - Automate-Doku (über Websuche-Auszüge): [flow.html](https://llamalab.com/automate/doc/flow.html), [value.html](https://llamalab.com/automate/doc/value.html), [expression.html](https://www.llamalab.com/automate/doc/expression.html), [examples.html](https://llamalab.com/automate/doc/examples.html), [function/index](https://llamalab.com/automate/doc/function/index.html), [split](https://llamalab.com/automate/doc/function/split.html), [findAll](https://llamalab.com/automate/doc/function/find_all.html), [matches](https://llamalab.com/automate/doc/function/matches.html), [dateFormat](https://llamalab.com/automate/doc/function/date_format.html), [date](https://llamalab.com/automate/doc/function/date.html), [indexOf](https://llamalab.com/automate/doc/function/index_of.html), [flow_beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), [fork](https://llamalab.com/automate/doc/block/fork.html), [subroutine](https://llamalab.com/automate/doc/block/subroutine.html), [atomic_load](https://llamalab.com/automate/doc/block/atomic_load.html), [variables_give](https://llamalab.com/automate/doc/block/variables_give.html), [physical_activity](https://llamalab.com/automate/doc/block/physical_activity.html), [bluetooth_set_state](https://llamalab.com/automate/doc/block/bluetooth_set_state.html), [delay](https://llamalab.com/automate/doc/block/delay.html), [fiber_stopped](https://llamalab.com/automate/doc/block/fiber_stopped.html)
 - Phase 2: siehe Quellen in §10.
+- Phase 3: siehe Quellen in §11.3.
 - Android: alle in Abschnitt 5 verlinkten developer.android.com-Seiten (direkt abgerufen)
 - Versionen: dl.google.com/android/maven2, repo1.maven.org, services.gradle.org (direkt abgefragt)
 - Sonstiges: [Google Groups automate-user](https://groups.google.com/g/automate-user), [APKPure](https://apkpure.com/automate/com.llamalab.automate/amp), [Uptodown](https://automate-beta.en.uptodown.com/android), [Android Authority](https://androidauthority.com/android-15-restricted-settings-sideloading-3481098), [Kaspersky](https://kaspersky.com/blog/android-restricted-settings/49991)
@@ -228,3 +229,35 @@ Zugriff weiterhin nur über Suchauszüge (llamalab.com gesperrt). Was belegt ist
 ### 10.5 Build-Umgebung (direkt geprüft)
 - Gradle 9.9.3 (Wrapper), Kotlin 2.5.0, kotlinx-serialization 1.13.0, kotlinx-coroutines 1.11.0, JUnit 6.1.3 – alle von Maven Central/Gradle-Portal geladen, Build und 93 Tests erfolgreich mit JDK 21 (Bytecode-Ziel 17).
 - Im Test werden Delays über virtuelle Zeit (`kotlinx-coroutines-test`) geprüft. Wichtig: `advanceUntilIdle()` ignoriert Arbeit im `backgroundScope`, daher läuft die Test-Engine in einem eigenen Scope.
+
+## 11. Phase-3-Recherche (Android-Build, Navigation, Editor)
+
+### 11.1 Build und Bibliotheken (direkt geprüft, 2026-12-09)
+- **AGP 9.5.3** braucht Gradle ≥ 9.6 und JDK 17, unterstützt bis API 37 und hat **eingebautes Kotlin**: kein `org.jetbrains.kotlin.android`-Plugin mehr, das Kotlin-Gradle-Plugin kommt nur noch auf den Klassenpfad (bei uns über `build-logic`). Compose braucht weiterhin das Plugin `org.jetbrains.kotlin.plugin.compose`.
+- **Plattform-Pakete** heißen jetzt `platforms;android-37.0`, `android-37.1`, `android-37.2` (Nebenversionen). **Compose 1.13** (BOM 2026.12.00) verlangt compileSdk **≥ 37.1** (AAR-Metadaten-Prüfung schlägt sonst fehl). Lösung: `compileSdk { version = release(37) { minorApiLevel = 2 } }`, targetSdk bleibt 37.
+- **Material 3 1.5:** `MenuAnchorType` heißt jetzt `ExposedDropdownMenuAnchorType`; `ExposedDropdownMenu` ist eine Erweiterungsfunktion (eigener Import).
+- **Room 3.0.3:** Paket `androidx.room3`, nur KSP, `Room.databaseBuilder<T>(ctx, name).setDriver(AndroidSQLiteDriver())`, Gradle-Plugin `androidx.room3` mit `room3 { schemaDirectory(...) }`. `room3-runtime` muss als `api` exportiert werden, sonst sieht die App den Supertyp `RoomDatabase` nicht.
+- **Hilt 2.61** (neueste Version) bringt `kotlin-metadata-jvm` 2.3.x mit und kann **Kotlin-2.5-Metadaten nicht lesen** („maximum supported version is 2.4.0“). Lösung im Plugin `flowpilot.hilt`: `kotlin-metadata-jvm` auf die Kotlin-Version (2.5.0) anheben. Entfernen, sobald Dagger das selbst tut.
+- **Navigation 3 1.2.2** (stabil): `NavDisplay`, `rememberNavBackStack(startKey)` mit `@Serializable`-Schlüsseln (`NavKey`), `entryProvider { entry<K> { … } }`, Decorators `rememberSaveableStateHolderNavEntryDecorator()` und `rememberViewModelStoreNavEntryDecorator()` (aus `lifecycle-viewmodel-navigation3` 2.11.1). Argumente kommen über den Schlüssel; ViewModels mit Assisted Injection: `hiltViewModel<VM, VM.Factory>(creationCallback = { it.create(key.id) })` aus `androidx.hilt:hilt-lifecycle-viewmodel-compose` 1.4.0.
+- **Screenshot-Tests:** Robolectric 4.18.1 (SDK 36) + Roborazzi 1.81.0, JUnit-4-Tests über die JUnit-Vintage-Engine. Maven Central drosselte am 2026-12-09 das große Paket `nativeruntime-dist-compat:1.0.20` (HTTP 429, „retry-after“ 1 Tag). Für den lokalen Lauf gibt es die Gradle-Property `-Pflowpilot.nativeRuntime=1.0.19`; der eingecheckte Build verwendet die Standardversion.
+- Versionen: Kotlin 2.5.0, KSP 2.3.15, AGP 9.5.3, Compose-BOM 2026.12.00, Material-Icons 1.7.8, activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.1, navigation3 1.2.2, Hilt 2.61, androidx-hilt 1.4.0, Room3 3.0.3, sqlite 2.7.1, datastore 1.3.0, Robolectric 4.18.1, Roborazzi 1.81.0.
+
+### 11.2 Automate-Editor (Recherche gescheitert → Videos als Grundlage)
+- llamalab.com ist weiterhin **nicht direkt abrufbar**; die Websuche lieferte zu Editor-Gesten (Block verschieben, verbinden, mehrere auswählen) **keine verwertbaren Treffer**. Einziger Fund: der Community-Flow „Block Region Select“ (llamalab.com/automate/community/flows/45567), der nahelegt, dass Mehrfachauswahl in Automate kein eingebautes Werkzeug ist.
+- Umgesetzt wurde deshalb nur, was die Videos zeigen (Toolbar mit Zurück/Titel/Undo/Redo/⋮, Punktraster, nummerierte Blöcke, farbige Anschlüsse, Block-Editor mit Abschnitten und fx-Schalter, Menü mit Lock/Go to/Variables/Properties). Die **Gesten** (Ziehen am Ausgang zum Verbinden, auf leere Fläche zum Trennen, langes Drücken für das Blockmenü) sind ⚠ **eigene Annahmen**.
+- ⚠ Offen: Ob *Flow beginning* in Automate einen IN-Anschluss hat (FlowPilot zeigt ihn derzeit an).
+
+### 11.3 Quellen Phase 3
+- https://developer.android.com/build/releases/gradle-plugin
+- https://developer.android.com/build/migrate-to-built-in-kotlin
+- https://developer.android.com/develop/ui/compose/compiler
+- https://developer.android.com/jetpack/androidx/releases/navigation3
+- https://developer.android.com/guide/navigation/navigation-3
+- https://developer.android.com/guide/navigation/navigation-3/save-state
+- https://developer.android.com/guide/navigation/navigation-3/recipes/passingarguments
+- https://developer.android.com/jetpack/androidx/releases/room3
+- https://developer.android.com/training/dependency-injection/hilt-android
+- https://developer.android.com/training/dependency-injection/hilt-jetpack
+- https://dl.google.com/android/repository/repository2-3.xml (Plattform-Pakete)
+- Google Maven (dl.google.com/android/maven2) und Maven Central (repo1.maven.org): Versionen, POM von `hilt-android-compiler` 2.61, `nativeruntime` 4.18.x
+- https://llamalab.com/automate/community/flows/45567 (nur Suchauszug)
