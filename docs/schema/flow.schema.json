@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flowpilot.local/schema/flow/1",
+  "title": "FlowPilot Flow-Dokument",
+  "description": "Austausch- und Speicherformat eines Flows. schemaVersion wird bei jeder inkompatiblen Formatänderung erhöht; der FlowMigrator hebt ältere Dokumente schrittweise an.",
+  "type": "object",
+  "required": ["format", "schemaVersion", "flow"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "flowpilot.flow" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "exportedBy": {
+      "description": "Nur beim Export gesetzt: App-Version, die die Datei geschrieben hat.",
+      "type": "string"
+    },
+    "flow": { "$ref": "#/$defs/flow" }
+  },
+  "$defs": {
+    "flow": {
+      "type": "object",
+      "required": ["id", "title", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "title": { "type": "string" },
+        "description": { "type": "string", "default": "" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "modifiedAt": { "type": "string", "format": "date-time" },
+        "nextBlockNumber": {
+          "description": "Nächste freie Blocknummer. Nummern werden nie wiederverwendet (wie in Automate sichtbar).",
+          "type": "integer", "minimum": 1
+        },
+        "blocks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/block" }
+        },
+        "editor": { "$ref": "#/$defs/editorState" }
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": ["id", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Blocknummer, eindeutig im Flow, wird im Editor oben links angezeigt.",
+          "type": "integer", "minimum": 1
+        },
+        "type": {
+          "description": "Block-Typ-ID aus der Registry, Kleinbuchstaben mit Punkt-Namensraum, z. B. 'flow.fork', 'general.variable_set'.",
+          "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+        },
+        "typeVersion": {
+          "description": "Version des Parameter-Schemas dieses Blocktyps; ermöglicht Migration einzelner Blocktypen.",
+          "type": "integer", "minimum": 1, "default": 1
+        },
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "comment": { "type": "string" },
+        "proceed": {
+          "description": "Proceed-Modus, sofern der Blocktyp mehrere anbietet (z. B. 'immediately', 'when_changed', 'when_missed').",
+          "type": "string"
+        },
+        "params": {
+          "description": "Eingabeargumente nach Parameter-ID. Fehlende Parameter = Standardwert des Blocktyps.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/paramValue" }
+        },
+        "outputs": {
+          "description": "Ausgabevariablen: Ausgabe-ID → Variablenname (leer/fehlend = nicht zuweisen).",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/variableName" }
+        },
+        "exits": {
+          "description": "Ausgehende Verbindungen: Anschluss-ID → Ziel-Blocknummer. Pro Anschluss höchstens eine Verbindung; ein Block kann beliebig viele eingehende haben.",
+          "type": "object",
+          "propertyNames": { "enum": ["ok", "yes", "no", "fail", "new", "do", "go"] },
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "paramValue": {
+      "description": "Entweder fester Wert (fx aus) oder Ausdruck (fx an).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["expr"],
+          "additionalProperties": false,
+          "properties": {
+            "expr": { "description": "Quelltext in der FlowPilot-Ausdruckssprache (Automate-kompatibel).", "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "description": "Fester Wert. Text/Zahl direkt; Mehrfachauswahl als Array; dreistufige Checkbox als true/false/null; Dauer in Millisekunden.",
+              "type": ["string", "number", "boolean", "array", "null"]
+            }
+          }
+        }
+      ]
+    },
+    "variableName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "editorState": {
+      "description": "Nur Ansichtszustand, ohne Einfluss auf die Ausführung.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locked": { "type": "boolean", "default": false },
+        "zoom": { "type": "number", "exclusiveMinimum": 0 },
+        "panX": { "type": "number" },
+        "panY": { "type": "number" }
+      }
+    }
+  }
+}

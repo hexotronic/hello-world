@@ -1,0 +1,71 @@
+{
+  "format": "flowpilot.flow",
+  "schemaVersion": 1,
+  "flow": {
+    "id": "4f6d0c1e-6b0a-4f5e-9f43-2d7a1c9b8e01",
+    "title": "Driving / Riding Notifier",
+    "description": "Schickt dem Anrufer bei verpasstem Anruf eine SMS, wenn ich gerade fahre oder laufe. (Testfall B aus docs/VIDEO_ANALYSIS.md)",
+    "createdAt": "2026-12-09T21:00:00Z",
+    "modifiedAt": "2026-12-09T21:00:00Z",
+    "nextBlockNumber": 14,
+    "blocks": [
+      {
+        "id": 1, "type": "flow.flow_beginning", "x": 0, "y": 0,
+        "exits": { "go": 8 }
+      },
+      {
+        "id": 8, "type": "telephony.call_incoming", "x": 0, "y": 160,
+        "proceed": "when_missed",
+        "outputs": { "callerNumber": "callernum" },
+        "exits": { "ok": 6 }
+      },
+      {
+        "id": 6, "type": "sensor.physical_activity", "x": 0, "y": 320,
+        "params": {
+          "activities": { "value": ["in_vehicle", "on_bicycle", "on_foot", "running", "still", "tilting", "unknown", "walking"] },
+          "minConfidence": { "value": 50 },
+          "detectionInterval": { "value": 120000 }
+        },
+        "outputs": { "currentActivity": "valActivity" },
+        "exits": { "ok": 10 }
+      },
+      {
+        "id": 10, "type": "general.expression_decision", "x": 0, "y": 480,
+        "params": { "formula": { "expr": "valActivity = 1" } },
+        "exits": { "yes": 4, "no": 13 }
+      },
+      {
+        "id": 4, "type": "messaging.sms_send", "x": 0, "y": 640,
+        "proceed": "when_sent",
+        "params": {
+          "phoneNumber": { "expr": "callernum" },
+          "subscriptionId": { "expr": "4" },
+          "message": { "value": "Riding. Call back later.\n\n<Signatur> (automated message)" },
+          "multipartLimit": { "value": 100 }
+        },
+        "exits": { "ok": 8 }
+      },
+      {
+        "id": 13, "type": "general.expression_decision", "x": 200, "y": 480,
+        "params": { "formula": { "expr": "valActivity = 0x100" } },
+        "exits": { "yes": 12, "no": 8 }
+      },
+      {
+        "id": 12, "type": "messaging.sms_send", "x": 200, "y": 640,
+        "proceed": "when_sent",
+        "params": {
+          "phoneNumber": { "expr": "callernum" },
+          "subscriptionId": { "expr": "4" },
+          "message": { "value": "Running . Call back later.\n\n<Signatur> (automated message)" },
+          "multipartLimit": { "value": 100 }
+        },
+        "exits": { "ok": 8 }
+      },
+      {
+        "id": 11, "type": "interface.clipboard_set", "x": -200, "y": 400,
+        "params": { "text": { "expr": "\"{valActivity}\"" } }
+      }
+    ],
+    "editor": { "locked": false, "zoom": 1.0, "panX": 0, "panY": 0 }
+  }
+}

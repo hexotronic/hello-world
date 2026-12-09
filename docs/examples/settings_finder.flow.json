@@ -1,0 +1,73 @@
+{
+  "format": "flowpilot.flow",
+  "schemaVersion": 1,
+  "flow": {
+    "id": "9a3e7b52-1c4d-4e8f-a0b6-5d2f8c7e1a90",
+    "title": "Settings finder",
+    "description": "Zeigt Kategorie, Name und Wert einer Systemeinstellung als Toast, sobald sie sich ändert. (Testfall A aus docs/VIDEO_ANALYSIS.md)",
+    "nextBlockNumber": 22,
+    "blocks": [
+      {
+        "id": 1, "type": "flow.flow_beginning", "x": 0, "y": 0,
+        "exits": { "go": 13 }
+      },
+      {
+        "id": 13, "type": "general.for_each", "x": 0, "y": 160,
+        "params": { "container": { "expr": "{\"global\": 0x2, \"system\": 0x0, \"secure\": 0x1}" } },
+        "outputs": { "entryValue": "categoryNum", "dictionaryKey": "categoryName" },
+        "exits": { "do": 11 }
+      },
+      {
+        "id": 11, "type": "flow.fork", "x": 200, "y": 240,
+        "params": { "stopWithParent": { "value": false } },
+        "exits": { "new": 15, "ok": 13 }
+      },
+      {
+        "id": 15, "type": "content.content_changed", "x": 400, "y": 320,
+        "params": {
+          "contentUri": { "value": "content://settings/{categoryName}" },
+          "notifyForDescendants": { "value": true }
+        },
+        "outputs": { "uri": "uri" },
+        "exits": { "ok": 20 }
+      },
+      {
+        "id": 20, "type": "flow.failure_catch", "x": 400, "y": 480,
+        "exits": { "ok": 17, "fail": 21 }
+      },
+      {
+        "id": 17, "type": "settings.system_setting_get", "x": 400, "y": 640,
+        "proceed": "immediately",
+        "params": {
+          "category": { "expr": "categoryNum" },
+          "name": { "expr": "split(uri, \"/\")[-1]" }
+        },
+        "outputs": { "value": "value" },
+        "exits": { "ok": 18 }
+      },
+      {
+        "id": 18, "type": "general.variable_set", "x": 400, "y": 800,
+        "params": { "value": { "expr": "\"Category: {categoryName}\\nName: {split(uri, \"/\")[-1]}\\nValue: {value}\"" } },
+        "outputs": { "variable": "message" },
+        "exits": { "ok": 14 }
+      },
+      {
+        "id": 21, "type": "general.variable_set", "x": 600, "y": 800,
+        "params": { "value": { "expr": "\"Category: {categoryName}\\nName: {split(uri, \"/\")[-1]}\\nInaccessible!\"" } },
+        "outputs": { "variable": "message" },
+        "exits": { "ok": 14 }
+      },
+      {
+        "id": 14, "type": "interface.toast_show", "x": 400, "y": 960,
+        "proceed": "immediately",
+        "params": { "message": { "expr": "message" }, "duration": { "value": "short" } },
+        "exits": { "ok": 19 }
+      },
+      {
+        "id": 19, "type": "flow.log_append", "x": 400, "y": 1120,
+        "params": { "message": { "expr": "message" }, "onlyWhenLoggingEnabled": { "value": false } },
+        "exits": { "ok": 15 }
+      }
+    ]
+  }
+}
