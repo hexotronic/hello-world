@@ -3,6 +3,9 @@
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
 ## [Phase 1] – 2026-12-09 – Architektur (Entwurf)
+### Geändert
+- Entscheidung E8: App-Oberfläche **Englisch** statt Deutsch; Blocknamen wie in Automate.
+
 ### Hinzugefügt
 - `ARCHITECTURE.md`: Entscheidungen E1–E7 (Automate-nahe Ausdruckssprache, Variablen pro Fiber + Atomic, keine Play Services, Shizuku/Root für gesperrte Schalter, Textvorlagen, specialUse-FGS, SDK 37/AGP 9/Room 3), Modulstruktur mit zusätzlichem Modul `model` und `build-logic`, Datenmodell (Room-Tabellen), Engine-Konzept, Block-API, Anleitung „neuen Block hinzufügen“.
 - `docs/schema/flow.schema.json`: JSON Schema v1 des Flow-Formats.

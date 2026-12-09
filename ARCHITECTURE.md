@@ -12,6 +12,7 @@ Stand: Phase 1 (Entwurf, wartet auf Freigabe). Grundlage: [RESEARCH.md](RESEARCH
 | E5 | Feste Textwerte (fx aus) sind **Textvorlagen**: `{ausdruck}` darin wird ersetzt. | Im Video V1 sichtbar: `content://settings/{categoryName}` bei fx aus. |
 | E6 | Engine läuft als **Foreground Service Typ `specialUse`**, Neustart nach Boot über `BOOT_COMPLETED`. | Einziger Typ ohne Laufzeit-Voraussetzungen, darf aus BOOT_COMPLETED starten (RESEARCH §5). |
 | E7 | compileSdk/targetSdk **37**, minSdk **26**, AGP 9.5 mit **eingebautem Kotlin** (kein `kotlin-android`-Plugin), KSP statt kapt, **Room 3** (Coroutines, SQLiteDriver). | Aktuelle stabile Versionen (RESEARCH §6, Phase-1-Recherche unten). |
+| E8 | **App-Sprache Englisch.** Alle Texte in `strings.xml` (Standard-Ressourcen englisch), damit später weitere Sprachen ergänzt werden können. Blocknamen identisch zu Automate (z. B. „Variable set“, „Call incoming“). | Deine Vorgabe (ersetzt „Deutsch“ aus dem ursprünglichen Prompt); gleiche Namen erleichtern das 1:1-Nachbauen. |
 
 ## 2. Modulstruktur
 ```
@@ -90,16 +91,17 @@ interface BlockDefinition {
 - Operatoren/Funktionen nach Automate; was die Recherche noch nicht abdeckt (RESEARCH §7), wird markiert und nachgezogen.
 
 ## 6. UI (Module `ui-editor`, `app`)
-Material 3, Hell/Dunkel, alle Texte Deutsch in `strings.xml`. Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
+Material 3, Hell/Dunkel, alle Texte **Englisch** in `strings.xml` (E8). Bildschirme laut Video-Analyse: Flow-Liste → Flow-Detail (Start/Stop, Privilegien, Log) → Flowchart-Editor → Block-Picker → Block-Editor (+ Hilfe pro Block) → Laufzeitansicht → Einstellungen.
 
 ## 7. Neuen Block hinzufügen (Kurzanleitung, wird ab Phase 2 konkret)
 1. Klasse in `blocks/…/<kategorie>/` anlegen, die `BlockDefinition` implementiert (Typ-ID `kategorie.name`).
 2. Parameter/Ausgaben/Anschlüsse/Berechtigungen deklarieren, `summary()` und `execute()` implementieren.
-3. Strings (Name, Beschreibung, Hilfe) in `blocks/src/main/res/values/strings.xml`.
+3. Strings (Name, Beschreibung, Hilfe) englisch in `blocks/src/main/res/values/strings.xml`.
 4. Im Hilt-Modul per `@IntoSet` in die Registry eintragen.
 5. Unit-Test mit Fake-Context; Blockliste in `RESEARCH.md` §4 abhaken.
 
 ## 8. Konventionen
 - Kotlin offizieller Stil, keine Platzhalter-Dateien, jede Datei kompilierbar.
-- Block-Typ-IDs englisch (stabil, Automate-nah), Anzeigenamen deutsch; die Suche im Block-Picker findet beide.
+- Block-Typ-IDs englisch (stabil, Automate-nah), Anzeigenamen englisch wie in Automate.
+- Projektdokumente (`*.md`) bleiben deutsch, Code-Kommentare englisch.
 - Commits pro Phase/Paket, Dokumente (`ARCHITECTURE.md`, `CHANGELOG.md`, `MISSING.md` ab Phase 4, `RESEARCH.md`) werden mitgepflegt.
