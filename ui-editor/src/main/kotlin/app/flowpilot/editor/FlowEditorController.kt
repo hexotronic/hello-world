@@ -89,6 +89,15 @@ class FlowEditorController(initial: Flow, private val registry: BlockRegistry) {
     fun updateBlock(block: Block) = edit { FlowEdits.updateBlock(it, block) }
     fun deleteBlock(id: Int) = edit { FlowEdits.deleteBlock(it, id) }
     fun duplicateBlock(id: Int) = edit { FlowEdits.duplicateBlock(it, id)?.first ?: it }
+    fun deleteBlocks(ids: Set<Int>) = edit { FlowEdits.deleteBlocks(it, ids) }
+
+    /** Pastes copied blocks with new numbers; returns them (empty while locked). */
+    fun pasteBlocks(blocks: List<Block>, x: Double, y: Double): List<Int> {
+        if (flow.editor.locked || blocks.isEmpty()) return emptyList()
+        val (next, ids) = FlowEdits.pasteBlocks(flow, blocks, x, y)
+        commit(history.push(next))
+        return ids
+    }
     fun renameVariable(from: String, to: String) = edit { FlowEdits.renameVariable(it, from, to) }
     fun setProperties(title: String, description: String) = edit { FlowEdits.setProperties(it, title, description) }
 

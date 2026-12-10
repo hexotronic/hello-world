@@ -89,6 +89,7 @@ enum class ParamSection {
  * @property multiline the editor shows a multi-line text field.
  * @property blockType for [ParamType.BLOCK]: the type id of the blocks that may be chosen.
  * @property suggestions values the editor offers while typing a fixed value (e.g. time zones).
+ * @property unit unit of a number, shown in front of the value in the editor (e.g. "lx", "hPa").
  */
 data class ParamSpec(
     val id: String,
@@ -101,6 +102,7 @@ data class ParamSpec(
     val multiline: Boolean = false,
     val blockType: String? = null,
     val suggestions: List<String> = emptyList(),
+    val unit: String = "",
 ) {
     /** VARIABLES and BLOCK arguments have no expression form. */
     val fixedOnly: Boolean get() = type == ParamType.VARIABLES || type == ParamType.BLOCK || type == ParamType.GESTURE
@@ -123,6 +125,25 @@ data class OutputSpec(
 data class ProceedMode(val id: String, val label: String, val help: String = "") {
     companion object {
         val IMMEDIATELY = ProceedMode("immediately", "Immediately", "Proceed at once.")
+    }
+}
+
+/**
+ * A value the block editor shows under "Current values" (Automate: a read-only field that updates
+ * live, e.g. the light level of Ambient light?). [value] null = not known (yet), e.g. no sensor.
+ */
+data class CurrentValue(val label: String, val value: String?, val unit: String = "") {
+    companion object {
+        /** A number with two decimals, as Automate shows sensor values ("599.00"). */
+        fun number(label: String, value: Double?, unit: String = "") =
+            CurrentValue(label, value?.let { String.format(java.util.Locale.ROOT, "%.2f", it) }, unit)
+
+        /** Reads [read] at once and again after every element of [changes]. */
+        fun <T> onChange(changes: kotlinx.coroutines.flow.Flow<*>, read: () -> T): kotlinx.coroutines.flow.Flow<T> =
+            kotlinx.coroutines.flow.flow {
+                emit(read())
+                changes.collect { emit(read()) }
+            }
     }
 }
 
@@ -167,6 +188,19 @@ interface BlockDefinition {
 
     /** "Current values" section of the block editor, e.g. the Flow URI of a Flow beginning. */
     fun currentValues(flow: Flow, block: Block): List<Pair<String, String>> = emptyList()
+
+    /**
+     * Values the block editor shows live under "Current values" while it is open (sensor
+     * readings, the current ringer mode …); every emission replaces the previous list. [block]
+     * carries the arguments as currently edited. Collected off the main thread; null = none.
+     */
+    fun liveValues(block: Block): kotlinx.coroutines.flow.Flow<List<CurrentValue>>? = null
+
+    /**
+     * Power the block's sensor draws while in continuous use, in mA, as the device reports it;
+     * the block editor shows it as a notice. Null = no sensor or not on this device.
+     */
+    fun powerUsage(): Double? = null
 
     /** Runs the block and returns the port to continue with. Throw [BlockFailure] on failure. */
     suspend fun execute(ctx: BlockContext): Port

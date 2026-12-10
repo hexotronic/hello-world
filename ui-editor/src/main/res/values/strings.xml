@@ -30,6 +30,37 @@
     <string name="editor_block_drag">“%1$s” block</string>
     <string name="editor_added">Added a connection</string>
     <string name="editor_deleted_block">Deleted “%1$s” block</string>
+    <string name="editor_paste">Paste</string>
+
+    <!-- selection mode (long press on a block) -->
+    <plurals name="selection_count">
+        <item quantity="one">%1$d block</item>
+        <item quantity="other">%1$d blocks</item>
+    </plurals>
+    <string name="selection_clear">Clear selection</string>
+    <string name="selection_select">Select</string>
+    <string name="selection_all">All</string>
+    <string name="selection_by_privilege">By privilege usage</string>
+    <string name="selection_no_privileges">The blocks of this flow use no privileges.</string>
+    <string name="selection_copy">Copy</string>
+    <string name="selection_delete">Delete</string>
+    <string name="selection_duplicate">Duplicate</string>
+    <plurals name="selection_copied">
+        <item quantity="one">Copied a block</item>
+        <item quantity="other">Copied %1$d blocks</item>
+    </plurals>
+    <plurals name="selection_pasted">
+        <item quantity="one">Pasted a block</item>
+        <item quantity="other">Pasted %1$d blocks</item>
+    </plurals>
+    <plurals name="selection_deleted">
+        <item quantity="one">Deleted a block</item>
+        <item quantity="other">Deleted %1$d blocks</item>
+    </plurals>
+    <plurals name="selection_duplicated">
+        <item quantity="one">Duplicated a block</item>
+        <item quantity="other">Duplicated %1$d blocks</item>
+    </plurals>
 
     <string name="picker_title">Add block</string>
     <string name="picker_search">Search blocks…</string>
@@ -46,6 +77,7 @@
     <string name="section_comment">Comment</string>
     <string name="section_variable">Variable</string>
     <string name="section_current_values">Current values</string>
+    <string name="block_power">Uses about %1$s mA of power while in continuous use.</string>
     <string name="field_add_variable">Add variable</string>
     <string name="field_remove_variable">Remove variable</string>
     <string name="field_variable_skip">Empty = skip</string>
@@ -74,11 +106,6 @@
     <string name="help_inputs">Input arguments</string>
     <string name="help_outputs">Output variables</string>
     <string name="help_proceed">Proceed options</string>
-
-    <string name="menu_block_title">%1$s (block %2$d)</string>
-    <string name="menu_edit">Edit</string>
-    <string name="menu_duplicate">Duplicate</string>
-    <string name="menu_delete">Delete</string>
 
     <string name="go_to_title">Go to block</string>
     <string name="go_to_label">Block number</string>

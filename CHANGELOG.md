@@ -2,6 +2,33 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.9.2] – 2026-12-10 – Auswahlmodus (Video V10) und „Current values“ (Video V11)
+### Hinzugefügt
+- **Auswahlmodus wie Automate:** Ein langer Druck auf einen Block wählt ihn aus. Das bisherige Menü Edit/Duplicate/Delete entfällt.
+  - Oben steht dann „← 1 block“ mit Auswählen, Kopieren und ⋮. Ausgewählte Blöcke sind blau gefüllt, ihre Verbindungen dick gezeichnet.
+  - Antippen nimmt einen Block dazu oder heraus. ← oder die Zurück-Taste beendet den Modus.
+  - Auswählen → **All** wählt alle Blöcke. **By privilege usage** öffnet eine Liste der Privilegien des Flows mit Kontrollkästchen (CANCEL/SELECT). Vorbelegt sind die Privilegien der schon gewählten Blöcke.
+  - **Kopieren** legt die Blöcke samt ihrer Verbindungen untereinander in die Zwischenablage der App („Copied 2 blocks“) und beendet den Modus.
+  - **Einfügen** steht im normalen ⋮-Menü, auch in einem anderen Flow. Die Blöcke erscheinen in der Bildmitte mit neuen Nummern und sind danach ausgewählt; UNDO ist möglich. ⚠ Wo Automate „Einfügen“ anbietet, zeigt das Video nicht.
+  - Im ⋮ der Auswahl: **Duplicate** und **Delete** (⚠ eigene Ergänzung, mit UNDO).
+  - Während der Auswahl lassen sich Anschlüsse nicht ziehen (wie Automate 1.45.1).
+- **Block-Gesten neu:** Antippen öffnet den Block, langer Druck wählt ihn aus, langer Druck und dann Bewegen zieht ihn (die Auswahl endet dabei). Ein schnelles Wischen über einen Block verschiebt jetzt die Ansicht statt den Block, wie bei den Anschlüssen.
+- **„Current values“ live im Block-Editor:** Die Sensor-Blöcke zeigen den Messwert mit zwei Nachkommastellen und Einheit, laufend aktualisiert. Ohne Sensor bleibt das Feld leer.
+  - Device orientation? zeigt Azimuth/Pitch/Roll, Pedometer die Schritte.
+  - Ebenso: Time zone get, Ringer mode?, Screen brightness?, Screen off timeout?, System setting get (für den eingetragenen Namen).
+- **Hinweis zum Stromverbrauch** (gelb) bei Sensor-Blöcken, mit dem Wert, den das Gerät für den Sensor meldet („Uses about 0.001 mA …“).
+- **Einheiten vor dem Wert** in Zahlenfeldern (lx, °C, hPa, %, m/s², µT, cm, °, bpm).
+
+### Geändert
+- Sensor-Prüfungen (die 9 Bereichs-Blöcke und Device orientation?) haben jetzt **When changed als Standard**, wie in Automate. Auf der Fläche steht dann z. B. „When ambient light“. Bestehende Blöcke ohne gespeicherten Proceed-Wert warten deshalb jetzt auf Änderungen.
+- **Azimut mit Vorzeichen** (−180…180°, 0 = Norden) statt 0…360°, wie Automate ihn anzeigt (V11).
+
+### Tests
+- `SelectionModeTest` (4, ganzer Bildschirm): Auswahl, Alle, Kopieren + Einfügen, Löschen + UNDO.
+- `ConnectGestureTest` +5: Antippen, langer Druck, langer Druck + Ziehen, Wischen über einen Block, gesperrte Anschlüsse bei Auswahl.
+- `FlowEditsTest` +4 (Kopieren/Einfügen/Mehrfach-Löschen) und `Package5BlocksTest` +2 (Standard, Live-Werte, Stromverbrauch).
+- Screenshots `flow_editor_selection`, `block_editor_ambient_light`.
+
 ## [0.9.1] – 2026-12-10 – Fehler: Anschlüsse ließen sich nicht verbinden
 ### Behoben
 - Die Berührungsfläche jedes Anschlusses (IN, OK, YES, NO …) lag in der **linken oberen Ecke des Blocks** statt auf dem Punkt. Der Gesten-Modifier stand vor `offset`. Gedrückthalten auf dem Punkt bewegte deshalb nur die Ansicht, Verbindungen entstanden nicht. Der Fehler bestand seit 0.8.0.

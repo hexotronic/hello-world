@@ -115,6 +115,9 @@ class FlowEditorViewModel @AssistedInject constructor(
     override fun updateBlock(block: Block) { controller?.updateBlock(block) }
     override fun deleteBlock(id: Int) { controller?.deleteBlock(id) }
     override fun duplicateBlock(id: Int) { controller?.duplicateBlock(id) }
+    override fun deleteBlocks(ids: Set<Int>) { controller?.deleteBlocks(ids) }
+    override fun pasteBlocks(blocks: List<Block>, x: Double, y: Double): List<Int> =
+        controller?.pasteBlocks(blocks, x, y).orEmpty()
     override fun renameVariable(from: String, to: String) { controller?.renameVariable(from, to) }
     override fun setProperties(title: String, description: String) { controller?.setProperties(title, description) }
     override fun setLocked(locked: Boolean) { controller?.setLocked(locked) }

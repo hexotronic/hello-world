@@ -153,6 +153,7 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Gesten | `engine/…/MotionGesture.kt`, `ui-editor/…/GestureField.kt` | `MotionGesture` (Kodierung), `GestureSegmenter` (Start ab 2,5 m/s², Ende nach 0,5 s Ruhe), `GestureMatcher` (DTW, Schwelle 0,45). Das Feld im Block-Editor nimmt mit demselben Segmentierer auf. |
 | Android | `blocks/…/android/AndroidSensorHost.kt` | `SensorManager`-Listener als `callbackFlow` (Zeitstempel → Wanduhr), `requestTriggerSensor` für Significant motion, `LocationManager` (GPS, letzte Position bis 2 min alt) für die Geschwindigkeit, `PowerManager.isInteractive`. Berechtigungen im Manifest von `blocks`. |
 | App | `runtime/Privileges.kt`, `di/AppModule.kt` | Privilegien „physical activity“, „heart rate“ (Android 16+: Health-Berechtigung, davor BODY_SENSORS), „location“, „location all the time“. |
+| Live-Werte (0.9.2) | `engine/…/BlockDefinition.kt`, `ui-editor/…/BlockEditorDialog.kt` | `liveValues(block)` liefert einen Flow von `CurrentValue(label, value, unit)`. Der Block-Editor sammelt ihn auf `Dispatchers.Default`, solange er offen ist, und zeigt ihn unter „Current values“. `powerUsage()` (aus `SensorHost.power`, mA) erscheint als gelber Hinweis. `ParamSpec.unit` steht vor dem Wert in Zahlenfeldern. Hilfen: `CurrentValue.number` (2 Nachkommastellen), `CurrentValue.onChange`, `SensorHost.live`. |
 
 ### Umsetzung (Phase 2)
 | Klasse | Aufgabe |
@@ -227,6 +228,7 @@ Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** i
 | Einstellungen | `ui/settings/SettingsScreen.kt` | Alle Privilegien mit Erklärung, „Run on system startup“, Log level (Debug/Info/Warning/Failure), „Log block entries“, Version. |
 | Editor-Gesten | `ui-editor/…/FlowchartCanvas.kt`, `FlowEditorScreen.kt`, `FlowEdits.kt` | Nach V8: Verbindung verschieben oder auf leere Fläche löschen. IN-Anschluss ziehen nimmt alle eingehenden Verbindungen mit. Kontextleiste „A connection / N connections · DELETE“. UNDO-Snackbar nach jeder Änderung. `editable = false`, `markers` und `breakpoints` für die Laufzeitansicht. |
 | Gemeinsam | `ui/common/Terminal.kt` | Terminal-Zeilen, Log-Farben, `formatBytes`. |
+| Auswahlmodus (0.9.2, V10) | `ui-editor/…/BlockSelection.kt`, `FlowEditorScreen.kt`, `FlowchartCanvas.kt`, `FlowEdits.kt` | Ein Gesten-Erkenner pro Block: Tippen, langer Druck (Auswahl), langer Druck + Bewegen (Ziehen); schnelles Wischen bleibt beim Schwenken der Ansicht. Die Auswahl lebt im Editor-Bildschirm, Blöcke, die es nicht mehr gibt, fallen heraus. `BlockClipboard` (Prozess-weit) für Kopieren/Einfügen auch zwischen Flows. `FlowEdits.copyBlocks/pasteBlocks/deleteBlocks`. „By privilege usage“ ordnet Blöcke über `PermissionSpec.rationale` zu. |
 
 ## 7. Neuen Block hinzufügen
 1. Ein `object` anlegen, das `BlockDefinition` implementiert: Typ-ID `kategorie.name`, `displayName` wie in Automate, `description`, `category`, `kind` (ACTION/DECISION, bei SPECIAL eigene `ports`).
@@ -247,7 +249,7 @@ Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** i
    - Was beim Fiber-Ende weg muss (Benachrichtigung), mit `ctx.onFiberStop(key) { … }` anmelden. Ein Symbol in `ui-editor/…/BlockIcons.kt` ergänzen.
    - Variablenlisten als `ParamType.VARIABLES`, Verweise auf andere Blöcke als `ParamType.BLOCK` mit `blockType`, aufgenommene Gesten als `ParamType.GESTURE`.
    - Ausgaben, die Automate oben unter „Variable“ zeigt, bekommen `section = OutputSection.VARIABLE`.
-   - Werte für „Current values“ liefert `currentValues(flow, block)`.
+   - Feste Werte für „Current values“ liefert `currentValues(flow, block)`, laufend aktualisierte `liveValues(block)`; den Stromverbrauch eines Sensors `powerUsage()`. Zahlen mit Einheit bekommen `ParamSpec.unit`.
 7. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), für Android-Blöcke mit `engineWith(Fakes())` (`blocks/src/test/.../FakeHosts.kt`). Neue Dialoge bekommen einen Screenshot-Test.
 
 ## 8. Konventionen

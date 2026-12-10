@@ -34,7 +34,7 @@ FlowPilot hat **110 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 |---|---|
 | **10 Funktionen der Ausdruckssprache** (Automate: 103, FlowPilot: 93): colorRecode, declination, fileUri, mimeType, phoneq, phoneFormat, storage, undead, xmlDecode, xmlEncode. Sie brauchen Android-Dienste oder Zusatzdaten (RESEARCH §13.2). `runtime` kennt erst `fiberUri` und `flowUri` | mittel |
 | Teilen/Export/Import von Flows (Toolbar-Symbol „Teilen“, V1/V7) – Phase 6 | mittel |
-| **Auswahlmodus + Kopieren/Einfügen** von Blöcken, auch zwischen Flows; „Blöcke nach Privileg auswählen“. Automate kann **kein** Mehrfach-Verschieben (RESEARCH §12.7). Wie man die Auswahl startet, ist noch unbekannt (§4) | mittel |
+| **„Preset“ bei Device orientation?** (V11): Die Auswahlwerte sind unbekannt (§5) | klein |
 | Scroll-Position und Zoom pro Flow speichern, Suche in der Flow-Liste (Automate-Alpha 1.44.0) | klein |
 | Bearbeiten-FAB mit zwei Mini-FABs (Eigenschaften / Flowchart, V1). FlowPilot öffnet direkt den Flowchart | klein |
 | Feld **Notification channel** in den Flow-Eigenschaften (V7) und Benachrichtigungskanäle pro Block | mittel |
@@ -77,7 +77,8 @@ FlowPilot hat **110 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 | Datei- und Inhalts-Blöcke | Mit temporärem Verzeichnis und Fakes getestet, **nie auf einem Gerät**. Brauchen „access all files“. Datei-Pfade aus der System-Auswahl werden nur für den internen Speicher und SD-Karten umgerechnet; sonst kommt eine URI | mittel |
 | Google Drive | Mit Fake-Drive getestet, gegen echtes Google **nie gelaufen**. Google Docs/Sheets/Slides lassen sich nicht herunterladen (kein Export). Mehrere Dateien mit gleichem Namen in einem Ordner: die erste gewinnt | mittel |
 | Einstellungs-Blöcke | Helligkeit in Prozent: linear oder AOSP-Kurve. Manche Hersteller (Android 15+) haben andere Stufen, dann stimmen die Prozent nicht genau | klein |
-| Sensor-Blöcke | Mit Fake-Sensoren getestet, **nie auf einem Gerät**. „Current values“ (Live-Wert im Block-Editor) fehlt noch. Immediately scheitert, wenn der Sensor 5 s lang nichts meldet | klein |
+| Sensor-Blöcke | Mit Fake-Sensoren getestet, **nie auf einem Gerät**. Immediately scheitert, wenn der Sensor 5 s lang nichts meldet. Seit 0.9.2 ist When changed der Standard: Alte Blöcke ohne gespeicherten Proceed-Wert warten jetzt auf Änderungen | klein |
+| Auswahlmodus | ⚠ „Paste“ im ⋮-Menü, Duplicate/Delete im ⋮ der Auswahl sind Annahmen (V10 zeigt nur Auswählen und Kopieren). Die Zwischenablage gilt nur, solange die App läuft | klein |
 | Physical activity, User asleep? | **Eigene Heuristiken** ⚠ (E24): Grenzwerte geschätzt (Laufen ab 140 Schritten/min, Fahrzeug ab 25 km/h, Fahrrad 8–25 km/h, Schlaf aus Uhrzeit/Dunkelheit/Ruhe). Deutlich ungenauer als Google; „In vehicle“ ohne Standort nur mit 35 % Sicherheit. Messfenster 8 s pro Intervall | mittel |
 | Motion gesture | Eigenes Vergleichsverfahren (DTW) ⚠, Schwelle 0,45 geschätzt. Zu streng oder zu locker zeigt erst der Gerätetest | klein |
 | Screenshot-Tests | Laufen in Robolectric, nur mit `-Pflowpilot.nativeRuntime=1.0.19` (Maven-Drosselung, RESEARCH §9) | klein |
@@ -114,12 +115,13 @@ FlowPilot hat **110 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 
 ## 4. Was mir von dir fehlt
 1. **Video eines laufenden Flows in Automate:** Flow starten, Flowchart öffnen, eine Weile zuschauen (wird der aktive Block markiert?), dann die Benachrichtigung aufklappen und stoppen. Daran kann ich die Laufzeitansicht angleichen.
-2. **Video „Block hinzufügen“:** `+` antippen, Block wählen. Wo erscheint er? Danach: den **Auswahlmodus** starten (laut Recherche gibt es ihn), Blöcke auswählen, Kopieren und in einen anderen Flow einfügen, Block löschen.
+2. **Video „Block hinzufügen“:** `+` antippen, Block wählen. Wo erscheint er? Auswahl und Kopieren sind durch V10 geklärt. Offen: **Wie fügt man in Automate ein** (anderen Flow öffnen, dann …)? Und das ⋮-Menü im Auswahlmodus einmal aufklappen.
+11. **Device orientation? → „Preset“** aufklappen (Screenshot), damit ich die Auswahlwerte übernehmen kann.
 3. *(erledigt: Parameter von Call number, Content changed und System setting get stehen in der Online-Doku, RESEARCH §12.7. Nur falls „Call“ in deinem Flow C **nicht** Call number ist, bräuchte ich ein Bild davon.)*
 4. **Screenshot der Einstellungen → „Privileges“** in Automate und des Dialogs „Notification channels“ (Einstellungen → Interface).
 5. *(erledigt: das Log-Format ist über Forenbeiträge bestätigt.)*
 6. **Dein Gerät:** Hersteller, Modell, Android-Version. Im Video sieht man einen MIUI-Ordner. Xiaomi beendet Hintergrund-Apps besonders streng, dann brauche ich Hinweise für die Autostart-Erlaubnis.
-7. **Gerätetest von FlowPilot 0.9.1:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Neu: einen Flow mit *Dialog confirm?* und *Toast show* bauen und einmal **mit** und einmal **ohne** „Appear on top“ starten, während eine andere App offen ist. Dazu *Notification show* mit „When clicked“ und *Clipboard get*. Neu in 0.7.0: einen Flow mit *Call incoming* (When ringing) → *Log append* `{caller}` starten und dich anrufen lassen; *SMS send* an dich selbst (Privileg „send and view SMS messages“ – geht das Antippen, oder musst du erst „eingeschränkte Einstellungen“ zulassen?). Neu in 0.8.0: im Editor einen Block ziehen (wird er durchsichtig, folgen die Leitungen, scrollt es am Rand?) und auf die obere Leiste ziehen (löscht er?); *File write* + *File read text* in `Download/`; *Ringer mode set*; Google Drive nach der Anleitung in Einstellungen → Accounts verbinden und *Google Drive upload* ausprobieren. Neu in 0.9.0: *Ambient light?* mit When changed (Hand über den Sensor), *Motion gesture* (Geste aufnehmen, dann Flow starten und schütteln), *Physical activity* mit „Walking“ und ein paar Schritten, *Pedometer*. Bitte schreib mir, was nicht klappt.
+7. **Gerätetest von FlowPilot 0.9.1:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Neu: einen Flow mit *Dialog confirm?* und *Toast show* bauen und einmal **mit** und einmal **ohne** „Appear on top“ starten, während eine andere App offen ist. Dazu *Notification show* mit „When clicked“ und *Clipboard get*. Neu in 0.7.0: einen Flow mit *Call incoming* (When ringing) → *Log append* `{caller}` starten und dich anrufen lassen; *SMS send* an dich selbst (Privileg „send and view SMS messages“ – geht das Antippen, oder musst du erst „eingeschränkte Einstellungen“ zulassen?). Neu in 0.8.0: im Editor einen Block ziehen (wird er durchsichtig, folgen die Leitungen, scrollt es am Rand?) und auf die obere Leiste ziehen (löscht er?); *File write* + *File read text* in `Download/`; *Ringer mode set*; Google Drive nach der Anleitung in Einstellungen → Accounts verbinden und *Google Drive upload* ausprobieren. Neu in 0.9.0: *Ambient light?* mit When changed (Hand über den Sensor), *Motion gesture* (Geste aufnehmen, dann Flow starten und schütteln), *Physical activity* mit „Walking“ und ein paar Schritten, *Pedometer*. Neu in 0.9.2: langer Druck auf Blöcke (Auswahl, Kopieren, in einen anderen Flow einfügen), *Ambient light?* öffnen und die Hand über den Sensor halten (ändert sich der Wert unter „Current values“?). Bitte schreib mir, was nicht klappt.
 8. **Google-Cloud-Projekt** (nur wenn du Drive nutzen willst): In der Google Cloud Console ein Projekt anlegen, „Google Drive API“ aktivieren, OAuth-Zustimmungsbildschirm (extern, Status „In production“), Anmeldedaten → OAuth-Client-ID → Typ „Desktop app“. Client-ID und Secret in FlowPilot → Einstellungen → Accounts eintragen, „Connect Google account“ antippen (E23).
 9. *(entschieden: Xiaomi-Hinweisseite mit Links zu Autostart und Akku in Phase 6.)*
 10. **Screenshot oder Video** eines Automate-Dialogs (*Dialog confirm?* oder *Time pick?*) und der Benachrichtigung, die vorher erscheint. Daran kann ich prüfen, ob die Bedienung (erst Benachrichtigung, dann Fenster) stimmt.
@@ -136,7 +138,8 @@ Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
 - Vollständige Funktionsliste (103 Funktionen) und alle Operator-Beispiele der Doku; Vergleich verschiedener Typen und `~` korrigiert.
 - Physical activity: „Current activity“ ist eine Bitmaske `1 << Typ`.
 - Parameter von Content changed, System setting get und Call number.
-- Kopieren/Einfügen und Auswahlmodus existieren, Mehrfach-Verschieben nicht.
+- Kopieren/Einfügen und Auswahlmodus existieren, Mehrfach-Verschieben nicht. Den Auswahlmodus startet ein langer Druck (Video V10).
+- „Current values“ zeigt Live-Werte, Sensoren haben When changed als Standard, Azimut −180…180° (Video V11).
 - Hotspot: kein Shell-Befehl.
 - Log-Format und die Log-Zeile beim Fortsetzen.
 - Alle Blöcke aus Flow, General und Concurrency sowie 52 Funktionen (RESEARCH §13).
@@ -145,7 +148,7 @@ Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
 Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
 1. **Operator-Rangfolge**: Die Original-Doku hat keine Tabelle. Alle Doku-Beispiele passen zu unserer Annahme (RESEARCH §10.4).
 2. Shizuku-Befehle auf Android 17 ungetestet.
-3. **Wie man den Auswahlmodus startet** (Video, §4 Punkt 2).
+3. *(geklärt durch V10: langer Druck.)* Offen bleibt nur, **wie man einfügt** (§4 Punkt 2), und die Werte von „Preset“ bei Device orientation? (§4 Punkt 11).
 4. *(geklärt: im Testmodus verfallen die Refresh-Tokens nach 7 Tagen, deshalb Status „In production“, E23.)*
 5. Die Funktionen `storage` und `undead` sowie weitere `runtime`-Namen sind in der Doku nur kurz beschrieben. Details klären, wenn sie gebaut werden.
 6. Ob Automates Subroutine bei einem Fehler der Unter-Fiber trotzdem OK nimmt.

@@ -1,5 +1,6 @@
 package app.flowpilot.editor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Functions
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -44,6 +46,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.Neon
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonSectionTitle
 import app.flowpilot.editor.style.neonCanvas
@@ -65,6 +69,7 @@ import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.engine.BlockDefinition
+import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSection
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
@@ -75,6 +80,9 @@ import app.flowpilot.expression.toText
 import app.flowpilot.model.Block
 import app.flowpilot.model.FlowIssue
 import app.flowpilot.model.ParamValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -102,6 +110,12 @@ fun BlockEditorDialog(
     var comment by remember(block) { mutableStateOf(block.comment.orEmpty()) }
     var showHelp by remember { mutableStateOf(false) }
     val outputsValid = outputs.values.all { it.isEmpty() || ParamValues.isValidVariable(it) }
+    // live "Current values" (sensor readings …), following the arguments as edited (video V11)
+    val liveFlow = remember(definition, params) { definition?.liveValues(block.copy(params = params)) }
+    val live by produceState<List<CurrentValue>?>(null, liveFlow) {
+        liveFlow?.flowOn(Dispatchers.Default)?.catch { }?.collect { value = it }
+    }
+    val power = remember(definition) { definition?.powerUsage() }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -152,6 +166,7 @@ fun BlockEditorDialog(
                         return@Column
                     }
                     Text(definition.description, style = MaterialTheme.typography.bodyMedium)
+                    if (power != null) PowerNotice(power)
                     if (issues.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.block_problems))
                         for (issue in issues) {
@@ -212,9 +227,10 @@ fun BlockEditorDialog(
                             }
                         }
                     }
-                    if (currentValues.isNotEmpty()) {
+                    val shownValues = currentValues.map { (label, value) -> CurrentValue(label, value) } + live.orEmpty()
+                    if (shownValues.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_current_values))
-                        for ((label, value) in currentValues) CurrentValue(label, value)
+                        for (v in shownValues) CurrentValueField(v)
                     }
                     SectionTitle(stringResource(R.string.section_comment))
                     OutlinedTextField(
@@ -485,11 +501,39 @@ private fun BlockRefField(
 
 /** Read-only value with selectable text (e.g. the Flow URI of a Flow beginning). */
 @Composable
-private fun CurrentValue(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+private fun CurrentValueField(value: CurrentValue) {
+    // read-only field with the unit in front, as Automate shows it ("lx 599.00")
+    OutlinedTextField(
+        value = value.value.orEmpty(),
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(value.label) },
+        prefix = value.unit.takeIf { it.isNotEmpty() }?.let { { Text("$it ") } },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** The power a sensor draws in continuous use (Automate shows it as a yellow notice, video V11). */
+@Composable
+private fun PowerNotice(milliamps: Double) {
+    val amber = Neon.Amber
+    val shown = java.text.DecimalFormat("0.###", java.text.DecimalFormatSymbols(java.util.Locale.ROOT)).format(milliamps)
+    Surface(
+        color = amber.copy(alpha = 0.12f),
+        contentColor = amber,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, amber.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Bolt, contentDescription = null)
+            Text(
+                stringResource(R.string.block_power, shown),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 12.dp),
+            )
         }
     }
 }
@@ -514,6 +558,7 @@ private fun NumberField(
         enabled = enabled,
         label = { Text(spec.label) },
         placeholder = placeholder,
+        prefix = spec.unit.takeIf { it.isNotEmpty() }?.let { { Text("$it ") } },
         isError = invalid,
         supportingText = (if (invalid) stringResource(R.string.field_invalid_number) else spec.help.takeIf { it.isNotEmpty() })
             ?.let { { Text(it) } },

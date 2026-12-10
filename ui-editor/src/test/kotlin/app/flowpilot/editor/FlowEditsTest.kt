@@ -116,4 +116,44 @@ class FlowEditsTest {
         assertEquals("Untitled", flow.title)
         assertEquals("desc", flow.description)
     }
+
+    @Test
+    fun `deleting several blocks removes them and every connection into them`() {
+        val flow = FlowEdits.deleteBlocks(base, setOf(2, 3))
+        assertEquals(listOf(1), flow.blocks.map { it.id })
+        assertEquals(emptyMap<Port, Int>(), flow.block(1)!!.exits)
+    }
+
+    @Test
+    fun `copying keeps only connections between the copied blocks`() {
+        val copied = FlowEdits.copyBlocks(base, setOf(1, 2))
+        assertEquals(listOf(1, 2), copied.map { it.id })
+        assertEquals(mapOf(Port.OK to 2), copied[0].exits)
+        assertEquals(emptyMap<Port, Int>(), copied[1].exits)
+    }
+
+    @Test
+    fun `pasting gives new numbers, keeps the layout and follows inner connections`() {
+        val copied = FlowEdits.copyBlocks(base, setOf(1, 2))
+        val (flow, ids) = FlowEdits.pasteBlocks(base, copied, 300.0, 600.0)
+        val next = base.nextBlockNumber
+        assertEquals(listOf(next, next + 1), ids)
+        assertEquals(next + 2, flow.nextBlockNumber)
+        val a = flow.block(ids[0])!!
+        val b = flow.block(ids[1])!!
+        assertEquals(300.0 to 600.0, a.x to a.y)
+        assertEquals(300.0 to 720.0, b.x to b.y)
+        assertEquals(mapOf(Port.OK to ids[1]), a.exits)
+        assertEquals(base.block(2)!!.params, b.params)
+        assertEquals(base.block(2)!!.outputs, b.outputs)
+        // the originals are untouched
+        assertEquals(base.blocks, flow.blocks.take(3))
+    }
+
+    @Test
+    fun `pasting nothing changes nothing`() {
+        val (flow, ids) = FlowEdits.pasteBlocks(base, emptyList(), 0.0, 0.0)
+        assertSame(base, flow)
+        assertTrue(ids.isEmpty())
+    }
 }

@@ -30,44 +30,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.flowpilot.editor.style.neonRadioColors
 
-/** Long-press menu of a block: Edit, Duplicate, Delete. */
-@Composable
-fun BlockMenuDialog(
-    title: String,
-    locked: Boolean,
-    onEdit: () -> Unit,
-    onDuplicate: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) } },
-        title = { Text(title) },
-        text = {
-            Column {
-                MenuRow(stringResource(R.string.menu_edit), true, onEdit)
-                MenuRow(stringResource(R.string.menu_duplicate), !locked, onDuplicate)
-                MenuRow(stringResource(R.string.menu_delete), !locked, onDelete)
-            }
-        },
-    )
-}
-
-@Composable
-private fun MenuRow(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 12.dp),
-    )
-}
-
 /** Asks for a block number and reports whether it exists. */
 @Composable
 fun GoToDialog(exists: (Int) -> Boolean, onGo: (Int) -> Unit, onDismiss: () -> Unit) {

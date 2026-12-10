@@ -368,6 +368,10 @@ class FakeSensors : SensorHost {
 
     override fun has(kind: SensorKind) = kind in available
 
+    val powers = HashMap<SensorKind, Double>()
+
+    override fun power(kind: SensorKind) = powers[kind]?.takeIf { kind in available }
+
     override fun readings(kind: SensorKind, periodMicros: Int): CoFlow<SensorReading> = flow {
         if (kind !in available) throw BlockFailure("No ${kind.label} sensor")
         active[kind] = listening(kind) + 1

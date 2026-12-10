@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
+import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
@@ -16,6 +17,9 @@ import app.flowpilot.expression.truthy
 import app.flowpilot.model.Block
 import app.flowpilot.model.Port
 import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
 
 /** Toast show: briefly shows a message on screen. */
 class ToastShowBlock(private val hosts: UiHosts) : BlockDefinition {
@@ -232,6 +236,19 @@ class TimeZoneGetBlock(private val hosts: UiHosts) : BlockDefinition {
         OutputSpec("zoneId", "Time zone ID", "e.g. Europe/Berlin."),
         OutputSpec("zoneOffset", "Time zone offset", "Current offset from UTC in seconds."),
     )
+
+    private fun shown(zone: ZoneId) = listOf(
+        CurrentValue("Time zone ID", zone.id),
+        CurrentValue("Time zone offset", zone.rules.getOffset(Instant.now()).totalSeconds.toString(), "s"),
+    )
+
+    override fun liveValues(block: Block) = flow {
+        var zone = hosts.system.timeZone()
+        while (true) {
+            emit(shown(zone))
+            zone = hosts.system.awaitTimeZoneChange()
+        }
+    }.catch { }
 
     override suspend fun execute(ctx: BlockContext): Port {
         val zone = if (ctx.proceed == whenChanged.id) ctx.waitFor { hosts.system.awaitTimeZoneChange() } else hosts.system.timeZone()

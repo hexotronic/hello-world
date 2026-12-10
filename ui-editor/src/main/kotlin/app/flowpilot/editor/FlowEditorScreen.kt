@@ -1,5 +1,6 @@
 package app.flowpilot.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -64,6 +67,10 @@ interface FlowEditorActions {
     fun updateBlock(block: Block)
     fun deleteBlock(id: Int)
     fun duplicateBlock(id: Int)
+    fun deleteBlocks(ids: Set<Int>)
+
+    /** Pastes copied blocks with new numbers, top-left corner at (x, y); returns the new numbers. */
+    fun pasteBlocks(blocks: List<Block>, x: Double, y: Double): List<Int>
     fun renameVariable(from: String, to: String)
     fun setProperties(title: String, description: String)
     fun setLocked(locked: Boolean)
@@ -73,7 +80,7 @@ interface FlowEditorActions {
 private sealed interface EditorDialog {
     data object Picker : EditorDialog
     data class Edit(val blockId: Int) : EditorDialog
-    data class Menu(val blockId: Int) : EditorDialog
+    data object ByPrivilege : EditorDialog
     data object GoTo : EditorDialog
     data object Variables : EditorDialog
     data object Properties : EditorDialog
@@ -93,9 +100,15 @@ fun FlowEditorScreen(
     val density = LocalDensity.current.density
     var dialog by remember { mutableStateOf<EditorDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var selectMenuOpen by remember { mutableStateOf(false) }
+    var selectionMenuOpen by remember { mutableStateOf(false) }
+    /** Selection mode (Automate video V10): the selected block numbers; empty = normal mode. */
+    var selectionState by remember { mutableStateOf(emptySet<Int>()) }
     var highlighted by remember { mutableStateOf<Int?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val flow = state.flow
+    // blocks removed by undo or delete drop out of the selection
+    val selection = selectionState.filterTo(linkedSetOf()) { flow.block(it) != null }
     val issueCount = state.issues.values.sumOf { it.size }
     val problemsText = if (issueCount > 0) stringResource(R.string.editor_problems, issueCount) else null
     val lockedText = stringResource(R.string.editor_locked)
@@ -119,6 +132,27 @@ fun FlowEditorScreen(
             if (result == SnackbarResult.ActionPerformed) actions.undo()
         }
     }
+
+    /** A plain message without UNDO. */
+    fun notify(message: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(message, duration = SnackbarDuration.Short)
+        }
+    }
+
+    fun plural(id: Int, n: Int) = context.resources.getQuantityString(id, n, n)
+
+    /** Pastes [blocks] with their top-left corner at ([x], [y]) and selects the new blocks. */
+    fun paste(blocks: List<Block>, x: Double, y: Double, message: Int) {
+        val ids = actions.pasteBlocks(blocks, x, y)
+        if (ids.isNotEmpty()) {
+            selectionState = ids.toSet()
+            confirm(plural(message, ids.size))
+        }
+    }
+
+    BackHandler(enabled = selection.isNotEmpty()) { selectionState = emptySet() }
 
     fun connections(n: Int) = context.resources.getQuantityString(R.plurals.editor_connections, n, n)
 
@@ -144,6 +178,75 @@ fun FlowEditorScreen(
                             TextButton(onClick = {}, enabled = false) {
                                 Icon(Icons.Default.Delete, contentDescription = null)
                                 Text(stringResource(R.string.editor_delete).uppercase())
+                            }
+                        },
+                    )
+                    NeonDivider()
+                    return@Column
+                }
+                if (selection.isNotEmpty()) {
+                    // selection mode: "← 1 block", select, copy and more (Automate video V10)
+                    TopAppBar(
+                        title = { Text(plural(R.plurals.selection_count, selection.size), maxLines = 1) },
+                        navigationIcon = {
+                            IconButton(onClick = { selectionState = emptySet() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.selection_clear))
+                            }
+                        },
+                        actions = {
+                            Box {
+                                IconButton(onClick = { selectMenuOpen = true }) {
+                                    Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.selection_select))
+                                }
+                                DropdownMenu(expanded = selectMenuOpen, onDismissRequest = { selectMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.selection_all)) },
+                                        onClick = {
+                                            selectMenuOpen = false
+                                            selectionState = flow.blocks.map { it.id }.toSet()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.selection_by_privilege)) },
+                                        onClick = { selectMenuOpen = false; dialog = EditorDialog.ByPrivilege },
+                                    )
+                                }
+                            }
+                            IconButton(onClick = {
+                                val copied = FlowEdits.copyBlocks(flow, selection)
+                                BlockClipboard.blocks = copied
+                                selectionState = emptySet()
+                                notify(plural(R.plurals.selection_copied, copied.size))
+                            }) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.selection_copy))
+                            }
+                            Box {
+                                IconButton(onClick = { selectionMenuOpen = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.editor_more))
+                                }
+                                DropdownMenu(expanded = selectionMenuOpen, onDismissRequest = { selectionMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.selection_duplicate)) },
+                                        enabled = !state.locked,
+                                        onClick = {
+                                            selectionMenuOpen = false
+                                            val copied = FlowEdits.copyBlocks(flow, selection)
+                                            // next to the originals, like Duplicate of a single block
+                                            paste(copied, copied.minOf { it.x } + 24, copied.minOf { it.y } + 96, R.plurals.selection_duplicated)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.selection_delete)) },
+                                        enabled = !state.locked,
+                                        onClick = {
+                                            selectionMenuOpen = false
+                                            val n = selection.size
+                                            actions.deleteBlocks(selection)
+                                            selectionState = emptySet()
+                                            confirm(plural(R.plurals.selection_deleted, n))
+                                        },
+                                    )
+                                }
                             }
                         },
                     )
@@ -182,6 +285,18 @@ fun FlowEditorScreen(
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.editor_paste)) },
+                                    enabled = BlockClipboard.blocks.isNotEmpty() && !state.locked,
+                                    onClick = {
+                                        menuOpen = false
+                                        val blocks = BlockClipboard.blocks
+                                        val width = blocks.maxOf { it.x } - blocks.minOf { it.x } + FlowLayout.BLOCK_WIDTH
+                                        val height = blocks.maxOf { it.y } - blocks.minOf { it.y } + FlowLayout.BLOCK_HEIGHT
+                                        val center = viewport.center(density)
+                                        paste(blocks, center.x - width / 2, center.y - height / 2, R.plurals.selection_pasted)
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.editor_lock)) },
                                     trailingIcon = { Checkbox(checked = state.locked, onCheckedChange = null, colors = neonCheckboxColors()) },
                                     onClick = {
@@ -209,7 +324,7 @@ fun FlowEditorScreen(
             }
         },
         floatingActionButton = {
-            if (!state.locked) {
+            if (!state.locked && selection.isEmpty()) {
                 NeonFab(Icons.Default.Add, stringResource(R.string.editor_add_block), onClick = { dialog = EditorDialog.Picker })
             }
         },
@@ -220,8 +335,16 @@ fun FlowEditorScreen(
             registry = registry,
             viewport = viewport,
             highlightedBlock = highlighted,
-            onBlockClick = { dialog = EditorDialog.Edit(it) },
-            onBlockLongClick = { dialog = EditorDialog.Menu(it) },
+            selection = selection,
+            onBlockClick = { id ->
+                // in selection mode a tap adds or removes the block
+                when {
+                    selection.isEmpty() -> dialog = EditorDialog.Edit(id)
+                    id in selection -> selectionState = selection - id
+                    else -> selectionState = selection + id
+                }
+            },
+            onBlockLongClick = { id -> selectionState = selection + id },
             onMoveBlock = { id, x, y ->
                 val before = flow.block(id)
                 val after = FlowEdits.moveBlock(flow, id, x, y)
@@ -251,7 +374,11 @@ fun FlowEditorScreen(
                 confirm(context.resources.getQuantityString(text, n, n))
             },
             onConnectionDrag = { n -> dragging = n?.let(::connections) },
-            onBlockDrag = { id -> dragging = id?.let { context.getString(R.string.editor_block_drag, blockName(it)) } },
+            onBlockDrag = { id ->
+                // dragging a block ends the selection mode (video V10)
+                if (id != null) selectionState = emptySet()
+                dragging = id?.let { context.getString(R.string.editor_block_drag, blockName(it)) }
+            },
             onDeleteBlock = { id ->
                 val name = blockName(id)
                 actions.deleteBlock(id)
@@ -309,25 +436,15 @@ fun FlowEditorScreen(
                 )
             }
         }
-        is EditorDialog.Menu -> {
-            val block = flow.block(d.blockId)
-            if (block == null) {
+        EditorDialog.ByPrivilege -> SelectByPrivilegeDialog(
+            privileges = BlockSelection.privileges(flow, registry),
+            initiallyChecked = BlockSelection.privilegesOf(flow, registry, selection),
+            onSelect = { names ->
+                selectionState = BlockSelection.blocksUsing(flow, registry, names)
                 dialog = null
-            } else {
-                BlockMenuDialog(
-                    title = stringResource(R.string.menu_block_title, registry[block.type]?.displayName ?: block.type, block.id),
-                    locked = state.locked,
-                    onEdit = { dialog = EditorDialog.Edit(block.id) },
-                    onDuplicate = { actions.duplicateBlock(block.id); dialog = null },
-                    onDelete = {
-                        actions.deleteBlock(block.id)
-                        dialog = null
-                        confirm(context.getString(R.string.editor_deleted_block, registry[block.type]?.displayName ?: block.type))
-                    },
-                    onDismiss = { dialog = null },
-                )
-            }
-        }
+            },
+            onDismiss = { dialog = null },
+        )
         EditorDialog.GoTo -> GoToDialog(
             exists = { flow.block(it) != null },
             onGo = { id ->

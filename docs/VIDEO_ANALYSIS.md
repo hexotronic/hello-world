@@ -136,6 +136,28 @@ Bildschirmaufnahme (ca. 42 s) im Automate-Editor, nur Gesten, keine neuen Blöck
 
 **Nachtrag 0.8.1 (deine Vorgabe, nicht aus dem Video):** Anschluss gedrückt halten, dann von Punkt zu Punkt ziehen; das Ende rastet am IN-Anschluss ein, mit leichtem Vibrations-Feedback.
 
+## V10 – Langes Drücken: Auswahlmodus (0.9.2)
+Bildschirmaufnahme (ca. 36 s) im Automate-Editor. Am Ende ist zum Vergleich FlowPilots altes Menü (Edit/Duplicate/Delete) zu sehen. Beobachtet:
+- **Langer Druck** auf einen Block wählt ihn aus. Die obere Leiste zeigt dann „← 1 block“ mit drei Symbolen: Auswählen (gestricheltes Quadrat), Kopieren und ⋮. Der Block ist blau gefüllt, seine Verbindungen sind dicker.
+- **Weiterziehen** nach dem langen Druck verschiebt den Block. Die Auswahl endet, die Leiste zeigt „“Fork” block · DELETE“, danach die Snackbar „Moved “Fork” block · UNDO“.
+- **Auswählen** öffnet ein Menü: „All“ (danach „12 blocks“) und „By privilege usage“.
+- **By privilege usage** öffnet einen Dialog mit Kontrollkästchen pro Privileg und CANCEL/SELECT. SELECT ist ausgegraut, solange nichts angehakt ist. Die Haken sind mit den Privilegien der gewählten Blöcke vorbelegt.
+- **Antippen** eines gewählten Blocks nimmt ihn heraus (12 → 11). ← beendet den Modus.
+- **Kopieren** zeigt „Copied a block“ und beendet den Modus.
+
+**Umsetzung in FlowPilot:** alles oben. Unterschiede und Annahmen (⚠): Wo man einfügt, zeigt das Video nicht. FlowPilot bietet „Paste“ im ⋮-Menü des Editors an. Duplicate und Delete im ⋮ der Auswahl sind eigene Ergänzungen. Das blaue Füllen nutzt FlowPilots Neon-Cyan.
+
+## V11 – „Current values“ und Sensor-Blöcke (0.9.2)
+Bildschirmaufnahme (ca. 30 s): Block-Picker der Sensoren und die Block-Editoren mehrerer Sensor-Blöcke. Beobachtet:
+- Block-Editor: Unter dem Titel steht eine kurze Beschreibung. Darunter erscheint ein **gelber Hinweis**, wie viel Strom der Sensor im Dauerbetrieb braucht (0,001 mA beim Licht, 0,003 mA bei der Lage). Er fehlt, wenn das Gerät den Sensor nicht hat.
+- Zahlenfelder zeigen die **Einheit vor dem Wert** (lx, hPa, °C, °).
+- Abschnitt **„Current values“**: ein schreibgeschütztes Feld (z. B. „Level“) mit Einheit und zwei Nachkommastellen, das sich **laufend** ändert (599.00 → 634.00). Ohne Sensor ist es leer und zeigt nur Einheit und Namen.
+- Neue Sensor-Blöcke stehen auf **Proceed: When changed**. Auf der Fläche heißen sie „When ambient light“, „When atmospheric pressure“, „When ambient temperature“, „When device orientation“.
+- Device orientation? hat vor Azimuth ein Auswahlfeld **„Preset“**. Seine Werte sind im Video nicht zu sehen. Current values: Azimuth −170.75, Pitch −57.03, Roll 11.41 – der Azimut hat also ein **Vorzeichen**.
+- Der Block-Picker zeigt unter jedem Namen eine Kurzbeschreibung.
+
+**Umsetzung in FlowPilot:** Live-Werte, Einheiten, Stromhinweis, When changed als Standard und „When …“-Texte. Den Azimut korrigiert FlowPilot auf −180…180°; vorher galt die Annahme 0…360° (RESEARCH §17.3). Live-Werte gibt es zusätzlich bei Pedometer, Time zone get, Ringer mode?, Screen brightness?, Screen off timeout? und System setting get. Unterschiede: Das leere Feld zeigt nur den Namen, die Einheit erst mit einem Wert (Material-3-Feld). Die Beschreibungen im Picker sind FlowPilots eigene, längere Texte. **„Preset“ fehlt**, weil seine Werte unbekannt sind (MISSING §5).
+
 ## Abgeleitete UI-Anforderungen (nach Phase)
 **Phase 3 (Liste/Editor):** Flow-Liste mit Suche/Sortierung; Flow-Detailseite (Start/Stop, Privilegien-Checkliste, Log, Teilen, Duplizieren, Löschen); Flowchart mit Raster, Blocknummern, farbigen Anschlüssen, rechtwinkligen Kanten, Undo/Redo, Lock, „Go to“ (Block per Nummer anspringen), Variablen umbenennen; Block-Picker mit Kategorien + Suche; Block-Editor mit Abschnitten Options/Input arguments/Output variables/Conditions, fx-Schalter pro Feld, Variablen-Autovervollständigung, Dropdowns mit Erklärtext, Mehrfachauswahl-Dialog, Dauer-Picker, dreistufige Checkboxen, Privilegien-Banner, `?`-Hilfe pro Block.
 **Phase 4 (Laufzeit):** Log im Format `Zeit Level Fiber@Block: Text`, Fehler rot, „Stopped by failure“.
@@ -144,6 +166,6 @@ Bildschirmaufnahme (ca. 42 s) im Automate-Editor, nur Gesten, keine neuen Blöck
 ## Unklare Stellen – bitte langsamer/gezielt aufnehmen
 1. **Log-Zeilen komplett**: In V6 ist der Zeitstempel links abgeschnitten. Bitte die Log-Ansicht einmal horizontal ganz nach links scrollen und Querformat aufnehmen.
 2. **Laufender Flow**: Wie sieht die Laufzeitansicht aus (aktive Fibers, hervorgehobener Block)? Bitte Video: Flow starten → im Editor zuschauen → Benachrichtigung „running fibers“ → Stoppen. *(weiter offen)*
-3. **Block hinzufügen und verbinden**: Verbindungen verschieben/löschen und IN-Anschluss ziehen sind durch V8 geklärt. Weiter offen sind **Mehrfachauswahl, Kopieren/Einfügen** und wie ein neuer Block platziert wird.
+3. **Block hinzufügen und verbinden**: Verbindungen verschieben/löschen und IN-Anschluss ziehen sind durch V8 geklärt, Auswahl und Kopieren durch V10. Weiter offen sind **wo man in Automate einfügt** und wie ein neuer Block platziert wird.
 4. **Einstellungsfenster weiterer Blöcke** aus deinen echten Flows: „Flow beginning“, „Failure catch“, „Log append“ (teilweise gesehen), „Time await“, „Delay“, „Location at?“, „Notification show“, „Dialog confirm?“.
 5. Weitere **eigene Flows**: Bisher ist nur „Driving / Riding Notifier“ eindeutig dein eigener Flow; die anderen sind Automate-Beispiele. Bitte die Flows zeigen, die du täglich nutzt.

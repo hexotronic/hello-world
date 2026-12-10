@@ -77,6 +77,41 @@ object FlowEdits {
         },
     )
 
+    /** Deletes several blocks and every connection leading into them. */
+    fun deleteBlocks(flow: Flow, ids: Set<Int>): Flow = flow.copy(
+        blocks = flow.blocks.filter { it.id !in ids }.map { b ->
+            if (b.exits.values.any { it in ids }) b.copy(exits = b.exits.filterValues { it !in ids }) else b
+        },
+    )
+
+    /**
+     * The blocks [ids] for the clipboard: connections between them are kept, connections to
+     * other blocks dropped. Positions stay as they are; [pasteBlocks] moves them.
+     */
+    fun copyBlocks(flow: Flow, ids: Set<Int>): List<Block> =
+        flow.blocks.filter { it.id in ids }.sortedBy { it.id }.map { b -> b.copy(exits = b.exits.filterValues { it in ids }) }
+
+    /**
+     * Adds copied [blocks] with new numbers, their top-left corner at ([x], [y]); connections
+     * between them follow the new numbers. Returns the new flow and the new block numbers.
+     */
+    fun pasteBlocks(flow: Flow, blocks: List<Block>, x: Double, y: Double): Pair<Flow, List<Int>> {
+        if (blocks.isEmpty()) return flow to emptyList()
+        val left = blocks.minOf { it.x }
+        val top = blocks.minOf { it.y }
+        var next = flow.nextBlockNumber
+        val numbers = blocks.associate { it.id to next++ }
+        val pasted = blocks.map { b ->
+            b.copy(
+                id = numbers.getValue(b.id),
+                x = snap(x + b.x - left),
+                y = snap(y + b.y - top),
+                exits = b.exits.mapNotNull { (port, to) -> numbers[to]?.let { port to it } }.toMap(),
+            )
+        }
+        return flow.copy(blocks = flow.blocks + pasted, nextBlockNumber = next) to pasted.map { it.id }
+    }
+
     /** Copies a block (arguments, outputs, proceed) next to the original, without connections. */
     fun duplicateBlock(flow: Flow, id: Int): Pair<Flow, Int>? {
         val original = flow.block(id) ?: return null

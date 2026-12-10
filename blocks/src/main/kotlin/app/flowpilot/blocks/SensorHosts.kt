@@ -46,6 +46,9 @@ interface SensorHost {
 
     /** True if the screen is on (device interactive). */
     fun screenOn(): Boolean
+
+    /** Power the sensor draws while in use, in mA (Android's Sensor.getPower); null without the sensor. */
+    fun power(kind: SensorKind): Double? = null
 }
 
 /** Permissions of the Sensor blocks; the app maps them to privileges. */

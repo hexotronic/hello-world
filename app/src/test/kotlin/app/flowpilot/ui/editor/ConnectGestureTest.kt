@@ -29,7 +29,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Connecting two blocks with the real touch sequence: hold a port, drag to an IN port, lift. */
+/**
+ * Canvas gestures with real touch sequences: connecting (hold a port, drag to an IN port, lift) and
+ * the block gestures of the selection mode (tap, long press, long press + move).
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -52,7 +55,7 @@ class ConnectGestureTest {
     private var density = 1f
     private val events = mutableListOf<String>()
 
-    private fun setUp(initial: Flow = start) {
+    private fun setUp(initial: Flow = start, selection: Set<Int> = emptySet()) {
         compose.setContent {
             FlowPilotTheme {
                 var flow by remember { mutableStateOf(initial) }
@@ -64,7 +67,7 @@ class ConnectGestureTest {
                     viewport = viewport,
                     highlightedBlock = null,
                     onBlockClick = { events += "click $it" },
-                    onBlockLongClick = {},
+                    onBlockLongClick = { events += "long $it" },
                     onMoveBlock = { id, x, y -> events += "move $id $x $y" },
                     onConnect = { from, port, to ->
                         connects += Triple(from, port, to)
@@ -73,6 +76,8 @@ class ConnectGestureTest {
                     onDisconnect = { f, port -> events += "disconnect $f $port" },
                     onConnectionDrag = { n -> events += "drag $n" },
                     onRetarget = { target, to -> events += "retarget $target $to" },
+                    onBlockDrag = { events += "block $it" },
+                    selection = selection,
                     modifier = Modifier.testTag("canvas"),
                 )
             }
@@ -141,5 +146,60 @@ class ConnectGestureTest {
         val from = FlowLayout.inPort(target)
         drag(screen(from), screen(Pt(from.x + 200f, from.y + 150f)))
         assertEquals(listOf("drag 1", "drag null", "retarget 2 null"), events)
+    }
+
+    private fun middle(b: Block) = Pt(b.x.toFloat() + FlowLayout.BLOCK_WIDTH / 2, b.y.toFloat() + FlowLayout.BLOCK_HEIGHT / 2)
+
+    private fun press(at: Offset, holdMillis: Long) {
+        val canvas = compose.onNodeWithTag("canvas")
+        compose.mainClock.autoAdvance = false
+        canvas.performTouchInput { down(at) }
+        compose.mainClock.advanceTimeBy(holdMillis)
+        canvas.performTouchInput { advanceEventTime(holdMillis); up() }
+        compose.mainClock.advanceTimeBy(100)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun tappingABlockOpensIt() {
+        setUp()
+        press(screen(middle(start.blocks[1])), holdMillis = 50)
+        assertEquals(listOf("click 2"), events)
+    }
+
+    @Test
+    fun aLongPressSelectsWithoutMoving() {
+        setUp()
+        press(screen(middle(start.blocks[1])), holdMillis = 800)
+        assertEquals(listOf("long 2"), events)
+    }
+
+    @Test
+    fun aLongPressThenMovingDragsTheBlock() {
+        setUp()
+        val from = middle(start.blocks[1])
+        drag(screen(from), screen(Pt(from.x + 120f, from.y + 96f)))
+        assertEquals(listOf("long 2", "block 2", "block null"), events.filter { !it.startsWith("move") })
+        val move = events.single { it.startsWith("move 2") }.split(" ")
+        assertEquals(168.0, move[2].toDouble(), 1.0)
+        assertEquals(316.0, move[3].toDouble(), 1.0)
+    }
+
+    @Test
+    fun aQuickSwipeOverABlockOnlyPans() {
+        setUp()
+        val before = viewport.offset
+        val from = middle(start.blocks[1])
+        drag(screen(from), screen(Pt(from.x + 120f, from.y + 96f)), holdMillis = 0)
+        assertEquals(emptyList<String>(), events)
+        assertEquals(true, viewport.offset != before)
+    }
+
+    @Test
+    fun portsCannotBeDraggedWhileBlocksAreSelected() {
+        setUp(selection = setOf(2))
+        drag(screen(FlowLayout.outPort(start.blocks[0], Port.GO)), screen(FlowLayout.inPort(start.blocks[1])))
+        assertEquals(emptyList<Triple<Int, Port, Int>>(), connects)
     }
 }

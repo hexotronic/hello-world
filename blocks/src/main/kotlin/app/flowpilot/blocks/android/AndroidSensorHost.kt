@@ -57,6 +57,8 @@ class AndroidSensorHost(private val context: Context) : SensorHost {
 
     override fun has(kind: SensorKind): Boolean = sensor(kind) != null
 
+    override fun power(kind: SensorKind): Double? = sensor(kind)?.power?.toDouble()
+
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 

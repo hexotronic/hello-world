@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
+import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.GestureMatcher
 import app.flowpilot.engine.GestureSegmenter
 import app.flowpilot.engine.MotionGesture
@@ -21,9 +22,13 @@ import app.flowpilot.model.Port
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -48,32 +53,72 @@ internal suspend fun <T> firstReading(kind: SensorKind, readings: Flow<T>): T =
     withTimeoutOrNull(FIRST_READING_MILLIS) { readings.first() }
         ?: throw BlockFailure("The ${kind.label} sensor didn't report", "TimeoutException")
 
+/**
+ * Live readings of [kind] for the block editor's "Current values": [empty] first (and when the
+ * sensor is missing or not permitted), then every reading.
+ */
+internal fun <T> SensorHost.live(
+    kind: SensorKind,
+    empty: List<CurrentValue>,
+    read: (SensorReading) -> T?,
+    show: (T) -> List<CurrentValue>,
+): Flow<List<CurrentValue>> {
+    if (!has(kind)) return flowOf(empty)
+    return readings(kind).mapNotNull { read(it) }.map(show).onStart { emit(empty) }.catch { emit(empty) }
+}
+
+/**
+ * Canvas text of a sensor check: "When ambient light" while it waits for changes (Automate,
+ * video V11), else the block name.
+ */
+internal fun whenSummary(definition: BlockDefinition, block: Block): String {
+    val proceed = block.proceed ?: definition.proceedModes.firstOrNull()?.id
+    if (proceed != "when_changed") return definition.displayName
+    val name = definition.displayName.removeSuffix("?")
+    return "When " + name.replaceFirstChar { it.lowercase() }
+}
+
 private fun magnitude(v: FloatArray): Double = sqrt(v.take(3).sumOf { (it * it).toDouble() })
 
 /**
  * Decision block for one sensor value in a range (Ambient light? and the like): Immediately
- * checks the current value, When changed waits until the value enters or leaves the range
- * (without a range: until it changes).
+ * checks the current value, When changed (the default, as in Automate) waits until the value
+ * enters or leaves the range (without a range: until it changes). The block editor shows the
+ * live value under "Current values" and the sensor's power use.
  */
 abstract class RangeSensorBlock(
     protected val sensors: SensorHost,
     private val sensor: SensorKind,
-    unit: String,
+    private val unit: String,
     minLabel: String,
     maxLabel: String,
     outputLabel: String,
 ) : BlockDefinition {
     override val category = BlockCategory.SENSOR
     override val kind = BlockKind.DECISION
-    override val proceedModes = listOf(ProceedMode.IMMEDIATELY, SENSOR_WHEN_CHANGED)
+    override val proceedModes = listOf(SENSOR_WHEN_CHANGED, ProceedMode.IMMEDIATELY)
     override val params = listOf(
-        ParamSpec("min", minLabel, ParamType.NUMBER, help = "$minLabel in $unit."),
-        ParamSpec("max", maxLabel, ParamType.NUMBER, help = "$maxLabel in $unit."),
+        ParamSpec("min", minLabel, ParamType.NUMBER, help = "$minLabel in $unit.", unit = unit),
+        ParamSpec("max", maxLabel, ParamType.NUMBER, help = "$maxLabel in $unit.", unit = unit),
     )
     override val outputs = listOf(OutputSpec("current", outputLabel, "Current value in $unit."))
 
+    /** Label of the live value: "Current level" → "Level". */
+    private val liveLabel = outputLabel.removePrefix("Current ").replaceFirstChar { it.uppercase() }
+
     /** Sensor values → the block's value; null skips the reading (e.g. heart rate 0 = no contact). */
     protected open fun value(values: FloatArray): Double? = values[0].toDouble()
+
+    override fun summary(block: Block) = whenSummary(this, block)
+
+    override fun liveValues(block: Block) = sensors.live(
+        sensor,
+        listOf(CurrentValue(liveLabel, null, unit)),
+        { value(it.values) },
+        { listOf(CurrentValue.number(liveLabel, it, unit)) },
+    )
+
+    override fun powerUsage() = sensors.power(sensor)
 
     override suspend fun execute(ctx: BlockContext): Port {
         val min = ctx.number("min", params[0].label)
@@ -102,7 +147,7 @@ abstract class RangeSensorBlock(
 }
 
 class AmbientLightBlock(sensors: SensorHost) :
-    RangeSensorBlock(sensors, SensorKind.LIGHT, "lux", "Minimum level", "Maximum level", "Current level") {
+    RangeSensorBlock(sensors, SensorKind.LIGHT, "lx", "Minimum level", "Maximum level", "Current level") {
     override val typeId = "sensor.ambient_light"
     override val displayName = "Ambient light?"
     override val description = "Checks the ambient light level in lux with the light sensor. Without a range only the " +
@@ -169,7 +214,7 @@ class ProximityBlock(sensors: SensorHost) :
 }
 
 class DeviceHingeAngleBlock(sensors: SensorHost) :
-    RangeSensorBlock(sensors, SensorKind.HINGE_ANGLE, "degrees", "Minimum angle", "Maximum angle", "Current angle") {
+    RangeSensorBlock(sensors, SensorKind.HINGE_ANGLE, "°", "Minimum angle", "Maximum angle", "Current angle") {
     override val typeId = "sensor.hinge_angle"
     override val displayName = "Device hinge angle?"
     override val description = "Checks the angle between the two halves of a foldable device in degrees (Android 11+). " +
@@ -189,7 +234,10 @@ class HeartRateBlock(sensors: SensorHost) :
     override fun value(values: FloatArray) = values[0].toDouble().takeIf { it > 0 }
 }
 
-/** Orientation angles in degrees: azimuth 0–360 (compass heading), pitch −90…90, roll −180…180. */
+/**
+ * Orientation angles in degrees: azimuth −180…180 (compass heading, 0 = north, as Automate shows
+ * it, video V11), pitch −90…90, roll −180…180.
+ */
 data class Orientation(val azimuth: Double, val pitch: Double, val roll: Double) {
     companion object {
         /**
@@ -210,7 +258,7 @@ data class Orientation(val azimuth: Double, val pitch: Double, val roll: Double)
             val azimuth = Math.toDegrees(atan2(r1, r4))
             val pitch = Math.toDegrees(asin((-r7).coerceIn(-1.0, 1.0)))
             val roll = Math.toDegrees(atan2(-r6, r8))
-            return Orientation((azimuth + 360) % 360, pitch, roll)
+            return Orientation(azimuth, pitch, roll)
         }
 
         /** Smallest difference between two angles in degrees (0–180). */
@@ -226,21 +274,38 @@ class DeviceOrientationBlock(private val sensors: SensorHost) : BlockDefinition 
     override val typeId = "sensor.device_orientation"
     override val displayName = "Device orientation?"
     override val description = "Checks the device orientation with the rotation sensor. Every angle that is set must " +
-        "be within the tolerance; without any angle only the outputs are set. Azimuth is the compass heading 0–360°, " +
-        "pitch −90…90°, roll −180…180°. With When changed the fiber pauses until the device gets within the " +
+        "be within the tolerance; without any angle only the outputs are set. Azimuth is the compass heading −180…180° " +
+        "(0 = north, 90 = east), pitch −90…90°, roll −180…180°. With When changed the fiber pauses until the device gets within the " +
         "orientation, or leaves it."
     override val category = BlockCategory.SENSOR
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(
-        ProceedMode.IMMEDIATELY,
         ProceedMode("when_changed", "When changed", "Pause until the device gets within the orientation, or leaves it."),
+        ProceedMode.IMMEDIATELY,
     )
     override val params = listOf(
-        ParamSpec("azimuth", "Azimuth", ParamType.NUMBER, help = "Azimuth (yaw) in degrees, 0 = north."),
-        ParamSpec("pitch", "Pitch", ParamType.NUMBER, help = "Pitch in degrees."),
-        ParamSpec("roll", "Roll", ParamType.NUMBER, help = "Roll in degrees."),
-        ParamSpec("tolerance", "Tolerance", ParamType.NUMBER, Value.of(30), help = "Tolerance in degrees, default is 30°."),
+        ParamSpec("azimuth", "Azimuth", ParamType.NUMBER, help = "Azimuth (yaw) in degrees, 0 = north.", unit = "°"),
+        ParamSpec("pitch", "Pitch", ParamType.NUMBER, help = "Pitch in degrees.", unit = "°"),
+        ParamSpec("roll", "Roll", ParamType.NUMBER, help = "Roll in degrees.", unit = "°"),
+        ParamSpec("tolerance", "Tolerance", ParamType.NUMBER, Value.of(30), help = "Tolerance in degrees, default is 30°.", unit = "°"),
     )
+
+    override fun summary(block: Block) = whenSummary(this, block)
+
+    override fun liveValues(block: Block) = sensors.live(
+        SensorKind.ROTATION_VECTOR,
+        listOf(CurrentValue("Azimuth", null, "°"), CurrentValue("Pitch", null, "°"), CurrentValue("Roll", null, "°")),
+        { Orientation.fromRotationVector(it.values) },
+        { o ->
+            listOf(
+                CurrentValue.number("Azimuth", o.azimuth, "°"),
+                CurrentValue.number("Pitch", o.pitch, "°"),
+                CurrentValue.number("Roll", o.roll, "°"),
+            )
+        },
+    )
+
+    override fun powerUsage() = sensors.power(SensorKind.ROTATION_VECTOR)
     override val outputs = listOf(
         OutputSpec("azimuth", "Azimuth", "Current azimuth in degrees."),
         OutputSpec("pitch", "Pitch", "Current pitch in degrees."),
@@ -308,6 +373,15 @@ class PedometerBlock(private val sensors: SensorHost) : BlockDefinition {
     )
 
     override fun summary(block: Block) = block.paramText("minSteps")?.let { "Pedometer $it steps" } ?: displayName
+
+    override fun liveValues(block: Block) = sensors.live(
+        SensorKind.STEP_COUNTER,
+        listOf(CurrentValue("Steps", null)),
+        { it.values[0].toLong() },
+        { listOf(CurrentValue("Steps", it.toString())) },
+    )
+
+    override fun powerUsage() = sensors.power(SensorKind.STEP_COUNTER)
 
     override suspend fun execute(ctx: BlockContext): Port {
         val minSteps = (ctx.number("minSteps", "Minimum steps") ?: 1.0).toLong()
@@ -407,6 +481,8 @@ class MotionGestureBlock(private val sensors: SensorHost) : BlockDefinition {
     )
 
     override fun summary(block: Block) = block.paramText("name")?.takeIf { it.isNotBlank() }?.let { "Gesture $it" } ?: displayName
+
+    override fun powerUsage() = sensors.power(SensorKind.LINEAR_ACCELERATION)
 
     override suspend fun execute(ctx: BlockContext): Port {
         val gesture = MotionGesture.decode(ctx.text("gesture")) ?: invalidArgument("Record gesture", "no gesture recorded")

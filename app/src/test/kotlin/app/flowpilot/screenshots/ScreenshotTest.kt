@@ -254,6 +254,8 @@ class ScreenshotTest {
         override fun updateBlock(block: Block) = Unit
         override fun deleteBlock(id: Int) = Unit
         override fun duplicateBlock(id: Int) = Unit
+        override fun deleteBlocks(ids: Set<Int>) = Unit
+        override fun pasteBlocks(blocks: List<Block>, x: Double, y: Double) = emptyList<Int>()
         override fun renameVariable(from: String, to: String) = Unit
         override fun setProperties(title: String, description: String) = Unit
         override fun setLocked(locked: Boolean) = Unit
@@ -369,6 +371,27 @@ class ScreenshotTest {
                 ),
             )
             BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+        }
+    }
+
+    /** A light sensor that reports 634 lx and draws 0.001 mA, for the live "Current values". */
+    private object LightSensor : app.flowpilot.blocks.SensorHost {
+        override fun has(kind: app.flowpilot.blocks.SensorKind) = kind == app.flowpilot.blocks.SensorKind.LIGHT
+        override fun readings(kind: app.flowpilot.blocks.SensorKind, periodMicros: Int) =
+            kotlinx.coroutines.flow.flowOf(app.flowpilot.blocks.SensorReading(floatArrayOf(634f), 0L))
+        override suspend fun significantMotion() = awaitCancellation()
+        override fun speeds(intervalMillis: Long) = emptyFlow<Float>()
+        override fun screenOn() = true
+        override fun power(kind: app.flowpilot.blocks.SensorKind) = if (has(kind)) 0.001 else null
+    }
+
+    @Test
+    fun ambientLightEditor() {
+        val light = app.flowpilot.blocks.AmbientLightBlock(LightSensor)
+        compose.mainClock.autoAdvance = true
+        shot("block_editor_ambient_light", dialog = true) {
+            val block = Block(14, "sensor.ambient_light", params = mapOf("min" to ParamValue.Fixed.number(100)))
+            BlockEditorDialog(block, light, emptyList(), emptyList(), false, {}, {})
         }
     }
 

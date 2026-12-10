@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
+import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
@@ -15,7 +16,10 @@ import app.flowpilot.expression.Value
 import app.flowpilot.expression.truthy
 import app.flowpilot.model.Block
 import app.flowpilot.model.Port
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 import kotlin.math.exp
 import kotlin.math.ln
@@ -43,6 +47,13 @@ internal val CATEGORY = ParamSpec(
     help = "Settings category; default is System.",
 )
 
+/**
+ * Live "Current values" that re-read [read] whenever [changes] fires; a setting that can't be read
+ * shows as empty.
+ */
+private fun liveSetting(changes: Flow<*>, empty: List<CurrentValue>, read: () -> List<CurrentValue>): Flow<List<CurrentValue>> =
+    CurrentValue.onChange(changes) { runCatching(read).getOrDefault(empty) }.catch { emit(empty) }
+
 internal val SETTING_NAME = ParamSpec("name", "Name", ParamType.TEXT, suggestions = SYSTEM_SETTING_NAMES, help = "Name of the setting.")
 
 /** System setting get: reads (or awaits a change of) an Android system setting as text. */
@@ -58,6 +69,15 @@ class SystemSettingGetBlock(private val hosts: ContentHosts) : BlockDefinition {
     override val outputs = listOf(OutputSpec("value", "Current value"))
 
     override fun summary(block: Block) = block.paramText("name")?.let { "Get $it" } ?: displayName
+
+    override fun liveValues(block: Block): Flow<List<CurrentValue>> {
+        val empty = listOf(CurrentValue("Value", null))
+        val name = block.paramText("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return flowOf(empty)
+        val id = block.paramText("category") ?: SettingCategory.SYSTEM.id
+        val category = SettingCategory.entries.firstOrNull { it.id == id } ?: return flowOf(empty)
+        val settings = hosts.settings
+        return liveSetting(settings.changes(category, name), empty) { listOf(CurrentValue("Value", settings.get(category, name))) }
+    }
 
     override suspend fun execute(ctx: BlockContext): Port {
         val category = ctx.settingCategory()
@@ -120,6 +140,13 @@ class RingerModeBlock(private val hosts: ContentHosts) : BlockDefinition {
     override fun summary(block: Block) = block.paramText("ringerMode")?.let { id ->
         RingerMode.entries.firstOrNull { it.id == id }?.let { "Ringer ${it.label.lowercase()}?" }
     } ?: displayName
+
+    override fun liveValues(block: Block): Flow<List<CurrentValue>> {
+        val settings = hosts.settings
+        return liveSetting(settings.ringerModeChanges(), listOf(CurrentValue("Ringer mode", null))) {
+            listOf(CurrentValue("Ringer mode", settings.ringerMode().label))
+        }
+    }
 
     override suspend fun execute(ctx: BlockContext): Port {
         val wanted = ctx.ringerMode(RingerMode.NORMAL)
@@ -214,6 +241,20 @@ class ScreenBrightnessBlock(private val hosts: ContentHosts) : BlockDefinition {
         OutputSpec("currentBrightness", "Current brightness", "Brightness in percent."),
     )
 
+    override fun liveValues(block: Block): Flow<List<CurrentValue>> {
+        val settings = hosts.settings
+        val log = block.paramText("scale") == "logarithmic"
+        val changes = merge(settings.changes(SettingCategory.SYSTEM, BRIGHTNESS), settings.changes(SettingCategory.SYSTEM, BRIGHTNESS_MODE))
+        return liveSetting(changes, listOf(CurrentValue("Automatic", null), CurrentValue("Brightness", null, "%"))) {
+            val auto = settings.get(SettingCategory.SYSTEM, BRIGHTNESS_MODE)?.trim() == "1"
+            val level = settings.get(SettingCategory.SYSTEM, BRIGHTNESS)?.trim()?.toIntOrNull()
+            listOf(
+                CurrentValue("Automatic", if (auto) "Yes" else "No"),
+                CurrentValue.number("Brightness", level?.let { Brightness.toPercent(it, log) }, "%"),
+            )
+        }
+    }
+
     override suspend fun execute(ctx: BlockContext): Port {
         val settings = hosts.settings
         val automatic = ctx.param("automatic").let { if (it == Value.Null) null else it.truthy }
@@ -282,6 +323,11 @@ class ScreenOffTimeoutBlock(private val hosts: ContentHosts) : BlockDefinition {
     override val outputs = listOf(OutputSpec("timeout", "Current timeout", "Timeout in seconds."))
 
     private fun seconds(): Double = (hosts.settings.get(SettingCategory.SYSTEM, OFF_TIMEOUT)?.trim()?.toDoubleOrNull() ?: 0.0) / 1000
+
+    override fun liveValues(block: Block): Flow<List<CurrentValue>> =
+        liveSetting(hosts.settings.changes(SettingCategory.SYSTEM, OFF_TIMEOUT), listOf(CurrentValue("Timeout", null, "s"))) {
+            listOf(CurrentValue.number("Timeout", seconds(), "s"))
+        }
 
     override suspend fun execute(ctx: BlockContext): Port {
         val min = ctx.number("min", "Minimum timeout")

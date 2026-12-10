@@ -1,10 +1,9 @@
 package app.flowpilot.editor
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -42,10 +41,17 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -129,14 +135,18 @@ private data class ConnectionDrag(val sources: List<Pair<Int, Port>>, val end: P
  * The flowchart: dotted grid with a faint major grid, neon tiles with icon, number and summary,
  * glowing orthogonal edges and labelled ports (IN, OK, YES, NO, NEW …).
  *
- * Gestures (as in Automate, videos V8 and V9): dragging a block moves it; it turns translucent and
- * its connections follow. Holding an exit port, then dragging, creates its connection or moves it
+ * Gestures (as in Automate, videos V8 to V10): a tap opens a block; a long press selects it
+ * ([onBlockLongClick]); moving the finger after the long press drags the block, which turns
+ * translucent while its connections follow. A quick swipe over a block pans the view. Holding an exit port, then dragging, creates its connection or moves it
  * to another block: the loose end snaps onto IN ports (point to point) with a light haptic tick;
  * dropping it on empty space deletes it. Holding and dragging an IN port picks up every connection
  * leading into the block. While dragging, the screen shows a contextual bar with DELETE: dropping
  * onto it (above the canvas) deletes the block or the connections. Near the edges the view scrolls
  * along; a block dropped left of or above everything makes the flowchart grow there.
  * [onConnectionDrag] / [onBlockDrag] report what is being dragged (null when the drag ends).
+ *
+ * [selection] blocks are filled and their connections drawn bold; while anything is selected the
+ * ports cannot be dragged (Automate's selection mode does not edit connections).
  *
  * [markers] and [breakpoints] are shown by the runtime view; [editable] false disables all edits.
  */
@@ -159,6 +169,7 @@ fun FlowchartCanvas(
     markers: Map<Int, BlockMarker> = emptyMap(),
     breakpoints: Set<Int> = emptySet(),
     editable: Boolean = true,
+    selection: Set<Int> = emptySet(),
 ) {
     val density = LocalDensity.current.density
     val neon = LocalNeon.current
@@ -275,7 +286,7 @@ fun FlowchartCanvas(
                     transformOrigin = TransformOrigin(0f, 0f)
                 }
                 .drawBehind {
-                    drawEdges(shown, neon, hidden)
+                    drawEdges(shown, neon, hidden, selection)
                     val drag = connection ?: return@drawBehind
                     val end = snapTarget?.let { shown.block(it) }?.let(FlowLayout::inPort) ?: shifted(drag.end)
                     for ((from, port) in drag.sources) {
@@ -300,7 +311,9 @@ fun FlowchartCanvas(
                         registry = registry,
                         hasIssues = state.issues[block.id]?.isNotEmpty() == true,
                         highlighted = block.id == highlightedBlock,
+                        selected = block.id in selection,
                         locked = state.locked || !editable,
+                        portsLocked = state.locked || !editable || selection.isNotEmpty(),
                         marker = markers[block.id],
                         breakpoint = block.id in breakpoints,
                         displacement = displacement,
@@ -457,18 +470,20 @@ private fun DrawScope.drawGrid(viewport: ViewportState, dot: Color, major: Color
     }
 }
 
-private fun DrawScope.drawEdges(flow: Flow, neon: NeonStyle, hidden: Set<Pair<Int, Port>>) {
+private fun DrawScope.drawEdges(flow: Flow, neon: NeonStyle, hidden: Set<Pair<Int, Port>>, selection: Set<Int>) {
     for (block in flow.blocks) {
         for ((port, targetId) in block.exits) {
             if ((block.id to port) in hidden) continue
             val target = flow.block(targetId) ?: continue
+            // connections of selected blocks are drawn bold (Automate video V10)
+            val width = if (block.id in selection || targetId in selection) 4f else 2.2f
             val points = FlowLayout.route(block, port, target).map { Offset(it.x * density, it.y * density) }
             val color = EditorColors.port(port, neon.dark)
             val path = Path().apply {
                 moveTo(points[0].x, points[0].y)
                 for (p in points.drop(1)) lineTo(p.x, p.y)
             }
-            drawNeonPath(path, color, 2.2f * density, neon.glow)
+            drawNeonPath(path, color, width * density, neon.glow)
             // chevron pointing down into the IN port
             val tip = Offset(points.last().x, points.last().y - FlowLayout.PORT_RADIUS * density)
             val a = 5f * density
@@ -477,7 +492,7 @@ private fun DrawScope.drawEdges(flow: Flow, neon: NeonStyle, hidden: Set<Pair<In
                 lineTo(tip.x, tip.y)
                 lineTo(tip.x + a, tip.y - a * 1.2f)
             }
-            drawNeonPath(head, color, 2.2f * density, neon.glow)
+            drawNeonPath(head, color, width * density, neon.glow)
         }
     }
 }
@@ -485,14 +500,17 @@ private fun DrawScope.drawEdges(flow: Flow, neon: NeonStyle, hidden: Set<Pair<In
 private val PORT_TOUCH = 28.dp
 private const val PAD = 14f // room around a block for its ports (dp)
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BlockNode(
     block: Block,
     registry: BlockRegistry,
     hasIssues: Boolean,
     highlighted: Boolean,
+    selected: Boolean,
+    /** No moving the block. */
     locked: Boolean,
+    /** No dragging its ports. */
+    portsLocked: Boolean,
     marker: BlockMarker?,
     breakpoint: Boolean,
     /** Displacement while the block is dragged (flow dp); null = not dragged. */
@@ -523,10 +541,13 @@ private fun BlockNode(
     val markerColor = marker?.let { EditorColors.activity(it.activity) }
     val frame = when {
         markerColor != null -> markerColor
-        highlighted -> colors.primary
+        highlighted || selected -> colors.primary
         else -> accent
     }
-    val emphasized = highlighted || marker != null
+    val emphasized = highlighted || selected || marker != null
+    val currentClick by rememberUpdatedState(onClick)
+    val currentLongClick by rememberUpdatedState(onLongClick)
+    val haptics = LocalHapticFeedback.current
     val shape = neonShape(12.dp)
     val glow = neon.glow * when {
         marker?.selected == true -> 2.0f
@@ -563,6 +584,8 @@ private fun BlockNode(
                     ),
                 )
                 .drawBehind {
+                    // a selected block is filled with the primary color (Automate: blue)
+                    if (selected) drawRect(colors.primary.copy(alpha = if (neon.dark) 0.30f else 0.22f))
                     // tinted top band, like light falling on the tile
                     drawRect(
                         Brush.verticalGradient(
@@ -572,27 +595,70 @@ private fun BlockNode(
                     )
                 }
                 .border(if (emphasized) 2.dp else 1.dp, frame.copy(alpha = if (emphasized) 1f else 0.8f), shape)
-                .pointerInput(block.id, locked) {
-                    if (locked) return@pointerInput
-                    var delta = Pt(0f, 0f)
-                    var finger = Pt(0f, 0f)
-                    detectDragGestures(
-                        onDragStart = { touch ->
-                            delta = Pt(0f, 0f)
-                            val b = currentBlock
-                            finger = Pt(b.x.toFloat() + touch.x / density, b.y.toFloat() + touch.y / density)
-                            onDrag(delta, finger)
-                        },
-                        onDragEnd = { onDragEnd(false) },
-                        onDragCancel = { onDragEnd(true) },
-                    ) { change, amount ->
-                        change.consume()
-                        delta = Pt(delta.x + amount.x / density, delta.y + amount.y / density)
-                        finger = Pt(finger.x + amount.x / density, finger.y + amount.y / density)
-                        onDrag(delta, finger)
-                    }
+                .semantics {
+                    onClick { currentClick(); true }
+                    onLongClick { currentLongClick(); true }
                 }
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                .pointerInput(block.id, locked) {
+                    // one detector for tap, long press (select) and long press + move (drag)
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val slop = viewConfiguration.touchSlop
+                        var tapped = false
+                        val pressed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                                if (event.changes.size > 1) return@withTimeoutOrNull false // pinch: the view zooms
+                                if (change.changedToUp()) {
+                                    change.consume()
+                                    tapped = true
+                                    return@withTimeoutOrNull false
+                                }
+                                if (change.changedToUpIgnoreConsumed() || change.isConsumed) return@withTimeoutOrNull false
+                                // a quick swipe pans the view
+                                if ((change.position - down.position).getDistance() > slop) return@withTimeoutOrNull false
+                                if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) {
+                                    return@withTimeoutOrNull false
+                                }
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            false
+                        }
+                        if (tapped) currentClick()
+                        if (pressed != null) return@awaitEachGesture
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentLongClick()
+                        if (locked) return@awaitEachGesture
+                        val start = currentBlock
+                        val origin = down.position
+                        var moved = false
+                        var delta = Pt(0f, 0f)
+                        var finger = Pt(start.x.toFloat() + origin.x / density, start.y.toFloat() + origin.y / density)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || change.changedToUpIgnoreConsumed()) {
+                                if (moved) onDragEnd(change == null)
+                                break
+                            }
+                            if (moved) {
+                                val amount = change.positionChange()
+                                delta = Pt(delta.x + amount.x / density, delta.y + amount.y / density)
+                                finger = Pt(finger.x + amount.x / density, finger.y + amount.y / density)
+                            } else {
+                                // the move starts once the finger leaves the long-press spot
+                                val total = change.position - origin
+                                if (total.getDistance() <= slop) continue
+                                moved = true
+                                delta = Pt(total.x / density, total.y / density)
+                                finger = Pt(finger.x + delta.x, finger.y + delta.y)
+                            }
+                            change.consume()
+                            onDrag(delta, finger)
+                        }
+                    }
+                },
         ) {
             Text(
                 text = block.id.toString(),
@@ -638,8 +704,8 @@ private fun BlockNode(
                 filled = false,
                 label = "IN",
                 labels = labels,
-                modifier = Modifier.pointerInput(block.id, locked) {
-                    if (locked) return@pointerInput
+                modifier = Modifier.pointerInput(block.id, portsLocked) {
+                    if (portsLocked) return@pointerInput
                     var current = Pt(0f, 0f)
                     // hold, then drag (as the user asked): a quick swipe still pans the view
                     detectDragGesturesAfterLongPress(
@@ -693,8 +759,8 @@ private fun BlockNode(
                 filled = connected,
                 label = port.name,
                 labels = labels,
-                modifier = Modifier.pointerInput(block.id, port, locked) {
-                    if (locked) return@pointerInput
+                modifier = Modifier.pointerInput(block.id, port, portsLocked) {
+                    if (portsLocked) return@pointerInput
                     var current = Pt(0f, 0f)
                     detectDragGesturesAfterLongPress(
                         onDragStart = {

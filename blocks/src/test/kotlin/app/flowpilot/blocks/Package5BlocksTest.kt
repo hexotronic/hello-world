@@ -1,6 +1,7 @@
 package app.flowpilot.blocks
 
 import app.flowpilot.engine.BlockCategory
+import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.FlowEngine
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.MotionGesture
@@ -8,6 +9,8 @@ import app.flowpilot.model.Block
 import app.flowpilot.model.ParamValue
 import app.flowpilot.model.Port
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,8 +37,12 @@ class Package5BlocksTest {
         return testFlow(begin(1, 2), b.copy(exits = exits), log(3, message), log(4, "no: $message"))
     }
 
+    /** A sensor check; without [proceed] it checks Immediately (the blocks' default is When changed). */
     private fun decision(type: String, vararg params: Pair<String, ParamValue>, outputs: Map<String, String> = mapOf("current" to "v"), proceed: String? = null) =
-        block(2, type, Port.YES to 0, Port.NO to 0, params = params.toMap(), outputs = outputs, proceed = proceed)
+        block(
+            2, type, Port.YES to 0, Port.NO to 0, params = params.toMap(), outputs = outputs,
+            proceed = proceed ?: "immediately".takeIf { type != "sensor.user_asleep" },
+        )
 
     private fun action(type: String, vararg params: Pair<String, ParamValue>, outputs: Map<String, String> = emptyMap(), proceed: String? = null) =
         block(2, type, Port.OK to 0, params = params.toMap(), outputs = outputs, proceed = proceed)
@@ -137,7 +144,7 @@ class Package5BlocksTest {
         assertEquals(0.0, flat.roll, 1e-6)
         // 90° around z (counter-clockwise seen from above): the top points west
         val s = sqrt(0.5).toFloat()
-        assertEquals(270.0, Orientation.fromRotationVector(floatArrayOf(0f, 0f, s, s)).azimuth, 1e-4)
+        assertEquals(-90.0, Orientation.fromRotationVector(floatArrayOf(0f, 0f, s, s)).azimuth, 1e-4)
         // 30° around x: the top edge up gives a negative pitch, as getOrientation does
         val h = (PI / 12)
         val tilted = Orientation.fromRotationVector(floatArrayOf(sin(h).toFloat(), 0f, 0f))
@@ -149,16 +156,16 @@ class Package5BlocksTest {
 
     @Test
     fun `device orientation compares angles within the tolerance around north`() = runTest {
-        // 10° around z (azimuth 350°)
+        // 10° around z (azimuth −10°, as Automate shows it)
         val half = Math.toRadians(5.0)
         sensors.emit(SensorKind.ROTATION_VECTOR, 0f, 0f, sin(half).toFloat(), kotlin.math.cos(half).toFloat())
         val outputs = mapOf("azimuth" to "a", "pitch" to "p")
         val near = run(single(decision("sensor.device_orientation", "azimuth" to fixed(10), outputs = outputs), "{round(a)} {abs(round(p))}"))
         advanceUntilIdle()
-        assertEquals(listOf("350 0"), near.appended())
+        assertEquals(listOf("-10 0"), near.appended())
         val strict = run(single(decision("sensor.device_orientation", "azimuth" to fixed(10), "tolerance" to fixed(15), outputs = outputs), "{round(a)}"))
         advanceUntilIdle()
-        assertEquals(listOf("no: 350"), strict.appended())
+        assertEquals(listOf("no: -10"), strict.appended())
     }
 
     @Test
@@ -291,5 +298,43 @@ class Package5BlocksTest {
         advanceUntilIdle()
         // 20:10 UTC: evening (15) + dark (20) + still (15)
         assertEquals(listOf("50 0 0"), engine.appended())
+    }
+
+    @Test
+    fun `sensor checks wait for changes by default and say so on the canvas`() {
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors)
+        for (type in listOf("sensor.ambient_light", "sensor.atmospheric_pressure", "sensor.device_orientation")) {
+            assertEquals("when_changed", registry[type]!!.proceedModes.first().id, type)
+        }
+        val light = registry["sensor.ambient_light"]!!
+        assertEquals("When ambient light", light.summary(Block(2, "sensor.ambient_light")))
+        assertEquals("Ambient light?", light.summary(Block(2, "sensor.ambient_light", proceed = "immediately")))
+        assertEquals("When device orientation", registry["sensor.device_orientation"]!!.summary(Block(2, "sensor.device_orientation")))
+        assertEquals("lx", light.params.first().unit)
+    }
+
+    @Test
+    fun `the editor gets live values and the power use`() = runTest {
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors)
+        val light = registry["sensor.ambient_light"]!!
+        sensors.powers[SensorKind.LIGHT] = 0.001
+        assertEquals(0.001, light.powerUsage())
+        sensors.emit(SensorKind.LIGHT, 599f)
+        val values = light.liveValues(Block(2, "sensor.ambient_light"))!!.take(2).toList()
+        assertEquals(listOf(CurrentValue("Level", null, "lx")), values[0])
+        assertEquals(listOf(CurrentValue("Level", "599.00", "lx")), values[1])
+
+        sensors.available -= SensorKind.PRESSURE
+        val pressure = registry["sensor.atmospheric_pressure"]!!
+        assertEquals(null, pressure.powerUsage())
+        assertEquals(
+            listOf(listOf(CurrentValue("Pressure", null, "hPa"))),
+            pressure.liveValues(Block(2, "sensor.atmospheric_pressure"))!!.toList(),
+        )
+
+        val half = Math.toRadians(5.0)
+        sensors.emit(SensorKind.ROTATION_VECTOR, 0f, 0f, sin(half).toFloat(), kotlin.math.cos(half).toFloat())
+        val orientation = registry["sensor.device_orientation"]!!.liveValues(Block(2, "sensor.device_orientation"))!!.take(2).toList().last()
+        assertEquals(listOf("Azimuth" to "-10.00", "Pitch" to "0.00", "Roll" to "0.00"), orientation.map { it.label to it.value!!.replace("-0.00", "0.00") })
     }
 }
