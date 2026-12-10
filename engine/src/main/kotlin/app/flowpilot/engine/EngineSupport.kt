@@ -41,6 +41,8 @@ data class EngineSettings(
     val logBlockEntries: Boolean = true,
     val zone: ZoneId = ZoneId.systemDefault(),
     val locale: Locale = Locale.getDefault(),
+    /** API level of the device for Android version? (0 on the JVM). */
+    val androidSdk: Int = 0,
 )
 
 enum class LogLevel(val letter: Char) { DEBUG('D'), INFO('I'), WARNING('W'), FAILURE('F') }

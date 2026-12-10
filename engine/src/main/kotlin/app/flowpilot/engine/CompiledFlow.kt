@@ -12,6 +12,7 @@ import app.flowpilot.model.Flow
 import app.flowpilot.model.FlowIssue
 import app.flowpilot.model.FlowValidator
 import app.flowpilot.model.ParamValue
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /** A resolved input argument. */
@@ -66,6 +67,14 @@ class CompiledFlow(
                 if (compiled is CompiledParam.Invalid) {
                     found += FlowIssue(FlowIssue.Severity.ERROR, block.id, "${spec.label}: ${compiled.message}")
                 }
+                if (spec.type == ParamType.BLOCK && compiled !is CompiledParam.Invalid) {
+                    val ref = blockRef(block, paramId)
+                    val target = ref?.let(flow::block)
+                    if (ref != null && (target == null || (spec.blockType != null && target.type != spec.blockType))) {
+                        val kind = spec.blockType?.let { registry[it]?.displayName } ?: "block"
+                        found += FlowIssue(FlowIssue.Severity.WARNING, block.id, "${spec.label}: block $ref is not a $kind")
+                    }
+                }
             }
             val outputIds = def.outputs.map { it.id }.toSet()
             for (outputId in block.outputs.keys) {
@@ -96,7 +105,29 @@ class CompiledFlow(
 
     internal fun isSet(block: Block, paramId: String): Boolean = block.params.containsKey(paramId)
 
+    /** Names of a VARIABLES argument; null for empty (skipped) positions. */
+    internal fun variableNames(block: Block, paramId: String): List<String?> {
+        val array = (block.params[paramId] as? ParamValue.Fixed)?.value as? JsonArray ?: return emptyList()
+        return array.map { e -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() } }
+    }
+
+    /** Block number of a BLOCK argument, or null. */
+    internal fun blockRef(block: Block, paramId: String): Int? {
+        val p = (block.params[paramId] as? ParamValue.Fixed)?.value as? JsonPrimitive ?: return null
+        if (p.isString) return null
+        return p.content.toDoubleOrNull()?.takeIf { it.isFinite() }?.toInt()
+    }
+
     private fun compile(spec: ParamSpec, value: ParamValue): CompiledParam = try {
+        if (spec.fixedOnly && value is ParamValue.Expr) return CompiledParam.Invalid("cannot be an expression")
+        if (spec.type == ParamType.VARIABLES) {
+            val json = (value as ParamValue.Fixed).value
+            if (json !is JsonArray || json.any { it !is JsonPrimitive || !it.isString }) {
+                return CompiledParam.Invalid("must be a list of variable names")
+            }
+            val bad = json.map { (it as JsonPrimitive).content.trim() }.firstOrNull { it.isNotEmpty() && !VARIABLE_NAME.matches(it) }
+            if (bad != null) return CompiledParam.Invalid("'$bad' is not a valid variable name")
+        }
         when (value) {
             is ParamValue.Expr -> {
                 val expr = Expression.parse(value.source, functions)
@@ -124,6 +155,11 @@ class CompiledFlow(
         } catch (e: EvaluationException) {
             CompiledParam.Dynamic(expr)
         }
+    }
+
+    private companion object {
+        /** Same rule as identifiers in expressions (letters, digits, underscore; not a digit first). */
+        val VARIABLE_NAME = Regex("^[\\p{L}_][\\p{L}\\p{N}_]*$")
     }
 
     private object ConstantEnvironment : app.flowpilot.expression.Environment {

@@ -8,19 +8,20 @@ import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.AndroidSQLiteDriver
 
 /**
- * App database (Room 3): flow definitions (v1), flow logs and saved fibers (v2, Phase 4).
- * Atomic variables follow with the Concurrency blocks (ARCHITECTURE.md §3).
+ * App database (Room 3): flow definitions (v1), flow logs and saved fibers (v2, Phase 4),
+ * atomic variables of the Concurrency blocks (v3, Phase 5).
  */
 @Database(
-    entities = [FlowEntity::class, LogEntity::class, RuntimeStateEntity::class],
-    version = 2,
+    entities = [FlowEntity::class, LogEntity::class, RuntimeStateEntity::class, AtomicEntity::class],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class FlowPilotDatabase : RoomDatabase() {
     abstract fun flowDao(): FlowDao
     abstract fun logDao(): LogDao
     abstract fun runtimeStateDao(): RuntimeStateDao
+    abstract fun atomicDao(): AtomicDao
 
     companion object {
         const val NAME = "flowpilot.db"

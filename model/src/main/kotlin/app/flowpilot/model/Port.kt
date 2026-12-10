@@ -28,7 +28,10 @@ enum class Port(val id: String) {
     @SerialName("do") DO("do"),
 
     /** Flow beginning: path of the started fiber. */
-    @SerialName("go") GO("go");
+    @SerialName("go") GO("go"),
+
+    /** Go to: path taken when no Label has the requested value ("N/A"). */
+    @SerialName("na") NA("na");
 
     companion object {
         fun fromId(id: String): Port? = entries.firstOrNull { it.id == id }

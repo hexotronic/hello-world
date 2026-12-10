@@ -9,9 +9,11 @@ import app.flowpilot.expression.MapEnvironment
 import app.flowpilot.expression.toText
 import app.flowpilot.expression.truthy
 import app.flowpilot.model.ParamValue
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.floor
 
@@ -21,6 +23,14 @@ object ParamValues {
     private val TRAILING_IDENT = Regex("[A-Za-z_][A-Za-z0-9_]*$")
 
     fun isValidVariable(name: String): Boolean = VARIABLE.matches(name)
+
+    /** Names of a VARIABLES argument as shown in the editor (empty = skipped position). */
+    fun variableList(value: ParamValue?): List<String> =
+        ((value as? ParamValue.Fixed)?.value as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() } ?: emptyList()
+
+    /** Stored form of a VARIABLES argument; null (unset) for an empty list. */
+    fun variableListValue(names: List<String>): ParamValue? =
+        if (names.isEmpty()) null else ParamValue.Fixed(JsonArray(names.map { JsonPrimitive(it) }))
 
     /** Text literal in expression syntax: `abc"{` → `"abc\"\{"`. */
     fun quote(text: String): String = buildString {
@@ -99,6 +109,7 @@ object ParamValues {
                     ParamType.TEXT, ParamType.ANY, ParamType.CHOICE -> ParamValue.Fixed.text(v.toText())
                     ParamType.NUMBER, ParamType.DURATION -> v.toText().toDoubleOrNull()?.let { ParamValue.Fixed.number(it) }
                     ParamType.BOOLEAN -> ParamValue.Fixed.bool(v.truthy)
+                    ParamType.VARIABLES, ParamType.BLOCK -> null
                 }
             }
         }

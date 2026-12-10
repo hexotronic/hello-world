@@ -37,6 +37,15 @@ internal class Fiber(
     /** Debugger: halt again before the next block (single step). */
     var pauseNext: Boolean = false
 
+    /** Fibers started by Flow start with "Stop with parent" (any flow); stopped with this one. */
+    val linkedChildren = ArrayList<String>()
+
+    /** Variables take: queued value sets per take block number. */
+    val takeQueues = HashMap<Int, ArrayDeque<GivenVariables>>()
+
+    /** Completed when a value set is given while this fiber waits at Variables take. */
+    var takeSignal: CompletableDeferred<Unit>? = null
+
     /** Steps in the current throttling window. */
     var windowStart: Long = 0
     var windowSteps: Int = 0
@@ -53,4 +62,10 @@ internal class FiberEnvironment(
     override val locale: Locale,
 ) : Environment {
     override fun variable(name: String): Value = fiber.variables[name] ?: Value.Null
+
+    override fun runtime(name: String): Value = when (name) {
+        "fiberuri" -> Value.Text(fiber.uri)
+        "flowuri" -> Value.Text(FlowUris.flow(fiber.flowId))
+        else -> Value.Null
+    }
 }

@@ -209,6 +209,9 @@ object Operators {
         return ka != 0 && kb != 0 && ka != kb
     }
 
+    /** Equality as the `=` operator decides it: values of different kinds are never equal. */
+    fun valuesEqual(a: Value, b: Value): Boolean = !differentKinds(a, b) && compare(a, b) == 0
+
     /** Strict equality (same type and equal), used by indexOf/contains. */
     fun same(a: Value, b: Value): Boolean = when {
         a is Value.Num && b is Value.Num -> a.value == b.value

@@ -271,6 +271,11 @@ fun FlowEditorScreen(
                     variables = state.variables,
                     issues = state.issues[block.id].orEmpty(),
                     readOnly = state.locked,
+                    currentValues = registry[block.type]?.currentValues(flow, block).orEmpty(),
+                    blockOptions = { type ->
+                        flow.blocks.filter { type == null || it.type == type }.sortedBy { it.id }
+                            .map { b -> b.id to (registry[b.type]?.summary(b) ?: b.type) }
+                    },
                     onSave = {
                         if (it != block) {
                             actions.updateBlock(it)

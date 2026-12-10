@@ -25,6 +25,25 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.KeyOff
+import androidx.compose.material.icons.filled.MoveToInbox
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistRemove
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.SubdirectoryArrowRight
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.flowpilot.engine.BlockCategory
 
@@ -41,6 +60,25 @@ object BlockIcons {
         "general.expression_decision" to Icons.Filled.Help,
         "general.for_each" to Icons.Filled.Loop,
         "date_time.delay" to Icons.Filled.Timer,
+        "flow.subroutine" to Icons.Filled.SubdirectoryArrowRight,
+        "flow.go_to" to Icons.AutoMirrored.Filled.Redo,
+        "flow.label" to Icons.AutoMirrored.Filled.Label,
+        "flow.flow_start" to Icons.Filled.PlayCircle,
+        "flow.flow_stop" to Icons.Filled.StopCircle,
+        "general.android_version" to Icons.Filled.Android,
+        "general.array_add" to Icons.Filled.PlaylistAdd,
+        "general.array_remove" to Icons.Filled.PlaylistRemove,
+        "general.array_set" to Icons.Filled.Edit,
+        "general.destructuring_assign" to Icons.Filled.CallSplit,
+        "general.dictionary_put" to Icons.Filled.Key,
+        "general.dictionary_remove" to Icons.Filled.KeyOff,
+        "concurrency.atomic_load" to Icons.Filled.Download,
+        "concurrency.atomic_store" to Icons.Filled.Upload,
+        "concurrency.atomic_add_load" to Icons.Filled.Add,
+        "concurrency.atomic_compare_store" to Icons.Filled.CompareArrows,
+        "concurrency.atomic_clear_all" to Icons.Filled.ClearAll,
+        "concurrency.variables_give" to Icons.Filled.Send,
+        "concurrency.variables_take" to Icons.Filled.MoveToInbox,
     )
 
     fun of(typeId: String, category: BlockCategory?): ImageVector =

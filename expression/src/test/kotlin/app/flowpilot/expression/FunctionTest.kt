@@ -115,6 +115,6 @@ class FunctionTest {
         for (name in FunctionRegistry.DEFAULT.names) {
             assertTrue(FunctionRegistry.DEFAULT[name]!!.description.isNotBlank(), name)
         }
-        assertEquals(FunctionRegistry.DEFAULT.names.size, Builtins.all.size)
+        assertEquals(FunctionRegistry.DEFAULT.names.size, Builtins.all.size + MoreBuiltins.all.size)
     }
 }

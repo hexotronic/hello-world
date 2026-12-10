@@ -2,6 +2,26 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 5.1] – 2026-12-10 – Paket 1 „Flow & General“ und Concurrency (Version 0.5.0)
+### Hinzugefügt
+- **19 Blöcke** (jetzt 29):
+  - Flow: Subroutine, Go to, Label, Flow start, Flow stop.
+  - General: Android version?, Array add, Array remove, Array set, Destructuring assign, Dictionary put, Dictionary remove.
+  - Concurrency: Atomic load, Atomic store, Atomic add & load, Atomic compare & store?, Atomic clear all, Variables give, Variables take?.
+- **52 Funktionen** der Ausdruckssprache (jetzt 93 von 103), u. a. Trigonometrie, distance/bearing, Hashes, Base64/Hex/URL, Mengen, filter/sift/associate, dateParts/dateParse, durationFormat/sizeFormat/coordFormat, runtime.
+- Anschluss **N/A** (Go to ohne passendes Label), grau im Editor.
+- Block-Editor: Variablenlisten (Returned variables, Given/Taken variables), Blockauswahl (Taker block), Abschnitt „Variable“ oben und **„Current values“** (Flow URI bei Flow beginning).
+- Room-Schema 3: Tabelle `atomic` (AutoMigration 2→3). Atomics werden beim Löschen des Flows mit entfernt und verfallen, wenn der Flow geändert wird.
+- Flow-URIs `flowpilot://flow/<id>[/beginning/<n>]`.
+- Tests: `Package1BlocksTest`, `MoreBuiltinsTest`; Screenshots `block_editor_variables_give`, `block_editor_flow_beginning`.
+
+### Geändert
+- Die App nutzt `BlockRegistry.standard()`; die Engine kennt die Android-Version (`EngineSettings.androidSdk`).
+- Ein ungültiger Startpunkt hinterlässt beim Start keinen leeren Lauf mehr.
+
+### Doku
+- `RESEARCH.md` §13 (Blöcke, Funktionen, Annahmen, Entscheidungen zu Drive und Xiaomi), `ARCHITECTURE.md` (E17–E19, Umsetzung Paket 1, neuer Block), `MISSING.md`.
+
 ## [Phase 4.2] – 2026-12-10 – Abgleich mit der Original-Doku
 ### Geändert (Verhalten wie Automate)
 - Ausdrücke: Ein Vergleich von Werten verschiedener Art (z. B. Zahl und Text) liefert immer 0; `"5" = 5` ist jetzt falsch.

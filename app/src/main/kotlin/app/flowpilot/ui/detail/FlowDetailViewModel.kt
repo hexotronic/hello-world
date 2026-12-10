@@ -122,6 +122,7 @@ class FlowDetailViewModel @AssistedInject constructor(
     fun delete(onDeleted: () -> Unit) {
         viewModelScope.launch {
             engine.stop(flowId)
+            engine.clearAtomics(flowId)
             engine.log.clear(flowId)
             logs.clear(flowId)
             repository.delete(flowId)

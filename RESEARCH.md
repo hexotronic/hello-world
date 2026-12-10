@@ -396,3 +396,48 @@ Alle Beispiele der Doku-Seite stehen jetzt als Tests in `AutomateDocExamplesTest
 - Blöcke: [flow_beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), [fork](https://llamalab.com/automate/doc/block/fork.html), [fiber_stop](https://llamalab.com/automate/doc/block/fiber_stop.html), [fiber_stopped](https://llamalab.com/automate/doc/block/fiber_stopped.html), [failure_catch](https://llamalab.com/automate/doc/block/failure_catch.html), [log_append](https://llamalab.com/automate/doc/block/log_append.html), [for_each](https://llamalab.com/automate/doc/block/for_each.html), [delay](https://llamalab.com/automate/doc/block/delay.html), [content_changed](https://llamalab.com/automate/doc/block/content_changed.html), [system_setting_get](https://llamalab.com/automate/doc/block/system_setting_get.html), [call_number](https://llamalab.com/automate/doc/block/call_number.html), [physical_activity](https://llamalab.com/automate/doc/block/physical_activity.html)
 - Google Groups (automate-user): [FLj0k8U3eNM](https://groups.google.com/g/automate-user/c/FLj0k8U3eNM) (Physical activity), [nnrPXs7EvEI](https://groups.google.com/g/automate-user/c/nnrPXs7EvEI) (Mehrfach-Verschieben), [spw0ZSEWqhU](https://groups.google.com/g/automate-user/c/spw0ZSEWqhU) (Alpha 1.45.1), [_WAxehKIl3I](https://groups.google.com/g/automate-user/c/_WAxehKIl3I) (Alpha 1.44.0), [hkUUxdVKmDE](https://groups.google.com/g/automate-user/c/hkUUxdVKmDE) (Kopieren aus „Rucksack“-Flow), [UFGt34K_m_U](https://groups.google.com/g/automate-user/c/UFGt34K_m_U) (Hotspot, Log-Zeilen), [MyXAy1fcYHg](https://groups.google.com/g/automate-user/c/MyXAy1fcYHg) („resumed after restart“ im Log = Android hat die App beendet)
 - reddit.com: nicht erreichbar (HTTP 403).
+
+## 13. Phase-5-Recherche, Paket 1 „Flow & General“ (2026-12-10)
+Alle Doku-Seiten unten habe ich direkt von llamalab.com geladen und gelesen. Übernommen sind nur Fakten und Funktionsweisen, keine Texte. Für diese Blöcke gibt es keine Videos, also auch keine Abweichung Video ↔ Doku.
+
+### 13.1 Blöcke (Original-Doku)
+| Block | Fakten aus der Doku | FlowPilot |
+|---|---|---|
+| Subroutine | Anschlüsse OK und NEW. Die neue Fiber startet am NEW-Anschluss mit einer Kopie der Variablen. Die aufrufende Fiber wartet, bis die neue stoppt. Danach geht es bei OK weiter. Die unter „Returned variables“ genannten Variablen werden zurückkopiert. Stoppt der Aufrufer, stoppt auch die Subroutine. | Umgesetzt (`flow.subroutine`). |
+| Go to | Springt zum Label, dessen Wert gleich dem Ausdruck ist. Gibt es keines, geht es am Anschluss **N/A** weiter. Automate führt eine Liste „Labels“. | Umgesetzt (`flow.go_to`). Neuer Anschluss `na`. ⚠ FlowPilot durchsucht alle Label-Blöcke des Flows statt einer Liste. |
+| Label | Option „Label value“. Ziel für Go to. | Umgesetzt (`flow.label`). ⚠ Hat einen IN-Anschluss, damit man auch normal hindurchlaufen kann. |
+| Flow start | Option Stop with parent. Eingaben Flow URI (Startpunkt eines Flows) und Payload. Ausgabe Fiber URI. | Umgesetzt (`flow.flow_start`). |
+| Flow stop | Flow URI ohne Startpunkt, null bedeutet „dieser Flow“. Die eigene Fiber stoppt am Block. | Umgesetzt (`flow.flow_stop`). |
+| Flow pick? / Flow beginning pick? | Auswahldialoge für Flows und Startpunkte. | **Verschoben** auf Paket 2 (Oberfläche). |
+| Android version? | Bereich Minimum/Maximum. Ohne beides wird nur die Version zugewiesen. | Umgesetzt. ⚠ Grenzen sind **API-Level** (z. B. 34), nicht „14“. |
+| Array add / remove / set | Lücken werden mit null aufgefüllt. Ohne Index: add hängt hinten an, remove nimmt das erste Element. | Umgesetzt. ⚠ Negativer Index zählt vom Ende (wie beim `[]`-Operator). ⚠ Entfernen jenseits des Endes tut nichts. |
+| Dictionary put / remove | put mit Umwandlungstyp (37 Typen, `value.html`). Ausgaben neues Dictionary bzw. entfernter Wert. | Umgesetzt. |
+| Destructuring assign | null → alle Variablen null. Kein Array → Fehler. Leere Positionen werden übersprungen. | Umgesetzt. |
+| Atomic load / store / add & load / compare & store? / clear all | Werte gehören dem Flow und bleiben erhalten, **bis der Flow geändert** oder sie gelöscht werden. | Umgesetzt, gespeichert in Room (Tabelle `atomic`). Änderung = neuer `modifiedAt`-Stempel. |
+| Variables give / Variables take? | Warteschlange (FIFO) mit mindestens 128 Wertesätzen. give scheitert, wenn sie voll ist. An eine gestoppte Fiber geben tut nichts. take: Proceed Immediately oder When available. | Umgesetzt, Kapazität 128, Fehlertyp „QueueFull“. ⚠ Werte werden nach **Position** zugeordnet (Automate spiegelt die Listen in seinen Dialogen). |
+
+### 13.2 Funktionen (Original-Doku)
+52 der 62 fehlenden Funktionen sind gebaut (jetzt **93 von 103**): acos, asin, atan, atan2, tan, trunc, ctz, celsius, fahrenheit, distance, bearing, char, reverse, levenshtein, glob, vercmp, unorm, coalesce, uuid4, cliEncode, sqlEncode, xpathEncode, durationFormat, coordFormat, sizeFormat, base64Encode/Decode, hexEncode/Decode, urlEncode/Decode, crc32, md5, sha1, sha256, copy, distinct, shuffle, union, intersect, except, disjoint, extend, filter, sift, associate, dateParts, timePart, localTime, utcTime, dateParse, runtime.
+
+⚠ Annahmen, wo die Doku offen ist:
+- `base64Encode` ohne Flag `w` bricht nach 76 Zeichen um und hängt einen Zeilenumbruch an (wie die Android-Base64-Flags, die Automate nennt).
+- `crc32` liefert 8 Hex-Ziffern, klein geschrieben.
+- `sizeFormat` rundet auf eine Nachkommastelle in 1000er-Stufen.
+- `localTime`/`utcTime` verschieben einen Zeitstempel so, dass die Uhrzeit gleich bleibt („Wanduhr“).
+- `distance`/`bearing` rechnen nach Vincenty auf dem WGS-84-Ellipsoid.
+- `runtime` kennt bisher `fiberUri` und `flowUri`.
+
+**Noch fehlend (10):** colorRecode, declination, fileUri, mimeType, phoneq, phoneFormat, storage, undead, xmlDecode, xmlEncode. Sie brauchen Android-Dienste oder Zusatzdaten (Magnetfeld-Modell, Telefonnummern-Regeln) und kommen mit den passenden Paketen.
+
+### 13.3 Entscheidungen zu deinen offenen Punkten („entscheide selbst“)
+| Punkt | Entscheidung | Grund |
+|---|---|---|
+| Google Drive | Kommt mit Paket 4. Anmeldung mit **AppAuth** im Browser-Tab, die OAuth-Client-ID trägst du in den Einstellungen ein. Ohne Client-ID bleibt der Block mit klarer Fehlermeldung nutzbar. Ersatz: Upload über SAF oder WebDAV. | Ohne Play Services der einzige Weg (§12.6). Die App enthält so keine fremden Schlüssel. |
+| Xiaomi | Phase 6: Hinweis-Seite mit direkten Links zu „Autostart“ und Akku-Einstellungen, angezeigt nur auf Xiaomi-Geräten. | Laut dontkillmyapp das Wirksamste, was eine App selbst tun kann. |
+| Gerätetest | Kann ich nicht ersetzen, bleibt bei dir (MISSING §4). | Keine Emulator-Beschleunigung in dieser Umgebung. |
+
+### 13.4 Quellen §13
+- Blöcke: [subroutine](https://llamalab.com/automate/doc/block/subroutine.html), [goto](https://llamalab.com/automate/doc/block/goto.html), [label](https://llamalab.com/automate/doc/block/label.html), [flow_start](https://llamalab.com/automate/doc/block/flow_start.html), [flow_stop](https://llamalab.com/automate/doc/block/flow_stop.html), [flow_pick](https://llamalab.com/automate/doc/block/flow_pick.html), [flow_beginning_pick](https://llamalab.com/automate/doc/block/flow_beginning_pick.html), [flow_beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), [android_version](https://llamalab.com/automate/doc/block/android_version.html), [array_add](https://llamalab.com/automate/doc/block/array_add.html), [array_remove](https://llamalab.com/automate/doc/block/array_remove.html), [array_set](https://llamalab.com/automate/doc/block/array_set.html), [dictionary_put](https://llamalab.com/automate/doc/block/dictionary_put.html), [dictionary_remove](https://llamalab.com/automate/doc/block/dictionary_remove.html), [destructuring_assign](https://llamalab.com/automate/doc/block/destructuring_assign.html), [atomic_load](https://llamalab.com/automate/doc/block/atomic_load.html), [atomic_store](https://llamalab.com/automate/doc/block/atomic_store.html), [atomic_add](https://llamalab.com/automate/doc/block/atomic_add.html), [atomic_cas](https://llamalab.com/automate/doc/block/atomic_cas.html), [atomic_clear_all](https://llamalab.com/automate/doc/block/atomic_clear_all.html), [variables_give](https://llamalab.com/automate/doc/block/variables_give.html), [variables_take](https://llamalab.com/automate/doc/block/variables_take.html)
+- Werte und Funktionen: [value.html](https://llamalab.com/automate/doc/value.html), [function_index.html](https://llamalab.com/automate/doc/function_index.html) und die Einzelseiten `https://llamalab.com/automate/doc/function/<name>.html` der 62 Funktionen
+- [dontkillmyapp.com/xiaomi](https://dontkillmyapp.com/xiaomi), [AppAuth-Android](https://github.com/openid/AppAuth-Android)
+- reddit.com: weiter nicht erreichbar (HTTP 403).

@@ -22,7 +22,7 @@ object FlowLayout {
     /** Primary exits leave at the bottom, secondary ones (NO, FAIL, NEW, DO) on the right. */
     fun sideOf(port: Port): Side = when (port) {
         Port.OK, Port.GO, Port.YES -> Side.BOTTOM
-        Port.NO, Port.FAIL, Port.NEW, Port.DO -> Side.RIGHT
+        Port.NO, Port.FAIL, Port.NEW, Port.DO, Port.NA -> Side.RIGHT
     }
 
     fun inPort(block: Block): Pt = Pt(block.x.toFloat() + BLOCK_WIDTH / 2, block.y.toFloat())

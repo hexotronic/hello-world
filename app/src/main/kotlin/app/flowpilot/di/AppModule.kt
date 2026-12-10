@@ -1,14 +1,18 @@
 package app.flowpilot.di
 
 import android.content.Context
+import android.os.Build
 import app.flowpilot.data.FlowPilotDatabase
 import app.flowpilot.data.FlowRepository
+import app.flowpilot.data.LoadedFlow
 import app.flowpilot.data.LogRepository
 import app.flowpilot.data.RuntimeStateDao
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.engine.EngineSettings
 import app.flowpilot.engine.FlowEngine
+import app.flowpilot.engine.FlowSource
 import app.flowpilot.runtime.AlarmTimer
+import app.flowpilot.runtime.PersistentAtomicStore
 import app.flowpilot.settings.AppSettings
 import dagger.Module
 import dagger.Provides
@@ -44,7 +48,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun blockRegistry(): BlockRegistry = BlockRegistry.core()
+    fun blockRegistry(): BlockRegistry = BlockRegistry.standard()
 
     @Provides
     @Singleton
@@ -69,13 +73,21 @@ object AppModule {
         @ApplicationScope scope: CoroutineScope,
         @ApplicationContext context: Context,
         settings: AppSettings,
+        flows: FlowRepository,
+        db: FlowPilotDatabase,
     ): FlowEngine {
         val s = settings.state.value
         return FlowEngine(
             registry = registry,
             parentScope = scope,
             timer = AlarmTimer(context),
-            settings = EngineSettings(logLevel = s.logLevel, logBlockEntries = s.logBlockEntries),
+            settings = EngineSettings(
+                logLevel = s.logLevel,
+                logBlockEntries = s.logBlockEntries,
+                androidSdk = Build.VERSION.SDK_INT,
+            ),
+            flowSource = FlowSource { id -> (flows.load(id) as? LoadedFlow.Ok)?.flow },
+            atomicStore = PersistentAtomicStore(db.atomicDao(), scope),
         )
     }
 }

@@ -2,6 +2,7 @@ package app.flowpilot.engine
 
 import app.flowpilot.expression.Value
 import app.flowpilot.model.Block
+import app.flowpilot.model.Flow
 import app.flowpilot.model.Port
 
 /** Block categories as in the Automate block picker (RESEARCH.md §3), plus FlowPilot additions. */
@@ -46,18 +47,35 @@ enum class ParamType {
 
     /** Any value; normally given as expression (e.g. the value of Variable set). */
     ANY,
+
+    /**
+     * List of variable names (Destructuring assign, Subroutine "Returned variables").
+     * Always fixed: a JSON array of names; an empty name skips that position. No fx switch.
+     */
+    VARIABLES,
+
+    /** Number of another block of type [ParamSpec.blockType] in the same flow. Always fixed. */
+    BLOCK,
 }
 
 data class Choice(val id: String, val label: String, val help: String = "")
 
-/** Where the block editor shows an argument (as in Automate: Options / Input arguments / Conditions). */
-enum class ParamSection { OPTIONS, INPUT, CONDITION }
+/** Where the block editor shows an argument (as in Automate: Options / Variables / Input arguments / Conditions). */
+enum class ParamSection {
+    OPTIONS,
+    INPUT,
+    CONDITION,
+
+    /** Own section titled with the argument's label, above the inputs (lists of variables). */
+    VARIABLES,
+}
 
 /**
  * An input argument.
  * @property default used when the flow does not set the argument; for BOOLEAN a default of
  *   [Value.Null] makes the check box tri-state.
  * @property multiline the editor shows a multi-line text field.
+ * @property blockType for [ParamType.BLOCK]: the type id of the blocks that may be chosen.
  */
 data class ParamSpec(
     val id: String,
@@ -68,9 +86,24 @@ data class ParamSpec(
     val help: String = "",
     val section: ParamSection = ParamSection.INPUT,
     val multiline: Boolean = false,
-)
+    val blockType: String? = null,
+) {
+    /** VARIABLES and BLOCK arguments have no expression form. */
+    val fixedOnly: Boolean get() = type == ParamType.VARIABLES || type == ParamType.BLOCK
+}
 
-data class OutputSpec(val id: String, val label: String, val help: String = "")
+/**
+ * Where the block editor shows a variable: [OUTPUT] under "Output variables" (only assigned),
+ * [VARIABLE] under "Variable" at the top (read and assigned, e.g. the array of Array add).
+ */
+enum class OutputSection { VARIABLE, OUTPUT }
+
+data class OutputSpec(
+    val id: String,
+    val label: String,
+    val help: String = "",
+    val section: OutputSection = OutputSection.OUTPUT,
+)
 
 /** A proceed option; [id] is stored in the flow JSON (`"proceed"`). */
 data class ProceedMode(val id: String, val label: String, val help: String = "") {
@@ -117,6 +150,9 @@ interface BlockDefinition {
 
     /** Short text shown inside the block in the flowchart. */
     fun summary(block: Block): String = displayName
+
+    /** "Current values" section of the block editor, e.g. the Flow URI of a Flow beginning. */
+    fun currentValues(flow: Flow, block: Block): List<Pair<String, String>> = emptyList()
 
     /** Runs the block and returns the port to continue with. Throw [BlockFailure] on failure. */
     suspend fun execute(ctx: BlockContext): Port

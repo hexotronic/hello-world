@@ -26,20 +26,22 @@ class TestClock(private val scheduler: TestCoroutineScheduler) : EngineClock {
  */
 fun TestScope.testEngine(
     settings: EngineSettings = EngineSettings(zone = ZoneId.of("UTC"), locale = Locale.US),
-    registry: BlockRegistry = BlockRegistry.core(),
+    registry: BlockRegistry = BlockRegistry.standard(),
+    flowSource: FlowSource = FlowSource.NONE,
+    atomicStore: AtomicStore = InMemoryAtomicStore(),
 ): FlowEngine {
     val scope = CoroutineScope(SupervisorJob())
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
-    return createEngine(scope, settings, registry)
+    return FlowEngine(
+        registry = registry,
+        parentScope = scope,
+        dispatcher = StandardTestDispatcher(testScheduler),
+        clock = TestClock(testScheduler),
+        settings = settings,
+        flowSource = flowSource,
+        atomicStore = atomicStore,
+    )
 }
-
-private fun TestScope.createEngine(scope: CoroutineScope, settings: EngineSettings, registry: BlockRegistry) = FlowEngine(
-    registry = registry,
-    parentScope = scope,
-    dispatcher = StandardTestDispatcher(testScheduler),
-    clock = TestClock(testScheduler),
-    settings = settings,
-)
 
 fun expr(source: String): ParamValue = ParamValue.Expr(source)
 fun fixed(text: String): ParamValue = ParamValue.Fixed.text(text)

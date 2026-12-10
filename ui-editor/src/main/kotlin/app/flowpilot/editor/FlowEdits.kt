@@ -7,6 +7,7 @@ import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.ParamValue
 import app.flowpilot.model.Port
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -96,6 +97,8 @@ object FlowEdits {
                         is ParamValue.Fixed -> {
                             val v = value.value
                             if (v is JsonPrimitive && v.isString) names += Expression.parseTemplate(v.content).variables
+                            // lists of variables (Destructuring assign, Subroutine, Variables give/take)
+                            if (v is JsonArray) v.forEach { e -> (e as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let { names += it.content } }
                         }
                     }
                 } catch (e: ExpressionException) {
@@ -120,6 +123,8 @@ object FlowEdits {
                                 val v = value.value
                                 if (v is JsonPrimitive && v.isString) {
                                     ParamValue.Fixed(JsonPrimitive(VariableRenamer.inTemplate(v.content, from, to)))
+                                } else if (v is JsonArray) {
+                                    ParamValue.Fixed(JsonArray(v.map { e -> if (e is JsonPrimitive && e.isString && e.content == from) JsonPrimitive(to) else e }))
                                 } else {
                                     value
                                 }

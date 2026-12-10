@@ -35,6 +35,6 @@ class FunctionRegistry(specs: Collection<FunctionSpec>) {
     fun plus(more: Collection<FunctionSpec>) = FunctionRegistry(byName.values + more)
 
     companion object {
-        val DEFAULT: FunctionRegistry by lazy { FunctionRegistry(Builtins.all) }
+        val DEFAULT: FunctionRegistry by lazy { FunctionRegistry(Builtins.all + MoreBuiltins.all) }
     }
 }

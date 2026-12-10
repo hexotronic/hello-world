@@ -60,6 +60,7 @@ import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonSectionTitle
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.engine.BlockDefinition
+import app.flowpilot.engine.OutputSection
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
 import app.flowpilot.engine.ParamSpec
@@ -87,6 +88,8 @@ fun BlockEditorDialog(
     readOnly: Boolean,
     onSave: (Block) -> Unit,
     onDismiss: () -> Unit,
+    currentValues: List<Pair<String, String>> = emptyList(),
+    blockOptions: (blockType: String?) -> List<Pair<Int, String>> = { emptyList() },
 ) {
     var params by remember(block) { mutableStateOf(block.params) }
     var outputs by remember(block) { mutableStateOf(block.outputs) }
@@ -146,6 +149,21 @@ fun BlockEditorDialog(
                             Text("• ${issue.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    val variableOutputs = definition.outputs.filter { it.section == OutputSection.VARIABLE }
+                    if (variableOutputs.isNotEmpty()) {
+                        SectionTitle(stringResource(R.string.section_variable))
+                        for (spec in variableOutputs) {
+                            OutputField(spec, outputs[spec.id].orEmpty(), variables, !readOnly) { name ->
+                                outputs = outputs + (spec.id to name.trim())
+                            }
+                        }
+                    }
+                    for (spec in definition.params.filter { it.section == ParamSection.VARIABLES }) {
+                        SectionTitle(spec.label)
+                        VariablesField(spec, params[spec.id], variables, !readOnly) { v ->
+                            params = if (v == null) params - spec.id else params + (spec.id to v)
+                        }
+                    }
                     val options = definition.params.filter { it.section == ParamSection.OPTIONS }
                     if (definition.proceedModes.size > 1 || options.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_options))
@@ -153,7 +171,7 @@ fun BlockEditorDialog(
                             ProceedField(definition, proceed, enabled = !readOnly) { proceed = it }
                         }
                         for (spec in options) {
-                            ParamField(spec, params[spec.id], variables, !readOnly) { v ->
+                            ParamField(spec, params[spec.id], variables, !readOnly, blockOptions) { v ->
                                 params = if (v == null) params - spec.id else params + (spec.id to v)
                             }
                         }
@@ -162,14 +180,15 @@ fun BlockEditorDialog(
                     if (inputs.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_inputs))
                         for (spec in inputs) {
-                            ParamField(spec, params[spec.id], variables, !readOnly) { v ->
+                            ParamField(spec, params[spec.id], variables, !readOnly, blockOptions) { v ->
                                 params = if (v == null) params - spec.id else params + (spec.id to v)
                             }
                         }
                     }
-                    if (definition.outputs.isNotEmpty()) {
+                    val plainOutputs = definition.outputs.filter { it.section == OutputSection.OUTPUT }
+                    if (plainOutputs.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_outputs))
-                        for (spec in definition.outputs) {
+                        for (spec in plainOutputs) {
                             OutputField(spec, outputs[spec.id].orEmpty(), variables, !readOnly) { name ->
                                 outputs = outputs + (spec.id to name.trim())
                             }
@@ -179,10 +198,14 @@ fun BlockEditorDialog(
                     if (conditions.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_conditions))
                         for (spec in conditions) {
-                            ParamField(spec, params[spec.id], variables, !readOnly) { v ->
+                            ParamField(spec, params[spec.id], variables, !readOnly, blockOptions) { v ->
                                 params = if (v == null) params - spec.id else params + (spec.id to v)
                             }
                         }
+                    }
+                    if (currentValues.isNotEmpty()) {
+                        SectionTitle(stringResource(R.string.section_current_values))
+                        for ((label, value) in currentValues) CurrentValue(label, value)
                     }
                     SectionTitle(stringResource(R.string.section_comment))
                     OutlinedTextField(
@@ -248,8 +271,17 @@ private fun ParamField(
     value: ParamValue?,
     variables: List<String>,
     enabled: Boolean,
+    blockOptions: (String?) -> List<Pair<Int, String>>,
     onChange: (ParamValue?) -> Unit,
 ) {
+    if (spec.type == ParamType.BLOCK) {
+        BlockRefField(spec, value as? ParamValue.Fixed, blockOptions(spec.blockType), enabled, onChange)
+        return
+    }
+    if (spec.type == ParamType.VARIABLES) {
+        VariablesField(spec, value, variables, enabled, onChange)
+        return
+    }
     val isExpr = value is ParamValue.Expr
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
@@ -350,6 +382,99 @@ private fun FixedField(
         ParamType.DURATION -> DurationField(spec, value, enabled, onChange)
         ParamType.BOOLEAN -> BooleanField(spec, value, enabled, onChange)
         ParamType.CHOICE -> ChoiceField(spec, value, enabled, onChange)
+        // shown by their own fields (ParamField), never as fixed text
+        ParamType.VARIABLES, ParamType.BLOCK -> Unit
+    }
+}
+
+/** List of variable names (fixed JSON array); empty rows skip a position. */
+@Composable
+private fun VariablesField(
+    spec: ParamSpec,
+    value: ParamValue?,
+    variables: List<String>,
+    enabled: Boolean,
+    onChange: (ParamValue?) -> Unit,
+) {
+    val names = ParamValues.variableList(value)
+    fun update(list: List<String>) = onChange(ParamValues.variableListValue(list))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
+        names.forEachIndexed { i, name ->
+            val invalid = name.isNotEmpty() && !ParamValues.isValidVariable(name)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { new -> update(names.toMutableList().also { it[i] = new.trim() }) },
+                    enabled = enabled,
+                    label = { Text("${i + 1}") },
+                    placeholder = { Text(stringResource(R.string.field_variable_skip)) },
+                    isError = invalid,
+                    supportingText = if (invalid) ({ Text(stringResource(R.string.field_invalid_variable)) }) else null,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(enabled = enabled, onClick = { update(names.toMutableList().also { it.removeAt(i) }) }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.field_remove_variable))
+                }
+            }
+            if (name.isNotEmpty()) {
+                Suggestions(ParamValues.suggestions(name, variables)) { pick ->
+                    update(names.toMutableList().also { it[i] = ParamValues.complete(name, pick) })
+                }
+            }
+        }
+        TextButton(enabled = enabled, onClick = { update(names + "") }) {
+            Text(stringResource(R.string.field_add_variable))
+        }
+    }
+}
+
+/** Choice of another block of the flow by number. */
+@Composable
+private fun BlockRefField(
+    spec: ParamSpec,
+    value: ParamValue.Fixed?,
+    options: List<Pair<Int, String>>,
+    enabled: Boolean,
+    onChange: (ParamValue?) -> Unit,
+) {
+    val selected = ParamValues.numberOf(value)?.toInt()
+    Column {
+        Text(spec.label, style = MaterialTheme.typography.labelLarge)
+        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
+        if (options.isEmpty()) {
+            Text(stringResource(R.string.field_no_blocks), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
+        }
+        for ((id, label) in options) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = id == selected, enabled = enabled) { onChange(ParamValue.Fixed.number(id)) },
+            ) {
+                RadioButton(selected = id == selected, onClick = null, enabled = enabled)
+                Text(stringResource(R.string.field_block_option, id, label), Modifier.padding(start = 8.dp))
+            }
+        }
+        if (selected != null && options.none { it.first == selected }) {
+            Text(stringResource(R.string.go_to_missing, selected), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Read-only value with selectable text (e.g. the Flow URI of a Flow beginning). */
+@Composable
+private fun CurrentValue(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 

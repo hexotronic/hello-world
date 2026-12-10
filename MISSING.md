@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-10, nach Phase 4 und zwei Nachrecherchen (App-Version 0.4.0, Code-Stand 4.2). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
+Stand: 2026-12-10, nach Phase 5, Paket 1 (App-Version 0.5.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -8,13 +8,13 @@ Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr a
 ## 1. Fehlende Funktionen im Vergleich zu Automate
 
 ### Blöcke (laut Block-Picker in V3–V5: 419 Blöcke in 16 Kategorien)
-FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, Failure catch, Log append, Variable set, Expression true?, For each, Delay.
+FlowPilot hat **29 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber stop, Fiber stopped?, Failure catch, Log append, Variable set, Expression true?, For each, Delay) und aus Paket 1 Subroutine, Go to, Label, Flow start, Flow stop, Android version?, Array add/remove/set, Destructuring assign, Dictionary put/remove, alle 5 Atomic-Blöcke, Variables give, Variables take?.
 
 | Kategorie (Automate-Anzahl) | Fehlt in FlowPilot | Aufwand |
 |---|---|---|
-| Flow (13) | Subroutine, Go to, Label, Flow start, Flow stop, Flow pick?, Flow beginning pick? | mittel |
-| General (10) | Array add/remove/set, Dictionary put/remove, Destructuring assign, Android version? | klein |
-| Concurrency (7) | Atomic store/load/add & load/compare & store?/clear all, Variables give/take? (+ Tabelle `atomics`) | mittel |
+| Flow (13) | Flow pick?, Flow beginning pick? (Dialoge, kommen mit Paket 2) | klein |
+| General (10) | – (vollständig) | – |
+| Concurrency (7) | – (vollständig) | – |
 | Date & time (8) | **Time await**, Time window?, Time pick?, Date pick?, Duration pick?, Time zone get/set | mittel |
 | Interface (66) | u. a. **Toast show, Notification show, Dialog confirm?, Clipboard set/get**, Dialog choice?/input?, Notification posted?, Assist request, Interact, Inspect layout | groß |
 | Telephony (25) | u. a. **Call incoming, Call outgoing**, Call number, Call end, Dial number | mittel |
@@ -32,7 +32,7 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 ### App-Funktionen
 | Funktion (Quelle) | Aufwand |
 |---|---|
-| **62 Funktionen der Ausdruckssprache** (Automate: 103, FlowPilot: 41; Liste in RESEARCH §12.7). Leicht: Mathe, Text, Kodierung, Hash, Mengen (acos … xmlEncode). Schwerer: `runtime`, `storage`, `fileUri`, `phoneFormat`, `dateParse`, `localTime`/`utcTime`, `colorRecode` | mittel |
+| **10 Funktionen der Ausdruckssprache** (Automate: 103, FlowPilot: 93): colorRecode, declination, fileUri, mimeType, phoneq, phoneFormat, storage, undead, xmlDecode, xmlEncode. Sie brauchen Android-Dienste oder Zusatzdaten (RESEARCH §13.2). `runtime` kennt erst `fiberUri` und `flowUri` | mittel |
 | Teilen/Export/Import von Flows (Toolbar-Symbol „Teilen“, V1/V7) – Phase 6 | mittel |
 | **Auswahlmodus + Kopieren/Einfügen** von Blöcken, auch zwischen Flows; „Blöcke nach Privileg auswählen“. Automate kann **kein** Mehrfach-Verschieben (RESEARCH §12.7). Wie man die Auswahl startet, ist noch unbekannt (§4) | mittel |
 | Scroll-Position und Zoom pro Flow speichern, Suche in der Flow-Liste (Automate-Alpha 1.44.0) | klein |
@@ -40,8 +40,7 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | Bearbeiten-FAB mit zwei Mini-FABs (Eigenschaften / Flowchart, V1). FlowPilot öffnet direkt den Flowchart | klein |
 | Feld **Notification channel** in den Flow-Eigenschaften (V7) und Benachrichtigungskanäle pro Block | mittel |
 | **Install home screen shortcut** bei Flow beginning (V7) | mittel |
-| Abschnitt **„Current values“** im Block-Editor (Flow-URI, V7) | klein |
-| Liste der Startpunkte (Option „Hidden“ wirkt erst damit; Block Flow beginning pick?) | klein |
+| Liste der Startpunkte (Option „Hidden“ wirkt erst damit; Block Flow beginning pick?). Flow-URIs gibt es schon (Current values) | klein |
 | Hilfe-Seite pro Block mit Abschnitten und Links (V5). FlowPilot zeigt nur einen Kurztext | mittel |
 | Einstellungen aus V2: Theme, First day of week, Always edit flowchart, Lock by default, Safety-Limits für Anrufe/SMS/MMS, Workarounds, Backup, Privileged service (Shizuku), Logfile-Größenwarnung, Stack size | mittel |
 | Privilegien **pro Flow** aus den Blöcken ableiten (Automate listet nur, was der Flow braucht). FlowPilot zeigt eine feste Liste | mittel |
@@ -60,6 +59,10 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | Paralleler Start | Weigerung mit Meldung „Already running from block N; parallel launches are disabled for this block“, sinngemäß wie Automate (RESEARCH §12.6). Fork ist nicht betroffen | – |
 | Exakte Alarme | *Delay* reicht „Exact“ und „Wake up“ an den `AlarmTimer` weiter. Exakt wird nur gewartet, wenn die Erlaubnis da ist, sonst ungenau, ohne Hinweis im Log | klein |
 | Editor-Gesten | Nach V8 umgesetzt. „Langes Drücken → Blockmenü“ ist weiter ⚠ eigene Annahme. Kein Auto-Scroll am Rand beim Ziehen | klein |
+| Atomics | Gespeichert in Room, verfallen bei Änderung des Flows (RESEARCH §13). Läuft beim Speichern noch eine **alte Version**, liest und schreibt sie weiter unter dem alten Stempel; deren Werte verfallen erst beim nächsten Zugriff der neuen Version. Der erste Zugriff pro Flow liest blockierend aus der Datenbank (wenige ms) | klein |
+| Variables give/take, Flow start „Stop with parent“ | Warteschlangen und Verknüpfungen leben nur im Speicher. Nach einem Prozess-Ende sind wartende Werte weg und Kind-Flows laufen ohne Elternbindung weiter | mittel |
+| Go to / Label | FlowPilot sucht in **allen** Labels des Flows statt in Automates Liste „Labels“. Mehrere Labels mit gleichem Wert: das mit der kleinsten Nummer gewinnt | klein |
+| Subroutine | Stoppt die Subroutine mit einem Fehler, geht der Aufrufer trotzdem bei OK weiter (Doku sagt dazu nichts) | klein |
 | Screenshot-Tests | Laufen in Robolectric, nur mit `-Pflowpilot.nativeRuntime=1.0.19` (Maven-Drosselung, RESEARCH §9) | klein |
 
 ## 3. Technische Grenzen (Android 17, ohne Root)
@@ -87,9 +90,9 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 4. **Screenshot der Einstellungen → „Privileges“** in Automate und des Dialogs „Notification channels“ (Einstellungen → Interface).
 5. *(erledigt: das Log-Format ist über Forenbeiträge bestätigt.)*
 6. **Dein Gerät:** Hersteller, Modell, Android-Version. Im Video sieht man einen MIUI-Ordner. Xiaomi beendet Hintergrund-Apps besonders streng, dann brauche ich Hinweise für die Autostart-Erlaubnis.
-7. **Gerätetest von FlowPilot 0.4.0:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Bitte schreib mir, was nicht klappt.
-8. **Google Drive:** Ist der Upload wichtig? Ohne Play Services geht er nur, wenn du einmalig ein Google-Cloud-Projekt mit OAuth-Zugang anlegst. Ich würde dir die Schritte dafür aufschreiben.
-9. **Xiaomi:** Hast du in der Sicherheits-App Autostart für Automate erlaubt? Das Gleiche bräuchte FlowPilot.
+7. **Gerätetest von FlowPilot 0.5.0:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Bitte schreib mir, was nicht klappt.
+8. *(entschieden: Google Drive kommt mit Paket 4 über AppAuth; du trägst dann eine eigene OAuth-Client-ID ein. Die Schritte schreibe ich dazu. RESEARCH §13.3)*
+9. *(entschieden: Xiaomi-Hinweisseite mit Links zu Autostart und Akku in Phase 6.)*
 
 ## 5. Offene Recherche-Fragen
 Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
@@ -106,13 +109,16 @@ Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
 - Kopieren/Einfügen und Auswahlmodus existieren, Mehrfach-Verschieben nicht.
 - Hotspot: kein Shell-Befehl.
 - Log-Format und die Log-Zeile beim Fortsetzen.
+- Alle Blöcke aus Flow, General und Concurrency sowie 52 Funktionen (RESEARCH §13).
+- Google Drive und Xiaomi: entschieden (RESEARCH §13.3).
 
 Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
 1. **Operator-Rangfolge**: Die Original-Doku hat keine Tabelle. Alle Doku-Beispiele passen zu unserer Annahme (RESEARCH §10.4).
 2. Shizuku-Befehle auf Android 17 ungetestet.
 3. **Wie man den Auswahlmodus startet** (Video, §4 Punkt 2).
-4. Ob ein Google-OAuth-Projekt im Testmodus regelmäßig neu angemeldet werden muss.
-5. Die Funktionen `runtime`, `storage` und `undead` sind in der Doku nur kurz beschrieben. Details klären, wenn sie gebaut werden.
+4. Ob ein Google-OAuth-Projekt im Testmodus regelmäßig neu angemeldet werden muss (vor Paket 4 klären).
+5. Die Funktionen `storage` und `undead` sowie weitere `runtime`-Namen sind in der Doku nur kurz beschrieben. Details klären, wenn sie gebaut werden.
+6. Ob Automates Subroutine bei einem Fehler der Unter-Fiber trotzdem OK nimmt.
 
 ## 6. Testfälle aus deinen Videos
 | Flow (Video) | Gebraucht | FlowPilot heute |
@@ -127,11 +133,11 @@ Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
 Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen geht erst, wenn alle Blöcke existieren. Unbekannte Blocktypen bleiben beim Laden erhalten.
 
 ## 7. Empfohlene Reihenfolge
-1. **Gerätetest Phase 4** durch dich (§4 Punkt 7) und Fehler beheben. Danach steht die Laufzeitbasis.
-2. **Phase 5, Paket 1 „Flow & General“:** Subroutine, Go to, Label, Flow start/stop, Array/Dictionary, Atomics (klein/mittel, ohne Android-Rechte), dazu die einfachen fehlenden Funktionen.
-3. **Paket 2 „Zeit & Oberfläche“:** Time await, Time window?, Time pick?, Toast show, Notification show, Dialog confirm?, Clipboard. Damit gehen Teile von C und „App start inspect“.
+1. **Gerätetest** durch dich (§4 Punkt 7) und Fehler beheben. Danach steht die Laufzeitbasis.
+2. ~~Paket 1 „Flow & General“~~ ✔ erledigt (0.5.0).
+3. **Paket 2 „Zeit & Oberfläche“:** neues Modul `blocks`; Time await, Time window?, Time pick?, Date pick?, Duration pick?, Toast show, Notification show, Dialog confirm?, Clipboard set/get, Flow pick?, Flow beginning pick?. Damit gehen Teile von C und „App start inspect“.
 4. **Paket 3 „Telefonie & Nachrichten“:** Call incoming/outgoing, Call, SMS send, mit Sicherheitslimit wie in Automate.
 5. **Paket 4 „Inhalt & Dateien & Einstellungen“:** Content changed, Content read, File delete, System setting get/set, Account pick?. Damit läuft A.
 6. **Paket 5 „Sensor“:** Physical activity mit eigener Erkennung. Damit läuft B.
 7. **Paket 6 „Bluetooth“:** Bluetooth device connect / pick?. Damit läuft der V7-Flow.
-8. Google Drive nach deiner Antwort (§4 Punkt 8). Danach Phase 6: Import/Export, Feinschliff, Akku.
+8. Google Drive mit Paket 4 (E19). Danach Phase 6: Import/Export, Feinschliff, Akku, Xiaomi-Hinweise.

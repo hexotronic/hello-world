@@ -41,6 +41,13 @@
     <string name="section_outputs">Output variables</string>
     <string name="section_conditions">Conditions</string>
     <string name="section_comment">Comment</string>
+    <string name="section_variable">Variable</string>
+    <string name="section_current_values">Current values</string>
+    <string name="field_add_variable">Add variable</string>
+    <string name="field_remove_variable">Remove variable</string>
+    <string name="field_variable_skip">Empty = skip</string>
+    <string name="field_no_blocks">Add the block to choose first.</string>
+    <string name="field_block_option">Block %1$d: %2$s</string>
     <string name="block_proceed">Proceed</string>
     <string name="block_comment_hint">Note shown only in the editor</string>
     <string name="fx_toggle_on">Switch to fixed value</string>

@@ -1,6 +1,7 @@
 package app.flowpilot.engine
 
 import app.flowpilot.engine.blocks.CoreBlocks
+import app.flowpilot.engine.blocks.StandardBlocks
 
 /** All known block types by type id. On Android it is filled through a Hilt multibinding. */
 class BlockRegistry(definitions: Collection<BlockDefinition>) {
@@ -33,5 +34,8 @@ class BlockRegistry(definitions: Collection<BlockDefinition>) {
 
         /** Registry with the flow-control blocks contained in the engine module. */
         fun core() = BlockRegistry(CoreBlocks.all)
+
+        /** Registry with every block of the engine module (core blocks and package 1). */
+        fun standard() = BlockRegistry(StandardBlocks.all)
     }
 }

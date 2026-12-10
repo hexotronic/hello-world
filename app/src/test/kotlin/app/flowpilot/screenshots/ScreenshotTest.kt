@@ -50,7 +50,7 @@ class ScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val registry = BlockRegistry.core()
+    private val registry = BlockRegistry.standard()
     private val out = "build/outputs/roborazzi"
 
     private fun shot(name: String, dialog: Boolean = false, content: @Composable () -> Unit) {
@@ -186,6 +186,37 @@ class ScreenshotTest {
     fun delayEditor() = shot("block_editor_delay", dialog = true) {
         val block = demo.block(5)!!
         BlockEditorDialog(block, registry[block.type], listOf("items", "n"), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun variablesGiveEditor() = shot("block_editor_variables_give", dialog = true) {
+        val flow = demo.copy(
+            blocks = demo.blocks + Block(8, "concurrency.variables_take", x = 240.0, y = 624.0) +
+                Block(
+                    9, "concurrency.variables_give", x = 48.0, y = 744.0,
+                    params = mapOf(
+                        "takerBlock" to ParamValue.Fixed.number(8),
+                        "takerFiberUri" to ParamValue.Expr("worker"),
+                        "given" to ParamValue.Fixed(
+                            kotlinx.serialization.json.JsonArray(listOf("n", "items").map { kotlinx.serialization.json.JsonPrimitive(it) }),
+                        ),
+                    ),
+                ),
+        )
+        val block = flow.block(9)!!
+        BlockEditorDialog(
+            block, registry[block.type], listOf("items", "n", "worker"), emptyList(), false, {}, {},
+            blockOptions = { type -> flow.blocks.filter { it.type == type }.map { it.id to registry[it.type]!!.summary(it) } },
+        )
+    }
+
+    @Test
+    fun flowBeginningEditor() = shot("block_editor_flow_beginning", dialog = true) {
+        val block = demo.block(1)!!
+        BlockEditorDialog(
+            block, registry[block.type], emptyList(), emptyList(), false, {}, {},
+            currentValues = registry[block.type]!!.currentValues(demo, block),
+        )
     }
 
     @Test

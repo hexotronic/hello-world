@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
+import app.flowpilot.engine.FlowUris
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
@@ -16,6 +17,7 @@ import app.flowpilot.expression.toNumber
 import app.flowpilot.expression.toText
 import app.flowpilot.expression.truthy
 import app.flowpilot.model.Block
+import app.flowpilot.model.Flow
 import app.flowpilot.model.ParamValue
 import app.flowpilot.model.Port
 
@@ -49,6 +51,8 @@ object FlowBeginningBlock : BlockDefinition {
     )
 
     override fun summary(block: Block) = block.paramText("title") ?: displayName
+
+    override fun currentValues(flow: Flow, block: Block) = listOf("Flow URI" to FlowUris.beginning(flow.id, block.id))
 
     override suspend fun execute(ctx: BlockContext): Port {
         ctx.setOutput("payload", ctx.startPayload)

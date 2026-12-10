@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – FlowPilot
 
-Stand: Phase 4 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `app` umgesetzt, inkl. Laufzeit, Debugger und Foreground Service; `blocks` folgt in Phase 5). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
+Stand: Phase 5, Paket 1 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `app` umgesetzt, inkl. Laufzeit, Debugger, Foreground Service und 29 Blöcken ohne Android-Rechte; das Modul `blocks` für Android-Blöcke entsteht mit Paket 2). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 1. Festgelegte Entscheidungen
 | Nr. | Entscheidung | Begründung |
@@ -20,6 +20,9 @@ Stand: Phase 4 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `ap
 | E14 | **Debugger ist eine eigene Gestaltung:** Schritt-Modus pro Flow, Haltepunkte pro Block, Einzelschritt und Fortsetzen. Eine angehaltene Fiber wartet *vor* dem Block. Haltepunkte gelten nur, solange die App läuft (nicht gespeichert). | Automates Debug-Funktionen sind nicht recherchierbar (RESEARCH §12.3). |
 | E15 | **Einstellungen in SharedPreferences** statt DataStore. | Engine und Boot-Receiver müssen sie synchron lesen; es sind drei Werte. |
 | E16 | **Log in Room** (Tabelle `log`), höchstens 1000 Zeilen pro Flow. Die Engine schreibt in einen Ringpuffer; der `RuntimeCoordinator` überträgt alle 250 ms gesammelt. | Log überlebt Prozess-Ende und Neustart, wie in Automate. |
+| E17 | **Atomics in Room** (Tabelle `atomic`, Schema 3) mit dem Änderungsstempel des Flows. Ein anderer Stempel gilt als gelöscht: So verschwinden sie, wenn der Flow geändert wird, wie in Automate. | Automate-Doku (RESEARCH §13). Kein Aufräumlauf nötig. |
+| E18 | **Flow-URIs** `flowpilot://flow/<id>` und `flowpilot://flow/<id>/beginning/<n>` für Flow start/stop und „Current values“. | Automate nutzt ebenfalls URIs; eigenes Schema statt Automates. |
+| E19 | **Google Drive** später mit AppAuth und einer OAuth-Client-ID, die du in den Einstellungen einträgst. **Xiaomi:** Hinweis-Seite mit Links zu Autostart und Akku (Phase 6). | Deine Vorgabe „entscheide selbst“; ohne Play Services der einzige Weg (RESEARCH §13.3). |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
@@ -63,7 +66,8 @@ Begründung:
   - Ausgaben: `"outputs": {"callerNumber": "callernum"}`.
   - `proceed` speichert den Proceed-Modus.
 - **Versionierung/Migration:** `schemaVersion` (ganzes Dokument) + `typeVersion` (pro Blocktyp). `FlowMigrator` führt eine Kette `v1→v2→…` auf dem rohen JSON aus, bevor in Kotlin-Klassen gelesen wird; Blocktypen können eigene Migrationen registrieren. Unbekannte Blocktypen bleiben beim Laden erhalten (Platzhalter-Block), damit nichts verloren geht.
-- Anschlüsse: `in` (implizit), `ok`, `yes`, `no`, `fail` (Failure catch), `new` (Fork), `do` (For each), `go` (Flow beginning) – wie im Video.
+- Anschlüsse: `in` (implizit), `ok`, `yes`, `no`, `fail` (Failure catch), `new` (Fork, Subroutine), `do` (For each), `go` (Flow beginning), `na` (Go to ohne passendes Label) – wie im Video bzw. in der Doku.
+- Parameter vom Typ VARIABLES sind ein festes JSON-Array von Variablennamen (`""` = Position überspringen), BLOCK ist eine feste Blocknummer.
 
 ### Room-3-Tabellen (Modul `data`)
 | Tabelle | Spalten (Auszug) | Zweck |
@@ -71,8 +75,8 @@ Begründung:
 | `flows` | id (PK, UUID), title, description, json, schemaVersion, sortOrder, createdAt, modifiedAt | Flow-Definitionen (JSON als Text, Metadaten für Liste/Suche) |
 | `runtime_state` | flow_id (PK), fibers (JSON-Liste von `FiberSnapshot`), saved_at | Laufzeitzustand → Fortsetzen nach Prozess-Ende/Neustart (E13). *Umgesetzt in Phase 4.* |
 | `log` | id, flow_id, time, level (D/I/W/F), fiber_id, block_id, message, entered; Index (flow_id, time) | Flow-Log im Automate-Format `Zeit Level Fiber@Block: Text` (E16). *Umgesetzt in Phase 4.* |
-| `atomics` | flowId + name (PK), value (JSON) | Atomic-Variablen pro Flow (Phase 5) |
-Schema-Version 2. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) liegen in **SharedPreferences** (E15). Room-Schemas werden exportiert (`data/schemas`), Migrationen über `@AutoMigration` (1→2), bei Umbenennungen mit `AutoMigrationSpec`.
+| `atomic` | flow_id + name (PK), stamp, value (JSON per `ValueCodec`) | Atomic-Variablen pro Flow (E17). *Umgesetzt in Phase 5.1.* |
+Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) liegen in **SharedPreferences** (E15). Room-Schemas werden exportiert (`data/schemas`), Migrationen über `@AutoMigration` (1→2, 2→3), bei Umbenennungen mit `AutoMigrationSpec`.
 
 ## 4. Engine
 - **Fiber** = Ausführungszeiger (aktuelle Blocknummer) + eigene Variablen + Elternbeziehung. Fibers laufen als Coroutines.
@@ -95,6 +99,17 @@ Schema-Version 2. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Boot | `runtime/BootReceiver.kt` | `BOOT_COMPLETED` und `MY_PACKAGE_REPLACED` → Koordinator und Service starten. |
 | Zeit | `runtime/AlarmTimer.kt` | `EngineTimer` für Android. Unter 5 s reicht eine Coroutine-Pause. Darüber setzt er einen AlarmManager-Alarm: exakt, wenn erlaubt, sonst `setAndAllowWhileIdle` (Wake up) oder `set`. Der Alarm läuft gegen eine Coroutine-Zeitgrenze. `AlarmReceiver` hält 10 s einen Wakelock. |
 | Privilegien | `runtime/Privileges.kt`, `ui/common/PrivilegeList.kt` | Benachrichtigungen, exakte Alarme, Akku-Optimierung, App-Ruhezustand: Status, Anfrage-Intent, Neuprüfung bei `onResume`. |
+
+### Umsetzung (Phase 5, Paket 1)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Dienste | `engine/…/EngineServices.kt` | `FlowSource` (lädt andere Flows für *Flow start*), `AtomicStore` mit `InMemoryAtomicStore`, `FlowUris` (E18). Die App gibt `FlowSource` aus dem Repository und `PersistentAtomicStore` (Cache + serieller Schreiber auf IO) hinein. |
+| Kontext | `BlockContext.kt` | Neu: `variableNames`, `blockRef`, `paramOf`, `readVariable`/`writeVariable`, `runSubroutine`, `jumpTo`, `startFlow`, `stopFlow`, `atomics`, `giveVariables`, `takeVariables`. |
+| Fibers | `Fiber.kt`, `FlowEngine.kt` | `linkedChildren` (Flow start mit „Stop with parent“, auch über Flows hinweg), `takeQueues` je Take-Block (128 Sätze) mit `takeSignal`. `step()` folgt nach dem Block einem `jumpTarget` (Go to). Subroutine merkt sich die Kind-URI im Blockzustand, damit ein Fortsetzen auf dasselbe Kind wartet. |
+| Parameter | `BlockDefinition.kt`, `CompiledFlow.kt` | `ParamType.VARIABLES` und `BLOCK` (nur feste Werte, geprüft beim Kompilieren; falscher Blocktyp = Warnung), `ParamSection.VARIABLES`, `OutputSection.VARIABLE` (Ausgabe oben unter „Variable“, wie Automates Array-Blöcke), `currentValues()` für den Abschnitt „Current values“. |
+| Blöcke | `blocks/FlowControlBlocks.kt`, `CollectionBlocks.kt`, `ConcurrencyBlocks.kt`, `StandardBlocks.kt` | 19 neue Blöcke; `StandardBlocks.all` = Kern + Paket 1, `BlockRegistry.standard()`. |
+| Funktionen | `expression/…/MoreBuiltins.kt` | 52 weitere Funktionen, `FunctionRegistry.DEFAULT = Builtins.all + MoreBuiltins.all`. `Environment.runtime(name)` liefert Laufzeitwerte (`fiberUri`, `flowUri`). |
+| Editor | `BlockEditorDialog.kt`, `ParamValues.kt`, `FlowEdits.kt` | Variablenlisten-Feld (hinzufügen, entfernen, überspringen), Blockauswahl (nur Blöcke des passenden Typs), Abschnitt „Current values“ (markierbarer Text). Umbenennen von Variablen erfasst auch VARIABLES-Listen. |
 
 ### Umsetzung (Phase 2)
 | Klasse | Aufgabe |
@@ -133,7 +148,7 @@ interface BlockDefinition {
 - Operatoren (Rangfolge niedrig → hoch, Annahme siehe RESEARCH §10.4): `?:` · `||` · `&&` · `|` · `^` · `&` · `=` `!=` · `<` `<=` `>` `>=` · `<<` `>>` `>>>` · `++` · `+` `-` · `*` `/` `//` `%` · Präfix `-` `+` `++` `!` `~` `#` · `[ ]` und Funktionsaufruf.
 - Text: `"…{ausdruck}…"`, `"{wert;funktion;arg}"`. Escapes `\n \t \r \" \\ \{ \} \uXXXX`. In festen Textwerten (fx aus) gelten nur `\{` und `\}` als Escape.
 - Eingebaute Variablen `Now` (Sekunden, pro Block fest) und `NaN`. Unbekannte Variablen ergeben `null`.
-- 41 eingebaute Funktionen (`Builtins`): Mathe, Text/Regex, Container, Typen/JSON, Datum/Zeit. Jede hat eine englische Beschreibung für die spätere Hilfe im Editor. Unbekannte Funktionen und falsche Argumentzahlen sind Syntaxfehler.
+- 93 eingebaute Funktionen (`Builtins` + `MoreBuiltins`, Automate hat 103): Mathe, Text/Regex, Container, Typen/JSON, Datum/Zeit. Jede hat eine englische Beschreibung für die spätere Hilfe im Editor. Unbekannte Funktionen und falsche Argumentzahlen sind Syntaxfehler.
 - `JsonValues` (für `jsonEncode`/`jsonDecode` und feste Werte) und `ValueCodec` (verlustfreie Speicherung).
 
 ## 6. UI (Module `ui-editor`, `app`)
@@ -183,7 +198,10 @@ Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** i
    - Zustand über mehrere Eintritte (wie For each) gehört in `ctx.state`, nie in Felder des Objekts.
 4. `summary(block)` für den Kurztext im Diagramm.
 5. Hat der Block keinen Eingang (wie *Flow beginning*), `hasInput = false` setzen. Optionen, die in Automate unter „Options“ stehen, bekommen `section = ParamSection.OPTIONS`.
-6. In die Registry eintragen: `CoreBlocks.all`, auf Android später per Hilt `@IntoSet`.
+6. In die Registry eintragen: Ablaufblöcke in die Paketliste von `StandardBlocks` (z. B. `package1`), Android-Blöcke später per Hilt `@IntoSet`. Ein Symbol in `ui-editor/…/BlockIcons.kt` ergänzen.
+   - Variablenlisten als `ParamType.VARIABLES`, Verweise auf andere Blöcke als `ParamType.BLOCK` mit `blockType`.
+   - Ausgaben, die Automate oben unter „Variable“ zeigt, bekommen `section = OutputSection.VARIABLE`.
+   - Werte für „Current values“ liefert `currentValues(flow, block)`.
 7. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), danach die Blockliste in `RESEARCH.md` §4 abhaken.
 
 ## 8. Konventionen

@@ -49,6 +49,8 @@ class FlowEngine(
     private val clock: EngineClock = EngineClock.SYSTEM,
     private val timer: EngineTimer = EngineTimer.COROUTINE,
     settings: EngineSettings = EngineSettings(),
+    private val flowSource: FlowSource = FlowSource.NONE,
+    private val atomicStore: AtomicStore = InMemoryAtomicStore(),
 ) {
     @Volatile
     var settings: EngineSettings = settings
@@ -104,34 +106,41 @@ class FlowEngine(
      * @return the URI of the new fiber.
      */
     suspend fun start(flow: Flow, beginningBlockId: Int? = null, payload: Value = Value.Null): String =
-        withContext(engineDispatcher) {
-            val run = runFor(flow)
-            val beginning = if (beginningBlockId != null) {
-                flow.block(beginningBlockId)?.takeIf { it.type == FlowValidator.FLOW_BEGINNING_TYPE }
-                    ?: throw FlowStartException("Block $beginningBlockId is not a Flow beginning")
-            } else {
-                flow.blocksOfType(FlowValidator.FLOW_BEGINNING_TYPE).minByOrNull { it.id }
-                    ?: throw FlowStartException("Flow has no Flow beginning block")
-            }
-            if (!run.compiled.parallelLaunch(beginning) && run.fibers.values.any { it.originBlockId == beginning.id }) {
-                // same meaning as Automate's refusal (RESEARCH §12.6), worded for FlowPilot
-                throw FlowStartException("Already running from block ${beginning.id}; parallel launches are disabled for this block")
-            }
-            val fiber = Fiber(
-                flowId = flow.id,
-                id = nextFiberId++,
-                parentId = null,
-                stopWithParent = false,
-                blockId = beginning.id,
-                variables = HashMap(),
-                blockState = HashMap(),
-                catchState = null,
-                startPayload = payload.deepCopy(),
-                originBlockId = beginning.id,
-            )
-            launchFiber(run, fiber)
-            fiber.uri
+        withContext(engineDispatcher) { startInternal(flow, beginningBlockId, payload) }
+
+    /** Clears the atomic variables of a flow (e.g. when it is deleted). */
+    suspend fun clearAtomics(flowId: String) = withContext(engineDispatcher) { atomicStore.clear(flowId) }
+
+    /** Runs on the engine thread; used by [start] and the Flow start block. */
+    private fun startInternal(flow: Flow, beginningBlockId: Int?, payload: Value): String {
+        // resolve the beginning first, so that a bad request leaves no empty run behind
+        val beginning = if (beginningBlockId != null) {
+            flow.block(beginningBlockId)?.takeIf { it.type == FlowValidator.FLOW_BEGINNING_TYPE }
+                ?: throw FlowStartException("Block $beginningBlockId is not a Flow beginning")
+        } else {
+            flow.blocksOfType(FlowValidator.FLOW_BEGINNING_TYPE).minByOrNull { it.id }
+                ?: throw FlowStartException("Flow has no Flow beginning block")
         }
+        val run = runFor(flow)
+        if (!run.compiled.parallelLaunch(beginning) && run.fibers.values.any { it.originBlockId == beginning.id }) {
+            // same meaning as Automate's refusal (RESEARCH §12.6), worded for FlowPilot
+            throw FlowStartException("Already running from block ${beginning.id}; parallel launches are disabled for this block")
+        }
+        val fiber = Fiber(
+            flowId = flow.id,
+            id = nextFiberId++,
+            parentId = null,
+            stopWithParent = false,
+            blockId = beginning.id,
+            variables = HashMap(),
+            blockState = HashMap(),
+            catchState = null,
+            startPayload = payload.deepCopy(),
+            originBlockId = beginning.id,
+        )
+        launchFiber(run, fiber)
+        return fiber.uri
+    }
 
     /** Stops all fibers of a flow. */
     suspend fun stop(flowId: String) = withContext(engineDispatcher) {
@@ -350,6 +359,7 @@ class FlowEngine(
             fiber.stopReason = StopReason.Completed
             return null
         }
+        ctx.jumpTarget?.let { return it }
         if (port !in def.ports) {
             return failure(run, fiber, blockId, "Internal", "${def.displayName} returned undeclared port '${port.id}'")
         }
@@ -419,6 +429,7 @@ class FlowEngine(
         fiber.stopped.complete(Unit)
         run.fibers.values.filter { it.parentId == fiber.id && it.stopWithParent }
             .forEach { stopFiberInternal(it, StopReason.WithParent) }
+        fiber.linkedChildren.mapNotNull(::findFiber).forEach { stopFiberInternal(it, StopReason.WithParent) }
         if (run.fibers.isEmpty() && runs[run.flow.id] === run) {
             runs.remove(run.flow.id)
             emit(EngineEvent.FlowStopped(run.flow.id))
@@ -469,6 +480,10 @@ class FlowEngine(
         var stopSelf = false
             private set
 
+        /** Set by Go to: the block to continue with. */
+        var jumpTarget: Int? = null
+            private set
+
         override val flow: Flow get() = run.flow
         override val fiberUri: String get() = fiber.uri
         override val proceed: String =
@@ -488,8 +503,33 @@ class FlowEngine(
 
         override fun isParamSet(id: String): Boolean = run.compiled.isSet(block, id)
 
+        override fun variableNames(id: String): List<String?> = run.compiled.variableNames(block, id)
+
+        override fun blockRef(id: String): Int? = run.compiled.blockRef(block, id)
+
+        override fun paramOf(other: Block, id: String): Value {
+            val otherDef = registry[other.type] ?: throw IllegalArgumentException("Unknown block type '${other.type}'")
+            val spec = otherDef.params.firstOrNull { it.id == id }
+                ?: throw IllegalArgumentException("${otherDef.typeId} has no input argument '$id'")
+            return when (val p = run.compiled.param(other, spec)) {
+                is CompiledParam.Constant -> p.value.deepCopy()
+                is CompiledParam.Dynamic -> p.expression.evaluate(env)
+                is CompiledParam.Invalid -> throw BlockFailure("Block ${other.id}, ${spec.label}: ${p.message}", "ExpressionError")
+            }
+        }
+
         override fun setOutput(id: String, value: Value) {
             val name = block.outputVariable(id) ?: return
+            writeVariable(name, value)
+        }
+
+        override fun outputValue(id: String): Value = block.outputVariable(id)?.let(::readVariable) ?: Value.Null
+
+        override fun hasOutput(id: String): Boolean = block.outputVariable(id) != null
+
+        override fun readVariable(name: String): Value = fiber.variables[name] ?: Value.Null
+
+        override fun writeVariable(name: String, value: Value) {
             fiber.variables[name] = value
             emit(EngineEvent.VariableChanged(fiber.flowId, fiber.id, name, value))
         }
@@ -519,30 +559,50 @@ class FlowEngine(
             waiting { timer.sleep(millis, exact, wakeUp) }
         }
 
+        private fun childFiber(target: Int, stopWithParent: Boolean): Fiber = Fiber(
+            flowId = fiber.flowId,
+            id = nextFiberId++,
+            parentId = fiber.id,
+            stopWithParent = stopWithParent,
+            blockId = target,
+            variables = HashMap<String, Value>(fiber.variables.size).also { copy ->
+                fiber.variables.forEach { (k, v) -> copy[k] = v.deepCopy() }
+            },
+            blockState = HashMap<Int, Value>().also { copy ->
+                fiber.blockState.forEach { (k, v) -> copy[k] = v.deepCopy() }
+            },
+            catchState = null, // only failures of the current fiber are caught (Automate doc)
+            startPayload = fiber.startPayload,
+            originBlockId = fiber.originBlockId,
+        )
+
         override fun fork(port: Port, stopWithParent: Boolean, childOutputs: Map<String, Value>): String {
-            val childId = nextFiberId++
-            val target = block.exits[port] ?: return FiberUris.of(fiber.flowId, childId)
-            val child = Fiber(
-                flowId = fiber.flowId,
-                id = childId,
-                parentId = fiber.id,
-                stopWithParent = stopWithParent,
-                blockId = target,
-                variables = HashMap<String, Value>(fiber.variables.size).also { copy ->
-                    fiber.variables.forEach { (k, v) -> copy[k] = v.deepCopy() }
-                },
-                blockState = HashMap<Int, Value>().also { copy ->
-                    fiber.blockState.forEach { (k, v) -> copy[k] = v.deepCopy() }
-                },
-                catchState = null, // only failures of the current fiber are caught (Automate doc)
-                startPayload = fiber.startPayload,
-                originBlockId = fiber.originBlockId,
-            )
+            val target = block.exits[port] ?: return FiberUris.of(fiber.flowId, nextFiberId++)
+            val child = childFiber(target, stopWithParent)
             for ((outputId, value) in childOutputs) {
                 block.outputVariable(outputId)?.let { child.variables[it] = value }
             }
             launchFiber(run, child)
             return child.uri
+        }
+
+        override suspend fun runSubroutine(port: Port, returned: List<String>) {
+            // after a resume the block state still names a running subroutine fiber
+            val resumed = (state as? Value.Text)?.value?.let(::findFiber)
+            val child = resumed ?: run {
+                val target = block.exits[port] ?: return
+                childFiber(target, stopWithParent = true).also {
+                    state = Value.Text(it.uri)
+                    launchFiber(run, it)
+                }
+            }
+            waiting { child.stopped.await() }
+            state = Value.Null
+            for (name in returned) writeVariable(name, child.variables[name] ?: Value.Null)
+        }
+
+        override fun jumpTo(blockId: Int) {
+            jumpTarget = blockId
         }
 
         override fun stopFiber(uri: String?) {
@@ -564,5 +624,68 @@ class FlowEngine(
         override fun armFailureCatch(retryLimit: Int) {
             fiber.catchState = CatchState(block.id, retryLimit)
         }
+
+        override suspend fun startFlow(beginningUri: String, payload: Value, stopWithParent: Boolean): String {
+            val (flowId, blockId) = FlowUris.parseBeginning(beginningUri)
+                ?: throw BlockFailure("Not a flow beginning URI: '$beginningUri'", "IllegalArgument")
+            // a running flow is started in the version it runs, others as stored
+            val target = runs[flowId]?.flow
+                ?: flowSource.flow(flowId)
+                ?: throw BlockFailure("No such flow: '$beginningUri'", "FlowNotFound")
+            val uri = try {
+                startInternal(target, blockId, payload)
+            } catch (e: FlowStartException) {
+                throw BlockFailure(e.message ?: "Flow start failed", "FlowStart")
+            }
+            if (stopWithParent) fiber.linkedChildren += uri
+            return uri
+        }
+
+        override suspend fun stopFlow(flowUri: String?) {
+            val flowId = if (flowUri == null) {
+                fiber.flowId
+            } else {
+                FlowUris.parseFlow(flowUri) ?: throw BlockFailure("Not a flow URI: '$flowUri'", "IllegalArgument")
+            }
+            runs[flowId]?.fibers?.values?.toList()?.forEach { other ->
+                if (other !== fiber) stopFiberInternal(other, StopReason.ByFiber(fiber.uri))
+            }
+            if (flowId == fiber.flowId) stopSelf = true
+        }
+
+        override val atomics: AtomicVariables = object : AtomicVariables {
+            override fun load(name: String): Value = atomicStore.load(run.flow.id, run.flow.atomicStamp, name)
+            override fun store(name: String, value: Value) = atomicStore.store(run.flow.id, run.flow.atomicStamp, name, value)
+            override fun clearAll() = atomicStore.clear(run.flow.id)
+        }
+
+        override fun giveVariables(takerUri: String, takerBlockId: Int, values: List<Value>) {
+            val taker = findFiber(takerUri) ?: return
+            val queue = taker.takeQueues.getOrPut(takerBlockId) { ArrayDeque() }
+            if (queue.size >= TAKE_QUEUE_CAPACITY) {
+                throw BlockFailure("The queue of the taking fiber is full ($TAKE_QUEUE_CAPACITY value sets)", "QueueFull")
+            }
+            queue.addLast(GivenVariables(fiber.uri, values.map { it.deepCopy() }))
+            taker.takeSignal?.complete(Unit)
+        }
+
+        override suspend fun takeVariables(wait: Boolean): GivenVariables? {
+            while (true) {
+                fiber.takeQueues[block.id]?.removeFirstOrNull()?.let { return it }
+                if (!wait) return null
+                val signal = kotlinx.coroutines.CompletableDeferred<Unit>()
+                fiber.takeSignal = signal
+                try {
+                    waiting { signal.await() }
+                } finally {
+                    fiber.takeSignal = null
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Automate: "a capacity of at least 128 variable value sets". */
+        const val TAKE_QUEUE_CAPACITY = 128
     }
 }

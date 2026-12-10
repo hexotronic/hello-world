@@ -21,6 +21,12 @@ interface Environment {
 
     val random: Random get() = Random.Default
 
+    /**
+     * Property of the runtime environment for the `runtime` function ("fiberUri", "flowUri"),
+     * name already lower-cased; [Value.Null] if unknown or outside a running flow.
+     */
+    fun runtime(name: String): Value = Value.Null
+
     /** Clock for the `clock` function: "realtime", "monotonic" or "boottime", in seconds. */
     fun clock(type: String): Double = when (type) {
         "monotonic", "boottime" -> System.nanoTime() / 1e9

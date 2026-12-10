@@ -74,7 +74,7 @@
         "exits": {
           "description": "Ausgehende Verbindungen: Anschluss-ID → Ziel-Blocknummer. Pro Anschluss höchstens eine Verbindung; ein Block kann beliebig viele eingehende haben.",
           "type": "object",
-          "propertyNames": { "enum": ["ok", "yes", "no", "fail", "new", "do", "go"] },
+          "propertyNames": { "enum": ["ok", "yes", "no", "fail", "new", "do", "go", "na"] },
           "additionalProperties": { "type": "integer", "minimum": 1 }
         }
       }
