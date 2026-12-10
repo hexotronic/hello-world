@@ -19,6 +19,7 @@ Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Fe
 ### Geändert
 - Die App nutzt `AndroidBlocks.registry(...)` statt `BlockRegistry.standard()`.
 - Einstellungen → Privileges: neuer Eintrag „Appear on top“.
+- **Mehr Kontrast:** Flowchart-Fläche und Dialoge haben einen helleren, schiefergrauen Hintergrund mit feinem Raster („Leinwand“). Blöcke und Eingabefelder sind dunkler. Kästchen und Auswahlpunkte haben einen hellen Rand.
 
 ### Doku
 - `RESEARCH.md` §14, `ARCHITECTURE.md` (E20, E21, Umsetzung Paket 2), `MISSING.md`.

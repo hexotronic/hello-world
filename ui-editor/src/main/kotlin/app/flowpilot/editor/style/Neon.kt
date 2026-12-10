@@ -10,9 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButtonColors
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +64,18 @@ object Neon {
     val NightPanelHigh = Color(0xFF182033)
     val NightLine = Color(0xFF2A3550)
     val Terminal = Color(0xFF05070B)
+
+    /** Lighter slate "canvas" behind the flowchart and dialogs, so dark tiles and boxes stand out. */
+    val Canvas = Color(0xFF1A2335)
+    val CanvasEdge = Color(0xFF111827)
+    val CanvasLine = Color(0xFF2C3A57)
+
+    /** Dark fill of flowchart tiles and input boxes on the canvas. */
+    val Tile = Color(0xFF0A0E17)
+    val TileHigh = Color(0xFF111827)
+
+    /** Border of unchecked checkboxes and radio buttons: bright enough to read on the canvas. */
+    val Unchecked = Color(0xFFC3D2EC)
 }
 
 /**
@@ -79,6 +95,41 @@ val LocalNeon = staticCompositionLocalOf { NeonStyle.Night }
 @Composable
 fun ProvideNeon(style: NeonStyle, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalNeon provides style, content = content)
+
+/**
+ * Canvas look: a lighter slate gradient with a fine line grid every [cell] (like drawing paper),
+ * used behind dialogs. The flowchart draws its own grid that follows zoom and scroll.
+ */
+fun Modifier.neonCanvas(cell: Dp = 16.dp): Modifier = drawBehind {
+    drawRect(Brush.radialGradient(listOf(Neon.Canvas, Neon.CanvasEdge), radius = size.maxDimension * 0.9f))
+    val step = cell.toPx()
+    val line = Neon.CanvasLine.copy(alpha = 0.55f)
+    var x = step
+    while (x < size.width) {
+        drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+        x += step
+    }
+    var y = step
+    while (y < size.height) {
+        drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+        y += step
+    }
+}
+
+/** Checkbox colours with a bright unchecked border (default is too faint on the dark theme). */
+@Composable
+fun neonCheckboxColors(): CheckboxColors = CheckboxDefaults.colors(
+    checkedColor = MaterialTheme.colorScheme.primary,
+    uncheckedColor = Neon.Unchecked,
+    checkmarkColor = Neon.Night,
+)
+
+/** Radio button colours matching [neonCheckboxColors]. */
+@Composable
+fun neonRadioColors(): RadioButtonColors = RadioButtonDefaults.colors(
+    selectedColor = MaterialTheme.colorScheme.primary,
+    unselectedColor = Neon.Unchecked,
+)
 
 /** Cut-corner shape used for blocks, cards and buttons. */
 fun neonShape(cut: Dp = 12.dp): Shape = CutCornerShape(topEnd = cut, bottomStart = cut)

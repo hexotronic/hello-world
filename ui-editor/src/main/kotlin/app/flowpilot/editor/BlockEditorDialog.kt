@@ -59,7 +59,9 @@ import androidx.compose.ui.window.DialogProperties
 import app.flowpilot.editor.style.LocalNeon
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.editor.style.neonGlow
+import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.OutputSection
 import app.flowpilot.engine.OutputSpec
@@ -460,7 +462,7 @@ private fun BlockRefField(
                     .fillMaxWidth()
                     .selectable(selected = id == selected, enabled = enabled) { onChange(ParamValue.Fixed.number(id)) },
             ) {
-                RadioButton(selected = id == selected, onClick = null, enabled = enabled)
+                RadioButton(selected = id == selected, onClick = null, enabled = enabled, colors = neonRadioColors())
                 Text(stringResource(R.string.field_block_option, id, label), Modifier.padding(start = 8.dp))
             }
         }
@@ -559,6 +561,7 @@ private fun BooleanField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boo
             TriStateCheckbox(
                 state = state,
                 enabled = enabled,
+                colors = neonCheckboxColors(),
                 onClick = {
                     // indeterminate → on → off → indeterminate
                     onChange(
@@ -572,7 +575,7 @@ private fun BooleanField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boo
             )
         } else {
             val checked = stored ?: (spec.default.toText() == "1")
-            Checkbox(checked = checked, enabled = enabled, onCheckedChange = { onChange(ParamValue.Fixed.bool(it)) })
+            Checkbox(checked = checked, enabled = enabled, onCheckedChange = { onChange(ParamValue.Fixed.bool(it)) }, colors = neonCheckboxColors())
         }
         Column {
             Text(spec.label)
@@ -595,7 +598,7 @@ private fun ChoiceField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Bool
                         onChange(ParamValue.Fixed.text(choice.id))
                     },
             ) {
-                RadioButton(selected = choice.id == selected, onClick = null, enabled = enabled)
+                RadioButton(selected = choice.id == selected, onClick = null, enabled = enabled, colors = neonRadioColors())
                 Column(Modifier.padding(start = 8.dp)) {
                     Text(choice.label)
                     if (choice.help.isNotEmpty()) Text(choice.help, style = MaterialTheme.typography.bodySmall)
@@ -624,7 +627,7 @@ private fun ChoicesField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boo
                         onChange(ParamValues.choiceListValue(ids))
                     },
             ) {
-                Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+                Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, colors = neonCheckboxColors())
                 Text(choice.label, Modifier.padding(start = 8.dp))
             }
         }

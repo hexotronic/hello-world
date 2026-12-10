@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.runtime.Privilege
 import app.flowpilot.runtime.Privileges
 import kotlinx.coroutines.launch
@@ -74,7 +75,7 @@ fun PrivilegeList(privileges: List<Privilege>, showHelp: Boolean = false, modifi
                     .clickable(enabled = granted != null) { request(p) }
                     .padding(vertical = 2.dp),
             ) {
-                Checkbox(checked = granted != false, enabled = granted != null, onCheckedChange = { request(p) })
+                Checkbox(checked = granted != false, enabled = granted != null, onCheckedChange = { request(p) }, colors = neonCheckboxColors())
                 Column(Modifier.padding(start = 4.dp)) {
                     Text(stringResource(p.label), style = MaterialTheme.typography.bodyLarge)
                     if (showHelp) {

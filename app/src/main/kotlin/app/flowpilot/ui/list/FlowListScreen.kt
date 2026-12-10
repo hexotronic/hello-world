@@ -60,6 +60,7 @@ import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonFab
 import app.flowpilot.editor.style.drawNeonDot
 import app.flowpilot.editor.style.neonGlow
+import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.editor.style.neonShape
 import app.flowpilot.editor.style.neonTextShadow
 
@@ -143,7 +144,7 @@ fun FlowListScreen(
                                 )) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(label)) },
-                                        leadingIcon = { RadioButton(selected = state.sort == sort, onClick = null) },
+                                        leadingIcon = { RadioButton(selected = state.sort == sort, onClick = null, colors = neonRadioColors()) },
                                         onClick = { sortOpen = false; onSort(sort) },
                                     )
                                 }

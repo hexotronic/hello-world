@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.flowpilot.editor.style.neonRadioColors
 
 /** Long-press menu of a block: Edit, Duplicate, Delete. */
 @Composable
@@ -128,7 +129,7 @@ fun VariablesDialog(
                                         newName = name
                                     },
                             ) {
-                                RadioButton(selected = name == selected, onClick = null)
+                                RadioButton(selected = name == selected, onClick = null, colors = neonRadioColors())
                                 Text(name, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp))
                             }
                         }

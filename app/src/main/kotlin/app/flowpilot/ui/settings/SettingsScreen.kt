@@ -41,6 +41,7 @@ import app.flowpilot.BuildConfig
 import app.flowpilot.R
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.runtime.Privilege
 import app.flowpilot.settings.AppSettings
@@ -167,7 +168,7 @@ private fun LogLevelRow(level: LogLevel, onChange: (LogLevel) -> Unit) {
             for (l in LogLevel.entries) {
                 DropdownMenuItem(
                     text = { Text(stringResource(l.label())) },
-                    leadingIcon = { RadioButton(selected = l == level, onClick = null) },
+                    leadingIcon = { RadioButton(selected = l == level, onClick = null, colors = neonRadioColors()) },
                     onClick = { open = false; onChange(l) },
                 )
             }

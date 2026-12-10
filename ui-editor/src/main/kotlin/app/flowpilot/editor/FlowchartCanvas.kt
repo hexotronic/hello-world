@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.flowpilot.editor.style.LocalNeon
+import app.flowpilot.editor.style.Neon
 import app.flowpilot.editor.style.NeonStyle
 import app.flowpilot.editor.style.drawNeonDot
 import app.flowpilot.editor.style.drawNeonPath
@@ -150,12 +151,14 @@ fun FlowchartCanvas(
     var dragLines by remember { mutableStateOf<List<Pair<Pt, Pt>>>(emptyList()) }
     var dragColor by remember { mutableStateOf(Color.Unspecified) }
     val colors = MaterialTheme.colorScheme
-    val dotColor = colors.outline.copy(alpha = if (neon.dark) 0.55f else 0.45f)
-    val majorColor = colors.primary.copy(alpha = if (neon.dark) 0.07f else 0.06f)
-    val background = Brush.radialGradient(
-        listOf(colors.surfaceContainer, colors.background),
-        radius = 1600f,
-    )
+    // lighter slate canvas with a clearly visible grid; tiles are darker so they stand out
+    val dotColor = if (neon.dark) Neon.CanvasLine.copy(alpha = 0.95f) else colors.outline.copy(alpha = 0.45f)
+    val majorColor = if (neon.dark) Neon.CanvasLine.copy(alpha = 0.6f) else colors.primary.copy(alpha = 0.06f)
+    val background = if (neon.dark) {
+        Brush.radialGradient(listOf(Neon.Canvas, Neon.CanvasEdge), radius = 1800f)
+    } else {
+        Brush.radialGradient(listOf(colors.surfaceContainer, colors.background), radius = 1600f)
+    }
 
     LaunchedEffect(viewport.viewSize) {
         if (!viewport.initialized && viewport.viewSize != IntSize.Zero) {
@@ -378,7 +381,11 @@ private fun BlockNode(
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(colors.surfaceContainerHigh, colors.surfaceContainer),
+                        if (neon.dark) {
+                            listOf(Neon.TileHigh, Neon.Tile)
+                        } else {
+                            listOf(colors.surfaceContainerHigh, colors.surfaceContainer)
+                        },
                     ),
                 )
                 .drawBehind {

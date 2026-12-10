@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.flowpilot.editor.style.LocalNeon
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonFab
+import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.editor.style.neonTextShadow
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Block
@@ -177,7 +178,7 @@ fun FlowEditorScreen(
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.editor_lock)) },
-                                    trailingIcon = { Checkbox(checked = state.locked, onCheckedChange = null) },
+                                    trailingIcon = { Checkbox(checked = state.locked, onCheckedChange = null, colors = neonCheckboxColors()) },
                                     onClick = {
                                         menuOpen = false
                                         actions.setLocked(!state.locked)

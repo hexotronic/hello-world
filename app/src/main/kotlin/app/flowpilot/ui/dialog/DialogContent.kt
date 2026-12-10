@@ -36,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -57,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -79,8 +81,12 @@ import app.flowpilot.blocks.ChoiceItem
 import app.flowpilot.blocks.DialogRequest
 import app.flowpilot.blocks.DialogResult
 import app.flowpilot.blocks.InputTypes
+import app.flowpilot.editor.style.Neon
 import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonCanvas
+import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.editor.style.neonGlow
+import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.editor.style.neonShape
 import java.time.Instant
 import java.time.ZoneOffset
@@ -120,10 +126,13 @@ fun DialogContent(
         val primary = MaterialTheme.colorScheme.primary
         Surface(
             shape = shape,
-            color = MaterialTheme.colorScheme.surface,
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .neonGlow(primary, shape, 0.8f)
+                .clip(shape)
+                .neonCanvas()
                 .border(1.dp, primary.copy(alpha = 0.7f), shape),
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,6 +261,7 @@ private fun InputDialog(request: DialogRequest.Input, onAnswer: (DialogResult) -
         minLines = if (request.inputType == InputTypes.TEXT_MULTILINE) 3 else 1,
         keyboardOptions = keyboardFor(request.inputType),
         visualTransformation = if (request.inputType == InputTypes.PASSWORD) PasswordVisualTransformation() else VisualTransformation.None,
+        colors = fieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
     val matching = remember(text, request.suggestions) {
@@ -288,7 +298,7 @@ private fun ChoiceDialog(request: DialogRequest.Choice, onAnswer: (DialogResult)
                     }
                     .padding(vertical = 6.dp),
             ) {
-                if (request.multiSelect) Checkbox(checked, onCheckedChange = null) else RadioButton(checked, onClick = null)
+                if (request.multiSelect) Checkbox(checked, onCheckedChange = null, colors = neonCheckboxColors()) else RadioButton(checked, onClick = null, colors = neonRadioColors())
                 ChoiceText(item, Modifier.padding(start = 12.dp))
             }
         }
@@ -433,6 +443,7 @@ private fun DurationDialog(request: DialogRequest.DurationPick, onAnswer: (Dialo
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
+            colors = fieldColors(),
             modifier = Modifier.width(92.dp),
         )
         part(hours, R.string.dialog_hours) { hours = it }
@@ -481,6 +492,15 @@ private fun FlowDialog(request: DialogRequest.FlowPick, choices: List<FlowChoice
     }
     Buttons(onCancel = { onAnswer(DialogResult.Cancelled) }, ok = null)
 }
+
+/** Dark field fill so text boxes stand out on the lighter dialog canvas. */
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Neon.Tile,
+    unfocusedContainerColor = Neon.Tile,
+    errorContainerColor = Neon.Tile,
+    unfocusedBorderColor = Neon.Unchecked.copy(alpha = 0.6f),
+)
 
 private const val MAX_WHEEL_ROWS = 100_000L
 private const val MAX_SLIDER_STEPS = 1_000L
