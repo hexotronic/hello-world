@@ -134,7 +134,7 @@ object ParamValues {
                         Value.Null -> null
                         else -> choiceListValue(listOf(v.toText()))
                     }
-                    ParamType.VARIABLES, ParamType.BLOCK -> null
+                    ParamType.VARIABLES, ParamType.BLOCK, ParamType.GESTURE -> null
                 }
             }
         }

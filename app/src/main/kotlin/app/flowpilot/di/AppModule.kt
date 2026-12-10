@@ -6,12 +6,14 @@ import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
+import app.flowpilot.blocks.SensorHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
 import app.flowpilot.blocks.android.AndroidContentHost
 import app.flowpilot.blocks.android.AndroidMessagingHost
 import app.flowpilot.blocks.android.AndroidNotificationHost
 import app.flowpilot.blocks.android.AndroidPhoneHost
+import app.flowpilot.blocks.android.AndroidSensorHost
 import app.flowpilot.blocks.android.AndroidSettingsHost
 import app.flowpilot.blocks.android.AndroidStorageHost
 import app.flowpilot.blocks.android.AndroidSystemHost
@@ -97,10 +99,15 @@ object AppModule {
         drive = google,
     )
 
+    /** Sensors of package 5 "Sensor". */
     @Provides
     @Singleton
-    fun blockRegistry(hosts: UiHosts, phone: PhoneHosts, content: ContentHosts): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content)
+    fun sensorHost(@ApplicationContext context: Context): SensorHost = AndroidSensorHost(context)
+
+    @Provides
+    @Singleton
+    fun blockRegistry(hosts: UiHosts, phone: PhoneHosts, content: ContentHosts, sensors: SensorHost): BlockRegistry =
+        AndroidBlocks.registry(hosts, phone, content, sensors)
 
     @Provides
     @Singleton

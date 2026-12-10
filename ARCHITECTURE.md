@@ -26,6 +26,7 @@ Stand: Phase 5, Paket 3 (alle Module umgesetzt: `model`, `expression`, `engine`,
 | E20 | **Dialoge wie in Automate:** zuerst eine Benachrichtigung, Antippen öffnet ein durchsichtiges Fenster (`DialogActivity`). Mit „Show window“ und dem Privileg „appear on top“ öffnet es sofort. Wegwischen der Benachrichtigung = Abbrechen. | Automate-Doku jeder Dialog-Seite (RESEARCH §14); Android erlaubt Activity-Starts aus dem Hintergrund nur mit Ausnahmen. |
 | E21 | **Android-Blöcke sind Klassen mit Plattform-Hosts** (`UiHosts`: Dialoge, Benachrichtigungen, Toasts, Zwischenablage, System). Die Blöcke liegen im Modul `blocks` und werden mit Test-Doubles auf der JVM getestet; die Android-Umsetzungen der Hosts liegen daneben (`blocks/…/android`), nur der Dialog-Host in `app` (braucht Compose und Theme). | Blöcke bleiben zustandslos und testbar; kein Android im Engine-Modul. |
 | E23 | **Google-Konten ohne Play Services und ohne AppAuth:** Anmeldung im Browser mit einem eigenen OAuth-Client vom Typ „Desktop app“, Loopback-Umleitung `http://127.0.0.1:<port>` und PKCE (eigener kleiner Code, keine Bibliothek). Client-ID und -Secret trägst du in Einstellungen → Accounts ein; Veröffentlichungsstatus „In production“, sonst verfällt die Anmeldung nach 7 Tagen. Scope `drive` (voll), Drive REST v3 über `HttpURLConnection`. Das Refresh-Token liegt verschlüsselt (AndroidKeyStore, AES-GCM). Flows nennen nur die Konto-Adresse, wie Automate. Ersetzt den AppAuth-Teil von E19. | Google erlaubt für installierte Apps Loopback + PKCE; AppAuth bräuchte eine registrierte Umleitungs-URI pro Paketname und eine weitere Abhängigkeit (RESEARCH §16.2). |
+| E24 | **Sensor-Blöcke ohne Play Services:** Sensoren über `SensorHost` (SensorManager, Trigger-Sensor, GPS-Geschwindigkeit). *Physical activity* und *User asleep?* sind **eigene Heuristiken** (Schrittfrequenz, Beschleunigung, Neigung, Geschwindigkeit bzw. Uhrzeit, Bildschirm, Helligkeit, Bewegung) mit Googles Zahlenwerten. *Motion gesture* nimmt die Geste im Block-Editor auf (`ParamType.GESTURE`, lineare Beschleunigung mit 50 Hz, als Text `g1:…` im Flow) und vergleicht per Dynamic Time Warping. | Googles Activity Recognition und Sleep API brauchen Play Services (E3); Automates Gesten-Verfahren ist unbekannt (RESEARCH §17.3). |
 | E22 | **Telefonie und SMS über eigene Hosts (`PhoneHosts`: Telefon, Nachrichten, Sicherheitslimit).** Anrufe und SMS aus Flows zählen gegen ein Limit aus den Einstellungen (Standard wie Automate: 10 in 12 Stunden), gespeichert über Neustarts. Die Privilegien eines Flows werden aus den `permissions` seiner Blöcke abgeleitet. | Automate-Einstellungen → Safety (Video V2); Automate zeigt pro Flow nur die nötigen Privilegien. |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
@@ -144,6 +145,15 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Auswahl | `app/…/ui/dialog/SystemPicker.kt`, `FileDialog.kt` | `DialogRequest.SystemPick`: Account pick? (Konto-Auswahl des Systems), Content pick? (GET_CONTENT bzw. OPEN_DOCUMENT bei „Persistent“), File pick? (eigene Liste oder System-Dateiauswahl, siehe RESEARCH §16.3). Antwort `DialogResult.Picked`. |
 | App | `runtime/Privileges.kt`, `ui/settings/SettingsScreen.kt`, `di/AppModule.kt` | Privilegien „access all files“, „modify system settings“, „modify secure settings“ (nur per ADB), „access Do Not Disturb“; Einstellungen → Accounts. |
 
+### Umsetzung (Phase 5, Paket 5)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Hosts | `blocks/…/SensorHosts.kt` | `SensorKind` (13 Sensoren), `SensorReading` (Werte + Wanduhrzeit), `SensorHost` (`has`, `readings` als Flow, `significantMotion`, `speeds`, `screenOn`), `SensorPermissions`. |
+| Blöcke | `blocks/…/SensorBlocks.kt`, `ActivityBlocks.kt` | `RangeSensorBlock` für die 9 Bereichs-Blöcke (Immediately: erster Messwert, höchstens 5 s; When changed: bis der Wert in den Bereich kommt oder ihn verlässt). `Orientation` rechnet den Rotationsvektor wie `getRotationMatrixFromVector` + `getOrientation`. Pedometer mit Zähler, Schritt-Sensor und Stillstand-Zeitfenster. `ActivityDetector`/`SleepEstimator` sind reine, getestete Funktionen (E24). `AndroidBlocks.registry(ui, phone, content, sensors)`. |
+| Gesten | `engine/…/MotionGesture.kt`, `ui-editor/…/GestureField.kt` | `MotionGesture` (Kodierung), `GestureSegmenter` (Start ab 2,5 m/s², Ende nach 0,5 s Ruhe), `GestureMatcher` (DTW, Schwelle 0,45). Das Feld im Block-Editor nimmt mit demselben Segmentierer auf. |
+| Android | `blocks/…/android/AndroidSensorHost.kt` | `SensorManager`-Listener als `callbackFlow` (Zeitstempel → Wanduhr), `requestTriggerSensor` für Significant motion, `LocationManager` (GPS, letzte Position bis 2 min alt) für die Geschwindigkeit, `PowerManager.isInteractive`. Berechtigungen im Manifest von `blocks`. |
+| App | `runtime/Privileges.kt`, `di/AppModule.kt` | Privilegien „physical activity“, „heart rate“ (Android 16+: Health-Berechtigung, davor BODY_SENSORS), „location“, „location all the time“. |
+
 ### Umsetzung (Phase 2)
 | Klasse | Aufgabe |
 |---|---|
@@ -231,11 +241,11 @@ Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** i
    - Zustand über mehrere Eintritte (wie For each) gehört in `ctx.state`, nie in Felder des Objekts.
 4. `summary(block)` für den Kurztext im Diagramm.
 5. Hat der Block keinen Eingang (wie *Flow beginning*), `hasInput = false` setzen. Optionen, die in Automate unter „Options“ stehen, bekommen `section = ParamSection.OPTIONS`.
-6. In die Registry eintragen: Blöcke ohne Android in eine Paketliste von `StandardBlocks` (z. B. `package2`). Android-Blöcke sind **Klassen** im Modul `blocks`, die ihre Plattform-Dienste über `UiHosts`, `PhoneHosts` oder `ContentHosts` bekommen (fehlt einer, die Schnittstelle erweitern und in `blocks/…/android` umsetzen); sie kommen in `AndroidBlocks.packageN(...)`.
+6. In die Registry eintragen: Blöcke ohne Android in eine Paketliste von `StandardBlocks` (z. B. `package2`). Android-Blöcke sind **Klassen** im Modul `blocks`, die ihre Plattform-Dienste über `UiHosts`, `PhoneHosts`, `ContentHosts` oder `SensorHost` bekommen (fehlt einer, die Schnittstelle erweitern und in `blocks/…/android` umsetzen); sie kommen in `AndroidBlocks.packageN(...)`.
    - Braucht der Block eine Laufzeit-Berechtigung, sie in `permissions` angeben und in `Privilege` (app) einem Privileg zuordnen; die Detailseite zeigt sie dann beim Flow.
    - Warten auf etwas anderes als Zeit (Dialog, Ereignis) immer in `ctx.waitFor { … }`, damit die Laufzeitansicht „wartet“ zeigt und Stoppen abbricht.
    - Was beim Fiber-Ende weg muss (Benachrichtigung), mit `ctx.onFiberStop(key) { … }` anmelden. Ein Symbol in `ui-editor/…/BlockIcons.kt` ergänzen.
-   - Variablenlisten als `ParamType.VARIABLES`, Verweise auf andere Blöcke als `ParamType.BLOCK` mit `blockType`.
+   - Variablenlisten als `ParamType.VARIABLES`, Verweise auf andere Blöcke als `ParamType.BLOCK` mit `blockType`, aufgenommene Gesten als `ParamType.GESTURE`.
    - Ausgaben, die Automate oben unter „Variable“ zeigt, bekommen `section = OutputSection.VARIABLE`.
    - Werte für „Current values“ liefert `currentValues(flow, block)`.
 7. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), für Android-Blöcke mit `engineWith(Fakes())` (`blocks/src/test/.../FakeHosts.kt`). Neue Dialoge bekommen einen Screenshot-Test.

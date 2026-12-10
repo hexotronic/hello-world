@@ -19,6 +19,7 @@ import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
 import app.flowpilot.blocks.ContentPermissions
 import app.flowpilot.blocks.PhonePermissions
+import app.flowpilot.blocks.SensorPermissions
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,13 @@ enum class Privilege(
     WRITE_SETTINGS(R.string.privilege_write_settings, R.string.privilege_write_settings_help, listOf(ContentPermissions.WRITE_SETTINGS)),
     SECURE_SETTINGS(R.string.privilege_secure_settings, R.string.privilege_secure_settings_help, listOf(Manifest.permission.WRITE_SECURE_SETTINGS)),
     DO_NOT_DISTURB(R.string.privilege_dnd, R.string.privilege_dnd_help, listOf(ContentPermissions.NOTIFICATION_POLICY)),
+    ACTIVITY(R.string.privilege_activity, R.string.privilege_activity_help, listOf(SensorPermissions.ACTIVITY_RECOGNITION)),
+    HEART_RATE(R.string.privilege_heart_rate, R.string.privilege_heart_rate_help, listOf(SensorPermissions.READ_HEART_RATE)),
+    LOCATION(R.string.privilege_location, R.string.privilege_location_help, listOf(SensorPermissions.FINE_LOCATION)),
+    BACKGROUND_LOCATION(
+        R.string.privilege_background_location, R.string.privilege_background_location_help,
+        listOf(SensorPermissions.BACKGROUND_LOCATION),
+    ),
 }
 
 object Privileges {
@@ -88,6 +96,12 @@ object Privileges {
         }
         Privilege.WRITE_SETTINGS -> Settings.System.canWrite(context)
         Privilege.DO_NOT_DISTURB -> context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+        Privilege.ACTIVITY, Privilege.BACKGROUND_LOCATION -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            granted(context, privilege.permissions)
+        } else {
+            null
+        }
+        Privilege.HEART_RATE, Privilege.LOCATION -> granted(context, runtimePermissions(privilege))
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -128,6 +142,8 @@ object Privileges {
             // only grantable over ADB; the help text names the command
             Privilege.SECURE_SETTINGS -> appDetails(pkg)
             Privilege.DO_NOT_DISTURB -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            // Android 11+ grants "allow all the time" only on the app's location settings
+            Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION -> appDetails(pkg)
         }
     }
 
@@ -143,10 +159,19 @@ object Privileges {
         } else {
             emptyList()
         }
+        Privilege.ACTIVITY -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) privilege.permissions else emptyList()
+        // the health permission replaced BODY_SENSORS for heart rate on Android 16
+        Privilege.HEART_RATE -> listOf(if (Build.VERSION.SDK_INT >= 36) SensorPermissions.READ_HEART_RATE else Manifest.permission.BODY_SENSORS)
+        Privilege.LOCATION -> listOf(SensorPermissions.COARSE_LOCATION, SensorPermissions.FINE_LOCATION)
+        // a separate request after the location; Android 11+ only offers it in the settings
+        Privilege.BACKGROUND_LOCATION -> if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) privilege.permissions else emptyList()
         // special access, granted on a system settings screen (or over ADB)
         Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB -> emptyList()
         else -> privilege.permissions
     }
+
+    private fun granted(context: Context, permissions: List<String>) =
+        permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
     private fun isIgnoring(context: Context) =
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)

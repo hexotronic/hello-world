@@ -62,6 +62,12 @@ enum class ParamType {
 
     /** Number of another block of type [ParamSpec.blockType] in the same flow. Always fixed. */
     BLOCK,
+
+    /**
+     * A motion gesture recorded in the block editor ("Record gesture" button), stored as text
+     * ([MotionGesture.encode]). Always fixed.
+     */
+    GESTURE,
 }
 
 data class Choice(val id: String, val label: String, val help: String = "")
@@ -97,7 +103,7 @@ data class ParamSpec(
     val suggestions: List<String> = emptyList(),
 ) {
     /** VARIABLES and BLOCK arguments have no expression form. */
-    val fixedOnly: Boolean get() = type == ParamType.VARIABLES || type == ParamType.BLOCK
+    val fixedOnly: Boolean get() = type == ParamType.VARIABLES || type == ParamType.BLOCK || type == ParamType.GESTURE
 }
 
 /**

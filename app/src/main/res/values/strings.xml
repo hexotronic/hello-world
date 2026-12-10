@@ -72,6 +72,14 @@
     <string name="privilege_secure_settings_help">System setting set in the Global and Secure categories. Only grantable over ADB: adb shell pm grant app.flowpilot.debug android.permission.WRITE_SECURE_SETTINGS (release build: app.flowpilot)</string>
     <string name="privilege_dnd">access Do Not Disturb</string>
     <string name="privilege_dnd_help">Ringer mode set to or from Silent.</string>
+    <string name="privilege_activity">physical activity</string>
+    <string name="privilege_activity_help">Pedometer and Physical activity read the step sensors.</string>
+    <string name="privilege_heart_rate">heart rate</string>
+    <string name="privilege_heart_rate_help">Heart rate? reads the heart rate sensor.</string>
+    <string name="privilege_location">location</string>
+    <string name="privilege_location_help">Physical activity uses the speed to tell driving and cycling apart (optional).</string>
+    <string name="privilege_background_location">location all the time</string>
+    <string name="privilege_background_location_help">The speed also while FlowPilot is in the background (optional). Choose \"Allow all the time\" in the app\'s location settings.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>

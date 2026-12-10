@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 5.5] – 2026-12-10 – Paket 5 „Sensor“ (Version 0.9.0)
+### Hinzugefügt
+- **15 Blöcke** (jetzt 110): Ambient light?, Ambient temperature?, Atmospheric pressure?, Relative humidity?, Device acceleration?, Magnetic field strength?, Proximity?, Device hinge angle?, Heart rate?, Device orientation?, Pedometer, Significant device motion, Motion gesture, Physical activity, User asleep?.
+- **Physical activity ohne Play Services** (E24): eigene Erkennung aus Schritten, Bewegung, Neigung und – mit dem Privileg „location“ – der GPS-Geschwindigkeit. Ausgabe wie Automate als Bitmaske `1 << Typ`. Damit hat dein Flow B alle Blöcke.
+- **User asleep?** als eigene Schätzung alle 10 Minuten (Uhrzeit, Bildschirm, Helligkeit, Bewegung).
+- **Motion gesture** mit Knopf „Record gesture“ im Block-Editor: Geste ausführen, still halten, fertig. Vergleich per Dynamic Time Warping.
+- **Privilegien** physical activity, heart rate, location, location all the time.
+- Tests: `Package5BlocksTest` (15) mit Fake-Sensoren, `MotionGestureTest` (3); Screenshot `block_editor_motion_gesture`.
+
+### Doku
+- `RESEARCH.md` §17, `ARCHITECTURE.md` (E24, Umsetzung Paket 5), `MISSING.md`.
+
 ## [0.8.1] – 2026-12-10 – Verbinden durch Gedrückthalten
 ### Geändert (auf deinen Wunsch)
 - Verbindungen entstehen jetzt durch **Gedrückthalten** eines Anschlusses und Ziehen von Punkt zu Punkt. Ein kurzes Wischen über einen Anschluss verschiebt nur die Ansicht.

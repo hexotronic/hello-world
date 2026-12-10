@@ -291,6 +291,10 @@ private fun ParamField(
         VariablesField(spec, value, variables, enabled, onChange)
         return
     }
+    if (spec.type == ParamType.GESTURE) {
+        GestureField(spec, value as? ParamValue.Fixed, enabled, onChange)
+        return
+    }
     val isExpr = value is ParamValue.Expr
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
@@ -395,7 +399,7 @@ private fun FixedField(
         ParamType.CHOICE -> ChoiceField(spec, value, enabled, onChange)
         ParamType.CHOICES -> ChoicesField(spec, value, enabled, onChange)
         // shown by their own fields (ParamField), never as fixed text
-        ParamType.VARIABLES, ParamType.BLOCK -> Unit
+        ParamType.VARIABLES, ParamType.BLOCK, ParamType.GESTURE -> Unit
     }
 }
 

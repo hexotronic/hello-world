@@ -82,7 +82,26 @@ object AndroidBlocks {
         ScreenOffTimeoutSetBlock(hosts),
     )
 
+    /** Package 5 "Sensor". */
+    fun package5(sensors: SensorHost): List<BlockDefinition> = listOf(
+        AmbientLightBlock(sensors),
+        AmbientTemperatureBlock(sensors),
+        AtmosphericPressureBlock(sensors),
+        DeviceAccelerationBlock(sensors),
+        DeviceHingeAngleBlock(sensors),
+        DeviceOrientationBlock(sensors),
+        HeartRateBlock(sensors),
+        MagneticFieldStrengthBlock(sensors),
+        MotionGestureBlock(sensors),
+        PedometerBlock(sensors),
+        PhysicalActivityBlock(sensors),
+        ProximityBlock(sensors),
+        RelativeHumidityBlock(sensors),
+        SignificantMotionBlock(sensors),
+        UserAsleepBlock(sensors),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
-    fun registry(ui: UiHosts, phone: PhoneHosts, content: ContentHosts): BlockRegistry =
-        BlockRegistry(StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content))
+    fun registry(ui: UiHosts, phone: PhoneHosts, content: ContentHosts, sensors: SensorHost): BlockRegistry =
+        BlockRegistry(StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors))
 }

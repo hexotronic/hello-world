@@ -147,7 +147,17 @@ class ScreenshotTest {
         UiHosts(NoHosts, NoHosts, NoHosts, NoHosts, NoHosts),
         PhoneHosts(NoPhone, NoPhone) { _, _ -> true },
         app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent),
+        NoSensors,
     )
+
+    /** Package 5 sensors that never report. */
+    private object NoSensors : app.flowpilot.blocks.SensorHost {
+        override fun has(kind: app.flowpilot.blocks.SensorKind) = false
+        override fun readings(kind: app.flowpilot.blocks.SensorKind, periodMicros: Int) = emptyFlow<app.flowpilot.blocks.SensorReading>()
+        override suspend fun significantMotion() = awaitCancellation()
+        override fun speeds(intervalMillis: Long) = emptyFlow<Float>()
+        override fun screenOn() = true
+    }
     private val out = "build/outputs/roborazzi"
 
     private fun shot(name: String, dialog: Boolean = false, content: @Composable () -> Unit) {
@@ -342,6 +352,24 @@ class ScreenshotTest {
             outputs = mapOf("multipartCount" to "parts"),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun motionGestureEditor() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        org.robolectric.Shadows.shadowOf(context.getSystemService(android.hardware.SensorManager::class.java))
+            .addSensor(org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_LINEAR_ACCELERATION))
+        val shake = List(42) { i -> floatArrayOf(8f * kotlin.math.sin(i / 3.0).toFloat(), 0f, 0.5f) }
+        shot("block_editor_motion_gesture", dialog = true) {
+            val block = Block(
+                12, "sensor.motion_gesture",
+                params = mapOf(
+                    "gesture" to ParamValue.Fixed.text(app.flowpilot.engine.MotionGesture(shake).encode()),
+                    "name" to ParamValue.Fixed.text("Shake"),
+                ),
+            )
+            BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+        }
     }
 
     @Test

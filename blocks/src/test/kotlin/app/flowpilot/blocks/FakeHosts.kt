@@ -16,6 +16,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow as CoFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -334,6 +336,64 @@ class Fakes {
     val settings = FakeSettings()
     val drive = FakeDrive()
     val contentHosts = ContentHosts(storage, content, settings, drive)
+    val sensors = FakeSensors()
+}
+
+/**
+ * Sensors fed by the test. Value sensors replay their current value to a new collector, as
+ * on-change sensors report at registration; event sensors (steps, acceleration) don't.
+ */
+class FakeSensors : SensorHost {
+    val available = SensorKind.entries.toMutableSet()
+    private val current = HashMap<SensorKind, FloatArray>()
+    private val updates = MutableSharedFlow<Pair<SensorKind, SensorReading>>(extraBufferCapacity = 10_000)
+    private val active = HashMap<SensorKind, Int>()
+    private val motion = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val speedUpdates = MutableSharedFlow<Float>(extraBufferCapacity = 100)
+    var time = 1_796_846_400_000L
+    var screen = false
+    var motionWaiting = false
+        private set
+
+    /** Number of collectors of [kind] right now. */
+    fun listening(kind: SensorKind) = active[kind] ?: 0
+
+    fun emit(kind: SensorKind, vararg values: Float) {
+        if (kind !in EVENT_SENSORS) current[kind] = values
+        updates.tryEmit(kind to SensorReading(values, time))
+    }
+
+    fun move() { motion.tryEmit(Unit) }
+    fun speed(metersPerSecond: Float) { speedUpdates.tryEmit(metersPerSecond) }
+
+    override fun has(kind: SensorKind) = kind in available
+
+    override fun readings(kind: SensorKind, periodMicros: Int): CoFlow<SensorReading> = flow {
+        if (kind !in available) throw BlockFailure("No ${kind.label} sensor")
+        active[kind] = listening(kind) + 1
+        try {
+            current[kind]?.let { emit(SensorReading(it, time)) }
+            emitAll(updates.filter { it.first == kind }.map { it.second })
+        } finally {
+            active[kind] = listening(kind) - 1
+        }
+    }
+
+    override suspend fun significantMotion() {
+        motionWaiting = true
+        try {
+            motion.first()
+        } finally {
+            motionWaiting = false
+        }
+    }
+
+    override fun speeds(intervalMillis: Long): CoFlow<Float> = speedUpdates
+    override fun screenOn() = screen
+
+    private companion object {
+        val EVENT_SENSORS = setOf(SensorKind.STEP_DETECTOR, SensorKind.ACCELEROMETER, SensorKind.LINEAR_ACCELERATION)
+    }
 }
 
 /** Engine with all FlowPilot blocks on the test scheduler; clock starts 2026-12-09T20:00:00Z. */
@@ -343,7 +403,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher)),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

@@ -587,3 +587,43 @@ Gelesen: 40 Block-Seiten der Original-Doku (direkt geladen), die Seiten „Secur
 - Automate allgemein: [Security](https://llamalab.com/automate/doc/security.html), [FAQ](https://llamalab.com/automate/doc/faq.html), [Google Groups NuvRGgehaDM](https://groups.google.com/g/automate-user/c/NuvRGgehaDM) (USB-Speicher, Android 11)
 - Android und Google: siehe Tabelle §16.2.
 - Gesucht, ohne Ergebnis: ob Automates Datei-Blöcke mit „Zugriff auf alle Dateien“ arbeiten (nur indirekt über die FAQ), Werte der Column result types.
+
+## 17. Phase-5-Recherche, Paket 5 „Sensor“ (2026-12-10)
+
+Gelesen: die 15 Block-Seiten der Original-Doku (direkt geladen), Android-Doku und Google-Hilfe über die Websuche. Reddit ist weiter gesperrt (HTTP 403).
+
+### 17.1 Blöcke (Original-Doku)
+| Block | Wichtig für FlowPilot |
+|---|---|
+| Ambient light? | Entscheidung. Proceed Immediately / When changed. Minimum/Maximum level (Lux); nur Minimum → ≥, nur Maximum → ≤, keins → nur Ausgabe *Current level*. When changed: wartet, bis der Wert in den Bereich kommt oder ihn verlässt. |
+| Ambient temperature?, Atmospheric pressure?, Relative humidity?, Heart rate?, Magnetic field strength?, Proximity?, Device hinge angle?, Device acceleration? | Gleiches Schema wie Ambient light? mit °C, hPa, %, bpm, µT (Erde 25–65 µT), cm (meist nur „nah“/„fern“), Grad (Android 11+), m/s² (ohne Schwerkraft, für Autos zu unempfindlich). Jede Seite: „Current values“ zeigt den aktuellen Sensorwert im Editor. |
+| Device orientation? | Azimuth, Pitch, Roll (Grad), Tolerance (Standard 30°). Gesetzte Winkel müssen innerhalb der Toleranz liegen; keine gesetzt → nur Ausgaben. |
+| Pedometer | Aktion. Immediately: Schritte seit „Hardware-Reset“ (meist Neustart). When steps taken: wartet auf Minimum steps (Standard 1; bei 1 ein Schritt-Sensor ohne Zähler). When standstill: nach Minimum steps Stillstand für Minimum standstill duration (Standard 5 s). Ausgaben Steps taken, Last step (Unix-Zeit). |
+| Physical activity | Aktion, braucht in Automate **Play Services**. Activities, Minimum confidence (Standard 0), Detection interval (Standard 30 s). Ausgaben Current activity (Bitmaske `1 << Typ`, §12.7), Confidence. |
+| Significant device motion | Aktion: wartet auf deutliche Bewegung nach Stillstand; der Sensor läuft im Schlaf und weckt das Gerät. |
+| Motion gesture | Aktion: wartet auf eine **aufgenommene** Geste (Schütteln, Drehen). Option „Record gesture“ (Knopf) und Gesture name. Zwischen Gesten 0,5 s Ruhe. Gesten sind persönlich, geteilte Flows müssen neu aufnehmen. |
+| User asleep? | Entscheidung, braucht in Automate **Play Services** (Sleep API, Meldung etwa alle 10 Minuten). Minimum/Maximum confidence. Ausgaben Confidence, Ambient light, Device motion (jeweils Prozent). |
+
+### 17.2 Android-Technik
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Sensoren im Hintergrund | Seit Android 9 bekommen Apps im Hintergrund keine Sensor-Ereignisse (kontinuierlich, bei Änderung, einmalig). Ein Foreground Service hält den Zugriff. FlowPilot hat ihn, solange ein Flow läuft. | [W3C-Liste, Zitat der Android-9-Doku](https://lists.w3.org/Archives/Public/public-device-apis-log/2018Aug/0002.html), [MITRE T1541](https://attack.mitre.org/techniques/T1541/) |
+| Herzfrequenz | Bis targetSdk 35 `BODY_SENSORS`; ab targetSdk 36 `android.permission.health.READ_HEART_RATE` (im Hintergrund `READ_HEALTH_DATA_IN_BACKGROUND`). Altes Recht mit `maxSdkVersion="35"` behalten. | [Wear OS / Health Services Permissions](https://developer.android.com/health-and-fitness/health-services/permissions), [Android 16 Verhaltensänderungen](https://developer.android.com/about/versions/16/behavior-changes-16) |
+| Schritte | `TYPE_STEP_COUNTER` (seit Boot) und `TYPE_STEP_DETECTOR` (je Schritt) brauchen ab Android 10 `ACTIVITY_RECOGNITION`. | [Bewegungssensoren](https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion) |
+| Bedeutende Bewegung | `TYPE_SIGNIFICANT_MOTION`, einmaliger Weck-Sensor über `requestTriggerSensor`. | ebd. |
+| Lage | `TYPE_ROTATION_VECTOR` → `getRotationMatrixFromVector` → `getOrientation`: Azimut −180…180°, Pitch −90…90°, Roll −180…180°. | [Lagesensoren](https://developer.android.com/develop/sensors-and-location/sensors/sensors_position) |
+| Scharnier | `TYPE_HINGE_ANGLE` ab Android 11. | [Sensor](https://developer.android.com/reference/android/hardware/Sensor) |
+| Aktivität ohne Play Services | Googles Activity Recognition braucht Play Services. Offene Alternativen (Activity Miner, kleine GitHub-Projekte, Forschungs-Toolkits) erkennen meist nur Gehen/Laufen/Stillstand; „im Fahrzeug“ braucht zusätzliche Hinweise wie die GPS-Geschwindigkeit. | [Google Activity Recognition](https://developers.google.com/location-context/activity-recognition), [Activity Miner](https://sourceforge.net/projects/android-activity-miner/), [JMIR 2023](https://ai.jmir.org/2023/1/e42337/PDF) |
+
+### 17.3 Entscheidungen und ⚠ Annahmen
+- **Physical activity** (E24): eigene Erkennung aus Schrittfrequenz, Beschleunigung und – mit Standort-Privileg – GPS-Geschwindigkeit. Werte wie Google `DetectedActivity` (In vehicle 0, On bicycle 1, On foot 2, Still 3, Unknown 4, Tilting 5, Walking 7, Running 8), Ausgabe als Bitmaske `1 << Typ` (§12.7). Die Grenzwerte sind eigene Annahmen (⚠): Laufen ab 140 Schritten/min, Fahrzeug ab 25 km/h ohne Schritte, Fahrrad 8–25 km/h ohne Schritte.
+- **User asleep?** (E24): eigene Schätzung alle 10 Minuten aus Uhrzeit, Bildschirm aus, Helligkeit und Bewegung. ⚠ deutlich ungenauer als Googles Sleep API.
+- **Motion gesture** (E24): Aufnahme im Block-Editor (Beschleunigung, 50 Hz) und Vergleich per Dynamic Time Warping. ⚠ Automates Verfahren ist unbekannt.
+- Azimut als 0…360° (Kompass-Richtung), weil die Doku Grad ohne Vorzeichen zeigt ⚠. Toleranz-Vergleich rund um 360°.
+- Proximity: „fern“ = maximale Reichweite des Sensors in cm.
+- Ohne passenden Sensor scheitert der Block mit „No … sensor“.
+
+### 17.4 Quellen §17
+- Blöcke: [ambient_light](https://llamalab.com/automate/doc/block/ambient_light.html), [ambient_temperature](https://llamalab.com/automate/doc/block/ambient_temperature.html), [atmospheric_pressure](https://llamalab.com/automate/doc/block/atmospheric_pressure.html), [device_acceleration](https://llamalab.com/automate/doc/block/device_acceleration.html), [hinge_angle](https://llamalab.com/automate/doc/block/hinge_angle.html), [device_orientation](https://llamalab.com/automate/doc/block/device_orientation.html), [heart_rate](https://llamalab.com/automate/doc/block/heart_rate.html), [magnetic_field_strength](https://llamalab.com/automate/doc/block/magnetic_field_strength.html), [motion_gesture](https://llamalab.com/automate/doc/block/motion_gesture.html), [pedometer](https://llamalab.com/automate/doc/block/pedometer.html), [physical_activity](https://llamalab.com/automate/doc/block/physical_activity.html), [proximity](https://llamalab.com/automate/doc/block/proximity.html), [relative_humidity](https://llamalab.com/automate/doc/block/relative_humidity.html), [significant_device_motion](https://llamalab.com/automate/doc/block/significant_device_motion.html), [user_asleep](https://llamalab.com/automate/doc/block/user_asleep.html)
+- Android und Google: siehe Tabelle §17.2.
+- Standort im Hintergrund: ab Android 11 bietet der System-Dialog „Allow all the time“ nicht mehr an, nur die Einstellungsseite der App ([Background location](https://developer.android.com/develop/sensors-and-location/location/permissions/background)).

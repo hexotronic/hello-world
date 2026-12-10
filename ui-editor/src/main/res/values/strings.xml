@@ -56,6 +56,12 @@
     <string name="fx_toggle_on">Switch to fixed value</string>
     <string name="fx_toggle_off">Switch to expression</string>
     <string name="field_default">Default: %1$s</string>
+    <string name="gesture_record">Record gesture</string>
+    <string name="gesture_stop">Stop</string>
+    <string name="gesture_waiting">Perform the gesture, then hold still…</string>
+    <string name="gesture_recorded">Gesture recorded (%1$s s)</string>
+    <string name="gesture_none">No gesture recorded</string>
+    <string name="gesture_no_sensor">No motion sensor</string>
     <string name="field_unset">Not set</string>
     <string name="field_variable_hint">Variable name</string>
     <string name="field_invalid_variable">Not a valid variable name</string>
