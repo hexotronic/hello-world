@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-10, nach Phase 4 (App-Version 0.4.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
+Stand: 2026-12-10, nach Phase 4 und Nachrecherche (App-Version 0.4.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -33,7 +33,7 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | Funktion (Quelle) | Aufwand |
 |---|---|
 | Teilen/Export/Import von Flows (Toolbar-Symbol „Teilen“, V1/V7) – Phase 6 | mittel |
-| Mehrfachauswahl, Kopieren/Einfügen von Blöcken (unklar, ob Automate das hat, §4) | mittel |
+| Mehrfachauswahl, Kopieren/Einfügen von Blöcken: Automate hat „Flowchart copy & paste“ (RESEARCH §12.6), die Bedienung ist unbekannt (§4) | mittel |
 | Beschriftungen in den Anschluss-Kreisen (IN/OK/YES/NO/NEW … wie im Video) – FlowPilot zeigt nur farbige Punkte | klein |
 | Bearbeiten-FAB mit zwei Mini-FABs (Eigenschaften / Flowchart, V1). FlowPilot öffnet direkt den Flowchart | klein |
 | Feld **Notification channel** in den Flow-Eigenschaften (V7) und Benachrichtigungskanäle pro Block | mittel |
@@ -49,12 +49,12 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | Teil | Stand | Risiko |
 |---|---|---|
 | **Foreground Service / Neustart** | Code steht, Unit-Tests für Engine und Daten grün. **Nie auf einem Gerät gelaufen** (keine Emulator-Beschleunigung in dieser Umgebung). | hoch – Boot, Alarme, Doze und Prozess-Ende müssen auf deinem Gerät getestet werden |
-| Fortsetzen nach Prozess-Ende | Logik nach Boot-Zähler (E13). Eine Fiber setzt **am Anfang ihres Blocks** fort. Ein *Delay* wartet dann die volle Zeit noch einmal, weil die Restzeit nicht gespeichert wird (Aufwand klein). | mittel – Verhalten von Automate bei Prozess-Ende ist ⚠ angenommen |
+| Fortsetzen nach Prozess-Ende | Logik nach Boot-Zähler (E13). Automate unterscheidet Prozess-Ende und Neustart nicht, FlowPilot schon (RESEARCH §12.6). Eine Fiber setzt **am Anfang ihres Blocks** fort. Ein *Delay* wartet dann die volle Zeit noch einmal, weil die Restzeit nicht gespeichert wird (Aufwand klein). | klein |
 | Service-Start aus dem Hintergrund | Wenn ein Flow im Hintergrund startet, kann Android den Start des Dienstes verweigern. Dann läuft die Engine ohne Benachrichtigung weiter, bis Android den Prozess beendet. | mittel |
 | Debugger | Schritt-Modus und Haltepunkte funktionieren (Tests). Haltepunkte werden **nicht gespeichert**. Die Laufzeitansicht zeigt die gespeicherte Flow-Version: Wer während des Laufs editiert, sieht die neue Version, ausgeführt wird die alte. | klein |
 | Variableninspektor | Nur lesend, Werte einzeilig gekürzt (3 Zeilen). Kein Bearbeiten von Variablen | klein |
 | Log | In Room, 1000 Zeilen pro Flow, gesammelt alle 250 ms. Bei einem Absturz können die letzten 250 ms fehlen. Log-Level gilt sofort, alte Zeilen bleiben | klein |
-| Paralleler Start | Weigerung mit Meldung „already running from block N“. ⚠ Wie Automate das anzeigt, ist nicht gesehen | klein |
+| Paralleler Start | Weigerung mit Meldung „Already running from block N; parallel launches are disabled for this block“, sinngemäß wie Automate (RESEARCH §12.6). Fork ist nicht betroffen | – |
 | Exakte Alarme | *Delay* reicht „Exact“ und „Wake up“ an den `AlarmTimer` weiter. Exakt wird nur gewartet, wenn die Erlaubnis da ist, sonst ungenau, ohne Hinweis im Log | klein |
 | Editor-Gesten | Nach V8 umgesetzt. „Langes Drücken → Blockmenü“ ist weiter ⚠ eigene Annahme. Kein Auto-Scroll am Rand beim Ziehen | klein |
 | Screenshot-Tests | Laufen in Robolectric, nur mit `-Pflowpilot.nativeRuntime=1.0.19` (Maven-Drosselung, RESEARCH §9) | klein |
@@ -70,29 +70,39 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | SMS mit Einmalcodes kommen bis zu 3 h verzögert an (Android 17) | [behavior-changes-17](https://developer.android.com/about/versions/17/behavior-changes-17) | Keine. Nur die Standard-SMS-App ist ausgenommen |
 | Audio und Lautstärke im Hintergrund nur mit passendem FGS (Android 17) | [bg-audio](https://developer.android.com/about/versions/17/changes/bg-audio) | Bei Audio-Blöcken passenden FGS-Typ starten |
 | **Physical activity** ohne Play Services: Googles Aktivitätserkennung fällt weg | RESEARCH §5, E3 | Eigene Erkennung (GPS-Geschwindigkeit, Schrittzähler, Significant Motion). Weniger genau |
-| **Google Drive upload** ohne Play Services: ⚠ ungeklärt, ob ein Drive-Zugriffstoken ohne Google-Bibliothek zu bekommen ist | – (offen, §5) | Upload über das Android-Dateisystem (SAF) in den Drive-Ordner der Drive-App, oder WebDAV/FTP |
+| **Google Drive upload** ohne Play Services geht nur mit Anmeldung im Browser-Tab (AppAuth) und **einem eigenen Google-Cloud-Projekt** | [AppAuth](https://github.com/openid/AppAuth-Android), [Drive-Scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | Du legst einmalig ein OAuth-Projekt an, oder Upload über SAF/WebDAV/FTP |
+| **Xiaomi/HyperOS** beendet Hintergrund-Apps trotz Dienst | [dontkillmyapp](https://dontkillmyapp.com/xiaomi) | Autostart erlauben, Akku-Sparmodus „Keine Einschränkungen“, App in den letzten Apps sperren. Keine Garantie |
+| Shizuku muss ohne Root nach jedem Neustart neu gestartet werden | [Better Internet Tiles](https://github.com/Monday1908/Better-Internet-Tiles) | Root, oder Shizuku nach dem Boot per kabellosem Debugging starten |
 | Hintergrund-Activity-Starts (Dialoge, App start) sind eingeschränkt | [background-starts](https://developer.android.com/guide/components/activities/background-starts) | Full-Screen-Benachrichtigung, Overlay-Recht oder Accessibility |
 
 ## 4. Was mir von dir fehlt
 1. **Video eines laufenden Flows in Automate:** Flow starten, Flowchart öffnen, eine Weile zuschauen (wird der aktive Block markiert?), dann die Benachrichtigung aufklappen und stoppen. Daran kann ich die Laufzeitansicht angleichen.
 2. **Video „Block hinzufügen“:** `+` antippen, Block wählen. Wo erscheint er? Danach: langes Drücken auf einen Block, mehrere Blöcke auswählen (falls möglich), Kopieren/Einfügen, Block löschen.
-3. **Video der Einstellungsfenster** dieser Blöcke aus deinen Flows: *Call outgoing*, *Notification show* (was bedeuten YES/NO?), *Call* (Block 12 in „Daily Automat…“), *Toast show*, *Dialog confirm?*, *Content changed*, *Time window?*, *Location at?*.
+3. **Video der Einstellungsfenster** von *Call* (Block 12 in „Daily Automat…“), *Content changed* und *System setting get*. *(Call outgoing, Notification show, Toast show, Dialog confirm?, Time window? und Location at? sind über die Online-Doku geklärt.)*
 4. **Screenshot der Einstellungen → „Privileges“** in Automate und des Dialogs „Notification channels“ (Einstellungen → Interface).
 5. **Log in Automate im Querformat**, ganz nach links gescrollt, damit ich das Zeitformat vollständig sehe.
 6. **Dein Gerät:** Hersteller, Modell, Android-Version. Im Video sieht man einen MIUI-Ordner. Xiaomi beendet Hintergrund-Apps besonders streng, dann brauche ich Hinweise für die Autostart-Erlaubnis.
 7. **Gerätetest von FlowPilot 0.4.0:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Bitte schreib mir, was nicht klappt.
-8. **Google Drive:** Ist der Upload wichtig? Dann muss ich prüfen, ob es ohne Play Services geht (siehe §3/§5).
+8. **Google Drive:** Ist der Upload wichtig? Ohne Play Services geht er nur, wenn du einmalig ein Google-Cloud-Projekt mit OAuth-Zugang anlegst. Ich würde dir die Schritte dafür aufschreiben.
+9. **Xiaomi:** Hast du in der Sicherheits-App Autostart für Automate erlaubt? Das Gleiche bräuchte FlowPilot.
 
 ## 5. Offene Recherche-Fragen
-1. Hat Automate **Debug-Funktionen** (Schrittmodus, Haltepunkte, Variablenansicht zur Laufzeit)? Die Suche fand nichts, llamalab.com und groups.google.com sind gesperrt (RESEARCH §12.3).
-2. Setzt Automate nach einem **bloßen Prozess-Ende** (ohne Neustart) immer fort? (RESEARCH §12.2)
-3. Wie meldet Automate einen **verweigerten Parallelstart**?
-4. Vollständige **Funktionsliste und Operator-Rangfolge** der Ausdruckssprache (RESEARCH §7/§10.4).
-5. Parameter von **Time window?** und **Location at?**.
-6. Bedeutung von **Physical activity → Current activity** (Bitmaske? RESEARCH §7).
-7. **Shell-Befehle über Shizuku** für mobile Daten, Flugmodus und Hotspot auf Android 17.
-8. **Google Drive ohne Play Services:** Token-Beschaffung über AccountManager oder OAuth im Browser? Geht ein Upload per SAF in die Drive-App?
-9. **Xiaomi/MIUI-Hintergrundregeln** (Autostart, Akku-Sparmodus pro App) – noch nicht recherchiert.
+Seit der Nachrecherche (RESEARCH §12.6) **geklärt**:
+- Debug-Funktionen: Automate hat keine bekannten, FlowPilot geht hier weiter.
+- Fortsetzen nach Prozess-Ende: Automate unterscheidet es nicht vom Neustart.
+- Meldung beim verweigerten Parallelstart.
+- Time window?, Location at?, Notification show, Call outgoing, Toast show, Dialog confirm?.
+- Xiaomi-Einstellungen.
+- Shizuku-Befehle für WLAN, Flugmodus und mobile Daten.
+- Weg zu Google Drive ohne Play Services.
+
+Weiter **offen** (llamalab.com, reddit.com und groups.google.com sind hier nicht direkt lesbar, Suchauszüge reichen nicht):
+1. Vollständige **Funktionsliste und Operator-Rangfolge** der Ausdruckssprache (RESEARCH §10.4).
+2. Ausgabe von **Physical activity → Current activity**: Bitmaske oder `DetectedActivity`-Zahl?
+3. Parameter von **Content changed**, **System setting get** und **Call** / **Call number**.
+4. **Hotspot** über die Shell; alle Shizuku-Befehle auf Android 17 ungetestet.
+5. **Bedienung von Kopieren/Einfügen** und Mehrfachauswahl in Automate.
+6. Ob ein Google-OAuth-Projekt im Testmodus regelmäßig neu angemeldet werden muss.
 
 ## 6. Testfälle aus deinen Videos
 | Flow (Video) | Gebraucht | FlowPilot heute |

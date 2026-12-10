@@ -2,6 +2,12 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 4.1] – 2026-12-10 – Nachrecherche
+### Geändert
+- `RESEARCH.md` §12.6: Ergebnisse zu Neustart-Verhalten, Parallelstart, Debugging, Time window?, Location at?, Physical activity, Notification show, Call outgoing, Toast show, Dialog confirm?, Kopieren/Einfügen, Shizuku-Befehlen, Google Drive ohne Play Services und Xiaomi.
+- `MISSING.md` §2–§5 entsprechend aktualisiert.
+- Meldung beim verweigerten Parallelstart sinngemäß wie in Automate: „Already running from block N; parallel launches are disabled for this block“.
+
 ## [Phase 4] – 2026-12-10 – Laufzeitansicht, Debugging, Logs
 ### Hinzugefügt
 - **Laufzeitansicht** (Käfer-Symbol oder RUNTIME auf der Detailseite):

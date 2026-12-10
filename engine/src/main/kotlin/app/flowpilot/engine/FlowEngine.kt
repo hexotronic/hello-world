@@ -114,7 +114,8 @@ class FlowEngine(
                     ?: throw FlowStartException("Flow has no Flow beginning block")
             }
             if (!run.compiled.parallelLaunch(beginning) && run.fibers.values.any { it.originBlockId == beginning.id }) {
-                throw FlowStartException("Flow '${flow.title}' is already running from block ${beginning.id}")
+                // same meaning as Automate's refusal (RESEARCH §12.6), worded for FlowPilot
+                throw FlowStartException("Already running from block ${beginning.id}; parallel launches are disabled for this block")
             }
             val fiber = Fiber(
                 flowId = flow.id,

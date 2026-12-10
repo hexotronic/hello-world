@@ -98,7 +98,7 @@ class FlowEngineTest {
         engine.start(flow)
         runCurrent()
         val e = assertThrows<FlowStartException> { engine.start(flow) }
-        assertTrue(e.message!!.contains("already running"), e.message)
+        assertTrue(e.message!!.contains("parallel launches are disabled"), e.message)
         engine.stopAll()
         runCurrent()
         engine.start(flow) // allowed again once stopped
