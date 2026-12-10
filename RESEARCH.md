@@ -528,3 +528,62 @@ Die Doku-Seiten der Blöcke und die Android-Referenz (TelecomManager, TelephonyM
 - Google Groups (ganz gelesen): [RTI3HK1trjs](https://groups.google.com/g/automate-user/c/RTI3HK1trjs) (Call number Android 15), [vffTiAkVf8M](https://groups.google.com/g/automate-user/c/vffTiAkVf8M) (Call end), [yLKCLuKS3H0](https://groups.google.com/g/automate-user/c/yLKCLuKS3H0) (MMI-Codes Android 14), [A2Zvi0SPFkE](https://groups.google.com/g/automate-user/c/A2Zvi0SPFkE) (Call incoming ohne Nummer); [6IMowB7nX-Y](https://groups.google.com/g/automate-user/c/6IMowB7nX-Y) (SMS received, nur Suchauszug)
 - Sideload-Einschränkungen: [Android Authority: Android 15 restricted settings](https://androidauthority.com/android-15-restricted-settings-sideloading-3481098), [Google-Hilfe: eingeschränkte Einstellungen](https://support.google.com/android/answer/12623953?hl=en)
 - Gesucht, ohne Ergebnis: offizielle Liste der Automate-Sicherheitslimit-Werte; Verhalten von `endCall()` auf Android 14–17 (nur Javadoc gefunden).
+
+## 16. Phase-5-Recherche, Paket 4 „Inhalt & Dateien & Einstellungen“ (2026-12-10)
+
+Gelesen: 40 Block-Seiten der Original-Doku (direkt geladen), die Seiten „Security“ und „FAQ“, Android-Doku und Google-Hilfe über die Websuche. Reddit ist weiter gesperrt (HTTP 403).
+
+### 16.1 Blöcke (Original-Doku)
+| Block | Wichtig für FlowPilot |
+|---|---|
+| Account pick? | Systemdialog zur Kontowahl. Argumente Account type (Standard: alle), Timeout, Notification channel, Show window. Ausgaben Account name, Account type. Zugangsdaten bleiben im Konto, der Flow sieht nur den Namen. |
+| Content changed | Content URI, Descendants. Ausgabe Content URI (Android 4.1+). |
+| Content read | Kopiert Inhalt nach external storage. Schemata `android.resource:`, `content:`, `data:`, `file:`. Ziel Datei oder Ordner (automatischer Name), Standard: Ordner „Download“. Ausgaben Content file, Content display name, Content MIME type. |
+| Content write | Source path, Content URI, Open mode (Standard Write). |
+| Content query | Content URI, Columns (Liste oder Array), Where clause, Parameters, Order by, Offset, Limit (Standard und Maximum 500), Result type (Rows as arrays / Rows as dictionaries / Concatenated rows), Column result types. Blob-Spalten werden ausgelassen. |
+| Content pick? | Content MIME type, Persistent (Storage Access Framework), Dialog-Argumente. Ausgaben Content URI, Content MIME type. |
+| Content view | URI oder Dateiname, MIME type (sonst geraten), Package, Chooser. Läuft sofort weiter. |
+| Content shared | Wartet auf „Teilen“ aus einer anderen App. |
+| File delete / copy / move | Glob-Muster in der letzten Pfadebene. Recursive; copy zusätzlich Update (nur neuere Dateien). |
+| File exists? | Proceed Immediately / When changed. Ausgaben Type (1 = Datei, 2 = Ordner), Size, Last modified (Unix-Sekunden). When changed braucht den Elternordner. |
+| File list | Path (Glob), Modified since, Content type, Recursive. Ausgabe Filenames (Array). |
+| File make directory | Legt Elternordner mit an, nichts tun wenn vorhanden. |
+| File read text | File, Charset (Standard: automatische Erkennung). Ausgabe Text content. |
+| File write | Content, File, Charset (Standard UTF-8), Decode (hexEncode/base64Encode), Append. |
+| File pick? | Content type, Writable, Allow new, File extension, Initial path (Standard: primärer externer Speicher), Dialog-Argumente. Ausgabe Picked path. |
+| Storage space? | YES wenn mehr als 10 % frei. Immediately / When changed. Ausgabe Usable space (Bytes). |
+| Google Drive upload / download / list / delete / file exists? / make directory | Erstes Argument immer „Google account“ (Kontoname). Pfade wie bei den File-Blöcken, Glob in der letzten Ebene, Recursive, Update; delete mit Trash; list mit Modified since und Content type. |
+| System setting get | Category (Standard System), Name; Immediately / When changed; Wert immer als Text. Ab Android 12 können Einstellungen mit SecurityException scheitern (Automate: „legacy extension“). |
+| System setting set | Category, Name, Value ohne Prüfung. Global/Secure brauchen „modify secure settings“, private System-Werte „access deprecated system features“. |
+| Ringer mode? / Ringer mode set | Ringer mode (Standard Normal); Immediately / When changed; Ausgabe Current ringer mode. Ab Android 5 teilweise durch „Nicht stören“ ersetzt. |
+| Screen brightness? / set | Automatic, Minimum/Maximum (Prozent), Scale (Linear, Logarithmic wie der Android-9-Regler), Adjustment (nur Android 5). Ab Android 15 teilweise falsche Werte (Android-Fehler). |
+| Screen off timeout? / set | Minimum/Maximum in Sekunden; Android erlaubt oft nicht unter 10 Sekunden. |
+| File monitor | Path, Events; wartet auf Änderungen. |
+
+**Konten (Seite „Security“):** Automate fragt in Flows nie nach Passwörtern. Zugangsdaten liegen in Android-Konten: „generic credentials“ für FTP, IMAP, POP3, SMTP; für Google ein Token, das der Flow nie sieht. → Antwort auf die offene Frage zu *E-mail send* (MISSING §5): ein eigener Kontotyp, der Flow nennt nur den Kontonamen.
+
+**Dateizugriff (FAQ):** Automate kann ohne das Privileg „photos, media and files“ nicht auf den Speicher zugreifen.
+
+### 16.2 Android-Technik
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Alle Dateien | Ab Android 11 Sonderrecht `MANAGE_EXTERNAL_STORAGE` („Zugriff auf alle Dateien“), Anfrage über `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`. Fremde `Android/data`-Ordner bleiben gesperrt. Bis Android 10 READ/WRITE_EXTERNAL_STORAGE. | [manage-all-files](https://developer.android.com/training/data-storage/manage-all-files), [Storage Android 11](https://developer.android.com/about/versions/11/privacy/storage) |
+| Systemeinstellungen schreiben | `WRITE_SETTINGS` ist ein Sonderrecht: `Settings.System.canWrite()`, Anfrage über `ACTION_MANAGE_WRITE_SETTINGS`. Global/Secure brauchen `WRITE_SECURE_SETTINGS`, nur per ADB vergebbar. | [Settings](https://developer.android.com/reference/android/provider/Settings), [AOSP-Commit](https://android.googlesource.com/platform/frameworks/base/+/6ad2d66%5E!) |
+| Einstellungen lesen ab Android 12 | Versteckte (`@hide`) Einstellungen sind für normale Apps gesperrt, je nach targetSdk → SecurityException. | [Compat-Änderungen 12](https://developer.android.com/about/versions/12/reference/compat-framework-changes), [e-Foundation-AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/8b54307ce665be16658d5865bec29e731a2652bb) |
+| Google-Anmeldung ohne Play Services | Loopback-Weiterleitung (`http://127.0.0.1:port`) ist für Android-, iOS- und Chrome-Clients abgeschaltet, für den Client-Typ **„Desktop app“ weiter unterstützt**. Eigene URI-Schemata sind für neue Android-Clients standardmäßig aus. | [Loopback-Migration](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration), [OAuth für Desktop-Apps](https://developers.google.com/accounts/docs/OAuth2InstalledApp), [Google-Blog 2023](https://developers.googleblog.com/en/improving-user-safety-in-oauth-flows-through-new-oauth-custom-uri-scheme-restrictions/) |
+| Ablauf der Anmeldung | Im Status „Testing“ laufen Anmeldung und Refresh-Token nach 7 Tagen ab. Mit Status „In production“ (ohne Prüfung, Warnung „nicht verifiziert“) nicht; danach neu anmelden. | [Google-Hilfe OAuth-Zustimmung](https://support.google.com/cloud/answer/10311615), [Google Groups adwords-api](https://groups.google.com/g/adwords-api/c/Z_kihrf6VCE) |
+| Konto wählen | `AccountManager.newChooseAccountIntent` braucht keine Berechtigung. | [AccountManager](https://developer.android.com/reference/android/accounts/AccountManager) |
+| Helligkeit logarithmisch | Umrechnung wie der Android-Regler seit 9 (Gamma-Kurve aus AOSP `BrightnessUtils`). | [AOSP BrightnessUtils](https://android.googlesource.com/platform/frameworks/base/+/master/packages/SettingsLib/DisplayUtils/src/com/android/settingslib/display/BrightnessUtils.java) |
+
+### 16.3 ⚠ Annahmen
+- Relative Pfade gelten ab dem primären externen Speicher (`/storage/emulated/0`); die Doku sagt es nur indirekt („default is primary external storage“).
+- Namen der Open modes von Content write, der Ringer modes (Normal, Vibrate, Silent) und der Content types von File list (Files, Directories) stehen nicht in der Doku.
+- Automatische Zeichensatz-Erkennung von File read text: FlowPilot prüft BOM, dann UTF-8, sonst ISO-8859-1.
+- *File pick?*: Mit „Zugriff auf alle Dateien“ zeigt FlowPilot eine eigene Dateiliste (Ordner zuerst, Filter nach Endung, neuer Dateiname bei „Allow new“). Ohne dieses Privileg kommt die System-Dateiauswahl; Pfade aus `com.android.externalstorage.documents` werden in Dateipfade umgerechnet, sonst bleibt die URI. Wie Automates eigene Auswahl aussieht, ist nicht belegt.
+- *Content read* ohne Zielpfad speichert in `Download/` (eindeutiger Name „x (1).ext“).
+
+### 16.4 Quellen §16
+- Blöcke: [account_pick](https://llamalab.com/automate/doc/block/account_pick.html), [content_changed](https://llamalab.com/automate/doc/block/content_changed.html), [content_read](https://llamalab.com/automate/doc/block/content_read.html), [content_write](https://llamalab.com/automate/doc/block/content_write.html), [content_query](https://llamalab.com/automate/doc/block/content_query.html), [content_pick](https://llamalab.com/automate/doc/block/content_pick.html), [content_view](https://llamalab.com/automate/doc/block/content_view.html), [content_shared](https://llamalab.com/automate/doc/block/content_shared.html), [file_delete](https://llamalab.com/automate/doc/block/file_delete.html), [file_copy](https://llamalab.com/automate/doc/block/file_copy.html), [file_move](https://llamalab.com/automate/doc/block/file_move.html), [file_exists](https://llamalab.com/automate/doc/block/file_exists.html), [file_list](https://llamalab.com/automate/doc/block/file_list.html), [file_make_directory](https://llamalab.com/automate/doc/block/file_make_directory.html), [file_read](https://llamalab.com/automate/doc/block/file_read.html), [file_write](https://llamalab.com/automate/doc/block/file_write.html), [file_pick](https://llamalab.com/automate/doc/block/file_pick.html), [file_monitor](https://llamalab.com/automate/doc/block/file_monitor.html), [storage_space](https://llamalab.com/automate/doc/block/storage_space.html), [gdrive_upload](https://llamalab.com/automate/doc/block/gdrive_upload.html), [gdrive_download](https://llamalab.com/automate/doc/block/gdrive_download.html), [gdrive_list](https://llamalab.com/automate/doc/block/gdrive_list.html), [gdrive_delete](https://llamalab.com/automate/doc/block/gdrive_delete.html), [gdrive_file_exists](https://llamalab.com/automate/doc/block/gdrive_file_exists.html), [gdrive_make_directory](https://llamalab.com/automate/doc/block/gdrive_make_directory.html), [system_setting_get](https://llamalab.com/automate/doc/block/system_setting_get.html), [system_setting_set](https://llamalab.com/automate/doc/block/system_setting_set.html), [ringer_mode](https://llamalab.com/automate/doc/block/ringer_mode.html), [ringer_mode_set](https://llamalab.com/automate/doc/block/ringer_mode_set.html), [screen_brightness](https://llamalab.com/automate/doc/block/screen_brightness.html), [screen_brightness_set](https://llamalab.com/automate/doc/block/screen_brightness_set.html), [screen_off_timeout](https://llamalab.com/automate/doc/block/screen_off_timeout.html), [screen_off_timeout_set](https://llamalab.com/automate/doc/block/screen_off_timeout_set.html)
+- Automate allgemein: [Security](https://llamalab.com/automate/doc/security.html), [FAQ](https://llamalab.com/automate/doc/faq.html), [Google Groups NuvRGgehaDM](https://groups.google.com/g/automate-user/c/NuvRGgehaDM) (USB-Speicher, Android 11)
+- Android und Google: siehe Tabelle §16.2.
+- Gesucht, ohne Ergebnis: ob Automates Datei-Blöcke mit „Zugriff auf alle Dateien“ arbeiten (nur indirekt über die FAQ), Werte der Column result types.

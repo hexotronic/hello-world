@@ -4,12 +4,16 @@ import android.content.Context
 import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
+import app.flowpilot.blocks.android.AndroidContentHost
 import app.flowpilot.blocks.android.AndroidMessagingHost
 import app.flowpilot.blocks.android.AndroidNotificationHost
 import app.flowpilot.blocks.android.AndroidPhoneHost
+import app.flowpilot.blocks.android.AndroidSettingsHost
+import app.flowpilot.blocks.android.AndroidStorageHost
 import app.flowpilot.blocks.android.AndroidSystemHost
 import app.flowpilot.blocks.android.AndroidToastHost
 import app.flowpilot.data.FlowPilotDatabase
@@ -23,6 +27,7 @@ import app.flowpilot.engine.FlowEngine
 import app.flowpilot.engine.FlowSource
 import app.flowpilot.runtime.AlarmTimer
 import app.flowpilot.runtime.DialogController
+import app.flowpilot.runtime.GoogleAccounts
 import app.flowpilot.runtime.PersistentAtomicStore
 import app.flowpilot.runtime.SafetyLimiter
 import app.flowpilot.settings.AppSettings
@@ -82,9 +87,20 @@ object AppModule {
         limits = SafetyLimiter(context, settings),
     )
 
+    /** Platform services of package 4 "Content, Files & Settings"; Google Drive via [GoogleAccounts]. */
     @Provides
     @Singleton
-    fun blockRegistry(hosts: UiHosts, phone: PhoneHosts): BlockRegistry = AndroidBlocks.registry(hosts, phone)
+    fun contentHosts(@ApplicationContext context: Context, google: GoogleAccounts): ContentHosts = ContentHosts(
+        storage = AndroidStorageHost(context),
+        content = AndroidContentHost(context),
+        settings = AndroidSettingsHost(context),
+        drive = google,
+    )
+
+    @Provides
+    @Singleton
+    fun blockRegistry(hosts: UiHosts, phone: PhoneHosts, content: ContentHosts): BlockRegistry =
+        AndroidBlocks.registry(hosts, phone, content)
 
     @Provides
     @Singleton

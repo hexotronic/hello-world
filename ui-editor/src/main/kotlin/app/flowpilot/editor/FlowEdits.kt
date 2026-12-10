@@ -26,8 +26,19 @@ object FlowEdits {
         return flow.copy(blocks = flow.blocks + block, nextBlockNumber = id + 1) to id
     }
 
-    fun moveBlock(flow: Flow, id: Int, x: Double, y: Double): Flow =
-        mapBlock(flow, id) { it.copy(x = snap(x), y = snap(y)) }
+    private fun snapFree(v: Double): Double = (v / SNAP).roundToInt() * SNAP
+
+    /**
+     * How far all blocks shift when a block is dropped at (x, y) left of or above the origin: as in
+     * Automate (video V9) the flowchart grows there instead of stopping the block at the edge.
+     */
+    fun moveShift(x: Double, y: Double): Pair<Double, Double> = max(0.0, -snapFree(x)) to max(0.0, -snapFree(y))
+
+    fun moveBlock(flow: Flow, id: Int, x: Double, y: Double): Flow {
+        val (sx, sy) = moveShift(x, y)
+        val shifted = if (sx == 0.0 && sy == 0.0) flow else flow.copy(blocks = flow.blocks.map { it.copy(x = it.x + sx, y = it.y + sy) })
+        return mapBlock(shifted, id) { it.copy(x = snapFree(x) + sx, y = snapFree(y) + sy) }
+    }
 
     fun connect(flow: Flow, from: Int, port: Port, to: Int): Flow {
         if (flow.block(to) == null) return flow

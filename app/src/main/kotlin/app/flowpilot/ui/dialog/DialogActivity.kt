@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.DialogRequest
 import app.flowpilot.blocks.DialogResult
 import app.flowpilot.data.FlowRepository
@@ -34,6 +35,7 @@ import javax.inject.Inject
 class DialogActivity : ComponentActivity() {
     @Inject lateinit var dialogs: DialogController
     @Inject lateinit var flows: FlowRepository
+    @Inject lateinit var content: ContentHosts
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,11 +59,21 @@ class DialogActivity : ComponentActivity() {
                     val choices by produceState<List<FlowChoice>?>(null, request) {
                         value = if (request is DialogRequest.FlowPick) loadChoices(request.beginnings) else emptyList()
                     }
-                    DialogContent(dialog.origin.flowTitle, request, choices, ::answer)
+                    // File pick? browses the file system itself when FlowPilot may access all files
+                    // (as Automate's own file chooser); otherwise, and for the other picks, the
+                    // system screens are used
+                    val fileRoot = if (request is DialogRequest.FilePick && hasFileAccess()) content.storage.root else null
+                    if (request is DialogRequest.SystemPick && fileRoot == null) {
+                        SystemPicker(request, content.storage.root, ::answer)
+                    } else {
+                        DialogContent(dialog.origin.flowTitle, request, choices, ::answer, fileRoot)
+                    }
                 }
             }
         }
     }
+
+    private fun hasFileAccess() = runCatching { content.storage.checkAccess() }.isSuccess
 
     /** Flows (or their visible Flow beginning blocks) for Flow pick? / Flow beginning pick?. */
     private suspend fun loadChoices(beginnings: Boolean): List<FlowChoice> {

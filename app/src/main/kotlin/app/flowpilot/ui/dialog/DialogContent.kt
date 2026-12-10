@@ -88,6 +88,7 @@ import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.editor.style.neonShape
+import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.math.abs
@@ -113,6 +114,8 @@ fun DialogContent(
     request: DialogRequest,
     choices: List<FlowChoice>?,
     onAnswer: (DialogResult) -> Unit,
+    /** Root of the in-app file browser of File pick?; null = not available. */
+    fileRoot: File? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -149,6 +152,9 @@ fun DialogContent(
                     is DialogRequest.DatePick -> DateDialog(request, onAnswer)
                     is DialogRequest.DurationPick -> DurationDialog(request, onAnswer)
                     is DialogRequest.FlowPick -> FlowDialog(request, choices, onAnswer)
+                    is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
+                    // shown by system screens (SystemPicker)
+                    is DialogRequest.AccountPick, is DialogRequest.ContentPick -> Unit
                 }
             }
         }
@@ -158,12 +164,13 @@ fun DialogContent(
 @Composable
 private fun defaultTitle(request: DialogRequest): String? = when (request) {
     is DialogRequest.FlowPick -> stringResource(if (request.beginnings) R.string.dialog_choose_beginning else R.string.dialog_choose_flow)
+    is DialogRequest.FilePick -> stringResource(if (request.directory) R.string.dialog_choose_folder else R.string.dialog_choose_file)
     else -> null
 }
 
 /** OK/Cancel row; [ok] null hides the OK button. */
 @Composable
-private fun Buttons(
+internal fun Buttons(
     onCancel: () -> Unit,
     ok: (() -> Unit)?,
     okEnabled: Boolean = true,

@@ -101,8 +101,11 @@ fun FlowEditorScreen(
     val lockedText = stringResource(R.string.editor_locked)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    /** Number of connections being dragged; shows the contextual bar (Automate: "A connection"). */
-    var dragging by remember { mutableStateOf<Int?>(null) }
+    /**
+     * Title of the contextual bar while something is dragged (Automate: "A connection",
+     * "2 connections", "“Delay” block"); null = no drag.
+     */
+    var dragging by remember { mutableStateOf<String?>(null) }
 
     /** Every edit is confirmed with an UNDO snackbar, as in Automate. */
     fun confirm(message: String) {
@@ -119,6 +122,8 @@ fun FlowEditorScreen(
 
     fun connections(n: Int) = context.resources.getQuantityString(R.plurals.editor_connections, n, n)
 
+    fun blockName(id: Int) = flow.block(id)?.let { registry[it.type]?.displayName ?: it.type }.orEmpty()
+
     LaunchedEffect(highlighted) {
         if (highlighted != null) {
             delay(2_000)
@@ -130,11 +135,11 @@ fun FlowEditorScreen(
         modifier = modifier,
         topBar = {
             Column {
-                val count = dragging
-                if (count != null) {
-                    // contextual bar while a connection is dragged; dropping on empty space deletes
+                val dragTitle = dragging
+                if (dragTitle != null) {
+                    // contextual bar while a block or connection is dragged; dropping onto it deletes
                     TopAppBar(
-                        title = { Text(connections(count), maxLines = 1) },
+                        title = { Text(dragTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         actions = {
                             TextButton(onClick = {}, enabled = false) {
                                 Icon(Icons.Default.Delete, contentDescription = null)
@@ -217,11 +222,21 @@ fun FlowEditorScreen(
             highlightedBlock = highlighted,
             onBlockClick = { dialog = EditorDialog.Edit(it) },
             onBlockLongClick = { dialog = EditorDialog.Menu(it) },
-            onMoveBlock = actions::moveBlock,
+            onMoveBlock = { id, x, y ->
+                val before = flow.block(id)
+                val after = FlowEdits.moveBlock(flow, id, x, y)
+                if (before != null && after != flow) {
+                    actions.moveBlock(id, x, y)
+                    confirm(context.getString(R.string.editor_moved_block, blockName(id)))
+                }
+            },
             onConnect = { from, port, to ->
                 val was = flow.block(from)?.exits?.get(port)
                 actions.connect(from, port, to)
-                if (was != null && was != to) confirm(context.resources.getQuantityString(R.plurals.editor_moved, 1, 1))
+                when {
+                    was == null -> confirm(context.getString(R.string.editor_added))
+                    was != to -> confirm(context.resources.getQuantityString(R.plurals.editor_moved, 1, 1))
+                }
             },
             onDisconnect = { from, port ->
                 if (flow.block(from)?.exits?.containsKey(port) == true) {
@@ -235,7 +250,13 @@ fun FlowEditorScreen(
                 val text = if (newTarget == null) R.plurals.editor_deleted else R.plurals.editor_moved
                 confirm(context.resources.getQuantityString(text, n, n))
             },
-            onConnectionDrag = { dragging = it },
+            onConnectionDrag = { n -> dragging = n?.let(::connections) },
+            onBlockDrag = { id -> dragging = id?.let { context.getString(R.string.editor_block_drag, blockName(it)) } },
+            onDeleteBlock = { id ->
+                val name = blockName(id)
+                actions.deleteBlock(id)
+                confirm(context.getString(R.string.editor_deleted_block, name))
+            },
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize(),

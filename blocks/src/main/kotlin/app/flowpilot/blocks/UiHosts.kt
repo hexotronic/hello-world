@@ -174,6 +174,24 @@ sealed interface DialogRequest {
 
     /** Flow pick? ([beginnings] false) and Flow beginning pick? ([beginnings] true). */
     data class FlowPick(override val title: String?, val beginnings: Boolean) : DialogRequest
+
+    /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
+    sealed interface SystemPick : DialogRequest
+
+    /** Account pick?: the system account chooser; answer: account name, account type. */
+    data class AccountPick(override val title: String?, val accountType: String?) : SystemPick
+
+    /** Content pick?: the system content chooser; answer: content URI, MIME type. */
+    data class ContentPick(override val title: String?, val mimeType: String?, val persistent: Boolean) : SystemPick
+
+    /** File pick?: the system file chooser; answer: the picked file system path. */
+    data class FilePick(
+        override val title: String?,
+        val directory: Boolean,
+        val allowNew: Boolean,
+        val extension: String?,
+        val initialPath: String?,
+    ) : SystemPick
 }
 
 /** Answer of a dialog. */
@@ -191,6 +209,9 @@ sealed interface DialogResult {
 
     /** Number, time of day (seconds), date (epoch seconds) or duration (seconds). */
     data class Number(val value: Double) : DialogResult
+
+    /** Answer of a [DialogRequest.SystemPick], in the order the request documents. */
+    data class Picked(val values: List<String?>) : DialogResult
 
     data class Flow(
         val flowId: String,

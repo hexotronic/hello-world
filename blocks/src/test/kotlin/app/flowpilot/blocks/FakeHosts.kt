@@ -16,10 +16,19 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow as CoFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
 import java.time.ZoneId
 import java.util.Locale
 
@@ -173,6 +182,141 @@ class FakeLimits(var max: Int = 10) : SafetyLimits {
     }
 }
 
+/** Shared storage in a temporary directory; [changes] reports file changes by path. */
+class FakeStorage(override val root: File) : StorageHost {
+    var access = true
+    val changes = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    override fun checkAccess() {
+        if (!access) throw BlockFailure("Missing privilege \"access all files\"", "SecurityException")
+    }
+    override suspend fun awaitChange(file: File) {
+        changes.first { it == file.path }
+    }
+}
+
+/** Content providers as a map of URI → bytes; queries answer [table]. */
+class FakeContent : ContentHost {
+    val data = mutableMapOf<String, ByteArray>()
+    val infos = mutableMapOf<String, ContentInfo>()
+    var table = QueryResult(emptyList(), emptyList())
+    val queries = mutableListOf<String>()
+    val viewed = mutableListOf<String>()
+    val changes = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    override fun open(uri: String): InputStream = data[uri]?.inputStream() ?: throw FileNotFoundException("No content provider: $uri")
+    override fun info(uri: String) = infos[uri] ?: ContentInfo(null, null)
+    override fun openOutput(uri: String, mode: String): OutputStream = object : ByteArrayOutputStream() {
+        override fun close() {
+            val old = if ('a' in mode) data[uri] ?: ByteArray(0) else ByteArray(0)
+            data[uri] = old + toByteArray()
+        }
+    }
+    override fun query(
+        uri: String, columns: List<String>?, where: String?, whereArgs: List<String>, orderBy: String?, offset: Int, limit: Int,
+    ): QueryResult {
+        queries += "$uri|$columns|$where|$whereArgs|$orderBy|$offset|$limit"
+        return table
+    }
+    override fun view(uri: String, mimeType: String?, packageName: String?, chooser: Boolean) {
+        viewed += "$uri|$mimeType|$packageName|$chooser"
+    }
+    override suspend fun awaitChange(uri: String, descendants: Boolean): String =
+        changes.first { it == uri || (descendants && it.startsWith("$uri/")) }
+    override fun mimeTypeOf(fileName: String): String? = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "txt" -> "text/plain"
+        "png" -> "image/png"
+        "jpg" -> "image/jpeg"
+        else -> null
+    }
+}
+
+/** System settings as a map; [canWrite] false = "modify system settings" missing. */
+class FakeSettings : SettingsHost {
+    val values = mutableMapOf<Pair<SettingCategory, String>, String?>()
+    var canWrite = true
+    var ringer = RingerMode.NORMAL
+    private val changed = MutableSharedFlow<Pair<SettingCategory, String>>(extraBufferCapacity = 16)
+    private val ringerChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    fun change(category: SettingCategory, name: String, value: String?) {
+        values[category to name] = value
+        changed.tryEmit(category to name)
+    }
+    fun changeRinger(mode: RingerMode) {
+        ringer = mode
+        ringerChanged.tryEmit(Unit)
+    }
+    override fun get(category: SettingCategory, name: String) = values[category to name]
+    override fun put(category: SettingCategory, name: String, value: String?) {
+        if (!canWrite) throw BlockFailure("Missing privilege \"modify system settings\"", "SecurityException")
+        change(category, name, value)
+    }
+    override fun changes(category: SettingCategory, name: String): CoFlow<Unit> = changed.filter { it == category to name }.map { }
+    override fun ringerMode() = ringer
+    override fun setRingerMode(mode: RingerMode) = changeRinger(mode)
+    override fun ringerModeChanges(): CoFlow<Unit> = ringerChanged.map { }
+}
+
+/** Google Drive in memory: items by id with their parent id. */
+class FakeDriveApi : DriveApi {
+    private val items = LinkedHashMap<String, Pair<String, DriveItem>>()
+    private val contents = mutableMapOf<String, ByteArray>()
+    val calls = mutableListOf<String>()
+    private var next = 1
+
+    fun add(parentId: String, name: String, folder: Boolean, content: String = "", modified: Long = 1_000_000L): DriveItem {
+        val item = DriveItem("${if (folder) "d" else "f"}${next++}", name, folder, content.length.toLong(), modified)
+        items[item.id] = parentId to item
+        if (!folder) contents[item.id] = content.toByteArray()
+        return item
+    }
+
+    /** Paths of all items, sorted. */
+    fun paths(): List<String> = items.keys.map(::path).sorted()
+
+    fun content(path: String): String? = items.keys.firstOrNull { path(it) == path }?.let { contents[it]?.decodeToString() }
+
+    private fun path(id: String): String {
+        val (parent, item) = items.getValue(id)
+        return if (parent == "root") item.name else "${path(parent)}/${item.name}"
+    }
+
+    override suspend fun children(folderId: String) = items.values.filter { it.first == folderId }.map { it.second }
+    override suspend fun createFolder(parentId: String, name: String): DriveItem {
+        calls += "mkdir $name"
+        return add(parentId, name, true)
+    }
+    override suspend fun upload(parentId: String, name: String, file: File, existingId: String?): DriveItem {
+        calls += "upload $name"
+        val id = existingId ?: "f${next++}"
+        val item = DriveItem(id, name, false, file.length(), file.lastModified())
+        items[id] = parentId to item
+        contents[id] = file.readBytes()
+        return item
+    }
+    override suspend fun download(item: DriveItem, target: File) {
+        calls += "download ${item.name}"
+        target.writeBytes(contents[item.id] ?: ByteArray(0))
+    }
+    override suspend fun delete(id: String, trash: Boolean) {
+        calls += "${if (trash) "trash" else "delete"} ${items[id]?.second?.name}"
+        fun remove(i: String) {
+            items.filterValues { it.first == i }.keys.toList().forEach(::remove)
+            items.remove(i)
+            contents.remove(i)
+        }
+        remove(id)
+    }
+}
+
+class FakeDrive : DriveHost {
+    val api = FakeDriveApi()
+    var accounts = listOf("someone@example.com")
+    override suspend fun api(account: String?): DriveApi {
+        if (accounts.isEmpty()) throw BlockFailure("No Google account connected, see Settings → Accounts", "IOException")
+        if (account != null && account !in accounts) throw BlockFailure("Google account $account isn't connected", "IOException")
+        return api
+    }
+}
+
 class Fakes {
     val dialogs = FakeDialogs()
     val notifications = FakeNotifications()
@@ -184,6 +328,12 @@ class Fakes {
     val messaging = FakeMessaging()
     val limits = FakeLimits()
     val phoneHosts = PhoneHosts(phone, messaging, limits)
+    val root: File = Files.createTempDirectory("flowpilot-storage").toFile()
+    val storage = FakeStorage(root)
+    val content = FakeContent()
+    val settings = FakeSettings()
+    val drive = FakeDrive()
+    val contentHosts = ContentHosts(storage, content, settings, drive)
 }
 
 /** Engine with all FlowPilot blocks on the test scheduler; clock starts 2026-12-09T20:00:00Z. */
@@ -191,10 +341,11 @@ class Fakes {
 fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     val scope = CoroutineScope(SupervisorJob())
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
+    val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher)),
         parentScope = scope,
-        dispatcher = StandardTestDispatcher(testScheduler),
+        dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
         settings = EngineSettings(zone = ZoneId.of("UTC"), locale = Locale.US),
     )

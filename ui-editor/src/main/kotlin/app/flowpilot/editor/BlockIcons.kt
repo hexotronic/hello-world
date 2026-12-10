@@ -5,18 +5,24 @@ import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
@@ -26,16 +32,31 @@ import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FileCopy
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Hub
@@ -44,6 +65,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.filled.MarkChatRead
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.MoveToInbox
@@ -61,21 +83,30 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.SimCardDownload
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Textsms
+import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.HourglassEmpty
@@ -149,6 +180,37 @@ object BlockIcons {
         "messaging.sms_sent" to Icons.Filled.MarkChatRead,
         "messaging.compose_sms" to Icons.Filled.Textsms,
         "messaging.compose_email" to Icons.Filled.Email,
+        "file.delete" to Icons.Filled.Delete,
+        "file.copy" to Icons.Filled.FileCopy,
+        "file.move" to Icons.Filled.DriveFileMove,
+        "file.exists" to Icons.Filled.FindInPage,
+        "file.list" to Icons.AutoMirrored.Filled.List,
+        "file.make_directory" to Icons.Filled.CreateNewFolder,
+        "file.read_text" to Icons.AutoMirrored.Filled.Article,
+        "file.write" to Icons.Filled.EditNote,
+        "file.pick" to Icons.Filled.FolderOpen,
+        "file.storage_space" to Icons.Filled.Storage,
+        "content.account_pick" to Icons.Filled.AccountCircle,
+        "content.pick" to Icons.Filled.AttachFile,
+        "content.changed" to Icons.Filled.Sync,
+        "content.read" to Icons.Filled.FileDownload,
+        "content.write" to Icons.Filled.FileUpload,
+        "content.query" to Icons.AutoMirrored.Filled.ManageSearch,
+        "content.view" to Icons.Filled.Visibility,
+        "settings.system_setting_get" to Icons.Filled.Tune,
+        "settings.system_setting_set" to Icons.Filled.SettingsSuggest,
+        "settings.ringer_mode" to Icons.Filled.VolumeUp,
+        "settings.ringer_mode_set" to Icons.Filled.Vibration,
+        "settings.screen_brightness" to Icons.Filled.BrightnessMedium,
+        "settings.screen_brightness_set" to Icons.Filled.BrightnessHigh,
+        "settings.screen_off_timeout" to Icons.Filled.ScreenLockPortrait,
+        "settings.screen_off_timeout_set" to Icons.Filled.Timelapse,
+        "file.gdrive_upload" to Icons.Filled.CloudUpload,
+        "file.gdrive_download" to Icons.Filled.CloudDownload,
+        "file.gdrive_list" to Icons.Filled.Cloud,
+        "file.gdrive_delete" to Icons.Filled.CloudOff,
+        "file.gdrive_file_exists" to Icons.Filled.CloudDone,
+        "file.gdrive_make_directory" to Icons.Filled.DriveFolderUpload,
     )
 
     fun of(typeId: String, category: BlockCategory?): ImageVector =

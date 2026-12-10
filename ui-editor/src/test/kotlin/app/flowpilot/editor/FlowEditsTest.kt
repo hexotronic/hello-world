@@ -30,6 +30,15 @@ class FlowEditsTest {
     }
 
     @Test
+    fun `moving a block above the top shifts the whole flowchart down`() {
+        val flow = FlowEdits.moveBlock(base, 3, 0.0, -50.0)
+        assertEquals(0.0 to 48.0, FlowEdits.moveShift(0.0, -50.0))
+        assertEquals(0.0, flow.block(3)!!.y)
+        assertEquals(48.0, flow.block(1)!!.y)
+        assertEquals(168.0, flow.block(2)!!.y)
+    }
+
+    @Test
     fun `add block uses next number and snaps position`() {
         val (flow, id) = FlowEdits.addBlock(base, "date_time.delay", 31.0, 50.0)
         assertEquals(4, id)

@@ -11,7 +11,7 @@ data class Pt(val x: Float, val y: Float)
 object FlowLayout {
     const val BLOCK_WIDTH = 136f
     const val BLOCK_HEIGHT = 84f
-    const val PORT_RADIUS = 6f
+    const val PORT_RADIUS = 10f
     const val GRID = 24f
 
     /** Distance an edge keeps from blocks before turning. */
@@ -56,6 +56,10 @@ object FlowLayout {
             flow.blocks.maxOf { it.y.toFloat() + BLOCK_HEIGHT },
         )
     }
+
+    /** Route from an exit of [from] to a loose end at [end] (a connection being dragged). */
+    fun routeTo(from: Block, port: Port, end: Pt): List<Pt> =
+        route(from, port, Block(id = -1, type = "", x = (end.x - BLOCK_WIDTH / 2).toDouble(), y = end.y.toDouble()))
 
     /**
      * Orthogonal route from an exit of [from] to the IN port of [to]. Forward edges bend once in

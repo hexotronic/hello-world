@@ -26,6 +26,9 @@
         <item quantity="other">Deleted %1$d connections</item>
     </plurals>
     <string name="editor_edited">Edited “%1$s” block</string>
+    <string name="editor_moved_block">Moved “%1$s” block</string>
+    <string name="editor_block_drag">“%1$s” block</string>
+    <string name="editor_added">Added a connection</string>
     <string name="editor_deleted_block">Deleted “%1$s” block</string>
 
     <string name="picker_title">Add block</string>

@@ -2,6 +2,21 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 5.4] – 2026-12-10 – Paket 4 „Inhalt, Dateien & Einstellungen“ (Version 0.8.0)
+### Hinzugefügt
+- **31 Blöcke** (jetzt 95):
+  - Content: Account pick?, Content pick?, Content changed, Content read, Content write, Content query, Content view.
+  - File & storage: File delete, File copy, File move, File exists?, File list, File make directory, File read text, File write, File pick?, Storage space?, Google Drive upload, Google Drive download, Google Drive list, Google Drive delete, Google Drive file exists?, Google Drive make directory.
+  - Settings: System setting get, System setting set, Ringer mode?, Ringer mode set, Screen brightness?, Screen brightness set, Screen off timeout?, Screen off timeout set.
+- **Google Drive ohne Play Services** (E23): Einstellungen → Accounts mit eigener OAuth-Client-ID, Anmeldung im Browser, Token verschlüsselt gespeichert.
+- **Privilegien** access all files, modify system settings, modify secure settings (per ADB), access Do Not Disturb.
+- **Auswahl-Dialoge**: System-Kontoauswahl, System-Inhaltsauswahl, eigene Dateiliste für File pick?.
+- **Editor wie Video V9**: Block beim Ziehen halb durchsichtig mit mitlaufenden Verbindungen, Kontextleiste „“X” block“ mit DELETE (Ablegen dort löscht), Snackbars „Moved “X” block“ und „Added a connection“, beschriftete Anschlüsse (IN/OK/YES/NO/NEW/GO/DO), rechtwinklige Leitung beim Verbindungs-Ziehen, Auto-Scroll am Rand, Fläche wächst nach links/oben.
+- Tests: `Package4BlocksTest` (22) mit temporärem Verzeichnis, Fake-Content, Fake-Einstellungen und Fake-Drive; `FlowEditsTest` (Wachsen nach oben); Screenshots `dialog_file_pick`, `settings_accounts`.
+
+### Doku
+- `RESEARCH.md` §16, `ARCHITECTURE.md` (E23, Umsetzung Paket 4), `docs/VIDEO_ANALYSIS.md` (V9), `MISSING.md`.
+
 ## [Phase 5.3] – 2026-12-10 – Paket 3 „Telefonie & Nachrichten“ (Version 0.7.0)
 ### Hinzugefügt
 - **17 Blöcke** (jetzt 64):

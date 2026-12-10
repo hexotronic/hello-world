@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.StringRes
@@ -16,6 +17,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
+import app.flowpilot.blocks.ContentPermissions
 import app.flowpilot.blocks.PhonePermissions
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
@@ -46,6 +48,10 @@ enum class Privilege(
         R.string.privilege_sms, R.string.privilege_sms_help,
         listOf(PhonePermissions.SEND_SMS, PhonePermissions.RECEIVE_SMS, PhonePermissions.READ_SMS),
     ),
+    FILES(R.string.privilege_files, R.string.privilege_files_help, listOf(ContentPermissions.ALL_FILES)),
+    WRITE_SETTINGS(R.string.privilege_write_settings, R.string.privilege_write_settings_help, listOf(ContentPermissions.WRITE_SETTINGS)),
+    SECURE_SETTINGS(R.string.privilege_secure_settings, R.string.privilege_secure_settings_help, listOf(Manifest.permission.WRITE_SECURE_SETTINGS)),
+    DO_NOT_DISTURB(R.string.privilege_dnd, R.string.privilege_dnd_help, listOf(ContentPermissions.NOTIFICATION_POLICY)),
 }
 
 object Privileges {
@@ -72,8 +78,16 @@ object Privileges {
         }
         Privilege.BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         Privilege.OVERLAY -> Settings.canDrawOverlays(context)
-        Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS ->
+        Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS,
+        Privilege.SECURE_SETTINGS ->
             privilege.permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        Privilege.FILES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+        Privilege.WRITE_SETTINGS -> Settings.System.canWrite(context)
+        Privilege.DO_NOT_DISTURB -> context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -105,13 +119,32 @@ object Privileges {
             // granted with the permission dialog; the app details are the place to revoke them, or to
             // "allow restricted settings" for SMS on sideloaded installs (Android 15+)
             Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS -> appDetails(pkg)
+            Privilege.FILES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$pkg"))
+            } else {
+                appDetails(pkg)
+            }
+            Privilege.WRITE_SETTINGS -> Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$pkg"))
+            // only grantable over ADB; the help text names the command
+            Privilege.SECURE_SETTINGS -> appDetails(pkg)
+            Privilege.DO_NOT_DISTURB -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
         }
     }
 
     /** Runtime permissions behind a privilege, requested in-app with the permission dialog. */
-    fun runtimePermissions(privilege: Privilege): List<String> = when {
-        privilege == Privilege.NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+    fun runtimePermissions(privilege: Privilege): List<String> = when (privilege) {
+        Privilege.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             listOf(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            emptyList()
+        }
+        Privilege.FILES -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            emptyList()
+        }
+        // special access, granted on a system settings screen (or over ADB)
+        Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB -> emptyList()
         else -> privilege.permissions
     }
 

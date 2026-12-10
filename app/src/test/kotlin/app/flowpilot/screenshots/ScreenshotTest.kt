@@ -31,6 +31,7 @@ import app.flowpilot.data.FlowSummary
 import app.flowpilot.ui.dialog.DialogContent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
 import java.time.ZoneId
 import app.flowpilot.editor.BlockEditorDialog
@@ -118,9 +119,34 @@ class ScreenshotTest {
         override fun composeEmail(to: List<String>, cc: List<String>, bcc: List<String>, subject: String?, body: String?, packageName: String?) = Unit
     }
 
+    /** Package 4 platform services that do nothing (only the block definitions are needed). */
+    private object NoContent : app.flowpilot.blocks.StorageHost, app.flowpilot.blocks.ContentHost,
+        app.flowpilot.blocks.SettingsHost, app.flowpilot.blocks.DriveHost {
+        override val root = java.io.File("/storage/emulated/0")
+        override fun checkAccess() = Unit
+        override suspend fun awaitChange(file: java.io.File) = awaitCancellation()
+        override fun open(uri: String): java.io.InputStream = throw java.io.FileNotFoundException(uri)
+        override fun info(uri: String) = app.flowpilot.blocks.ContentInfo(null, null)
+        override fun openOutput(uri: String, mode: String): java.io.OutputStream = throw java.io.FileNotFoundException(uri)
+        override fun query(
+            uri: String, columns: List<String>?, where: String?, whereArgs: List<String>, orderBy: String?, offset: Int, limit: Int,
+        ) = app.flowpilot.blocks.QueryResult(emptyList(), emptyList())
+        override fun view(uri: String, mimeType: String?, packageName: String?, chooser: Boolean) = Unit
+        override suspend fun awaitChange(uri: String, descendants: Boolean): String = awaitCancellation()
+        override fun mimeTypeOf(fileName: String): String? = null
+        override fun get(category: app.flowpilot.blocks.SettingCategory, name: String): String? = null
+        override fun put(category: app.flowpilot.blocks.SettingCategory, name: String, value: String?) = Unit
+        override fun changes(category: app.flowpilot.blocks.SettingCategory, name: String) = emptyFlow<Unit>()
+        override fun ringerMode() = app.flowpilot.blocks.RingerMode.NORMAL
+        override fun setRingerMode(mode: app.flowpilot.blocks.RingerMode) = Unit
+        override fun ringerModeChanges() = emptyFlow<Unit>()
+        override suspend fun api(account: String?): app.flowpilot.blocks.DriveApi = awaitCancellation()
+    }
+
     private val registry: BlockRegistry = AndroidBlocks.registry(
         UiHosts(NoHosts, NoHosts, NoHosts, NoHosts, NoHosts),
         PhoneHosts(NoPhone, NoPhone) { _, _ -> true },
+        app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent),
     )
     private val out = "build/outputs/roborazzi"
 
@@ -371,6 +397,33 @@ class ScreenshotTest {
     @Test
     fun flowRuntimeLog() = shot("flow_runtime_log") {
         FlowRuntimeScreen(runtimeState, registry, {}, {}, {}, {}, {}, {}, {}, {}, {}, initialTab = 1)
+    }
+
+    @Test
+    fun dialogFilePick() {
+        val dir = java.nio.file.Files.createTempDirectory("storage").toFile()
+        listOf("Alarms", "DCIM", "Documents", "Download", "Music").forEach { java.io.File(dir, it).mkdirs() }
+        listOf("backup.json", "notes.txt", "todo.txt").forEach { java.io.File(dir, it).writeText("x") }
+        try {
+            shot("dialog_file_pick") {
+                DialogContent(
+                    "File tools",
+                    DialogRequest.FilePick(null, directory = false, allowNew = true, extension = "txt", initialPath = null),
+                    null, {}, fileRoot = dir,
+                )
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun settingsAccounts() = shot("settings_accounts") {
+        SettingsScreen(
+            SettingsState(runOnStartup = true, logLevel = LogLevel.INFO), {}, {}, {}, {},
+            showPrivileges = false,
+            accounts = app.flowpilot.runtime.AccountsState("1234-example.apps.googleusercontent.com", true, listOf("someone@example.com")),
+        )
     }
 
     @Test

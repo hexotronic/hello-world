@@ -47,7 +47,42 @@ object AndroidBlocks {
         ComposeEmailBlock(hosts),
     )
 
+    /** Package 4 "Content, File & Settings". */
+    fun package4(ui: UiHosts, hosts: ContentHosts): List<BlockDefinition> = listOf(
+        AccountPickBlock(ui),
+        ContentChangedBlock(hosts),
+        ContentReadBlock(hosts),
+        ContentWriteBlock(hosts),
+        ContentQueryBlock(hosts),
+        ContentPickBlock(ui),
+        ContentViewBlock(hosts),
+        FileDeleteBlock(hosts),
+        FileCopyBlock(hosts),
+        FileMoveBlock(hosts),
+        FileExistsBlock(hosts),
+        FileListBlock(hosts),
+        FileMakeDirectoryBlock(hosts),
+        FileReadTextBlock(hosts),
+        FileWriteBlock(hosts),
+        FilePickBlock(ui, hosts),
+        StorageSpaceBlock(hosts),
+        DriveUploadBlock(hosts),
+        DriveDownloadBlock(hosts),
+        DriveListBlock(hosts),
+        DriveDeleteBlock(hosts),
+        DriveFileExistsBlock(hosts),
+        DriveMakeDirectoryBlock(hosts),
+        SystemSettingGetBlock(hosts),
+        SystemSettingSetBlock(hosts),
+        RingerModeBlock(hosts),
+        RingerModeSetBlock(hosts),
+        ScreenBrightnessBlock(hosts),
+        ScreenBrightnessSetBlock(hosts),
+        ScreenOffTimeoutBlock(hosts),
+        ScreenOffTimeoutSetBlock(hosts),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
-    fun registry(ui: UiHosts, phone: PhoneHosts): BlockRegistry =
-        BlockRegistry(StandardBlocks.all + package2(ui) + package3(ui, phone))
+    fun registry(ui: UiHosts, phone: PhoneHosts, content: ContentHosts): BlockRegistry =
+        BlockRegistry(StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content))
 }

@@ -124,6 +124,16 @@ Block-Einstellungen:
 - Während des Ziehens zeigt eine Kontextleiste oben „A connection“ und `DELETE`.
 - Nach jeder Änderung kommt eine Snackbar mit `UNDO`: „Moved a connection“, „Deleted a connection“, „Deleted 2 connections“, „Edited "Time await" block“.
 
+## V9 – Ziehen im Editor (Phase 5.4)
+Bildschirmaufnahme (ca. 42 s) im Automate-Editor, nur Gesten, keine neuen Blöcke. Beobachtet:
+- **Block ziehen:** Der Block wird halb durchsichtig, seine Verbindungen folgen ihm sofort. Oben erscheint eine Kontextleiste mit dem Titel „“Notification show” block“ und `DELETE`, darunter eine blaue Linie. Loslassen zeigt die Snackbar „Moved “…” block“ mit `UNDO`.
+- **Block über den oberen Rand gezogen:** Die Fläche wächst nach oben, die Ansicht scrollt mit. Danach liegen alle Blöcke weiter unten.
+- **Anschlüsse** tragen ihre Namen im Kreis: IN, OK, YES, NO, NEW, GO. Farben: OK blau, YES grün, NO rot, NEW lila.
+- **Verbindung ziehen:** Die Leitung wird während des Ziehens rechtwinklig geführt, das lose Ende ist ein IN-Kreis. Titel der Kontextleiste „A connection“, beim IN-Anschluss „2 connections“. Snackbars „Added a connection“, „Moved 2 connections“.
+- Zoomen mit zwei Fingern.
+
+**Umsetzung in FlowPilot:** alles oben, dazu Ablegen auf der Kontextleiste = Löschen (Block bzw. Verbindungen) und automatisches Scrollen am Rand. Unterschiede: Die Port-Schrift ist auf gefüllten Kreisen dunkel (Automate: weiß; bei unseren hellen Neonfarben sonst kaum lesbar). Ob Automate beim Ziehen an den Seitenrändern ebenfalls scrollt, ist im Video nicht eindeutig (⚠ eigene Annahme).
+
 ## Abgeleitete UI-Anforderungen (nach Phase)
 **Phase 3 (Liste/Editor):** Flow-Liste mit Suche/Sortierung; Flow-Detailseite (Start/Stop, Privilegien-Checkliste, Log, Teilen, Duplizieren, Löschen); Flowchart mit Raster, Blocknummern, farbigen Anschlüssen, rechtwinkligen Kanten, Undo/Redo, Lock, „Go to“ (Block per Nummer anspringen), Variablen umbenennen; Block-Picker mit Kategorien + Suche; Block-Editor mit Abschnitten Options/Input arguments/Output variables/Conditions, fx-Schalter pro Feld, Variablen-Autovervollständigung, Dropdowns mit Erklärtext, Mehrfachauswahl-Dialog, Dauer-Picker, dreistufige Checkboxen, Privilegien-Banner, `?`-Hilfe pro Block.
 **Phase 4 (Laufzeit):** Log im Format `Zeit Level Fiber@Block: Text`, Fehler rot, „Stopped by failure“.
