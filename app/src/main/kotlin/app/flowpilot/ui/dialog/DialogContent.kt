@@ -118,7 +118,7 @@ fun DialogContent(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
+            .background(Color.Black.copy(alpha = 0.78f))
             .safeDrawingPadding()
             .padding(20.dp),
     ) {

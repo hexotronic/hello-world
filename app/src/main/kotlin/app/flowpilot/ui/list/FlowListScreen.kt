@@ -59,6 +59,7 @@ import app.flowpilot.editor.style.LocalNeon
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonFab
 import app.flowpilot.editor.style.drawNeonDot
+import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.editor.style.neonShape
@@ -97,7 +98,9 @@ fun FlowListScreen(
     val neon = LocalNeon.current
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.neonCanvas(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             Column {
                 TopAppBar(

@@ -36,8 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import app.flowpilot.editor.style.LocalNeon
 import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.editor.style.neonShape
 import androidx.compose.ui.draw.clip
@@ -73,7 +75,11 @@ fun BlockPickerDialog(
     val groups = filterBlocks(registry, query)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        Surface(
+            Modifier.fillMaxSize().neonCanvas(),
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
             Column {
                 TopAppBar(
                     title = { Text(stringResource(R.string.picker_title)) },

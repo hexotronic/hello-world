@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -41,6 +42,7 @@ import app.flowpilot.BuildConfig
 import app.flowpilot.R
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.runtime.Privilege
@@ -84,7 +86,9 @@ fun SettingsScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     Scaffold(
-        containerColor = colors.background,
+        modifier = Modifier.neonCanvas(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             Column {
                 TopAppBar(

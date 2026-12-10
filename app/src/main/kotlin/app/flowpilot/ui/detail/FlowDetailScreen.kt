@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -57,6 +58,7 @@ import app.flowpilot.editor.style.LocalNeon
 import app.flowpilot.editor.style.NeonButton
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonFab
+import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.runtime.Privileges
 import app.flowpilot.ui.common.PrivilegeList
 import app.flowpilot.ui.common.TerminalEdge
@@ -124,6 +126,9 @@ fun FlowDetailScreen(
     val flow = (state.content as? DetailContent.Ready)?.flow
 
     Scaffold(
+        modifier = Modifier.neonCanvas(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             Column {
                 TopAppBar(

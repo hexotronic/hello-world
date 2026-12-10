@@ -66,13 +66,13 @@ object Neon {
     val Terminal = Color(0xFF05070B)
 
     /** Lighter slate "canvas" behind the flowchart and dialogs, so dark tiles and boxes stand out. */
-    val Canvas = Color(0xFF1A2335)
-    val CanvasEdge = Color(0xFF111827)
-    val CanvasLine = Color(0xFF2C3A57)
+    val Canvas = Color(0xFF131A28)
+    val CanvasEdge = Color(0xFF0B0F18)
+    val CanvasLine = Color(0xFF243049)
 
     /** Dark fill of flowchart tiles and input boxes on the canvas. */
-    val Tile = Color(0xFF0A0E17)
-    val TileHigh = Color(0xFF111827)
+    val Tile = Color(0xFF080B12)
+    val TileHigh = Color(0xFF0E1320)
 
     /** Border of unchecked checkboxes and radio buttons: bright enough to read on the canvas. */
     val Unchecked = Color(0xFFC3D2EC)

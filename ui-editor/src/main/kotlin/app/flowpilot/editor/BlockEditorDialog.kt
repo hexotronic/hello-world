@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -59,6 +60,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.flowpilot.editor.style.LocalNeon
 import app.flowpilot.editor.style.NeonDivider
 import app.flowpilot.editor.style.NeonSectionTitle
+import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.editor.style.neonCheckboxColors
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.editor.style.neonRadioColors
@@ -102,7 +104,11 @@ fun BlockEditorDialog(
     val outputsValid = outputs.values.all { it.isEmpty() || ParamValues.isValidVariable(it) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        Surface(
+            Modifier.fillMaxSize().neonCanvas(),
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
             Column(Modifier.imePadding()) {
                 TopAppBar(
                     title = { Text(definition?.displayName ?: block.type) },

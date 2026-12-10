@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -66,6 +67,7 @@ import app.flowpilot.editor.rememberViewportState
 import app.flowpilot.editor.style.Neon
 import app.flowpilot.editor.style.NeonButton
 import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.editor.style.neonShape
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.engine.FiberInfo
@@ -133,7 +135,9 @@ fun FlowRuntimeScreen(
     }
 
     Scaffold(
-        containerColor = colors.background,
+        modifier = Modifier.neonCanvas(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
