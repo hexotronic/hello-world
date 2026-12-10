@@ -3,8 +3,13 @@ package app.flowpilot.di
 import android.content.Context
 import app.flowpilot.data.FlowPilotDatabase
 import app.flowpilot.data.FlowRepository
+import app.flowpilot.data.LogRepository
+import app.flowpilot.data.RuntimeStateDao
 import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.engine.EngineSettings
 import app.flowpilot.engine.FlowEngine
+import app.flowpilot.runtime.AlarmTimer
+import app.flowpilot.settings.AppSettings
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,12 +46,36 @@ object AppModule {
     @Singleton
     fun blockRegistry(): BlockRegistry = BlockRegistry.core()
 
+    @Provides
+    @Singleton
+    fun logRepository(db: FlowPilotDatabase): LogRepository = LogRepository(db.logDao())
+
+    @Provides
+    @Singleton
+    fun runtimeStateDao(db: FlowPilotDatabase): RuntimeStateDao = db.runtimeStateDao()
+
+    @Provides
+    @Singleton
+    fun appSettings(@ApplicationContext context: Context): AppSettings = AppSettings(context)
+
     /**
-     * In-process engine. Phase 4 moves its lifetime into a foreground service (restart on boot);
-     * until then flows run while the app process lives.
+     * The engine lives in the process; EngineService keeps the process in the foreground while
+     * flows run, RuntimeCoordinator persists logs and fibers (ARCHITECTURE.md §4).
      */
     @Provides
     @Singleton
-    fun flowEngine(registry: BlockRegistry, @ApplicationScope scope: CoroutineScope): FlowEngine =
-        FlowEngine(registry, scope)
+    fun flowEngine(
+        registry: BlockRegistry,
+        @ApplicationScope scope: CoroutineScope,
+        @ApplicationContext context: Context,
+        settings: AppSettings,
+    ): FlowEngine {
+        val s = settings.state.value
+        return FlowEngine(
+            registry = registry,
+            parentScope = scope,
+            timer = AlarmTimer(context),
+            settings = EngineSettings(logLevel = s.logLevel, logBlockEntries = s.logBlockEntries),
+        )
+    }
 }

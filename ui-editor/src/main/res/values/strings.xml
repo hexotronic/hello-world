@@ -11,6 +11,22 @@
     <string name="editor_add_block">Add block</string>
     <string name="editor_locked">Flowchart is locked</string>
     <string name="editor_problems">%1$d problem(s) in this flow</string>
+    <string name="editor_undo_action">Undo</string>
+    <string name="editor_delete">Delete</string>
+    <plurals name="editor_connections">
+        <item quantity="one">A connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
+    <plurals name="editor_moved">
+        <item quantity="one">Moved a connection</item>
+        <item quantity="other">Moved %1$d connections</item>
+    </plurals>
+    <plurals name="editor_deleted">
+        <item quantity="one">Deleted a connection</item>
+        <item quantity="other">Deleted %1$d connections</item>
+    </plurals>
+    <string name="editor_edited">Edited “%1$s” block</string>
+    <string name="editor_deleted_block">Deleted “%1$s” block</string>
 
     <string name="picker_title">Add block</string>
     <string name="picker_search">Search blocks…</string>

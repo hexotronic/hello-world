@@ -20,8 +20,9 @@
     <string name="detail_running">%1$d running fiber(s)</string>
     <string name="detail_stopped">Not running</string>
     <string name="detail_privileges">Privileges</string>
-    <string name="detail_no_privileges">No privileges required</string>
     <string name="detail_log">Log</string>
+    <string name="detail_log_size">Log (%1$s)</string>
+    <string name="detail_runtime">Runtime</string>
     <string name="detail_log_empty">Nothing logged yet.</string>
     <string name="detail_clear_log">Clear log</string>
     <string name="detail_edit_flowchart">Edit flowchart</string>
@@ -34,6 +35,59 @@
     <string name="detail_broken">This flow cannot be opened: %1$s</string>
     <string name="detail_more">More options</string>
     <string name="detail_blocks">%1$d block(s)</string>
+
+    <plurals name="service_running">
+        <item quantity="one">%1$d flow running</item>
+        <item quantity="other">%1$d flows running</item>
+    </plurals>
+    <string name="service_text">Tap to open FlowPilot</string>
+    <string name="service_stop_all">Stop all</string>
+    <string name="service_channel">Running flows</string>
+    <string name="service_channel_description">Shown while FlowPilot runs flows in the background</string>
+
+    <string name="privilege_notifications">show notifications</string>
+    <string name="privilege_notifications_help">Needed for the “Running flows” notification and notification blocks.</string>
+    <string name="privilege_exact_alarms">schedule exact alarms</string>
+    <string name="privilege_exact_alarms_help">Time blocks with the “Exact” option wake up on time; without it Android may delay them.</string>
+    <string name="privilege_battery">ignore battery optimizations</string>
+    <string name="privilege_battery_help">Keeps waiting flows from being delayed or stopped by battery saving.</string>
+    <string name="privilege_hibernation">ignore app hibernation</string>
+    <string name="privilege_hibernation_help">Prevents Android from removing permissions when the app is not opened for months.</string>
+
+    <string name="runtime_title">Runtime</string>
+    <string name="runtime_back">Back</string>
+    <string name="runtime_start">Start</string>
+    <string name="runtime_stop">Stop</string>
+    <string name="runtime_step_mode">Step mode</string>
+    <string name="runtime_step">Step</string>
+    <string name="runtime_continue">Continue</string>
+    <string name="runtime_stop_fiber">Stop fiber</string>
+    <string name="runtime_no_fibers">No running fibers. Start the flow to watch it here.</string>
+    <string name="runtime_fiber">#%1$d @%2$d</string>
+    <string name="runtime_paused">paused</string>
+    <string name="runtime_waiting">waiting</string>
+    <string name="runtime_running">running</string>
+    <string name="runtime_variables">Variables</string>
+    <string name="runtime_log">Log</string>
+    <string name="runtime_no_variables">This fiber has no variables yet.</string>
+    <string name="runtime_hint">Tap a block to set or clear a breakpoint.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_open">Settings</string>
+    <string name="settings_startup">Run on system startup</string>
+    <string name="settings_startup_help">Resume flows that were running when the device was switched off.</string>
+    <string name="settings_startup_section">Startup</string>
+    <string name="settings_logging">Logging</string>
+    <string name="settings_log_level">Log level</string>
+    <string name="settings_log_entries">Log block entries</string>
+    <string name="settings_log_entries_help">Write one line with the block name each time a fiber enters a block.</string>
+    <string name="settings_privileges">Privileges</string>
+    <string name="settings_log_debug">Debug</string>
+    <string name="settings_log_info">Info</string>
+    <string name="settings_log_warning">Warning</string>
+    <string name="settings_log_failure">Failure</string>
+    <string name="settings_about">FlowPilot %1$s</string>
 
     <string name="loading">Loading…</string>
     <string name="not_found">This flow no longer exists.</string>

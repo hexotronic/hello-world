@@ -1,6 +1,6 @@
 # RESEARCH.md – Recherche-Ergebnisse FlowPilot
 
-Stand: 2026-12-09 (Phase 0, ergänzt in Phase 1 und 2). Alle Angaben mit Quelle; ⚠ markiert Unbestätigtes.
+Stand: 2026-12-10 (Phase 0, ergänzt in Phase 1–4). Alle Angaben mit Quelle; ⚠ markiert Unbestätigtes.
 Video-Details: [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 0. Zugriffslage bei der Recherche (wichtig)
@@ -148,16 +148,17 @@ Hinweis: Mit Kotlin ≥ 2.0 wird Compose über das Compose-Compiler-Gradle-Plugi
 
 ## 7. Offene Recherche-Fragen
 1. Vollständige **Funktionsliste** und **Operator-Rangfolge** der Automate-Ausdruckssprache (llamalab.com gesperrt). Teilweise geklärt in §10; Rest als Annahme markiert.
-2. Parameter von **Time await / Time window?** (Wochentage, Wiederholung), **Location at?**, **Flow beginning** im Detail.
+2. Parameter von **Time window?** und **Location at?**. *(Time await und Flow beginning sind seit Phase 4 durch die Videos V7/V8 geklärt, siehe docs/VIDEO_ANALYSIS.md.)*
 3. Exakte Bedeutung von **Physical activity → Current activity** (Bitmaske bestätigen).
 4. Genaues **Log-Format** (Zeitstempel) und Log-Speicherort.
-5. Ob Automates **„Variables“-Ansicht** auch Laufzeitwerte zeigt (Variableninspektor) oder nur Namen.
+5. Ob Automates **„Variables“-Ansicht** auch Laufzeitwerte zeigt (Variableninspektor) oder nur Namen. *(Phase 4: Suche ohne Treffer, siehe §12.3.)*
 6. Shell-Befehle für Mobile Daten/Flugmodus/Hotspot auf Android 17 über Shizuku.
 
 ## 8. Quellenliste
 - Automate-Doku (über Websuche-Auszüge): [flow.html](https://llamalab.com/automate/doc/flow.html), [value.html](https://llamalab.com/automate/doc/value.html), [expression.html](https://www.llamalab.com/automate/doc/expression.html), [examples.html](https://llamalab.com/automate/doc/examples.html), [function/index](https://llamalab.com/automate/doc/function/index.html), [split](https://llamalab.com/automate/doc/function/split.html), [findAll](https://llamalab.com/automate/doc/function/find_all.html), [matches](https://llamalab.com/automate/doc/function/matches.html), [dateFormat](https://llamalab.com/automate/doc/function/date_format.html), [date](https://llamalab.com/automate/doc/function/date.html), [indexOf](https://llamalab.com/automate/doc/function/index_of.html), [flow_beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), [fork](https://llamalab.com/automate/doc/block/fork.html), [subroutine](https://llamalab.com/automate/doc/block/subroutine.html), [atomic_load](https://llamalab.com/automate/doc/block/atomic_load.html), [variables_give](https://llamalab.com/automate/doc/block/variables_give.html), [physical_activity](https://llamalab.com/automate/doc/block/physical_activity.html), [bluetooth_set_state](https://llamalab.com/automate/doc/block/bluetooth_set_state.html), [delay](https://llamalab.com/automate/doc/block/delay.html), [fiber_stopped](https://llamalab.com/automate/doc/block/fiber_stopped.html)
 - Phase 2: siehe Quellen in §10.
 - Phase 3: siehe Quellen in §11.3.
+- Phase 4: siehe Quellen in §12.5.
 - Android: alle in Abschnitt 5 verlinkten developer.android.com-Seiten (direkt abgerufen)
 - Versionen: dl.google.com/android/maven2, repo1.maven.org, services.gradle.org (direkt abgefragt)
 - Sonstiges: [Google Groups automate-user](https://groups.google.com/g/automate-user), [APKPure](https://apkpure.com/automate/com.llamalab.automate/amp), [Uptodown](https://automate-beta.en.uptodown.com/android), [Android Authority](https://androidauthority.com/android-15-restricted-settings-sideloading-3481098), [Kaspersky](https://kaspersky.com/blog/android-restricted-settings/49991)
@@ -245,7 +246,8 @@ Zugriff weiterhin nur über Suchauszüge (llamalab.com gesperrt). Was belegt ist
 ### 11.2 Automate-Editor (Recherche gescheitert → Videos als Grundlage)
 - llamalab.com ist weiterhin **nicht direkt abrufbar**; die Websuche lieferte zu Editor-Gesten (Block verschieben, verbinden, mehrere auswählen) **keine verwertbaren Treffer**. Einziger Fund: der Community-Flow „Block Region Select“ (llamalab.com/automate/community/flows/45567), der nahelegt, dass Mehrfachauswahl in Automate kein eingebautes Werkzeug ist.
 - Umgesetzt wurde deshalb nur, was die Videos zeigen (Toolbar mit Zurück/Titel/Undo/Redo/⋮, Punktraster, nummerierte Blöcke, farbige Anschlüsse, Block-Editor mit Abschnitten und fx-Schalter, Menü mit Lock/Go to/Variables/Properties). Die **Gesten** (Ziehen am Ausgang zum Verbinden, auf leere Fläche zum Trennen, langes Drücken für das Blockmenü) sind ⚠ **eigene Annahmen**.
-- ⚠ Offen: Ob *Flow beginning* in Automate einen IN-Anschluss hat (FlowPilot zeigt ihn derzeit an).
+- ✔ Geklärt in Phase 4 (Video V7): *Flow beginning* hat **keinen** IN-Anschluss. FlowPilot zeigt ihn nicht mehr an und verhindert Verbindungen dorthin.
+- ✔ Geklärt in Phase 4 (Video V8): Die Gesten zum Verschieben und Löschen von Verbindungen und zum Ziehen des IN-Anschlusses sind belegt und umgesetzt (§12.2). Langes Drücken für das Blockmenü bleibt ⚠ eigene Annahme.
 
 ### 11.3 Quellen Phase 3
 - https://developer.android.com/build/releases/gradle-plugin
@@ -261,3 +263,50 @@ Zugriff weiterhin nur über Suchauszüge (llamalab.com gesperrt). Was belegt ist
 - https://dl.google.com/android/repository/repository2-3.xml (Plattform-Pakete)
 - Google Maven (dl.google.com/android/maven2) und Maven Central (repo1.maven.org): Versionen, POM von `hilt-android-compiler` 2.61, `nativeruntime` 4.18.x
 - https://llamalab.com/automate/community/flows/45567 (nur Suchauszug)
+
+## 12. Phase-4-Recherche (Laufzeit, Hintergrund, Debugging)
+
+### 12.1 Android-Technik (developer.android.com, über Websuche-Auszüge)
+| Thema | Ergebnis | Folge für FlowPilot |
+|---|---|---|
+| Foreground Service aus `BOOT_COMPLETED` | Ab Android 15 dürfen Receiver für `BOOT_COMPLETED` keine FGS der Typen dataSync, camera, mediaPlayback, phoneCall, mediaProjection und microphone starten. **specialUse** gehört nicht zu den gesperrten Typen. | Engine-Service mit Typ `specialUse` (E6). Der `BootReceiver` darf ihn starten. |
+| Typ `specialUse` | Ab Android 14 muss jeder FGS einen Typ deklarieren. `specialUse` braucht die Berechtigung `FOREGROUND_SERVICE_SPECIAL_USE` und eine `<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE">` im Manifest, die den Zweck beschreibt. | So umgesetzt (`AndroidManifest.xml`). Bei einer Veröffentlichung im Play Store müsste Google den Zweck prüfen. Für eine private App spielt das keine Rolle. |
+| Exakte Alarme | Ab Android 14 wird `SCHEDULE_EXACT_ALARM` neuen Apps standardmäßig **nicht** erteilt. Vor jedem Setzen gehört eine Prüfung mit `AlarmManager.canScheduleExactAlarms()`. `USE_EXACT_ALARM` ist Wecker- und Kalender-Apps vorbehalten. | `AlarmTimer` nutzt exakte Alarme nur mit Erlaubnis, sonst `setAndAllowWhileIdle`/`set`. Die Erlaubnis lässt sich in den Einstellungen unter „schedule exact alarms“ erteilen. |
+| Akku-Optimierung | `PowerManager.isIgnoringBatteryOptimizations()` prüft den Status. `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` braucht die gleichnamige Berechtigung im Manifest. | Privileg „ignore battery optimizations“. |
+| App-Ruhezustand | `PackageManagerCompat.getUnusedAppRestrictionsStatus()` liefert den Status, `IntentCompat.createManageUnusedAppRestrictionsIntent()` öffnet die Einstellung. | Privileg „ignore app hibernation“, wie in Automate (V6/V7). |
+| Android 17 | Neu ist eine Verschärfung für Audio im Hintergrund. Neue allgemeine Startregeln für FGS wurden nicht gefunden. | Keine Änderung. Audio-Blöcke (Phase 5) müssen das beachten. |
+
+### 12.2 Automate-Verhalten (Videos V7/V8, Google Groups)
+- **Neustart:** In Beiträgen der Automate-Nutzergruppe heißt es (nur Suchauszüge, groups.google.com ist gesperrt): Laufende Flows setzen nach einem Geräte-Neustart nur fort, wenn in den Einstellungen **„Run on system startup“** aktiv ist. Der Auslöser „Automate service started“ feuert nach jedem Start.
+  → FlowPilot vergleicht `Settings.Global.BOOT_COUNT` mit dem Wert beim Speichern:
+  - Gleicher Wert (nur der Prozess wurde beendet): Fibers werden immer fortgesetzt.
+  - Neuer Wert (Neustart): Fibers werden nur mit „Run on system startup“ fortgesetzt, sonst verworfen.
+  - ⚠ Dass Automate nach einem bloßen Prozess-Ende immer fortsetzt, ist eine Annahme.
+- **Flow beginning** (V7): kein IN-Anschluss; Optionen Title / Parallel launch (aus) / Hidden. Läuft schon eine Fiber vom selben Startblock und ist „Parallel launch“ aus, verweigert FlowPilot den Start. ⚠ Wie Automate das genau anzeigt, ist nicht gesehen.
+- **Log** (V7): Bei jedem Blockeintritt schreibt Automate eine I-Zeile mit dem **vollen Blocknamen**. Die Größe steht im Kopf („Log (430 B)“). F-Zeilen sind ganz rot.
+- **Editor-Gesten** (V8): siehe docs/VIDEO_ANALYSIS.md §V8. Umgesetzt sind Verbindung verschieben, Verbindung löschen, IN-Anschluss ziehen (alle eingehenden), Kontextleiste und UNDO-Snackbars.
+
+### 12.3 Debugging in Automate (Recherche ohne Ergebnis)
+- Suchen nach Automate-Debugging, laufenden Fibers, hervorgehobenen Blöcken und Variablen-Inspektion brachten **keine** Treffer zu Automate (nur andere Produkte wie Power Automate). llamalab.com und groups.google.com sind weiterhin gesperrt.
+- Daher ist die FlowPilot-Laufzeitansicht eine **eigene Gestaltung** (E14), die die Anforderungen aus dem Prompt erfüllt:
+  - aktive Fibers als Chips;
+  - Fiber-Markierung im Flowchart (Lime = läuft, Amber = wartet, Magenta = angehalten);
+  - Variableninspektor, Log;
+  - Schritt-Modus und Haltepunkte.
+  ⚠ Unterschied zu Automate: unbekannt, solange kein Video existiert.
+
+### 12.4 Bibliotheken (unverändert)
+Keine neuen Abhängigkeiten. Genutzt werden AlarmManager, PowerManager und `androidx.core` (PackageManagerCompat). Room bekommt Schema 2 per `@AutoMigration(1→2)` für die Tabellen `log` und `runtime_state`.
+
+### 12.5 Quellen Phase 4
+- https://developer.android.com/about/versions/15/changes/foreground-service-types
+- https://developer.android.com/develop/background-work/services/fgs/changes
+- https://developer.android.com/about/versions/14/changes/fgs-types-required
+- https://developer.android.com/about/versions/14/changes/schedule-exact-alarms
+- https://developer.android.com/training/scheduling/alarms
+- https://developer.android.com/topic/performance/app-hibernation
+- https://developer.android.com/about/versions/17/behavior-changes-all
+- https://developer.android.com/about/versions/17/changes/bg-audio
+- https://android.googlesource.com/platform/frameworks/base/+/3d08ca95a6f2 (Suchtreffer zur Boot-Sperrliste)
+- Google Groups automate-user (nur Suchauszüge): https://groups.google.com/g/automate-user/c/Bkt7-yLlRT0, https://groups.google.com/g/automate-user/c/OdmAc4izPik, https://groups.google.com/g/automate-user/c/X38xUGjAmKo, https://groups.google.com/g/automate-user/c/t5JGmykT8Zo, https://groups.google.com/g/automate-user/c/ycsWZFYtoAs
+- Deine Videos V7 und V8 (docs/VIDEO_ANALYSIS.md)

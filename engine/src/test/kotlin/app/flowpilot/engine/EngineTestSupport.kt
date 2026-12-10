@@ -57,7 +57,10 @@ fun block(
 
 fun testFlow(vararg blocks: Block, id: String = "flow-1") = Flow(id = id, title = "Test", blocks = blocks.toList())
 
-fun begin(id: Int, next: Int?) = block(id, "flow.flow_beginning", *listOfNotNull(next?.let { Port.GO to it }).toTypedArray())
+fun begin(id: Int, next: Int?, parallel: Boolean = false) = block(
+    id, "flow.flow_beginning", *listOfNotNull(next?.let { Port.GO to it }).toTypedArray(),
+    params = if (parallel) mapOf("parallelLaunch" to ParamValue.Fixed.bool(true)) else emptyMap(),
+)
 
 fun setVar(id: Int, name: String, value: String, next: Int? = null) = block(
     id, "general.variable_set", *listOfNotNull(next?.let { Port.OK to it }).toTypedArray(),
@@ -71,5 +74,7 @@ fun logLine(id: Int, message: String, next: Int? = null) = block(
 
 /** Messages written by Log append blocks of a flow, oldest first. */
 fun FlowEngine.appended(flowId: String = "flow-1"): List<String> =
-    log.entries(flowId).filter { it.level == LogLevel.INFO && !it.message.startsWith("Fiber ") && !it.message.startsWith("Stopped") }
+    log.entries(flowId).filter {
+        it.level == LogLevel.INFO && !it.entered && !it.message.startsWith("Fiber ") && !it.message.startsWith("Stopped")
+    }
         .map { it.message }

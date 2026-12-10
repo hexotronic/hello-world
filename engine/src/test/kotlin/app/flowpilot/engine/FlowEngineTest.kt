@@ -80,7 +80,7 @@ class FlowEngineTest {
     @Test
     fun `parallel starts add fibers and other versions are refused`() = runTest {
         val engine = testEngine()
-        val flow = testFlow(begin(1, 2), block(2, "date_time.delay", params = mapOf("duration" to fixed(60))))
+        val flow = testFlow(begin(1, 2, parallel = true), block(2, "date_time.delay", params = mapOf("duration" to fixed(60))))
         engine.start(flow)
         engine.start(flow)
         runCurrent()
@@ -89,6 +89,109 @@ class FlowEngineTest {
         engine.stopAll()
         runCurrent()
         assertEquals(emptyMap<String, Int>(), engine.running.value)
+    }
+
+    @Test
+    fun `without parallel launch a second start is refused while running`() = runTest {
+        val engine = testEngine()
+        val flow = testFlow(begin(1, 2), block(2, "date_time.delay", params = mapOf("duration" to fixed(60))))
+        engine.start(flow)
+        runCurrent()
+        val e = assertThrows<FlowStartException> { engine.start(flow) }
+        assertTrue(e.message!!.contains("already running"), e.message)
+        engine.stopAll()
+        runCurrent()
+        engine.start(flow) // allowed again once stopped
+        runCurrent()
+        assertEquals(mapOf("flow-1" to 1), engine.running.value)
+        engine.stopAll()
+    }
+
+    @Test
+    fun `block entries are logged with the block name`() = runTest {
+        val engine = testEngine()
+        engine.start(testFlow(begin(1, 2), logLine(2, "hello")))
+        advanceUntilIdle()
+        val lines = engine.log.entries().map { it.format(java.time.ZoneOffset.UTC).substringAfter(' ').substringAfter(' ') }
+        assertEquals(listOf("I 1@1: Flow beginning", "I 1@2: Log append", "I 1@2: hello", "I 1@2: Fiber stopped"), lines)
+        assertTrue(engine.log.entries()[0].entered)
+    }
+
+    @Test
+    fun `log level and block entry switch filter the log`() = runTest {
+        val engine = testEngine(EngineSettings(logLevel = LogLevel.WARNING, logBlockEntries = false))
+        engine.start(testFlow(begin(1, 2), logLine(2, "hello", 3), setVar(3, "x", "1n + 1")))
+        advanceUntilIdle()
+        assertEquals(listOf(LogLevel.FAILURE, LogLevel.FAILURE), engine.log.entries().map { it.level })
+    }
+
+    @Test
+    fun `step mode halts before every block and steps one at a time`() = runTest {
+        val engine = testEngine()
+        val events = mutableListOf<EngineEvent>()
+        backgroundScope.launchCollect(engine, events)
+        engine.setStepMode("flow-1", true)
+        val uri = engine.start(testFlow(begin(1, 2), setVar(2, "x", "1", 3), setVar(3, "x", "x + 1")))
+        runCurrent()
+        assertEquals(1, engine.fibers("flow-1").single().blockId)
+        assertTrue(engine.fibers("flow-1").single().paused)
+
+        assertTrue(engine.step(uri))
+        runCurrent()
+        val atTwo = engine.fibers("flow-1").single()
+        assertEquals(2, atTwo.blockId)
+        assertTrue(atTwo.paused)
+        assertEquals(null, atTwo.variables["x"])
+
+        engine.step(uri)
+        runCurrent()
+        assertEquals(Value.of(1), engine.fibers("flow-1").single().variables["x"])
+
+        engine.resumeDebug("flow-1")
+        advanceUntilIdle()
+        assertFalse(engine.isRunning("flow-1"))
+        assertEquals(3, events.filterIsInstance<EngineEvent.FiberPaused>().size)
+    }
+
+    @Test
+    fun `breakpoints halt before the block and step continues one block`() = runTest {
+        val engine = testEngine()
+        engine.setBreakpoints("flow-1", setOf(3))
+        val uri = engine.start(testFlow(begin(1, 2), setVar(2, "x", "1", 3), setVar(3, "x", "x + 1", 4), setVar(4, "x", "x * 10")))
+        runCurrent()
+        val halted = engine.fibers("flow-1").single()
+        assertEquals(3, halted.blockId)
+        assertTrue(halted.paused)
+        assertEquals(Value.of(1), halted.variables["x"])
+
+        engine.step(uri) // executes 3, halts before 4
+        runCurrent()
+        assertEquals(4, engine.fibers("flow-1").single().blockId)
+        assertEquals(Value.of(2), engine.fibers("flow-1").single().variables["x"])
+
+        engine.resumeDebug("flow-1")
+        advanceUntilIdle()
+        assertFalse(engine.isRunning("flow-1"))
+        assertFalse(engine.step(uri))
+    }
+
+    @Test
+    fun `stopping a paused fiber works`() = runTest {
+        val engine = testEngine()
+        engine.setStepMode("flow-1", true)
+        engine.start(testFlow(begin(1, 2), setVar(2, "x", "1")))
+        runCurrent()
+        engine.stop("flow-1")
+        runCurrent()
+        assertFalse(engine.isRunning("flow-1"))
+        assertEquals("Stopped by user", engine.log.entries().last().message)
+    }
+
+    @Test
+    fun `connections into a flow beginning are errors`() = runTest {
+        val engine = testEngine()
+        val issues = engine.compile(testFlow(begin(1, 2), setVar(2, "x", "1", 1))).issues.map { it.message }
+        assertTrue("Block 1 (Flow beginning) has no IN port" in issues, issues.toString())
     }
 
     @Test
@@ -117,6 +220,7 @@ class FlowEngineTest {
         advanceTimeBy(10_000)
         val json = first.snapshot("flow-1").map { it.toJson() }
         assertEquals(3, json.single()["blockId"].toString().toInt())
+        assertEquals(1, json.single()["originBlockId"].toString().toInt())
         first.stop("flow-1")
         runCurrent()
 

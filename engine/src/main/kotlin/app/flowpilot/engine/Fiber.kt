@@ -21,6 +21,8 @@ internal class Fiber(
     val blockState: MutableMap<Int, Value>,
     var catchState: CatchState?,
     val startPayload: Value,
+    /** Flow beginning this fiber descends from (for "Allow parallel launches"). */
+    val originBlockId: Int,
 ) {
     val uri: String = FiberUris.of(flowId, id)
     var job: Job? = null
@@ -28,12 +30,19 @@ internal class Fiber(
     var stopReason: StopReason? = null
     val stopped = CompletableDeferred<Unit>()
 
+    /** Debugger: completed to let a paused fiber execute its current block. */
+    var gate: CompletableDeferred<Unit>? = null
+    val paused: Boolean get() = gate != null
+
+    /** Debugger: halt again before the next block (single step). */
+    var pauseNext: Boolean = false
+
     /** Steps in the current throttling window. */
     var windowStart: Long = 0
     var windowSteps: Int = 0
     var throttleLogged: Boolean = false
 
-    fun info(): FiberInfo = FiberInfo(flowId, id, uri, parentId, blockId, waiting, HashMap(variables))
+    fun info(): FiberInfo = FiberInfo(flowId, id, uri, parentId, blockId, waiting, HashMap(variables), paused, originBlockId)
 }
 
 /** Expression environment of a fiber during one block execution. */

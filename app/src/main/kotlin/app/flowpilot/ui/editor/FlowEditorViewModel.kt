@@ -111,6 +111,7 @@ class FlowEditorViewModel @AssistedInject constructor(
     override fun moveBlock(id: Int, x: Double, y: Double) { controller?.moveBlock(id, x, y) }
     override fun connect(from: Int, port: Port, to: Int) { controller?.connect(from, port, to) }
     override fun disconnect(from: Int, port: Port) { controller?.disconnect(from, port) }
+    override fun retargetIncoming(target: Int, newTarget: Int?) { controller?.retargetIncoming(target, newTarget) }
     override fun updateBlock(block: Block) { controller?.updateBlock(block) }
     override fun deleteBlock(id: Int) { controller?.deleteBlock(id) }
     override fun duplicateBlock(id: Int) { controller?.duplicateBlock(id) }

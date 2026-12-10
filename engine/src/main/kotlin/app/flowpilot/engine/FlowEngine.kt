@@ -38,6 +38,9 @@ class FlowStartException(message: String, val issues: List<FlowIssue> = emptyLis
  *
  * Semantics follow Automate (RESEARCH.md §1): every fiber has its own variables; Fork copies them;
  * a failure stops the fiber unless a Failure catch was passed before.
+ *
+ * Debugging (FlowPilot addition, RESEARCH.md §12): per flow, breakpoints and a step mode halt
+ * fibers *before* they execute a block; [step] runs one block, [resumeDebug] runs on.
  */
 class FlowEngine(
     private val registry: BlockRegistry,
@@ -67,6 +70,14 @@ class FlowEngine(
 
     private val runs = LinkedHashMap<String, FlowRun>()
     private var nextFiberId = 1L
+
+    /** Debugger settings per flow; they outlive single runs. */
+    private class DebugState {
+        var stepping = false
+        var breakpoints: Set<Int> = emptySet()
+    }
+
+    private val debug = HashMap<String, DebugState>()
 
     private val _events = MutableSharedFlow<EngineEvent>(
         extraBufferCapacity = 1024,
@@ -102,6 +113,9 @@ class FlowEngine(
                 flow.blocksOfType(FlowValidator.FLOW_BEGINNING_TYPE).minByOrNull { it.id }
                     ?: throw FlowStartException("Flow has no Flow beginning block")
             }
+            if (!run.compiled.parallelLaunch(beginning) && run.fibers.values.any { it.originBlockId == beginning.id }) {
+                throw FlowStartException("Flow '${flow.title}' is already running from block ${beginning.id}")
+            }
             val fiber = Fiber(
                 flowId = flow.id,
                 id = nextFiberId++,
@@ -112,6 +126,7 @@ class FlowEngine(
                 blockState = HashMap(),
                 catchState = null,
                 startPayload = payload.deepCopy(),
+                originBlockId = beginning.id,
             )
             launchFiber(run, fiber)
             fiber.uri
@@ -157,6 +172,7 @@ class FlowEngine(
                 catchRetryLimit = f.catchState?.retryLimit ?: 0,
                 catchRetryCount = f.catchState?.retryCount ?: 0,
                 startPayload = f.startPayload,
+                originBlockId = f.originBlockId,
             )
         } ?: emptyList()
     }
@@ -185,12 +201,73 @@ class FlowEngine(
                 blockState = HashMap(s.blockState),
                 catchState = s.catchBlockId?.let { CatchState(it, s.catchRetryLimit, s.catchRetryCount) },
                 startPayload = s.startPayload,
+                originBlockId = s.originBlockId,
             )
             launchFiber(run, fiber, resumed = true)
         }
         if (run.fibers.isEmpty()) {
             runs.remove(flow.id)
             updateRunning()
+        }
+    }
+
+    /** Flows with at least one fiber, with the flow version they run. */
+    suspend fun runningFlows(): List<Flow> = withContext(engineDispatcher) { runs.values.map { it.flow } }
+
+    // ------------------------------------------------------------------ debugger
+
+    /** Fibers of [flowId] halt before every block when [enabled]; disabling lets them run on. */
+    suspend fun setStepMode(flowId: String, enabled: Boolean) = withContext(engineDispatcher) {
+        debugFor(flowId).stepping = enabled
+        if (!enabled) releaseAll(flowId)
+    }
+
+    suspend fun isStepMode(flowId: String): Boolean = withContext(engineDispatcher) { debug[flowId]?.stepping == true }
+
+    /** Fibers halt before executing any of [blockIds]. */
+    suspend fun setBreakpoints(flowId: String, blockIds: Set<Int>) = withContext(engineDispatcher) {
+        debugFor(flowId).breakpoints = blockIds.toSet()
+    }
+
+    suspend fun breakpoints(flowId: String): Set<Int> = withContext(engineDispatcher) { debug[flowId]?.breakpoints.orEmpty() }
+
+    /** Lets a paused fiber execute one block; it halts again before the next one. */
+    suspend fun step(fiberUri: String): Boolean = withContext(engineDispatcher) {
+        val fiber = findFiber(fiberUri) ?: return@withContext false
+        val gate = fiber.gate ?: return@withContext false
+        fiber.pauseNext = true
+        gate.complete(Unit)
+        true
+    }
+
+    /** Ends step mode for [flowId] and lets all paused fibers run on (until the next breakpoint). */
+    suspend fun resumeDebug(flowId: String) = setStepMode(flowId, false)
+
+    private fun debugFor(flowId: String) = debug.getOrPut(flowId) { DebugState() }
+
+    private fun releaseAll(flowId: String) {
+        runs[flowId]?.fibers?.values?.forEach { f ->
+            f.pauseNext = false
+            f.gate?.complete(Unit)
+        }
+    }
+
+    /** Halts [fiber] before its current block if the debugger asks for it. */
+    private suspend fun debugGate(fiber: Fiber) {
+        val state = debug[fiber.flowId]
+        val single = fiber.pauseNext
+        fiber.pauseNext = false
+        val halt = single || (state != null && (state.stepping || fiber.blockId in state.breakpoints))
+        if (!halt) return
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        fiber.gate = gate
+        emit(EngineEvent.FiberPaused(fiber.flowId, fiber.id, fiber.blockId))
+        logLine(fiber.flowId, fiber.id, fiber.blockId, LogLevel.DEBUG, "Paused")
+        try {
+            gate.await()
+        } finally {
+            fiber.gate = null
+            emit(EngineEvent.FiberResumed(fiber.flowId, fiber.id, fiber.blockId))
         }
     }
 
@@ -223,7 +300,7 @@ class FlowEngine(
         run.fibers[fiber.id] = fiber
         updateRunning()
         emit(EngineEvent.FiberStarted(fiber.flowId, fiber.id, fiber.parentId, fiber.blockId))
-        logLine(fiber.flowId, fiber.id, fiber.blockId, LogLevel.INFO, if (resumed) "Fiber resumed" else "Fiber started")
+        if (resumed) logLine(fiber.flowId, fiber.id, fiber.blockId, LogLevel.INFO, "Fiber resumed")
         val job = scope.launch { runFiber(run, fiber) }
         fiber.job = job
         job.invokeOnCompletion { cause ->
@@ -240,6 +317,7 @@ class FlowEngine(
 
     private suspend fun runFiber(run: FlowRun, fiber: Fiber) {
         while (true) {
+            debugGate(fiber)
             val next = step(run, fiber) ?: break
             fiber.blockId = next
             throttle(fiber)
@@ -254,6 +332,7 @@ class FlowEngine(
         val def = registry[block.type]
             ?: return failure(run, fiber, blockId, "UnknownBlock", "Unknown block type '${block.type}'")
         emit(EngineEvent.BlockEntered(fiber.flowId, fiber.id, blockId))
+        if (settings.logBlockEntries) logLine(fiber.flowId, fiber.id, blockId, LogLevel.INFO, def.displayName, entered = true)
         val ctx = Ctx(run, fiber, block, def, clock.nowMillis() / 1000.0)
         val port = try {
             def.execute(ctx)
@@ -365,8 +444,16 @@ class FlowEngine(
         _events.tryEmit(event)
     }
 
-    private fun logLine(flowId: String, fiberId: Long?, blockId: Int?, level: LogLevel, message: String) {
-        val entry = LogEntry(clock.nowMillis(), level, flowId, fiberId, blockId, message)
+    private fun logLine(
+        flowId: String,
+        fiberId: Long?,
+        blockId: Int?,
+        level: LogLevel,
+        message: String,
+        entered: Boolean = false,
+    ) {
+        if (level < settings.logLevel) return
+        val entry = LogEntry(clock.nowMillis(), level, flowId, fiberId, blockId, message, entered)
         log.add(entry)
         emit(EngineEvent.Logged(flowId, entry))
     }
@@ -449,6 +536,7 @@ class FlowEngine(
                 },
                 catchState = null, // only failures of the current fiber are caught (Automate doc)
                 startPayload = fiber.startPayload,
+                originBlockId = fiber.originBlockId,
             )
             for ((outputId, value) in childOutputs) {
                 block.outputVariable(outputId)?.let { child.variables[it] = value }

@@ -69,7 +69,22 @@ class FlowEditorController(initial: Flow, private val registry: BlockRegistry) {
     }
 
     fun moveBlock(id: Int, x: Double, y: Double) = edit { FlowEdits.moveBlock(it, id, x, y) }
-    fun connect(from: Int, port: Port, to: Int) = edit { FlowEdits.connect(it, from, port, to) }
+    fun connect(from: Int, port: Port, to: Int) {
+        if (!acceptsInput(to)) return
+        edit { FlowEdits.connect(it, from, port, to) }
+    }
+
+    /** Moves (or with null deletes) all connections leading into [target]. */
+    fun retargetIncoming(target: Int, newTarget: Int?) {
+        if (newTarget != null && !acceptsInput(newTarget)) return
+        edit { FlowEdits.retargetIncoming(it, target, newTarget) }
+    }
+
+    /** False for blocks without IN port (Flow beginning). Unknown types accept, to stay editable. */
+    fun acceptsInput(id: Int): Boolean {
+        val block = flow.block(id) ?: return false
+        return registry[block.type]?.hasInput ?: true
+    }
     fun disconnect(from: Int, port: Port) = edit { FlowEdits.disconnect(it, from, port) }
     fun updateBlock(block: Block) = edit { FlowEdits.updateBlock(it, block) }
     fun deleteBlock(id: Int) = edit { FlowEdits.deleteBlock(it, id) }

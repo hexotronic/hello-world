@@ -2,6 +2,39 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 4] – 2026-12-10 – Laufzeitansicht, Debugging, Logs
+### Hinzugefügt
+- **Laufzeitansicht** (Käfer-Symbol oder RUNTIME auf der Detailseite):
+  - Flowchart nur lesend mit Fiber-Markierungen (Lime läuft, Amber wartet, Magenta angehalten) und Zähler.
+  - Haltepunkte per Antippen (roter Punkt), Fiber-Chips, Ansicht folgt der gewählten Fiber.
+  - Debug-Leiste mit Step mode, STEP, CONTINUE, STOP FIBER.
+  - Reiter Variables (Name, Typ, Wert) und Log.
+- **Engine-Debugger:** Schritt-Modus und Haltepunkte pro Flow, `step`/`resumeDebug`, Ereignis `FiberPaused`, Log „Paused“.
+- **Block-Log wie Automate:** I-Zeile mit vollem Blocknamen bei jedem Blockeintritt (abschaltbar), Log-Level-Filter.
+- **Einstellungen** (Zahnrad in der Liste): Privilegien mit Erklärung, Run on system startup, Log level, Log block entries.
+- **Persistenz** (Room-Schema 2, AutoMigration): Tabellen `log` (1000 Zeilen/Flow) und `runtime_state` (Fiber-Zustände).
+- **Hintergrund:**
+  - Foreground Service `specialUse` mit „N flows running“ und „Stop all“.
+  - `BootReceiver` (Boot und App-Update).
+  - Fortsetzen nach Prozess-Ende/Neustart über den Boot-Zähler (E13).
+  - `AlarmTimer` mit AlarmManager (exakt, wenn erlaubt; Wake up mit Wakelock).
+- **Privilegien:** show notifications, schedule exact alarms, ignore battery optimizations, ignore app hibernation. Kontrollkästchen öffnen die Systemeinstellung.
+- **Editor-Gesten aus Video V8:**
+  - Verbindung auf einen anderen Block ziehen = verschieben; auf leere Fläche = löschen.
+  - IN-Anschluss ziehen nimmt alle eingehenden Verbindungen mit.
+  - Kontextleiste „A connection · DELETE“.
+  - UNDO-Snackbars („Moved a connection“, „Deleted 2 connections“, „Edited “X” block“ …).
+- `MISSING.md` (neu), `RESEARCH.md` §12, `docs/VIDEO_ANALYSIS.md` V7/V8.
+- Tests: 7 neue Engine-Tests (Block-Log, Log-Level, Schritt-Modus, Haltepunkte, Parallelstart, Flow beginning ohne Eingang, Snapshot), 2 Editor-Tests, 2 Log-Repository-Tests, 3 neue Screenshots (Laufzeit ×2, Einstellungen). Insgesamt 161 Tests.
+
+### Geändert
+- **Immer dunkel** (E12): Hellmodus und dynamische Farben entfernt, Systemleisten immer mit hellen Symbolen.
+- **Flow beginning wie in Automate (V7):** kein IN-Anschluss. Optionen Title, Parallel launch (Standard aus; ein zweiter Start vom selben Block wird abgelehnt), Hidden. Ausgabe „Fiber URI (deprecated)“.
+- **Detailseite wie in V7:** Bearbeiten-FAB (Stift), Privilegienliste mit Kontrollkästchen, Kopf „Log (N B)“, Fehlerzeilen ganz rot, Log aus der Datenbank.
+- Block-Editor: Abschnitt *Options* zeigt Proceed und Options-Parameter.
+- Screenshots in `docs/screenshots` neu erzeugt (nur noch dunkel).
+- App-Version 0.4.0.
+
 ## [Phase 3.1] – 2026-12-09 – Neon-Design
 ### Geändert
 - **Neues Erscheinungsbild „Night city“** (Entscheidung E12): Neon-Cyan/Magenta auf Blau-Schwarz, abgeschrägte Ecken und leichter Bloom.

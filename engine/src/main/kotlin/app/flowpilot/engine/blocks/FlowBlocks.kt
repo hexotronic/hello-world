@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamSection
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -33,15 +34,18 @@ object FlowBeginningBlock : BlockDefinition {
     override val category = BlockCategory.FLOW
     override val kind = BlockKind.SPECIAL
     override val ports = listOf(Port.GO)
+    override val hasInput = false
     override val params = listOf(
-        ParamSpec("title", "Title", ParamType.TEXT, help = "Shown in the start list instead of the flow title."),
-        ParamSpec("hideFromStartList", "Hide from start list", ParamType.BOOLEAN, Value.FALSE),
-        ParamSpec("parallelLaunch", "Parallel launch", ParamType.BOOLEAN, Value.TRUE,
-            help = "Allow starting while the flow is already running."),
+        ParamSpec("title", "Title", ParamType.TEXT, help = "Shown in the start list instead of the flow title.",
+            section = ParamSection.OPTIONS),
+        ParamSpec("parallelLaunch", "Parallel launch", ParamType.BOOLEAN, Value.FALSE,
+            help = "Allow parallel launches from this block", section = ParamSection.OPTIONS),
+        ParamSpec("hideFromStartList", "Hidden", ParamType.BOOLEAN, Value.FALSE,
+            help = "Don't show in list of starting points", section = ParamSection.OPTIONS),
     )
     override val outputs = listOf(
         OutputSpec("payload", "Payload", "Value given by the starter, e.g. Flow start."),
-        OutputSpec("fiberUri", "Fiber URI", "URI of the started fiber (deprecated in Automate)."),
+        OutputSpec("fiberUri", "Fiber URI (deprecated)", "URI of the started fiber (deprecated in Automate)."),
     )
 
     override fun summary(block: Block) = block.paramText("title") ?: displayName

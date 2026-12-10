@@ -36,6 +36,28 @@ object FlowEdits {
     fun disconnect(flow: Flow, from: Int, port: Port): Flow =
         mapBlock(flow, from) { it.copy(exits = it.exits - port) }
 
+    /** Connections leading into [target]: source block number and its port. */
+    fun incoming(flow: Flow, target: Int): List<Pair<Int, Port>> =
+        flow.blocks.flatMap { b -> b.exits.filterValues { it == target }.keys.map { b.id to it } }
+
+    /**
+     * Moves every connection leading into [target] to [newTarget], or deletes them when
+     * [newTarget] is null (dragging an IN port, as in Automate).
+     */
+    fun retargetIncoming(flow: Flow, target: Int, newTarget: Int?): Flow {
+        if (newTarget != null && flow.block(newTarget) == null) return flow
+        if (newTarget == target) return flow
+        return flow.copy(
+            blocks = flow.blocks.map { b ->
+                if (!b.exits.containsValue(target)) return@map b
+                b.copy(
+                    exits = if (newTarget == null) b.exits.filterValues { it != target }
+                    else b.exits.mapValues { (_, v) -> if (v == target) newTarget else v },
+                )
+            },
+        )
+    }
+
     /** Removes a block and every connection pointing to it. Block numbers are not reused. */
     fun deleteBlock(flow: Flow, id: Int): Flow = flow.copy(
         blocks = flow.blocks.filter { it.id != id }.map { b ->

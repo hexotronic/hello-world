@@ -50,8 +50,8 @@ enum class ParamType {
 
 data class Choice(val id: String, val label: String, val help: String = "")
 
-/** Where the block editor shows an argument (as in Automate: Input arguments / Conditions). */
-enum class ParamSection { INPUT, CONDITION }
+/** Where the block editor shows an argument (as in Automate: Options / Input arguments / Conditions). */
+enum class ParamSection { OPTIONS, INPUT, CONDITION }
 
 /**
  * An input argument.
@@ -96,6 +96,9 @@ interface BlockDefinition {
     val description: String
     val category: BlockCategory
     val kind: BlockKind
+
+    /** False for blocks nothing can lead into (Flow beginning has no IN port). */
+    val hasInput: Boolean get() = true
 
     /** Deprecated blocks stay runnable but are shown struck through in the block picker. */
     val deprecated: Boolean get() = false

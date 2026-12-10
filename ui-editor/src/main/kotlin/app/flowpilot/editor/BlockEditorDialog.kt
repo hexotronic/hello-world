@@ -146,9 +146,17 @@ fun BlockEditorDialog(
                             Text("• ${issue.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (definition.proceedModes.size > 1) {
+                    val options = definition.params.filter { it.section == ParamSection.OPTIONS }
+                    if (definition.proceedModes.size > 1 || options.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_options))
-                        ProceedField(definition, proceed, enabled = !readOnly) { proceed = it }
+                        if (definition.proceedModes.size > 1) {
+                            ProceedField(definition, proceed, enabled = !readOnly) { proceed = it }
+                        }
+                        for (spec in options) {
+                            ParamField(spec, params[spec.id], variables, !readOnly) { v ->
+                                params = if (v == null) params - spec.id else params + (spec.id to v)
+                            }
+                        }
                     }
                     val inputs = definition.params.filter { it.section == ParamSection.INPUT }
                     if (inputs.isNotEmpty()) {

@@ -31,6 +31,35 @@ class FlowEditorControllerTest {
     }
 
     @Test
+    fun `nothing connects into a flow beginning`() {
+        val c = FlowEditorController(newFlow(), registry)
+        val id = c.addBlock("flow.log_append", 0.0, 120.0)!!
+        c.connect(id, Port.OK, 1)
+        assertNull(c.state.value.flow.block(id)!!.exit(Port.OK))
+        assertFalse(c.acceptsInput(1))
+        assertTrue(c.acceptsInput(id))
+    }
+
+    @Test
+    fun `dragging an IN port moves or deletes all incoming connections`() {
+        val c = FlowEditorController(newFlow(), registry)
+        val a = c.addBlock("general.expression_decision", 0.0, 120.0)!!
+        val b = c.addBlock("flow.log_append", 0.0, 240.0)!!
+        val d = c.addBlock("flow.log_append", 200.0, 240.0)!!
+        c.connect(1, Port.GO, a)
+        c.connect(a, Port.YES, b)
+        c.connect(a, Port.NO, b)
+        c.retargetIncoming(b, d)
+        assertEquals(mapOf(Port.YES to d, Port.NO to d), c.state.value.flow.block(a)!!.exits)
+        c.retargetIncoming(d, null)
+        assertEquals(emptyMap<Port, Int>(), c.state.value.flow.block(a)!!.exits)
+        c.undo()
+        assertEquals(2, FlowEdits.incoming(c.state.value.flow, d).size)
+        c.retargetIncoming(d, 1) // Flow beginning has no IN port: refused
+        assertEquals(2, FlowEdits.incoming(c.state.value.flow, d).size)
+    }
+
+    @Test
     fun `unknown block types are not added`() {
         val c = FlowEditorController(newFlow(), registry)
         assertNull(c.addBlock("nope.nope", 0.0, 0.0))

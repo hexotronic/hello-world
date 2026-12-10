@@ -13,6 +13,11 @@ import app.flowpilot.ui.detail.FlowDetailViewModel
 import app.flowpilot.ui.editor.FlowEditorRoute
 import app.flowpilot.ui.editor.FlowEditorViewModel
 import app.flowpilot.ui.list.FlowListRoute
+import app.flowpilot.ui.runtime.FlowRuntimeRoute
+import app.flowpilot.ui.runtime.FlowRuntimeViewModel
+import app.flowpilot.ui.settings.SettingsRoute
+import app.flowpilot.ui.settings.SettingsViewModel
+import app.flowpilot.engine.BlockRegistry
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -24,9 +29,15 @@ data class FlowDetailKey(val flowId: String) : NavKey
 @Serializable
 data class FlowEditorKey(val flowId: String) : NavKey
 
+@Serializable
+data class FlowRuntimeKey(val flowId: String) : NavKey
+
+@Serializable
+data object SettingsKey : NavKey
+
 /** Back stack and screens (Navigation 3). Every entry gets its own ViewModel store. */
 @Composable
-fun FlowPilotNavigation() {
+fun FlowPilotNavigation(registry: BlockRegistry) {
     val backStack = rememberNavBackStack(FlowListKey)
     NavDisplay(
         backStack = backStack,
@@ -43,6 +54,7 @@ fun FlowPilotNavigation() {
                         backStack.add(FlowDetailKey(id))
                         backStack.add(FlowEditorKey(id))
                     },
+                    onOpenSettings = { backStack.add(SettingsKey) },
                 )
             }
             entry<FlowDetailKey> { key ->
@@ -54,6 +66,7 @@ fun FlowPilotNavigation() {
                     onBack = { backStack.removeLastOrNull() },
                     onEditFlowchart = { backStack.add(FlowEditorKey(key.flowId)) },
                     onOpenFlow = { backStack.add(FlowDetailKey(it)) },
+                    onOpenRuntime = { backStack.add(FlowRuntimeKey(key.flowId)) },
                 )
             }
             entry<FlowEditorKey> { key ->
@@ -61,6 +74,15 @@ fun FlowPilotNavigation() {
                     creationCallback = { it.create(key.flowId) },
                 )
                 FlowEditorRoute(viewModel = vm, onBack = { backStack.removeLastOrNull() })
+            }
+            entry<FlowRuntimeKey> { key ->
+                val vm = hiltViewModel<FlowRuntimeViewModel, FlowRuntimeViewModel.Factory>(
+                    creationCallback = { it.create(key.flowId) },
+                )
+                FlowRuntimeRoute(viewModel = vm, registry = registry, onBack = { backStack.removeLastOrNull() })
+            }
+            entry<SettingsKey> {
+                SettingsRoute(viewModel = hiltViewModel<SettingsViewModel>(), onBack = { backStack.removeLastOrNull() })
             }
         },
     )

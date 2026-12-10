@@ -10,6 +10,13 @@ import app.flowpilot.editor.FlowEditorActions
 import app.flowpilot.editor.FlowEditorController
 import app.flowpilot.editor.FlowEditorScreen
 import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.engine.FiberInfo
+import app.flowpilot.engine.LogLevel
+import app.flowpilot.expression.Value
+import app.flowpilot.settings.SettingsState
+import app.flowpilot.ui.runtime.FlowRuntimeScreen
+import app.flowpilot.ui.runtime.RuntimeState
+import app.flowpilot.ui.settings.SettingsScreen
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.ParamValue
@@ -33,8 +40,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 
 /**
- * Renders the main screens with sample data (light and dark) so the UI can be reviewed without a
- * device. Images: app/build/outputs/roborazzi/.
+ * Renders the main screens with sample data so the UI can be reviewed without a device. The app
+ * is always dark. Images: app/build/outputs/roborazzi/.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -46,8 +53,8 @@ class ScreenshotTest {
     private val registry = BlockRegistry.core()
     private val out = "build/outputs/roborazzi"
 
-    private fun shot(name: String, dark: Boolean = false, dialog: Boolean = false, content: @Composable () -> Unit) {
-        compose.setContent { FlowPilotTheme(darkTheme = dark, dynamicColor = false) { content() } }
+    private fun shot(name: String, dialog: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent { FlowPilotTheme { content() } }
         compose.waitForIdle()
         if (dialog) captureScreenRoboImage("$out/$name.png") else compose.onRoot().captureRoboImage("$out/$name.png")
     }
@@ -98,6 +105,35 @@ class ScreenshotTest {
             "12-09 10:15:02.150 W 1@5: Delay took longer than expected",
             "12-09 10:15:02.151 F 1@7: Stopped by failure",
         ),
+        logBytes = 212,
+    )
+
+    private val runtimeState = RuntimeState(
+        flow = demo,
+        fibers = listOf(
+            FiberInfo(
+                flowId = "demo", fiberId = 1, uri = "flowpilot://flow/demo/fiber/1", parentId = null, blockId = 4,
+                waiting = false, paused = true,
+                variables = mapOf(
+                    "items" to Value.Arr(mutableListOf(Value.Num(1.0), Value.Num(2.0), Value.Num(3.0))),
+                    "n" to Value.Num(2.0),
+                    "label" to Value.Text("Count"),
+                ),
+            ),
+            FiberInfo(
+                flowId = "demo", fiberId = 2, uri = "flowpilot://flow/demo/fiber/2", parentId = null, blockId = 5,
+                waiting = true, variables = emptyMap(),
+            ),
+        ),
+        selectedFiberId = 1,
+        stepMode = true,
+        breakpoints = setOf(6),
+        log = listOf(
+            "12-09 10:15:00.120 I 1@1: Flow beginning",
+            "12-09 10:15:00.124 I 1@2: Variable set",
+            "12-09 10:15:00.126 I 1@3: For each",
+            "12-09 10:15:00.128 D 1@4: Paused",
+        ),
     )
 
     private object NoActions : FlowEditorActions {
@@ -107,6 +143,7 @@ class ScreenshotTest {
         override fun moveBlock(id: Int, x: Double, y: Double) = Unit
         override fun connect(from: Int, port: Port, to: Int) = Unit
         override fun disconnect(from: Int, port: Port) = Unit
+        override fun retargetIncoming(target: Int, newTarget: Int?) = Unit
         override fun updateBlock(block: Block) = Unit
         override fun deleteBlock(id: Int) = Unit
         override fun duplicateBlock(id: Int) = Unit
@@ -119,43 +156,13 @@ class ScreenshotTest {
     fun flowList() = shot("flow_list") { FlowListScreen(listState, {}, {}, {}, {}) }
 
     @Test
-    fun flowListDark() = shot("flow_list_dark", dark = true) { FlowListScreen(listState, {}, {}, {}, {}) }
-
-    @Test
-    fun flowDetail() = shot("flow_detail") {
-        FlowDetailScreen(detailState, SnackbarHostState(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
-    }
-
-    @Test
     fun flowEditor() = shot("flow_editor") {
         FlowEditorScreen(FlowEditorController(demo, registry).state.value, registry, NoActions, onBack = {})
     }
 
     @Test
-    fun flowEditorDark() = shot("flow_editor_dark", dark = true) {
-        FlowEditorScreen(FlowEditorController(demo, registry).state.value, registry, NoActions, onBack = {})
-    }
-
-    @Test
-    fun flowDetailDark() = shot("flow_detail_dark", dark = true) {
+    fun flowDetail() = shot("flow_detail") {
         FlowDetailScreen(detailState, SnackbarHostState(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
-    }
-
-    @Test
-    fun blockPickerDark() = shot("block_picker_dark", dark = true, dialog = true) {
-        BlockPickerDialog(registry, onPick = {}, onDismiss = {})
-    }
-
-    @Test
-    fun blockEditorDark() = shot("block_editor_dark", dark = true, dialog = true) {
-        val block = demo.block(3)!!
-        BlockEditorDialog(block, registry[block.type], listOf("items", "n"), emptyList(), false, {}, {})
-    }
-
-    @Test
-    fun flowEditorHighlighted() = shot("flow_editor_dark_error", dark = true) {
-        val broken = demo.copy(blocks = demo.blocks.map { if (it.id == 6) it.copy(params = mapOf("formula" to ParamValue.Expr("#items ="))) else it })
-        FlowEditorScreen(FlowEditorController(broken, registry).state.value, registry, NoActions, onBack = {})
     }
 
     @Test
@@ -166,20 +173,33 @@ class ScreenshotTest {
     @Test
     fun blockEditor() = shot("block_editor", dialog = true) {
         val block = demo.block(3)!!
-        BlockEditorDialog(
-            block = block,
-            definition = registry[block.type],
-            variables = listOf("items", "n"),
-            issues = emptyList(),
-            readOnly = false,
-            onSave = {},
-            onDismiss = {},
-        )
+        BlockEditorDialog(block, registry[block.type], listOf("items", "n"), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun flowEditorError() = shot("flow_editor_error") {
+        val broken = demo.copy(blocks = demo.blocks.map { if (it.id == 6) it.copy(params = mapOf("formula" to ParamValue.Expr("#items ="))) else it })
+        FlowEditorScreen(FlowEditorController(broken, registry).state.value, registry, NoActions, onBack = {})
     }
 
     @Test
     fun delayEditor() = shot("block_editor_delay", dialog = true) {
         val block = demo.block(5)!!
         BlockEditorDialog(block, registry[block.type], listOf("items", "n"), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun flowRuntime() = shot("flow_runtime") {
+        FlowRuntimeScreen(runtimeState, registry, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun flowRuntimeLog() = shot("flow_runtime_log") {
+        FlowRuntimeScreen(runtimeState, registry, {}, {}, {}, {}, {}, {}, {}, {}, {}, initialTab = 1)
+    }
+
+    @Test
+    fun settings() = shot("settings") {
+        SettingsScreen(SettingsState(runOnStartup = true, logLevel = LogLevel.INFO), {}, {}, {}, {})
     }
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: start node, decision diamond and two branches (white, as required). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.25,7h1.5v2.2h-1.5z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,9l4,4 -4,4 -4,-4z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7.2,12.25h1.6v1.5H6.25v5.25H4.75v-6.75zM16.8,12.25h-1.6v1.5h2.55v5.25h1.5v-6.75z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3.5,19h4.5v3H3.5zM16,19h4.5v3H16z" />
+</vector>

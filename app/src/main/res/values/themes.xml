@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme only; the UI itself is themed by Compose (ui/theme/Theme.kt). -->
-    <style name="Theme.FlowPilot" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Window theme only; the UI itself is themed by Compose (ui/theme/Theme.kt). Always dark. -->
+    <style name="Theme.FlowPilot" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 </resources>

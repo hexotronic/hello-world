@@ -4,23 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.LoadedFlow
-import app.flowpilot.engine.EngineEvent
+import app.flowpilot.data.LogLine
+import app.flowpilot.data.LogRepository
 import app.flowpilot.engine.FlowEngine
 import app.flowpilot.engine.FlowStartException
+import app.flowpilot.engine.LogEntry
+import app.flowpilot.engine.LogLevel
 import app.flowpilot.model.Flow
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -36,7 +35,16 @@ data class FlowDetailState(
     val content: DetailContent = DetailContent.Loading,
     val runningFibers: Int = 0,
     val log: List<String> = emptyList(),
+    /** Size of the shown log in bytes (Automate shows "Log (430 B)"). */
+    val logBytes: Int = 0,
 )
+
+/** Formats stored log lines like the engine (`MM-dd HH:mm:ss.SSS L fiber@block: message`). */
+fun formatLog(lines: List<LogLine>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<String> =
+    lines.map { l ->
+        val level = LogLevel.entries.firstOrNull { it.letter == l.level } ?: LogLevel.INFO
+        LogEntry(l.time, level, "", l.fiberId, l.blockId, l.message, l.entered).format(zone)
+    }
 
 /** One-shot messages shown in a snackbar. */
 sealed interface DetailMessage {
@@ -49,6 +57,7 @@ class FlowDetailViewModel @AssistedInject constructor(
     @Assisted private val flowId: String,
     private val repository: FlowRepository,
     private val engine: FlowEngine,
+    private val logs: LogRepository,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -59,15 +68,8 @@ class FlowDetailViewModel @AssistedInject constructor(
     private val messageChannel = Channel<DetailMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
 
-    /** Bumped to re-read the log after clearing it. */
-    private val logRefresh = MutableStateFlow(0)
-
-    private val logLines = merge(
-        logRefresh.map { },
-        engine.events.filter { it.flowId == flowId && it is EngineEvent.Logged }.map { },
-    ).conflate().map {
-        engine.log.entries(flowId).takeLast(MAX_LOG_LINES).map { e -> e.format(engine.settings.zone) }
-    }
+    /** Persisted log (written in batches by RuntimeCoordinator). */
+    private val logLines = logs.observe(flowId, MAX_LOG_LINES).map { formatLog(it, engine.settings.zone) }
 
     val state: StateFlow<FlowDetailState> = combine(
         repository.observe(flowId),
@@ -82,6 +84,7 @@ class FlowDetailViewModel @AssistedInject constructor(
             },
             runningFibers = running[flowId] ?: 0,
             log = log,
+            logBytes = log.sumOf { it.toByteArray().size + 1 },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FlowDetailState())
 
@@ -102,7 +105,7 @@ class FlowDetailViewModel @AssistedInject constructor(
 
     fun clearLog() {
         engine.log.clear(flowId)
-        logRefresh.value++
+        viewModelScope.launch { logs.clear(flowId) }
     }
 
     fun saveProperties(title: String, description: String) {
@@ -120,6 +123,7 @@ class FlowDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             engine.stop(flowId)
             engine.log.clear(flowId)
+            logs.clear(flowId)
             repository.delete(flowId)
             onDeleted()
         }

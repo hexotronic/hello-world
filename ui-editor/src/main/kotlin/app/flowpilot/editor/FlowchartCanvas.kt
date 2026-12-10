@@ -108,10 +108,22 @@ class ViewportState {
 @Composable
 fun rememberViewportState(): ViewportState = remember { ViewportState() }
 
+/** Runtime state of a block in the runtime view: fibers currently in it. */
+enum class FiberActivity { RUNNING, WAITING, PAUSED }
+
+data class BlockMarker(val fibers: Int, val activity: FiberActivity, val selected: Boolean = false)
+
 /**
  * The flowchart: dotted grid with a faint major grid, neon tiles with icon, number and summary,
- * glowing orthogonal edges. Blocks are moved by dragging, connected by dragging from an exit port
- * onto another block, and disconnected by dragging an exit port onto empty space.
+ * glowing orthogonal edges.
+ *
+ * Gestures (as in Automate, RESEARCH.md §12.2): blocks are moved by dragging. Dragging an exit port
+ * creates its connection or moves it to another block; dropping it on empty space deletes it.
+ * Dragging an IN port picks up every connection leading into the block and moves them together
+ * (or deletes them). [onConnectionDrag] reports the number of connections being dragged (null
+ * when the drag ends) so the screen can show its contextual bar.
+ *
+ * [markers] and [breakpoints] are shown by the runtime view; [editable] false disables all edits.
  */
 @Composable
 fun FlowchartCanvas(
@@ -125,12 +137,17 @@ fun FlowchartCanvas(
     onConnect: (Int, Port, Int) -> Unit,
     onDisconnect: (Int, Port) -> Unit,
     modifier: Modifier = Modifier,
+    onRetarget: (Int, Int?) -> Unit = { _, _ -> },
+    onConnectionDrag: (Int?) -> Unit = {},
+    markers: Map<Int, BlockMarker> = emptyMap(),
+    breakpoints: Set<Int> = emptySet(),
+    editable: Boolean = true,
 ) {
     val density = LocalDensity.current.density
     val neon = LocalNeon.current
     val flow = state.flow
     val currentFlow by rememberUpdatedState(flow)
-    var dragLine by remember { mutableStateOf<Pair<Pt, Pt>?>(null) }
+    var dragLines by remember { mutableStateOf<List<Pair<Pt, Pt>>>(emptyList()) }
     var dragColor by remember { mutableStateOf(Color.Unspecified) }
     val colors = MaterialTheme.colorScheme
     val dotColor = colors.outline.copy(alpha = if (neon.dark) 0.55f else 0.45f)
@@ -172,15 +189,23 @@ fun FlowchartCanvas(
                 }
                 .drawBehind {
                     drawEdges(flow, neon)
-                    dragLine?.let { (a, b) ->
+                    for ((a, b) in dragLines) {
                         val path = Path().apply {
                             moveTo(a.x * density, a.y * density)
                             lineTo(b.x * density, b.y * density)
                         }
                         drawNeonPath(path, dragColor, 2.5f * density, neon.glow, dashed = true)
                     }
+                    // the loose end follows the finger like a port bubble
+                    dragLines.firstOrNull()?.let { (_, end) ->
+                        drawNeonDot(
+                            Offset(end.x * density, end.y * density),
+                            FlowLayout.PORT_RADIUS * 1.4f * density, dragColor, neon.glow, true, dragColor,
+                        )
+                    }
                 },
         ) {
+            val inColor = EditorColors.inPort(neon.dark)
             for (block in flow.blocks) {
                 key(block.id) {
                     BlockNode(
@@ -188,18 +213,47 @@ fun FlowchartCanvas(
                         registry = registry,
                         hasIssues = state.issues[block.id]?.isNotEmpty() == true,
                         highlighted = block.id == highlightedBlock,
-                        locked = state.locked,
+                        locked = state.locked || !editable,
+                        marker = markers[block.id],
+                        breakpoint = block.id in breakpoints,
                         onClick = { onBlockClick(block.id) },
                         onLongClick = { onBlockLongClick(block.id) },
                         onMove = { x, y -> onMoveBlock(block.id, x, y) },
                         onPortDrag = { _, start, current, color ->
                             dragColor = color
-                            dragLine = if (current == null) null else start to current
+                            dragLines = if (current == null) emptyList() else listOf(start to current)
+                            onConnectionDrag(if (current == null) null else 1)
                         },
                         onPortDrop = { port, point ->
-                            dragLine = null
+                            dragLines = emptyList()
+                            onConnectionDrag(null)
                             val target = FlowLayout.blockAt(currentFlow, point)
                             if (target != null) onConnect(block.id, port, target.id) else onDisconnect(block.id, port)
+                        },
+                        onInDrag = { current ->
+                            val sources = FlowEdits.incoming(currentFlow, block.id)
+                            if (current == null || sources.isEmpty()) {
+                                dragLines = emptyList()
+                                onConnectionDrag(null)
+                            } else {
+                                dragColor = inColor
+                                dragLines = sources.mapNotNull { (from, port) ->
+                                    currentFlow.block(from)?.let { FlowLayout.outPort(it, port) to current }
+                                }
+                                onConnectionDrag(sources.size)
+                            }
+                        },
+                        onInDrop = { point ->
+                            val had = FlowEdits.incoming(currentFlow, block.id).isNotEmpty()
+                            dragLines = emptyList()
+                            onConnectionDrag(null)
+                            if (had) {
+                                val target = FlowLayout.blockAt(currentFlow, point)
+                                when {
+                                    target == null -> onRetarget(block.id, null)
+                                    target.id != block.id -> onRetarget(block.id, target.id)
+                                }
+                            }
                         },
                     )
                 }
@@ -270,11 +324,15 @@ private fun BlockNode(
     hasIssues: Boolean,
     highlighted: Boolean,
     locked: Boolean,
+    marker: BlockMarker?,
+    breakpoint: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMove: (Double, Double) -> Unit,
     onPortDrag: (Port, Pt, Pt?, Color) -> Unit,
     onPortDrop: (Port, Pt) -> Unit,
+    onInDrag: (Pt?) -> Unit,
+    onInDrop: (Pt) -> Unit,
 ) {
     val definition = registry[block.type]
     val density = LocalDensity.current.density
@@ -287,10 +345,17 @@ private fun BlockNode(
         definition == null || hasIssues -> colors.error
         else -> EditorColors.category(category!!, neon.dark)
     }
-    val frame = if (highlighted) colors.primary else accent
+    val markerColor = marker?.let { EditorColors.activity(it.activity) }
+    val frame = when {
+        markerColor != null -> markerColor
+        highlighted -> colors.primary
+        else -> accent
+    }
+    val emphasized = highlighted || marker != null
     val shape = neonShape(12.dp)
     val glow = neon.glow * when {
-        highlighted -> 1.6f
+        marker?.selected == true -> 2.0f
+        emphasized -> 1.6f
         hasIssues || definition == null -> 1.1f
         else -> 0.55f
     }
@@ -309,7 +374,7 @@ private fun BlockNode(
             Modifier
                 .offset(PAD.dp, PAD.dp)
                 .size(FlowLayout.BLOCK_WIDTH.dp, FlowLayout.BLOCK_HEIGHT.dp)
-                .neonGlow(frame, shape, glow, if (highlighted) 14.dp else 9.dp)
+                .neonGlow(frame, shape, glow, if (emphasized) 14.dp else 9.dp)
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
@@ -325,7 +390,7 @@ private fun BlockNode(
                         ),
                     )
                 }
-                .border(if (highlighted) 2.dp else 1.dp, frame.copy(alpha = if (highlighted) 1f else 0.8f), shape)
+                .border(if (emphasized) 2.dp else 1.dp, frame.copy(alpha = if (emphasized) 1f else 0.8f), shape)
                 .pointerInput(block.id, locked) {
                     if (locked) return@pointerInput
                     detectDragGestures(
@@ -377,13 +442,53 @@ private fun BlockNode(
             }
         }
 
-        // IN port (target only)
-        PortDot(
-            centerX = PAD + FlowLayout.BLOCK_WIDTH / 2,
-            centerY = PAD,
-            color = EditorColors.inPort(neon.dark),
-            filled = false,
-        )
+        // IN port: drag it to move or delete all incoming connections. Flow beginning has none.
+        if (definition?.hasInput != false) {
+            PortDot(
+                centerX = PAD + FlowLayout.BLOCK_WIDTH / 2,
+                centerY = PAD,
+                color = EditorColors.inPort(neon.dark),
+                filled = false,
+                modifier = Modifier.pointerInput(block.id, locked) {
+                    if (locked) return@pointerInput
+                    var current = Pt(0f, 0f)
+                    detectDragGestures(
+                        onDragStart = {
+                            current = FlowLayout.inPort(currentBlock)
+                            onInDrag(current)
+                        },
+                        onDragEnd = { onInDrop(current) },
+                        onDragCancel = { onInDrag(null) },
+                    ) { change, amount ->
+                        change.consume()
+                        current = Pt(current.x + amount.x / density, current.y + amount.y / density)
+                        onInDrag(current)
+                    }
+                },
+            )
+        }
+        if (breakpoint) {
+            // breakpoint: red dot on the free left edge of the tile
+            Box(
+                Modifier
+                    .offset((PAD - 6).dp, (PAD + FlowLayout.BLOCK_HEIGHT / 2 - 6).dp)
+                    .size(12.dp)
+                    .drawBehind { drawNeonDot(center, 5f * density, colors.error, neon.glow, true, colors.error) },
+            )
+        }
+        if (marker != null && markerColor != null) {
+            // fiber badge on the top-left corner
+            Text(
+                text = if (marker.fibers > 1) "${marker.fibers}" else "●",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    shadow = neonTextShadow(markerColor, neon.glow, 12f),
+                ),
+                color = markerColor,
+                modifier = Modifier.offset((PAD + FlowLayout.BLOCK_WIDTH - 22).dp, (PAD + 3).dp),
+            )
+        }
         for (port in definition?.ports ?: emptyList()) {
             val connected = block.exits.containsKey(port)
             val (cx, cy) = when (FlowLayout.sideOf(port)) {

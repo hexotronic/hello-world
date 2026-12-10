@@ -12,6 +12,13 @@ import app.flowpilot.model.Port
 object EditorColors {
     fun inPort(dark: Boolean): Color = port(Port.OK, dark)
 
+    /** Runtime view: running fibers lime, waiting amber, paused by the debugger magenta. */
+    fun activity(activity: FiberActivity): Color = when (activity) {
+        FiberActivity.RUNNING -> Neon.Lime
+        FiberActivity.WAITING -> Neon.Amber
+        FiberActivity.PAUSED -> Neon.Magenta
+    }
+
     fun port(port: Port, dark: Boolean = true): Color = if (dark) {
         when (port) {
             Port.OK, Port.GO -> Neon.Blue

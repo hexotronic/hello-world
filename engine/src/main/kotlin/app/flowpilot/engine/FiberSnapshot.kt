@@ -27,6 +27,7 @@ data class FiberSnapshot(
     val catchRetryLimit: Int,
     val catchRetryCount: Int,
     val startPayload: Value,
+    val originBlockId: Int = blockId,
 ) {
     fun toJson(): JsonObject = JsonObject(
         mapOf(
@@ -40,6 +41,7 @@ data class FiberSnapshot(
             "catchRetryLimit" to JsonPrimitive(catchRetryLimit),
             "catchRetryCount" to JsonPrimitive(catchRetryCount),
             "startPayload" to ValueCodec.encode(startPayload),
+            "originBlockId" to JsonPrimitive(originBlockId),
         ),
     )
 
@@ -58,6 +60,7 @@ data class FiberSnapshot(
                 catchRetryLimit = json.getValue("catchRetryLimit").jsonPrimitive.int,
                 catchRetryCount = json.getValue("catchRetryCount").jsonPrimitive.int,
                 startPayload = ValueCodec.decode(json["startPayload"] ?: JsonNull),
+                originBlockId = opt("originBlockId")?.jsonPrimitive?.int ?: json.getValue("blockId").jsonPrimitive.int,
             )
         }
     }

@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – FlowPilot
 
-Stand: Phase 3 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `app` umgesetzt; `blocks` folgt in Phase 5). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
+Stand: Phase 4 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `app` umgesetzt, inkl. Laufzeit, Debugger und Foreground Service; `blocks` folgt in Phase 5). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 1. Festgelegte Entscheidungen
 | Nr. | Entscheidung | Begründung |
@@ -15,7 +15,11 @@ Stand: Phase 3 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `ap
 | E8 | **App-Sprache Englisch.** Alle Texte in `strings.xml` (Standard-Ressourcen englisch), damit später weitere Sprachen ergänzt werden können. Blocknamen identisch zu Automate (z. B. „Variable set“, „Call incoming“). | Deine Vorgabe (ersetzt „Deutsch“ aus dem ursprünglichen Prompt); gleiche Namen erleichtern das 1:1-Nachbauen. |
 | E9 | **Navigation 3** (`NavDisplay`, Back-Stack als Liste von `@Serializable`-Schlüsseln) statt Navigation-Compose; jede Ziel-Seite bekommt einen eigenen ViewModel-Speicher. | Googles aktuelle Empfehlung für reine Compose-Apps (RESEARCH §11). |
 | E10 | **Editor speichert automatisch** 0,6 s nach jeder Änderung (auch beim Verlassen); Undo/Redo bis 100 Schritte pro Sitzung. | Automate hat im Flowchart-Editor keinen Speichern-Knopf (Video-Analyse). |
-| E12 | **Neon-Design („Night city“):** dunkles Blau-Schwarz, Neon-Cyan als Hauptfarbe, Magenta als Zweitfarbe, abgeschrägte Ecken (Cut corners), leichter **Bloom** um Blöcke, Kanten, Anschlüsse, aktive Karten und den FAB. Blockkacheln wie in Automate mit Symbol, Kurztext und Nummer. Hellmodus mit gedämpften Farben und schwachem Glühen. Dynamische Wallpaper-Farben sind aus, weil sie die Neon-Palette ersetzen würden. | Deine Vorgabe („moderner, bisschen Cyberpunk, leichtes Bloom“). |
+| E12 | **Neon-Design („Night city“):** dunkles Blau-Schwarz, Neon-Cyan als Hauptfarbe, Magenta als Zweitfarbe, abgeschrägte Ecken (Cut corners), leichter **Bloom** um Blöcke, Kanten, Anschlüsse, aktive Karten und den FAB. Blockkacheln wie in Automate mit Symbol, Kurztext und Nummer. **Die App ist immer dunkel** (Phase 4): Es gibt keinen Hellmodus und keine dynamischen Wallpaper-Farben, die Systemleisten haben immer helle Symbole. | Deine Vorgabe („moderner, bisschen Cyberpunk, leichtes Bloom“, dann „Immer dunkel“). |
+| E13 | **Fortsetzen nach Neustart wie Automate:** Fiber-Zustände werden bei jedem Wechsel (gestartet, wartet, angehalten, beendet) nach 0,5 s in `runtime_state` gespeichert, zusammen mit `Settings.Global.BOOT_COUNT`. Beim nächsten Prozessstart wird bei gleichem Boot-Zähler immer fortgesetzt. Nach einem Neustart wird nur mit „Run on system startup“ fortgesetzt. | RESEARCH §12.2. Ein Prozess-Ende durch Android soll keine Flows verlieren. |
+| E14 | **Debugger ist eine eigene Gestaltung:** Schritt-Modus pro Flow, Haltepunkte pro Block, Einzelschritt und Fortsetzen. Eine angehaltene Fiber wartet *vor* dem Block. Haltepunkte gelten nur, solange die App läuft (nicht gespeichert). | Automates Debug-Funktionen sind nicht recherchierbar (RESEARCH §12.3). |
+| E15 | **Einstellungen in SharedPreferences** statt DataStore. | Engine und Boot-Receiver müssen sie synchron lesen; es sind drei Werte. |
+| E16 | **Log in Room** (Tabelle `log`), höchstens 1000 Zeilen pro Flow. Die Engine schreibt in einen Ringpuffer; der `RuntimeCoordinator` überträgt alle 250 ms gesammelt. | Log überlebt Prozess-Ende und Neustart, wie in Automate. |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
@@ -27,7 +31,7 @@ engine/       JVM   Fiber-Scheduler, Block-Registry, BlockDefinition-API, Flusss
 blocks/       AAR   Android-Blöcke (Gerät, Konnektivität, UI, …), Berechtigungs-Beschreibungen, Android-Adapter
 data/         AAR   Room-3-Datenbank, Repositories, DataStore-Einstellungen, Import/Export
 ui-editor/    AAR   Compose: Flowchart-Canvas, Block-Picker, Block-Editor
-app/          APK   Activity, Navigation, Flow-Liste, Laufzeitansicht, Einstellungen, Foreground Service, Boot-Receiver, Hilt-Graph
+app/          APK   Activity, Navigation, Flow-Liste, Laufzeitansicht, Einstellungen, Foreground Service, Boot-Receiver, Alarme, Hilt-Graph
 ```
 Abhängigkeiten (Pfeil = „hängt ab von“):
 ```
@@ -65,10 +69,10 @@ Begründung:
 | Tabelle | Spalten (Auszug) | Zweck |
 |---|---|---|
 | `flows` | id (PK, UUID), title, description, json, schemaVersion, sortOrder, createdAt, modifiedAt | Flow-Definitionen (JSON als Text, Metadaten für Liste/Suche) |
-| `fibers` | id (PK), flowId, parentId, blockId, state (RUNNING/WAITING/STOPPED), variables (JSON), waitInfo (JSON), startedAt | Laufzeitzustand → Fortsetzen nach Prozess-Ende/Neustart |
-| `atomics` | flowId + name (PK), value (JSON) | Atomic-Variablen pro Flow |
-| `log` | id, flowId, fiberId, blockId, time, level (I/W/F/D), message | Flow-Log im Automate-Format `Zeit Level Fiber@Block: Text` |
-Einstellungen (Log-Level, Autostart, Sicherheitslimits) liegen in **DataStore**. Room-Schemas werden exportiert (`schemaDirectory`), Migrationen über `@AutoMigration`, bei Umbenennungen mit `AutoMigrationSpec`.
+| `runtime_state` | flow_id (PK), fibers (JSON-Liste von `FiberSnapshot`), saved_at | Laufzeitzustand → Fortsetzen nach Prozess-Ende/Neustart (E13). *Umgesetzt in Phase 4.* |
+| `log` | id, flow_id, time, level (D/I/W/F), fiber_id, block_id, message, entered; Index (flow_id, time) | Flow-Log im Automate-Format `Zeit Level Fiber@Block: Text` (E16). *Umgesetzt in Phase 4.* |
+| `atomics` | flowId + name (PK), value (JSON) | Atomic-Variablen pro Flow (Phase 5) |
+Schema-Version 2. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) liegen in **SharedPreferences** (E15). Room-Schemas werden exportiert (`data/schemas`), Migrationen über `@AutoMigration` (1→2), bei Umbenennungen mit `AutoMigrationSpec`.
 
 ## 4. Engine
 - **Fiber** = Ausführungszeiger (aktuelle Blocknummer) + eigene Variablen + Elternbeziehung. Fibers laufen als Coroutines.
@@ -77,7 +81,20 @@ Einstellungen (Log-Level, Autostart, Sicherheitslimits) liegen in **DataStore**.
 - **Fehler** stoppen die Fiber („Stopped by failure“), außer ein *Failure catch* liegt auf dem Weg davor → dessen `fail`-Anschluss.
 - **Persistenz:** Beim Erreichen eines wartenden Blocks wird der Fiber-Zustand gespeichert. Nach Prozess-Ende/Neustart setzt die Engine wartende Fibers am selben Block fort (wie „Run on system startup: Resume running flows“).
 - **Schutz:** Schrittbegrenzung pro Zeit (Endlosschleifen ohne Warten werden gedrosselt und geloggt), Sicherheitslimits für SMS/Anrufe (wie Automate: max. 10 in 12 h, einstellbar).
-- **Debugging-Haken:** Engine meldet Ereignisse (FiberStarted, BlockEntered, VariableChanged, FiberStopped) als `Flow` → Laufzeitansicht, Schritt-für-Schritt-Modus (Phase 4).
+- **Debugging-Haken:** Engine meldet Ereignisse (FiberStarted, FiberWaiting, FiberResumed, FiberPaused, FiberStopped, FlowStopped, Logged) als `SharedFlow` → Laufzeitansicht, Schritt-für-Schritt-Modus (Phase 4).
+
+### Umsetzung (Phase 4)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Block-Log | `engine/…/FlowEngine.kt`, `EngineSupport.kt` | Bei jedem Blockeintritt eine I-Zeile mit dem vollen Blocknamen (`LogEntry.entered = true`), abschaltbar mit `EngineSettings.logBlockEntries`. `EngineSettings.logLevel` filtert alles darunter. |
+| Debugger | `FlowEngine.kt`, `Fiber.kt` | `setStepMode(flowId, on)`, `setBreakpoints(flowId, ids)`, `step(fiberUri)`, `resumeDebug(flowId)`. Vor jedem Block prüft `debugGate()` Schritt-Modus und Haltepunkte. Dann wartet die Fiber an einem `CompletableDeferred`, meldet `FiberPaused` und schreibt „D … Paused“. Stoppen funktioniert auch im angehaltenen Zustand. |
+| Paralleler Start | `CompiledFlow.parallelLaunch`, `FlowEngine.start` | Ist „Parallel launch“ aus und läuft schon eine Fiber mit derselben `originBlockId`, gibt es eine `FlowStartException` „already running from block N“. `originBlockId` wird an Fork-Kinder vererbt und im Snapshot gespeichert. |
+| Flow beginning | `blocks/FlowBlocks.kt`, `BlockDefinition.hasInput` | Kein IN-Anschluss; Optionen Title, Parallel launch, Hidden (Abschnitt `OPTIONS`). `CompiledFlow` meldet Verbindungen in einen Block ohne Eingang als Fehler. |
+| Koordinator | `app/…/runtime/RuntimeCoordinator.kt` | Wendet Einstellungen auf die Engine an. Schreibt das Log gesammelt in Room und speichert oder löscht Fiber-Zustände. Startet den Service, solange Flows laufen. `restore()` setzt nach Prozessstart oder Neustart fort (E13). |
+| Foreground Service | `runtime/EngineService.kt` | Typ `specialUse`, Kanal „engine“, Benachrichtigung „N flows running“ mit „Stop all“. Beendet sich 3 s nach dem letzten Flow, `START_STICKY`. |
+| Boot | `runtime/BootReceiver.kt` | `BOOT_COMPLETED` und `MY_PACKAGE_REPLACED` → Koordinator und Service starten. |
+| Zeit | `runtime/AlarmTimer.kt` | `EngineTimer` für Android. Unter 5 s reicht eine Coroutine-Pause. Darüber setzt er einen AlarmManager-Alarm: exakt, wenn erlaubt, sonst `setAndAllowWhileIdle` (Wake up) oder `set`. Der Alarm läuft gegen eine Coroutine-Zeitgrenze. `AlarmReceiver` hält 10 s einen Wakelock. |
+| Privilegien | `runtime/Privileges.kt`, `ui/common/PrivilegeList.kt` | Benachrichtigungen, exakte Alarme, Akku-Optimierung, App-Ruhezustand: Status, Anfrage-Intent, Neuprüfung bei `onResume`. |
 
 ### Umsetzung (Phase 2)
 | Klasse | Aufgabe |
@@ -120,10 +137,10 @@ interface BlockDefinition {
 - `JsonValues` (für `jsonEncode`/`jsonDecode` und feste Werte) und `ValueCodec` (verlustfreie Speicherung).
 
 ## 6. UI (Module `ui-editor`, `app`)
-Material 3 mit eigenem Neon-Theme (E12), Hell/Dunkel, alle Texte **Englisch** in `strings.xml` (E8).
+Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** in `strings.xml` (E8).
 
 **Stil-Bausteine** (`ui-editor/…/editor/style/Neon.kt`, von der App mitbenutzt):
-- `Neon` (Farbpalette), `NeonStyle`/`LocalNeon` (Dunkel/Hell und Glühstärke; das App-Theme setzt sie).
+- `Neon` (Farbpalette), `NeonStyle`/`LocalNeon` (Glühstärke; das App-Theme setzt immer `NeonStyle.Night`. Die Hell-Variante bleibt nur für Bibliotheks-Vorschauen).
 - `Modifier.neonGlow(color, shape, intensity)`: weicher Bloom aus 12 dünnen, durchscheinenden Konturen mit quadratischem Abfall. Läuft auf allen Android-Versionen gleich, weil `BlurMaskFilter` vor API 28 nicht hardwarebeschleunigt ist.
 - `drawNeonPath` (Kanten als „Leuchtröhre“: Bloom, farbiger Kern und im Dunkeln eine helle Innenlinie), `drawNeonDot` (Anschlüsse, Statuslicht), `neonTextShadow` (leuchtende Schrift).
 - `NeonSectionTitle` (`// TITEL` in Monospace), `NeonDivider` (Cyan→Magenta-Linie unter der Toolbar), `NeonFab`, `NeonButton`.
@@ -141,7 +158,17 @@ Material 3 mit eigenem Neon-Theme (E12), Hell/Dunkel, alle Texte **Englisch** in
 | Block-Editor | `BlockEditorDialog.kt`, `ParamValues.kt` | Abschnitte Options (Proceed mit Erklärung), Input arguments, Output variables, Conditions, Comment; fx-Schalter je Argument wandelt Werte sinngemäß um. Felder je Typ: Text (Vorlagen-Prüfung), Zahl, Dauer (h/m/s), Kontrollkästchen (dreiwertig, wenn kein Standard), Auswahl. Syntaxfehler und Variablenvorschläge direkt am Feld; „?“ zeigt die Block-Hilfe. |
 | Editor-Menü | `EditorDialogs.kt`, `FlowEditorScreen.kt` | Lock (sperrt alle Änderungen), Go to (Blocknummer → zentrieren + hervorheben), Variables (Liste + Umbenennen), Properties. |
 | Speichern | `app/…/ui/editor/FlowEditorViewModel.kt` | Autosave (E10); beim Verlassen vor Ablauf der Wartezeit speichert ein App-weiter Scope. |
-| DI | `app/…/di/AppModule.kt` | Datenbank, `FlowRepository`, `BlockRegistry.core()`, `FlowEngine` als Singleton im App-Prozess (Foreground Service folgt in Phase 4). |
+| DI | `app/…/di/AppModule.kt` | Datenbank, `FlowRepository`, `LogRepository`, `RuntimeStateDao`, `AppSettings`, `BlockRegistry.core()`, `FlowEngine` (mit `AlarmTimer`) als Singleton im App-Prozess. |
+
+### Umsetzung (Phase 4)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Navigation | `ui/nav/Navigation.kt` | Neu: `FlowRuntimeKey(id)`, `SettingsKey`. Zahnrad in der Flow-Liste → Einstellungen; Käfer-Symbol und Knopf RUNTIME auf der Detailseite → Laufzeitansicht. |
+| Laufzeitansicht | `ui/runtime/*` | Flowchart nur lesend. Fiber-Markierungen am Rahmen (Lime läuft, Amber wartet, Magenta angehalten) mit Zähler. Roter Punkt = Haltepunkt (Antippen schaltet um). Fiber-Chips zur Auswahl; die Ansicht folgt der gewählten Fiber. Debug-Leiste: Step mode, STEP, CONTINUE, STOP FIBER. Reiter Variables (Name, Typ, Wert) und Log (letzte 200 Zeilen). Aktualisierung höchstens alle 150 ms. |
+| Detailseite | `ui/detail/*` | Wie in V7: Bearbeiten-FAB (Stift), Privilegienliste mit Kontrollkästchen, „Log (N B)“, F-Zeilen ganz rot. Das Log kommt aus Room (500 Zeilen). |
+| Einstellungen | `ui/settings/SettingsScreen.kt` | Alle Privilegien mit Erklärung, „Run on system startup“, Log level (Debug/Info/Warning/Failure), „Log block entries“, Version. |
+| Editor-Gesten | `ui-editor/…/FlowchartCanvas.kt`, `FlowEditorScreen.kt`, `FlowEdits.kt` | Nach V8: Verbindung verschieben oder auf leere Fläche löschen. IN-Anschluss ziehen nimmt alle eingehenden Verbindungen mit. Kontextleiste „A connection / N connections · DELETE“. UNDO-Snackbar nach jeder Änderung. `editable = false`, `markers` und `breakpoints` für die Laufzeitansicht. |
+| Gemeinsam | `ui/common/Terminal.kt` | Terminal-Zeilen, Log-Farben, `formatBytes`. |
 
 ## 7. Neuen Block hinzufügen
 1. Ein `object` anlegen, das `BlockDefinition` implementiert: Typ-ID `kategorie.name`, `displayName` wie in Automate, `description`, `category`, `kind` (ACTION/DECISION, bei SPECIAL eigene `ports`).
@@ -155,11 +182,13 @@ Material 3 mit eigenem Neon-Theme (E12), Hell/Dunkel, alle Texte **Englisch** in
    - Den Anschluss zurückgeben.
    - Zustand über mehrere Eintritte (wie For each) gehört in `ctx.state`, nie in Felder des Objekts.
 4. `summary(block)` für den Kurztext im Diagramm.
-5. In die Registry eintragen: `CoreBlocks.all`, auf Android später per Hilt `@IntoSet`.
-6. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), danach die Blockliste in `RESEARCH.md` §4 abhaken.
+5. Hat der Block keinen Eingang (wie *Flow beginning*), `hasInput = false` setzen. Optionen, die in Automate unter „Options“ stehen, bekommen `section = ParamSection.OPTIONS`.
+6. In die Registry eintragen: `CoreBlocks.all`, auf Android später per Hilt `@IntoSet`.
+7. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), danach die Blockliste in `RESEARCH.md` §4 abhaken.
 
 ## 8. Konventionen
 - Kotlin offizieller Stil, keine Platzhalter-Dateien, jede Datei kompilierbar.
 - Block-Typ-IDs englisch (stabil, Automate-nah), Anzeigenamen englisch wie in Automate.
 - Projektdokumente (`*.md`) bleiben deutsch, Code-Kommentare englisch.
+- Neue Bildschirme bekommen einen Screenshot-Test in `app/src/test/…/ScreenshotTest.kt`. Bilder werden nach `docs/screenshots` kopiert.
 - Commits pro Phase/Paket, Dokumente (`ARCHITECTURE.md`, `CHANGELOG.md`, `MISSING.md` ab Phase 4, `RESEARCH.md`) werden mitgepflegt.

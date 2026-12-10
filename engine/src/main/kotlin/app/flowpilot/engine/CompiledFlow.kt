@@ -6,6 +6,7 @@ import app.flowpilot.expression.ExpressionException
 import app.flowpilot.expression.FunctionRegistry
 import app.flowpilot.expression.JsonValues
 import app.flowpilot.expression.Value
+import app.flowpilot.expression.truthy
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.FlowIssue
@@ -41,9 +42,13 @@ class CompiledFlow(
                 found += FlowIssue(FlowIssue.Severity.ERROR, block.id, "Unknown block type '${block.type}'")
                 continue
             }
-            for ((port, _) in block.exits) {
+            for ((port, target) in block.exits) {
                 if (port !in def.ports) {
                     found += FlowIssue(FlowIssue.Severity.ERROR, block.id, "${def.displayName} has no '${port.id}' port")
+                }
+                val targetDef = flow.block(target)?.let { registry[it.type] }
+                if (targetDef != null && !targetDef.hasInput) {
+                    found += FlowIssue(FlowIssue.Severity.ERROR, block.id, "Block $target (${targetDef.displayName}) has no IN port")
                 }
             }
             if (block.proceed != null && def.proceedModes.none { it.id == block.proceed }) {
@@ -76,6 +81,18 @@ class CompiledFlow(
 
     internal fun param(block: Block, spec: ParamSpec): CompiledParam =
         params[block.id to spec.id] ?: CompiledParam.Constant(spec.default)
+
+    /**
+     * "Allow parallel launches from this block" of a Flow beginning; only a fixed value counts
+     * (it is read before any fiber exists). Off by default, as in Automate's block editor.
+     */
+    internal fun parallelLaunch(beginning: Block): Boolean {
+        val spec = registry[beginning.type]?.params?.firstOrNull { it.id == "parallelLaunch" } ?: return true
+        return when (val p = param(beginning, spec)) {
+            is CompiledParam.Constant -> p.value.truthy
+            else -> false
+        }
+    }
 
     internal fun isSet(block: Block, paramId: String): Boolean = block.params.containsKey(paramId)
 

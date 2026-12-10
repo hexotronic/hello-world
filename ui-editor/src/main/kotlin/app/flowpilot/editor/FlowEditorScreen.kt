@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Checkbox
@@ -20,7 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -28,8 +32,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +47,7 @@ import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Block
 import app.flowpilot.model.Port
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Everything the editor screen can ask its owner to do. Implemented by the app's ViewModel. */
 interface FlowEditorActions {
@@ -50,6 +57,9 @@ interface FlowEditorActions {
     fun moveBlock(id: Int, x: Double, y: Double)
     fun connect(from: Int, port: Port, to: Int)
     fun disconnect(from: Int, port: Port)
+
+    /** Moves all connections leading into [target] to [newTarget]; null deletes them. */
+    fun retargetIncoming(target: Int, newTarget: Int?)
     fun updateBlock(block: Block)
     fun deleteBlock(id: Int)
     fun duplicateBlock(id: Int)
@@ -88,6 +98,25 @@ fun FlowEditorScreen(
     val issueCount = state.issues.values.sumOf { it.size }
     val problemsText = if (issueCount > 0) stringResource(R.string.editor_problems, issueCount) else null
     val lockedText = stringResource(R.string.editor_locked)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    /** Number of connections being dragged; shows the contextual bar (Automate: "A connection"). */
+    var dragging by remember { mutableStateOf<Int?>(null) }
+
+    /** Every edit is confirmed with an UNDO snackbar, as in Automate. */
+    fun confirm(message: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message,
+                actionLabel = context.getString(R.string.editor_undo_action),
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) actions.undo()
+        }
+    }
+
+    fun connections(n: Int) = context.resources.getQuantityString(R.plurals.editor_connections, n, n)
 
     LaunchedEffect(highlighted) {
         if (highlighted != null) {
@@ -100,6 +129,21 @@ fun FlowEditorScreen(
         modifier = modifier,
         topBar = {
             Column {
+                val count = dragging
+                if (count != null) {
+                    // contextual bar while a connection is dragged; dropping on empty space deletes
+                    TopAppBar(
+                        title = { Text(connections(count), maxLines = 1) },
+                        actions = {
+                            TextButton(onClick = {}, enabled = false) {
+                                Icon(Icons.Default.Delete, contentDescription = null)
+                                Text(stringResource(R.string.editor_delete).uppercase())
+                            }
+                        },
+                    )
+                    NeonDivider()
+                    return@Column
+                }
                 TopAppBar(
                     title = {
                         Text(
@@ -173,8 +217,24 @@ fun FlowEditorScreen(
             onBlockClick = { dialog = EditorDialog.Edit(it) },
             onBlockLongClick = { dialog = EditorDialog.Menu(it) },
             onMoveBlock = actions::moveBlock,
-            onConnect = actions::connect,
-            onDisconnect = actions::disconnect,
+            onConnect = { from, port, to ->
+                val was = flow.block(from)?.exits?.get(port)
+                actions.connect(from, port, to)
+                if (was != null && was != to) confirm(context.resources.getQuantityString(R.plurals.editor_moved, 1, 1))
+            },
+            onDisconnect = { from, port ->
+                if (flow.block(from)?.exits?.containsKey(port) == true) {
+                    actions.disconnect(from, port)
+                    confirm(context.resources.getQuantityString(R.plurals.editor_deleted, 1, 1))
+                }
+            },
+            onRetarget = { target, newTarget ->
+                val n = FlowEdits.incoming(flow, target).size
+                actions.retargetIncoming(target, newTarget)
+                val text = if (newTarget == null) R.plurals.editor_deleted else R.plurals.editor_moved
+                confirm(context.resources.getQuantityString(text, n, n))
+            },
+            onConnectionDrag = { dragging = it },
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize(),
@@ -212,7 +272,10 @@ fun FlowEditorScreen(
                     issues = state.issues[block.id].orEmpty(),
                     readOnly = state.locked,
                     onSave = {
-                        actions.updateBlock(it)
+                        if (it != block) {
+                            actions.updateBlock(it)
+                            confirm(context.getString(R.string.editor_edited, registry[block.type]?.displayName ?: block.type))
+                        }
                         dialog = null
                     },
                     onDismiss = { dialog = null },
@@ -229,7 +292,11 @@ fun FlowEditorScreen(
                     locked = state.locked,
                     onEdit = { dialog = EditorDialog.Edit(block.id) },
                     onDuplicate = { actions.duplicateBlock(block.id); dialog = null },
-                    onDelete = { actions.deleteBlock(block.id); dialog = null },
+                    onDelete = {
+                        actions.deleteBlock(block.id)
+                        dialog = null
+                        confirm(context.getString(R.string.editor_deleted_block, registry[block.type]?.displayName ?: block.type))
+                    },
                     onDismiss = { dialog = null },
                 )
             }

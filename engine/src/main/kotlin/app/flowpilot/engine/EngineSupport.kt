@@ -35,13 +35,20 @@ data class EngineSettings(
     val maxStepsPerSecond: Int = 1000,
     /** Number of log entries kept in memory. */
     val logCapacity: Int = 2000,
+    /** Entries below this level are dropped (Settings → Log level). */
+    val logLevel: LogLevel = LogLevel.INFO,
+    /** Writes one INFO line per block entry with the block name, as Automate does. */
+    val logBlockEntries: Boolean = true,
     val zone: ZoneId = ZoneId.systemDefault(),
     val locale: Locale = Locale.getDefault(),
 )
 
 enum class LogLevel(val letter: Char) { DEBUG('D'), INFO('I'), WARNING('W'), FAILURE('F') }
 
-/** One line of the flow log: `time level fiber@block: message` (format as seen in Automate). */
+/**
+ * One line of the flow log: `time level fiber@block: message` (format as seen in Automate).
+ * @property entered the line records a block entry (message = block name).
+ */
 data class LogEntry(
     val timeMillis: Long,
     val level: LogLevel,
@@ -49,6 +56,7 @@ data class LogEntry(
     val fiberId: Long?,
     val blockId: Int?,
     val message: String,
+    val entered: Boolean = false,
 ) {
     fun format(zone: ZoneId = ZoneId.systemDefault()): String {
         val time = TIME.withZone(zone).format(Instant.ofEpochMilli(timeMillis))
@@ -64,7 +72,7 @@ data class LogEntry(
     }
 }
 
-/** Events for the runtime view and debugger (Phase 4). */
+/** Events for the runtime view and debugger. */
 sealed interface EngineEvent {
     val flowId: String
 
@@ -74,6 +82,9 @@ sealed interface EngineEvent {
     data class BlockEntered(override val flowId: String, val fiberId: Long, val blockId: Int) : EngineEvent
     data class FiberWaiting(override val flowId: String, val fiberId: Long, val blockId: Int) : EngineEvent
     data class FiberResumed(override val flowId: String, val fiberId: Long, val blockId: Int) : EngineEvent
+
+    /** The debugger halted the fiber before it executes [blockId]. */
+    data class FiberPaused(override val flowId: String, val fiberId: Long, val blockId: Int) : EngineEvent
     data class VariableChanged(override val flowId: String, val fiberId: Long, val name: String, val value: Value) : EngineEvent
     data class FiberStopped(override val flowId: String, val fiberId: Long, val blockId: Int, val reason: StopReason) : EngineEvent
     data class Logged(override val flowId: String, val entry: LogEntry) : EngineEvent
@@ -98,6 +109,10 @@ data class FiberInfo(
     val blockId: Int,
     val waiting: Boolean,
     val variables: Map<String, Value>,
+    /** Halted by the debugger before executing [blockId]. */
+    val paused: Boolean = false,
+    /** Flow beginning block the fiber (or its ancestor) was launched from. */
+    val originBlockId: Int = blockId,
 )
 
 object FiberUris {

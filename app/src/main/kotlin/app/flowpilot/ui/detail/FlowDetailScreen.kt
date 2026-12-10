@@ -1,20 +1,16 @@
 package app.flowpilot.ui.detail
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
@@ -23,7 +19,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -55,20 +51,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.flowpilot.R
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import app.flowpilot.editor.style.LocalNeon
-import app.flowpilot.editor.style.Neon
 import app.flowpilot.editor.style.NeonButton
 import app.flowpilot.editor.style.NeonDivider
+import app.flowpilot.editor.style.NeonFab
+import app.flowpilot.runtime.Privileges
+import app.flowpilot.ui.common.PrivilegeList
+import app.flowpilot.ui.common.TerminalEdge
+import app.flowpilot.ui.common.TerminalLine
+import app.flowpilot.ui.common.colorizeLog
+import app.flowpilot.ui.common.formatBytes
 import app.flowpilot.editor.style.NeonSectionTitle
 import app.flowpilot.editor.style.neonTextShadow
 import app.flowpilot.ui.list.StatusLight
@@ -80,6 +74,7 @@ fun FlowDetailRoute(
     onBack: () -> Unit,
     onEditFlowchart: () -> Unit,
     onOpenFlow: (String) -> Unit,
+    onOpenRuntime: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -103,6 +98,7 @@ fun FlowDetailRoute(
         onSaveProperties = viewModel::saveProperties,
         onDuplicate = viewModel::duplicate,
         onDelete = { viewModel.delete(onBack) },
+        onOpenRuntime = onOpenRuntime,
     )
 }
 
@@ -119,6 +115,8 @@ fun FlowDetailScreen(
     onSaveProperties: (String, String) -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
+    onOpenRuntime: () -> Unit = {},
+    showPrivileges: Boolean = true,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editProperties by rememberSaveable { mutableStateOf(false) }
@@ -146,8 +144,8 @@ fun FlowDetailScreen(
                     },
                     actions = {
                         if (flow != null) {
-                            IconButton(onClick = onEditFlowchart) {
-                                Icon(Icons.Outlined.AccountTree, contentDescription = stringResource(R.string.detail_edit_flowchart))
+                            IconButton(onClick = onOpenRuntime) {
+                                Icon(Icons.Outlined.BugReport, contentDescription = stringResource(R.string.detail_runtime))
                             }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) {
@@ -183,6 +181,10 @@ fun FlowDetailScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            // as in Automate: the pencil opens the flowchart editor
+            if (flow != null) NeonFab(Icons.Default.Edit, stringResource(R.string.detail_edit_flowchart), onClick = onEditFlowchart)
+        },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (val content = state.content) {
@@ -193,7 +195,7 @@ fun FlowDetailScreen(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(16.dp),
                 )
-                is DetailContent.Ready -> DetailBody(content.flow, state, onStart, onStop, onEditFlowchart)
+                is DetailContent.Ready -> DetailBody(content.flow, state, onStart, onStop, onOpenRuntime, showPrivileges)
             }
         }
     }
@@ -225,7 +227,8 @@ private fun DetailBody(
     state: FlowDetailState,
     onStart: () -> Unit,
     onStop: () -> Unit,
-    onEditFlowchart: () -> Unit,
+    onOpenRuntime: () -> Unit,
+    showPrivileges: Boolean,
 ) {
     val running = state.runningFibers > 0
     val colors = MaterialTheme.colorScheme
@@ -252,9 +255,10 @@ private fun DetailBody(
                     }
                     Spacer(Modifier.width(12.dp))
                     NeonButton(
-                        stringResource(R.string.detail_edit_flowchart),
-                        onEditFlowchart,
+                        stringResource(R.string.detail_runtime),
+                        onOpenRuntime,
                         color = colors.secondary,
+                        icon = Icons.Outlined.BugReport,
                         glow = false,
                     )
                 }
@@ -272,76 +276,19 @@ private fun DetailBody(
                     )
                 }
                 NeonSectionTitle(stringResource(R.string.detail_privileges))
-                Text(stringResource(R.string.detail_no_privileges), style = MaterialTheme.typography.bodyMedium)
-                NeonSectionTitle(stringResource(R.string.detail_log))
+                if (showPrivileges) PrivilegeList(Privileges.FOR_FLOWS)
+                NeonSectionTitle(stringResource(R.string.detail_log_size, formatBytes(state.logBytes)))
             }
         }
         item { TerminalEdge(top = true) }
         if (state.log.isEmpty()) {
             item { TerminalLine(AnnotatedString("> " + stringResource(R.string.detail_log_empty)), dim = true) }
         }
-        items(state.log) { line -> TerminalLine(colorize(line)) }
+        items(state.log) { line -> TerminalLine(colorizeLog(line)) }
         item { TerminalLine(AnnotatedString("> _"), dim = true) }
         item { TerminalEdge(top = false) }
-        item { Spacer(Modifier.padding(bottom = 24.dp)) }
+        item { Spacer(Modifier.padding(bottom = 88.dp)) }
     }
-}
-
-private val TerminalText = Color(0xFFB8F7FF)
-private val TerminalDim = Color(0xFF5D6F8C)
-
-/** Log line colours: timestamp dim, level letter by severity, message bright. */
-private fun colorize(line: String): AnnotatedString = buildAnnotatedString {
-    // format: "MM-dd HH:mm:ss.SSS L where: message"
-    val levelAt = 19
-    if (line.length > levelAt + 1 && line[levelAt + 1] == ' ') {
-        withStyle(SpanStyle(color = TerminalDim)) { append(line.substring(0, levelAt)) }
-        val level = line[levelAt]
-        val levelColor = when (level) {
-            'F' -> Neon.Red
-            'W' -> Neon.Amber
-            'D' -> TerminalDim
-            else -> Neon.Cyan
-        }
-        withStyle(SpanStyle(color = levelColor, fontWeight = FontWeight.Bold)) { append(level) }
-        withStyle(SpanStyle(color = if (level == 'F') Neon.Red else TerminalText)) { append(line.substring(levelAt + 1)) }
-    } else {
-        withStyle(SpanStyle(color = TerminalText)) { append(line) }
-    }
-}
-
-@Composable
-private fun TerminalLine(text: AnnotatedString, dim: Boolean = false) {
-    Text(
-        text,
-        fontFamily = FontFamily.Monospace,
-        style = MaterialTheme.typography.bodySmall,
-        color = if (dim) TerminalDim else TerminalText,
-        softWrap = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .background(Neon.Terminal)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-    )
-}
-
-/** Top/bottom edge of the terminal panel with a neon rim. */
-@Composable
-private fun TerminalEdge(top: Boolean) {
-    val color = MaterialTheme.colorScheme.primary
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(10.dp)
-            .background(Neon.Terminal)
-            .drawBehind {
-                val y = if (top) 0f else size.height
-                drawLine(color.copy(alpha = 0.8f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
-            },
-    )
 }
 
 @Composable

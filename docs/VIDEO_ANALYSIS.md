@@ -1,4 +1,4 @@
-# Video-Analyse (Phase 0)
+# Video-Analyse (Phase 0, ergänzt in Phase 4)
 
 Alle Videos wurden **ohne Tonspur** ausgewertet (ffmpeg `-an`, 1 Bild/2 s, an Übergängen 2 Bilder/s).
 Installierte Automate-Version laut Einstellungen → „About Automate“: **1.54.0-play**.
@@ -12,6 +12,8 @@ Persönliche Inhalte, die zufällig im Bild waren (eingehende Benachrichtigungen
 | V4 | VID_20261209_213300 | 91 s | Block-Picker: Content (Rest), Date & time, File & storage, Flow, General, Interface, Location, Messaging, Sensor |
 | V5 | VID_20261209_213500 | 132 s | Block-Picker: Settings, Telephony; Block „Assist request“ inkl. Hilfe-Seite; „Settings finder“ erneut im Detail; Flow-Menü (Duplicate/Delete); Community |
 | V6 | Screenrecorder-2026-12-09-21-48-19 | 13 s | Flow-Detailseite mit **Log**, Blöcke „Bluetooth device connect“ und „Bluetooth device pick?“ |
+| V7 | Screenrecorder-2026-12-09-23-41-53 | 69 s | *Flow beginning* im Detail (ohne IN-Anschluss), Startverknüpfung, „Bluetooth device pick?“ komplett, Detailseite mit Log und Privilegien |
+| V8 | Screenrecorder-2026-12-09-23-44-03 | 126 s | Flow „Daily Automat…“: Account pick?, Fork, Time pick?, Time await, Content read, File delete, Google Drive upload; **Editor-Gesten** (Verbindung verschieben/löschen, IN-Anschluss ziehen, UNDO-Leiste) |
 
 ---
 
@@ -87,6 +89,41 @@ Ergebnis ist die Blockliste in RESEARCH.md §3 (16 Kategorien, 419 Blöcke). Auf
 - **Bluetooth device connect**: gelbes Banner „This feature isn't officially supported, may not work on all devices.“; Proceed „When connected“; Button `PICK DEVICE`; Device address, Device name, Device profile (Dropdown). Im Diagramm YES/NO-Anschlüsse.
 - **Bluetooth device pick?**: Device type, Paired devices (**Checkbox mit drei Zuständen**: an / aus / unbestimmt = Standard), Timeout, Notification channel, Show window (dreistufig); Ausgaben Picked device address / name / type.
 
+## V7 – Flow beginning, Bluetooth device pick?, Log (Phase 4)
+- **Flow beginning** hat **keinen IN-Anschluss**, nur GO unten. Abschnitt *Options*: „Title“, „Parallel launch“ (Kontrollkästchen „Allow parallel launches from this block“, standardmäßig aus), „Hidden“ („Don't show in list of starting points“), Knopf `INSTALL HOME SCREEN SHORTCUT`. Dieser Knopf öffnet den Dialog „Flow start shortcut“ (Symbol und Name, Menü Default/Icon/Text icon/App resource/Image content/Image file/Style), danach die Systemfrage „Add shortcuts to Home screen“. *Output variables*: Payload, „Fiber URI (deprecated)“. Neu ist der Abschnitt **„Current values“** mit der Flow-URI (`content://…/flows/<n>/statements/<block>`).
+- Kurzer Test-Flow `<Untitled>`: `[1 Flow beginning] GO→ [2 Bluetooth device connect („When BT device connect“)] YES→ [3 Bluetooth device pick? („Pick BT device“)]`; NO-Ausgänge offen.
+- **Bluetooth device pick?**: Device type (lange Liste von Geräteklassen, z. B. „Audiovisual: Headphones“, „Computer: Desktop“), Paired devices (dreiwertig), Timeout, Notification channel, Show window (dreiwertig); Ausgaben Picked device address / name / type.
+- **Detailseite**: Kopf „Log (430 B)“ (Größe in Byte). F-Zeilen sind ganz rot. Danach folgt eine eigene Zeile „I … Stopped by failure“. Ins Log kommt der volle Blockname („Bluetooth device connect“), während die Kachel den Kurztext zeigt. Unten rechts gibt es einen Bearbeiten-FAB (Stift). Die Toolbar zeigt Log, Teilen und ⋮. Die Privilegienliste hat Kontrollkästchen.
+- Das Eigenschaften-Fenster des Flows hat zusätzlich ein Feld **Notification channel**.
+
+## V8 – Flow „Daily Automat…“ und Editor-Gesten (Phase 4)
+Testfall-Flow C (eigener Flow; Titel im Bild abgeschnitten):
+```
+[1 Flow beginning] GO→ [4 Account pick? „com.google“ →account] YES→ [7 Fork]
+  [7] OK → [8 Time pick? →time] YES→ [9 Time await time, Exact, Awake device]
+             → [10 Fork] OK→ zurück zu 9 (täglich wiederholen)
+  NEW-Ausgänge von 7/10 und [11 Call outgoing? („When dialing out-call“)] OK
+      → [6 Notification show „Automate backup“] YES/NO → [2 Content read content://…/backup →file]
+      → [3 Google Drive upload account, file, Remote path „/“] → [5 File delete file]
+(losgelöst: [12 Call])
+```
+Die Verbindungen wurden im Video teils umgehängt (Gesten-Demo); die Skizze zeigt den Zustand am Anfang.
+
+Block-Einstellungen:
+- **Account pick?**: Account type (Liste der Konten-Typen auf dem Gerät), Timeout, Notification channel, Show window; Ausgaben Account name, Account type.
+- **Fork**: Options „Stop with parent“ („Stop new fiber when parent stops“); Ausgaben Child fiber URI, Parent fiber URI. Kurzbeschreibung „Clone the running fiber from this point.“
+- **Time pick?**: Title, Style (Keypad / Radial), Initial time of day (Dauer-Eingabe h/m/s), Timeout, Notification channel (Dialog „NOTIFICATION CHANNELS“ mit Gruppe und Kanal), Show window; Ausgabe „Picked time of day (seconds since midnight)“.
+- **Time await**: Proceed „Exact“; Time of day (fx), Weekdays (Mehrfachauswahl Sunday … Saturday), Day of month (Zahl), Months (Mehrfachauswahl), Year, Time zone (lange Liste mit Zonen-Namen), Wake up „Awake device“.
+- **Content read**: Content URI (Liste, hier `content://com.llamalab.automate.provider/backup`), Destination path (Dateiauswahl). Beim Wählen fragt Automate erst nach seinen Privilegien (Medienzugriff), dann kommt die Systemfrage. Ausgaben Content file, Content display name, Content MIME type.
+- **File delete**: Path, Recursive („Delete directories recursively“).
+- **Google Drive upload**: Google account, Local path, Remote path, Recursive, Update („Only copy newer files“, dreiwertig).
+
+**Editor-Gesten** (bisher unklar, jetzt belegt):
+- Einen belegten Ausgang auf einen anderen Block ziehen **verschiebt** die Verbindung. Auf leere Fläche fallen lassen **löscht** sie.
+- Einen **IN-Anschluss** ziehen nimmt **alle** eingehenden Verbindungen mit („2 connections“).
+- Während des Ziehens zeigt eine Kontextleiste oben „A connection“ und `DELETE`.
+- Nach jeder Änderung kommt eine Snackbar mit `UNDO`: „Moved a connection“, „Deleted a connection“, „Deleted 2 connections“, „Edited "Time await" block“.
+
 ## Abgeleitete UI-Anforderungen (nach Phase)
 **Phase 3 (Liste/Editor):** Flow-Liste mit Suche/Sortierung; Flow-Detailseite (Start/Stop, Privilegien-Checkliste, Log, Teilen, Duplizieren, Löschen); Flowchart mit Raster, Blocknummern, farbigen Anschlüssen, rechtwinkligen Kanten, Undo/Redo, Lock, „Go to“ (Block per Nummer anspringen), Variablen umbenennen; Block-Picker mit Kategorien + Suche; Block-Editor mit Abschnitten Options/Input arguments/Output variables/Conditions, fx-Schalter pro Feld, Variablen-Autovervollständigung, Dropdowns mit Erklärtext, Mehrfachauswahl-Dialog, Dauer-Picker, dreistufige Checkboxen, Privilegien-Banner, `?`-Hilfe pro Block.
 **Phase 4 (Laufzeit):** Log im Format `Zeit Level Fiber@Block: Text`, Fehler rot, „Stopped by failure“.
@@ -94,7 +131,7 @@ Ergebnis ist die Blockliste in RESEARCH.md §3 (16 Kategorien, 419 Blöcke). Auf
 
 ## Unklare Stellen – bitte langsamer/gezielt aufnehmen
 1. **Log-Zeilen komplett**: In V6 ist der Zeitstempel links abgeschnitten. Bitte die Log-Ansicht einmal horizontal ganz nach links scrollen und Querformat aufnehmen.
-2. **Laufender Flow**: Wie sieht die Laufzeitansicht aus (aktive Fibers, hervorgehobener Block)? Bitte Video: Flow starten → im Editor zuschauen → Benachrichtigung „running fibers“ → Stoppen.
-3. **Block hinzufügen und verbinden**: Wie wird ein Block platziert und wie wird eine Verbindung gezogen/gelöscht (Drag vom Anschluss? Langdruck?). Bitte langsam aufnehmen, inkl. Mehrfachauswahl, Kopieren/Einfügen, Löschen.
+2. **Laufender Flow**: Wie sieht die Laufzeitansicht aus (aktive Fibers, hervorgehobener Block)? Bitte Video: Flow starten → im Editor zuschauen → Benachrichtigung „running fibers“ → Stoppen. *(weiter offen)*
+3. **Block hinzufügen und verbinden**: Verbindungen verschieben/löschen und IN-Anschluss ziehen sind durch V8 geklärt. Weiter offen sind **Mehrfachauswahl, Kopieren/Einfügen** und wie ein neuer Block platziert wird.
 4. **Einstellungsfenster weiterer Blöcke** aus deinen echten Flows: „Flow beginning“, „Failure catch“, „Log append“ (teilweise gesehen), „Time await“, „Delay“, „Location at?“, „Notification show“, „Dialog confirm?“.
 5. Weitere **eigene Flows**: Bisher ist nur „Driving / Riding Notifier“ eindeutig dein eigener Flow; die anderen sind Automate-Beispiele. Bitte die Flows zeigen, die du täglich nutzt.

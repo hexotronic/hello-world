@@ -1,18 +1,12 @@
 package app.flowpilot.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,33 +47,6 @@ private val NightScheme = darkColorScheme(
     inversePrimary = Neon.Cyan,
 )
 
-// Day variant: same hues, darkened for contrast on light surfaces; bloom is toned down.
-private val DayScheme = lightColorScheme(
-    primary = Color(0xFF00788A),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFB8F3FB),
-    onPrimaryContainer = Color(0xFF001F24),
-    secondary = Color(0xFFC2185B),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFD9E4),
-    onSecondaryContainer = Color(0xFF3E0019),
-    tertiary = Color(0xFF6A3FD0),
-    error = Color(0xFFD81B4A),
-    background = Color(0xFFF3F6FB),
-    onBackground = Color(0xFF0D1420),
-    surface = Color(0xFFF8FAFD),
-    onSurface = Color(0xFF0D1420),
-    surfaceVariant = Color(0xFFE3E9F3),
-    onSurfaceVariant = Color(0xFF4A5872),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF1F4FA),
-    surfaceContainer = Color(0xFFEAEFF7),
-    surfaceContainerHigh = Color(0xFFFFFFFF),
-    surfaceContainerHighest = Color(0xFFDCE3EE),
-    outline = Color(0xFFB4C0D4),
-    outlineVariant = Color(0xFFD5DDEA),
-)
-
 // Cut corners everywhere give the angular "tech" look.
 private val NeonShapes = Shapes(
     extraSmall = CutCornerShape(4.dp),
@@ -96,24 +63,12 @@ private val NeonTypography = Base.copy(
 )
 
 /**
- * FlowPilot theme. The neon palette is the identity of the app, so wallpaper-based dynamic colour
- * is off by default (it would replace cyan/magenta with the wallpaper hues).
+ * FlowPilot theme. The app is always dark (decision E12): the neon palette is its identity, so
+ * neither the system light mode nor wallpaper-based dynamic colour is applied.
  */
 @Composable
-fun FlowPilotTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    val scheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> NightScheme
-        else -> DayScheme
-    }
-    ProvideNeon(if (darkTheme) NeonStyle.Night else NeonStyle.Day) {
-        MaterialTheme(colorScheme = scheme, shapes = NeonShapes, typography = NeonTypography, content = content)
+fun FlowPilotTheme(content: @Composable () -> Unit) {
+    ProvideNeon(NeonStyle.Night) {
+        MaterialTheme(colorScheme = NightScheme, shapes = NeonShapes, typography = NeonTypography, content = content)
     }
 }

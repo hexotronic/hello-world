@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -66,6 +67,7 @@ import app.flowpilot.editor.style.neonTextShadow
 fun FlowListRoute(
     onOpenFlow: (String) -> Unit,
     onFlowCreated: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: FlowListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -75,6 +77,7 @@ fun FlowListRoute(
         onSort = viewModel::setSort,
         onOpenFlow = onOpenFlow,
         onCreate = { viewModel.create(onFlowCreated) },
+        onOpenSettings = onOpenSettings,
     )
 }
 
@@ -86,6 +89,7 @@ fun FlowListScreen(
     onSort: (FlowSort) -> Unit,
     onOpenFlow: (String) -> Unit,
     onCreate: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     var searching by rememberSaveable { mutableStateOf(state.query.isNotEmpty()) }
     var sortOpen by rememberSaveable { mutableStateOf(false) }
@@ -144,6 +148,9 @@ fun FlowListScreen(
                                     )
                                 }
                             }
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_open))
                         }
                     },
                 )

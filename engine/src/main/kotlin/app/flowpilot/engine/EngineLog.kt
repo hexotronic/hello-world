@@ -1,6 +1,6 @@
 package app.flowpilot.engine
 
-/** In-memory ring buffer of recent log entries; the data layer persists them in a later phase. */
+/** In-memory ring buffer of recent log entries. The app also persists them (data module, LogDao). */
 class EngineLog(private val capacity: Int) {
     private val entries = ArrayDeque<LogEntry>()
 
