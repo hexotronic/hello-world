@@ -5,15 +5,20 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
+import app.flowpilot.blocks.PhonePermissions
+import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.model.Flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,17 +27,40 @@ import kotlinx.coroutines.withContext
  * (video 2026-12-09: show notifications, ignore app hibernation, ignore battery optimizations);
  * the Settings screen shows all of them.
  */
-enum class Privilege(@param:StringRes val label: Int, @param:StringRes val help: Int) {
+enum class Privilege(
+    @param:StringRes val label: Int,
+    @param:StringRes val help: Int,
+    /** Runtime permissions behind the privilege; all must be granted. */
+    val permissions: List<String> = emptyList(),
+) {
     NOTIFICATIONS(R.string.privilege_notifications, R.string.privilege_notifications_help),
     EXACT_ALARMS(R.string.privilege_exact_alarms, R.string.privilege_exact_alarms_help),
     BATTERY(R.string.privilege_battery, R.string.privilege_battery_help),
     HIBERNATION(R.string.privilege_hibernation, R.string.privilege_hibernation_help),
     OVERLAY(R.string.privilege_overlay, R.string.privilege_overlay_help),
+    PHONE_CALLS(R.string.privilege_phone_calls, R.string.privilege_phone_calls_help, listOf(PhonePermissions.CALL_PHONE)),
+    PHONE_STATE(R.string.privilege_phone_state, R.string.privilege_phone_state_help, listOf(PhonePermissions.READ_PHONE_STATE)),
+    CALL_LOG(R.string.privilege_call_log, R.string.privilege_call_log_help, listOf(PhonePermissions.READ_CALL_LOG)),
+    ANSWER_CALLS(R.string.privilege_answer_calls, R.string.privilege_answer_calls_help, listOf(PhonePermissions.ANSWER_PHONE_CALLS)),
+    SMS(
+        R.string.privilege_sms, R.string.privilege_sms_help,
+        listOf(PhonePermissions.SEND_SMS, PhonePermissions.RECEIVE_SMS, PhonePermissions.READ_SMS),
+    ),
 }
 
 object Privileges {
     /** Privileges every running flow profits from (shown on the flow detail screen). */
     val FOR_FLOWS = listOf(Privilege.NOTIFICATIONS, Privilege.HIBERNATION, Privilege.BATTERY)
+
+    /**
+     * Privileges a flow needs: [FOR_FLOWS] plus those behind the permissions its blocks declare,
+     * as Automate lists only what the flow uses.
+     */
+    fun forFlow(flow: Flow, registry: BlockRegistry): List<Privilege> {
+        val permissions = flow.blocks.flatMap { block -> registry.get(block.type)?.permissions.orEmpty() }
+            .mapTo(HashSet()) { it.permission }
+        return FOR_FLOWS + Privilege.entries.filter { p -> p.permissions.any { it in permissions } }
+    }
 
     /** True if granted, false if not, null if the device has no such restriction. */
     suspend fun status(context: Context, privilege: Privilege): Boolean? = when (privilege) {
@@ -44,6 +72,8 @@ object Privileges {
         }
         Privilege.BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         Privilege.OVERLAY -> Settings.canDrawOverlays(context)
+        Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS ->
+            privilege.permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -72,16 +102,18 @@ object Privileges {
             }
             Privilege.HIBERNATION -> IntentCompat.createManageUnusedAppRestrictionsIntent(context, pkg)
             Privilege.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg"))
+            // granted with the permission dialog; the app details are the place to revoke them, or to
+            // "allow restricted settings" for SMS on sideloaded installs (Android 15+)
+            Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS -> appDetails(pkg)
         }
     }
 
-    /** Runtime permission behind a privilege, if any (requested in-app on Android 13+). */
-    fun runtimePermission(privilege: Privilege): String? =
-        if (privilege == Privilege.NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.POST_NOTIFICATIONS
-        } else {
-            null
-        }
+    /** Runtime permissions behind a privilege, requested in-app with the permission dialog. */
+    fun runtimePermissions(privilege: Privilege): List<String> = when {
+        privilege == Privilege.NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+            listOf(Manifest.permission.POST_NOTIFICATIONS)
+        else -> privilege.permissions
+    }
 
     private fun isIgnoring(context: Context) =
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)

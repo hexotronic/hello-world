@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-10, nach Phase 5, Paket 2 (App-Version 0.6.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
+Stand: 2026-12-10, nach Phase 5, Paket 3 (App-Version 0.7.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -8,7 +8,7 @@ Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr a
 ## 1. Fehlende Funktionen im Vergleich zu Automate
 
 ### Blöcke (laut Block-Picker in V3–V5: 419 Blöcke in 16 Kategorien)
-FlowPilot hat **47 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber stop, Fiber stopped?, Failure catch, Log append, Variable set, Expression true?, For each, Delay), aus Paket 1 Subroutine, Go to, Label, Flow start, Flow stop, Android version?, Array add/remove/set, Destructuring assign, Dictionary put/remove, alle 5 Atomic-Blöcke, Variables give, Variables take? und aus Paket 2 Time await, Time window?, Time pick?, Date pick?, Duration pick?, Time zone get, Dialog message, Dialog confirm?, Dialog input?, Dialog choice?, Dialog number?, Toast show, Notification show, Notification cancel, Clipboard get, Clipboard set, Flow pick?, Flow beginning pick?.
+FlowPilot hat **64 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber stop, Fiber stopped?, Failure catch, Log append, Variable set, Expression true?, For each, Delay), aus Paket 1 Subroutine, Go to, Label, Flow start, Flow stop, Android version?, Array add/remove/set, Destructuring assign, Dictionary put/remove, alle 5 Atomic-Blöcke, Variables give, Variables take? und aus Paket 2 Time await, Time window?, Time pick?, Date pick?, Duration pick?, Time zone get, Dialog message, Dialog confirm?, Dialog input?, Dialog choice?, Dialog number?, Toast show, Notification show, Notification cancel, Clipboard get, Clipboard set, Flow pick?, Flow beginning pick? und aus Paket 3 Call incoming, Call outgoing, Call state, Call number, Dial number, Call end, Call answer, USSD request, Mobile operator, Roaming, Subscription pick, Subscription default get, SMS send, SMS received, SMS sent, Compose SMS, Compose e-mail.
 
 | Kategorie (Automate-Anzahl) | Fehlt in FlowPilot | Aufwand |
 |---|---|---|
@@ -17,8 +17,8 @@ FlowPilot hat **47 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber s
 | Concurrency (7) | – (vollständig) | – |
 | Date & time (8) | Time zone set (braucht Shizuku oder Root) | klein |
 | Interface (66) | u. a. **Assist request**, Notification posted?, Notification action, Dialog web, Interact, Inspect layout, Overlay-Blöcke, Media-Blöcke | groß |
-| Telephony (25) | u. a. **Call incoming, Call outgoing**, Call number, Call end, Dial number | mittel |
-| Messaging (12) | u. a. **SMS send**, SMS received, E-mail send, Compose SMS | mittel |
+| Telephony (25) | Ringer silence (braucht Telefon-App-Rolle), Call screening + response (Rolle „Anruf-Screening“), DTMF tone play/stop, Mobile service state, Subscription default set / set state, Mobile network preferred (+ set), Cell signal strength, Cell tower near/pick | mittel |
+| Messaging (12) | **E-mail send** (SMTP, braucht Zugangsdaten-Speicher), MMS send, Compose MMS; Gmail send/unread und Cloud message entfallen (keine Play Services) | mittel |
 | Sensor (15) | u. a. **Physical activity** (ohne Play Services, E3), Pedometer, Device orientation?, Proximity | groß |
 | Connectivity (51) | u. a. **Bluetooth device connect/pick?**, Wi-Fi/BT set state (Shizuku), HTTP request, NFC | groß |
 | Content (30) | u. a. **Account pick?, Content changed, Content read**, Content query, Calendar, Contacts | groß |
@@ -42,9 +42,9 @@ FlowPilot hat **47 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber s
 | **Install home screen shortcut** bei Flow beginning (V7) | mittel |
 | Liste der Startpunkte (Option „Hidden“ wirkt erst damit; Block Flow beginning pick?). Flow-URIs gibt es schon (Current values) | klein |
 | Hilfe-Seite pro Block mit Abschnitten und Links (V5). FlowPilot zeigt nur einen Kurztext | mittel |
-| Einstellungen aus V2: Theme, First day of week, Always edit flowchart, Lock by default, Safety-Limits für Anrufe/SMS/MMS, Workarounds, Backup, Privileged service (Shizuku), Logfile-Größenwarnung, Stack size | mittel |
-| Privilegien **pro Flow** aus den Blöcken ableiten (Automate listet nur, was der Flow braucht). FlowPilot zeigt eine feste Liste | mittel |
+| Einstellungen aus V2: Theme, First day of week, Always edit flowchart, Lock by default, MMS-Limits (Anruf- und SMS-Limit sind da), Workarounds, Backup, Privileged service (Shizuku), Logfile-Größenwarnung, Stack size | mittel |
 | **Notification show**: Icons, großes Bild, Person, eigenes Layout (XML), Aktions-Knöpfe, Antwort per Eingabe (Quick reply), Live-Update. FlowPilot hat Titel, Text, Farbe, Kanal, Sichtbarkeit, Gruppe, Kategorie, Zeit, Fortschritt, Ongoing, Cancellable | mittel |
+| **Call number**: Argument „Flags“ (Werte nicht dokumentiert). **Compose e-mail**: Attachments (kommen mit „File & storage“). **SMS send**: „Hidden“ (in Automate veraltet) | klein |
 | **Dialog input?**: 12 von Automates Eingabetypen; Automate kennt mehr Feinheiten (z. B. Passwort sichtbar machen) | klein |
 | Einstellung **First day of week** (wichtig für Date pick? und den Kalender) | klein |
 | **Benachrichtigungskanäle** pro Block: Das Feld „Notification channel“ wird übernommen, FlowPilot legt aber nur den Kanal „flow“ an. Eine Kanal-Verwaltung fehlt | mittel |
@@ -72,6 +72,9 @@ FlowPilot hat **47 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber s
 | Clipboard get „When changed“ | Der Listener feuert nur, solange FlowPilot im Vordergrund ist oder Fokus hat (Android 10+). Im Hintergrund kommt die Änderung oft nicht an | mittel |
 | Toast show „When hidden“ | Wartet höchstens 30 s. Vor Android 11 gibt es kein Rückmelde-Callback, dann geht der Block sofort weiter (minSdk 26) | klein |
 | Dialog number? | Stile Rad und Schieberegler. Ob Automate weitere Stile hat, ist offen (§5) | klein |
+| Telefonie-Blöcke | Nur mit Fakes getestet, **nie auf einem Gerät**. Call end / Call answer nutzen veraltete, aber vorhandene Android-Funktionen. Ob Hersteller sie sperren, zeigt erst der Gerätetest. Die Subscription-Id eines Anrufs meldet Android nicht offiziell | mittel |
+| SMS sent | Liest neue Einträge aus dem SMS-Speicher. Sendet eine App SMS, ohne sie zu speichern, sieht der Block sie nicht | klein |
+| Sicherheitslimit | Teile einer langen SMS zählen einzeln. Die Auswahlwerte außer „10 in 12 Stunden“ sind eigene | klein |
 | Screenshot-Tests | Laufen in Robolectric, nur mit `-Pflowpilot.nativeRuntime=1.0.19` (Maven-Drosselung, RESEARCH §9) | klein |
 
 ## 3. Technische Grenzen (Android 17, ohne Root)
@@ -93,6 +96,9 @@ FlowPilot hat **47 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber s
 | Hintergrund-Activity-Starts (Dialoge, App start) sind eingeschränkt | [background-starts](https://developer.android.com/guide/components/activities/background-starts) | Dialoge: Benachrichtigung zum Antippen (Standard) oder Privileg „Appear on top“ (umgesetzt, E20). App start: Overlay-Recht oder Accessibility |
 | **Zwischenablage lesen** geht ab Android 10 nur mit Fokus | [Android 10 privacy](https://developer.android.com/about/versions/10/privacy/changes#clipboard-data) | FlowPilot öffnet kurz eine unsichtbare Activity und liest dann (sichtbar als kurzes Flackern). Im Hintergrund kann das scheitern |
 | **Zeitzone setzen** ist Apps ohne Systemrechte verboten | [AlarmManager.setTimeZone](https://developer.android.com/reference/android/app/AlarmManager#setTimeZone(java.lang.String)) | Shizuku (`cmd alarm set-timezone`) – kommt mit dem Shizuku-Paket |
+| **SMS-Rechte bei Sideload**: Android 15+ kann die SMS-Berechtigung für nicht aus einem Store installierte Apps sperren („eingeschränkte Einstellungen“) | [Google-Hilfe](https://support.google.com/android/answer/12623953?hl=en), RESEARCH §15 | App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“, dann das Privileg erneut antippen |
+| **MMI-Codes** (z. B. Rufumleitung `##21#`) werden seit Android 14 nur eingetragen, nicht ausgeführt | [Google Groups yLKCLuKS3H0](https://groups.google.com/g/automate-user/c/yLKCLuKS3H0) | USSD request für normale Codes; Rufumleitung nur mit Sonderrechten |
+| Klingelton stummschalten und Anrufe filtern brauchen Rollen (Telefon-App bzw. Anruf-Screening) | [TelecomManager](https://developer.android.com/reference/android/telecom/TelecomManager), [CallScreeningService](https://developer.android.com/reference/android/telecom/CallScreeningService) | Call screening mit Rollen-Anfrage in einem späteren Paket |
 | Benachrichtigungen brauchen ab Android 13 die Erlaubnis POST_NOTIFICATIONS | [notification-permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) | Einstellungen → Privileges. Ohne sie scheitern Notification show und Dialoge (ohne „Appear on top“) mit „NotificationsDisabled“ |
 
 ## 4. Was mir von dir fehlt
@@ -102,10 +108,10 @@ FlowPilot hat **47 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber s
 4. **Screenshot der Einstellungen → „Privileges“** in Automate und des Dialogs „Notification channels“ (Einstellungen → Interface).
 5. *(erledigt: das Log-Format ist über Forenbeiträge bestätigt.)*
 6. **Dein Gerät:** Hersteller, Modell, Android-Version. Im Video sieht man einen MIUI-Ordner. Xiaomi beendet Hintergrund-Apps besonders streng, dann brauche ich Hinweise für die Autostart-Erlaubnis.
-7. **Gerätetest von FlowPilot 0.6.0:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Neu: einen Flow mit *Dialog confirm?* und *Toast show* bauen und einmal **mit** und einmal **ohne** „Appear on top“ starten, während eine andere App offen ist. Dazu *Notification show* mit „When clicked“ und *Clipboard get*. Bitte schreib mir, was nicht klappt.
-10. **Screenshot oder Video** eines Automate-Dialogs (*Dialog confirm?* oder *Time pick?*) und der Benachrichtigung, die vorher erscheint. Daran kann ich prüfen, ob die Bedienung (erst Benachrichtigung, dann Fenster) stimmt.
+7. **Gerätetest von FlowPilot 0.7.0:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Neu: einen Flow mit *Dialog confirm?* und *Toast show* bauen und einmal **mit** und einmal **ohne** „Appear on top“ starten, während eine andere App offen ist. Dazu *Notification show* mit „When clicked“ und *Clipboard get*. Neu in 0.7.0: einen Flow mit *Call incoming* (When ringing) → *Log append* `{caller}` starten und dich anrufen lassen; *SMS send* an dich selbst (Privileg „send and view SMS messages“ – geht das Antippen, oder musst du erst „eingeschränkte Einstellungen“ zulassen?). Bitte schreib mir, was nicht klappt.
 8. *(entschieden: Google Drive kommt mit Paket 4 über AppAuth; du trägst dann eine eigene OAuth-Client-ID ein. Die Schritte schreibe ich dazu. RESEARCH §13.3)*
 9. *(entschieden: Xiaomi-Hinweisseite mit Links zu Autostart und Akku in Phase 6.)*
+10. **Screenshot oder Video** eines Automate-Dialogs (*Dialog confirm?* oder *Time pick?*) und der Benachrichtigung, die vorher erscheint. Daran kann ich prüfen, ob die Bedienung (erst Benachrichtigung, dann Fenster) stimmt.
 
 ## 5. Offene Recherche-Fragen
 Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
@@ -135,16 +141,18 @@ Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
 7. **Format von Wochentagen und Monaten** als Ausdruck bei *Time await* / *Time window?*: FlowPilot nimmt ein Array (Wochentage 0–6 ab Sonntag, Monate 0–11, wie `dateParts`). ⚠ Annahme, die Doku zeigt nur die Auswahlliste (RESEARCH §14).
 8. Ob *Dialog number?* weitere Stile als Rad und Schieberegler kennt.
 9. Ob Automate Dialoge ohne „Appear on top“ immer über eine Benachrichtigung zeigt (RESEARCH §14, Google-Groups-Beitrag nur als Suchauszug gelesen).
+10. **E-mail send:** Automate liest die Zugangsdaten aus einem „generic credentials account“. FlowPilot bräuchte dafür einen eigenen, verschlüsselten Zugangsdaten-Speicher (Einstellungen → Accounts). Entscheidung vor dem Bau nötig.
+11. Die Namen der Call-state-Zustände und der Usage-Werte von Subscription default get stehen nicht in der Doku (⚠ angenommen: Idle/Ringing/Off-hook, Generic/Voice calls/SMS/Mobile data).
 
 ## 6. Testfälle aus deinen Videos
 | Flow (Video) | Gebraucht | FlowPilot heute |
 |---|---|---|
 | „Count to three“ (Beispiel aus den Tests) | Flow beginning, Variable set, For each, Log append, Delay, Expression true?, Fiber stop | ✔ läuft (Engine-Test und Screenshot) |
 | A „Settings finder“ (V1, Automate-Beispiel) | Flow beginning, For each, Fork, Failure catch, Variable set, Log append, Toast show ✔ · **Content changed, System setting get** ✘ | ✘ – 2 Blöcke fehlen |
-| B „Driving / Riding Notifier“ (V1, dein Flow) | Flow beginning, Expression true? ✔ · **Call incoming, Physical activity, SMS send** (Clipboard set nur Rest) ✘ | ✘ – 3 Blöcke fehlen; Bitwerte von Physical activity jetzt bekannt |
+| B „Driving / Riding Notifier“ (V1, dein Flow) | Flow beginning, Expression true?, Call incoming, SMS send, Clipboard set ✔ · **Physical activity** ✘ | ✘ – 1 Block fehlt (Paket „Sensor“) |
 | „App start inspect“ (V2, Automate-Beispiel) | Flow beginning, Variable set, Dialog confirm?, Clipboard set, Toast show ✔ · **Assist request** ✘ | ✘ – 1 Block fehlt (braucht den Assistenten-Dienst) |
 | `<Untitled>` Bluetooth (V7) | Flow beginning ✔ · **Bluetooth device connect, Bluetooth device pick?** ✘ | ✘ – 2 Blöcke fehlen |
-| C „Daily Automat…“ (V8, dein Flow) | Flow beginning, Fork, Time pick?, Time await, Notification show ✔ · **Account pick?, Call outgoing, Content read, Google Drive upload, File delete, Call number** ✘ | ✘ – 6 Blöcke fehlen, Drive über AppAuth (E19) |
+| C „Daily Automat…“ (V8, dein Flow) | Flow beginning, Fork, Time pick?, Time await, Notification show, Call outgoing, Call number ✔ · **Account pick?, Content read, Google Drive upload, File delete** ✘ | ✘ – 4 Blöcke fehlen (Paket 4), Drive über AppAuth (E19) |
 
 Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen geht erst, wenn alle Blöcke existieren. Unbekannte Blocktypen bleiben beim Laden erhalten.
 
@@ -152,8 +160,8 @@ Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen ge
 1. **Gerätetest** durch dich (§4 Punkt 7) und Fehler beheben. Danach steht die Laufzeitbasis.
 2. ~~Paket 1 „Flow & General“~~ ✔ erledigt (0.5.0).
 3. ~~Paket 2 „Zeit & Oberfläche“~~ ✔ erledigt (0.6.0): 18 Blöcke, Modul `blocks`, Dialog-Fenster.
-4. **Paket 3 „Telefonie & Nachrichten“ (als Nächstes):** Call incoming/outgoing, Call number, Call end, Dial number, SMS send/received, E-mail send, mit Sicherheitslimit wie in Automate. Damit fehlt B nur noch Physical activity und C nur noch Paket 4.
-5. **Paket 4 „Inhalt & Dateien & Einstellungen“:** Content changed, Content read, File delete, System setting get/set, Account pick?. Damit läuft A.
+4. ~~Paket 3 „Telefonie & Nachrichten“~~ ✔ erledigt (0.7.0): 17 Blöcke, Sicherheitslimit, Privilegien pro Flow. E-mail send wartet auf deine Entscheidung (§5 Punkt 10).
+5. **Paket 4 „Inhalt & Dateien & Einstellungen“ (als Nächstes):** Content changed, Content read, File delete, System setting get/set, Account pick?. Damit läuft A.
 6. **Paket 5 „Sensor“:** Physical activity mit eigener Erkennung. Damit läuft B.
 7. **Paket 6 „Bluetooth“:** Bluetooth device connect / pick?. Damit läuft der V7-Flow.
 8. Google Drive mit Paket 4 (E19). Danach Phase 6: Import/Export, Feinschliff, Akku, Xiaomi-Hinweise.

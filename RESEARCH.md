@@ -479,3 +479,52 @@ Die Doku-Seiten der Blöcke habe ich direkt von llamalab.com geladen und gelesen
 - Google Groups: [bzNWbQ3e9NU](https://groups.google.com/g/automate-user/c/bzNWbQ3e9NU) (Dialog input unter der Schnelleinstellungs-Leiste, Android 13; nur Suchauszug gelesen)
 - Gesucht, ohne Ergebnis: das Ausdrucksformat von Weekdays/Month in Time await (Websuche lieferte nur fremde Produkte).
 - reddit.com: nicht erreichbar (HTTP 403).
+
+## 15. Phase-5-Recherche, Paket 3 „Telefonie & Nachrichten“ (2026-12-10)
+Die Doku-Seiten der Blöcke und die Android-Referenz (TelecomManager, TelephonyManager, Intent, SmsManager, SubscriptionManager, CallScreeningService) habe ich direkt geladen und gelesen. Dazu fünf Google-Groups-Threads. reddit.com ist weiter gesperrt (HTTP 403).
+
+### 15.1 Blöcke (Original-Doku, Video V1/V2)
+| Block | Fakten | FlowPilot |
+|---|---|---|
+| Call incoming | Proceed When ringing / answered / missed / hung up. Phone number (Standard: jede), Subscription id. Ausgaben Caller phone number, Used subscription id. Funktioniert nicht, wenn er während eines Anrufs startet (muss jeden Zustandswechsel sehen). | Umgesetzt. Die Nummer braucht „read call log“. |
+| Call outgoing | Proceed When dialing / hung up. Android meldet nicht, wann ein ausgehender Anruf angenommen wird. | Umgesetzt. |
+| Call state | Entscheidung; Immediately / When changed; State (Standard Idle), Subscription id. | Umgesetzt mit Idle/Ringing/Off-hook. ⚠ Die genauen Namen der Zustände stehen nicht in der Doku. |
+| Call number | Ruft ohne Nutzer an; keine Notrufnummern; **Sicherheitslimit**. Phone number, Subscription id, SIM slot (veraltet), Flags. MMI-Codes ab Android 14 nur noch eingetragen, nicht ausgeführt (Google Groups yLKCLuKS3H0). | Umgesetzt über `TelecomManager.placeCall`. **Flags fehlt** (Werte nicht dokumentiert). |
+| Dial number | Trägt die Nummer in die Telefon-App ein, ohne anzurufen. | Umgesetzt. |
+| Call end / Call answer | „Nicht offiziell unterstützt“. Tipp: kurzen Delay nach Call incoming einfügen. Call end brauchte früher Root (Google Groups vffTiAkVf8M). | Umgesetzt über `TelecomManager.endCall()` / `acceptRingingCall()` mit ANSWER_PHONE_CALLS (seit API 29 „deprecated“, aber vorhanden). ⚠ Auf dem Gerät prüfen. |
+| Ringer silence | „Nicht offiziell unterstützt“. | **Fehlt**: `TelecomManager.silenceRinger()` braucht MODIFY_PHONE_STATE oder die Telefon-App-Rolle. |
+| Call screening (+ response) | Android 10+, Antwort innerhalb 5 s, Allow/Block/Reject, Silence. | **Fehlt**: braucht die Rolle „Anruf-Screening“ (CallScreeningService). Später. |
+| USSD request | Android 8+; wartet auf die Antwort. | Umgesetzt (`sendUssdRequest`). Rufumleitungs-Codes sperrt Android. |
+| Mobile operator | Entscheidung; Name und/oder Code prüfen; beide leer = nur Ausgaben. Ausgaben Name, Code, Ländercode. | Umgesetzt. ⚠ Namensvergleich ohne Groß/Klein. |
+| Roaming | Entscheidung; Immediately / When changed. | Umgesetzt. |
+| Subscription pick | Dialog; Ausgaben Picked subscription id, Picked SIM slot. | Umgesetzt mit dem Auswahl-Dialog. |
+| Subscription default get | Usage (Standard Generic); When changed ab Android 8. Ausgaben Subscription id, SIM slot. | Umgesetzt mit Generic/Voice calls/SMS/Mobile data. ⚠ Namen der Usage-Werte angenommen. |
+| SMS send | Immediately / When sent / When delivered. Über 160 Zeichen: mehrere SMS; Multipart limit (Standard 1) kürzt. Ausgabe Anzahl Teile. **Sicherheitslimit**. Hidden veraltet. Video V1: Proceed „When sent“, Multipart limit 100, Ausgabe „Number of parts“. | Umgesetzt. Hidden weggelassen (veraltet). |
+| SMS received | Nur SMS (kein MMS/RCS). Manche Messenger „verbrauchen“ SMS. Ausgaben Phone number, Used subscription id, Message, Timestamp sent. | Umgesetzt (Broadcast SMS_RECEIVED). |
+| SMS sent | Wartet auf eine von irgendeiner App gesendete SMS; Timestamp evtl. ungenau. | Umgesetzt (ContentObserver auf den SMS-Speicher, READ_SMS). |
+| Compose SMS / Compose e-mail | Öffnen die App; der Nutzer sendet. E-Mail: To/CC/BCC als Adresse, Liste mit Komma oder Array; Attachments. | Umgesetzt. **Attachments fehlen** (kommen mit „File & storage“). |
+| Compose MMS, MMS send | Anhang, Größenlimit, APN. | **Fehlen** (MMS-Kodierung und Anhänge; später). |
+| E-mail send | SMTP mit Server, Port, Sicherheit, Zugangsdaten aus einem „generic credentials account“. | **Fehlt**: braucht einen Zugangsdaten-Speicher (eigene Entscheidung nötig, siehe MISSING §5). |
+| Gmail send / unread, Cloud message | Google-Konto bzw. Firebase. | Entfallen (keine Play Services, E3). |
+| DTMF tone play/stop, Mobile service state, Subscription default set / set state, Cell-Blöcke | — | Nicht in diesem Paket. |
+
+**Sicherheitslimit (Video V2, Einstellungen → Safety):** „Outgoing call limit: Max 10 calls in 12 hours“, „SMS sent limit: Max 10 SMS in 12 hours“, dazu MMS-Limits. FlowPilot übernimmt den Standard. ⚠ Die weiteren Auswahlwerte (5 in 1 h, 30 in 24 h, 100 in 24 h, kein Limit) sind eigene.
+
+### 15.2 Android-Technik
+| Thema | Ergebnis | Folge |
+|---|---|---|
+| Nummer bei Anrufen | `ACTION_PHONE_STATE_CHANGED` liefert die Nummer nur mit READ_CALL_LOG. Dann kommt jeder Wechsel **doppelt**, einmal ohne Nummer. Eingehend steht die Nummer sicher beim Wechsel IDLE→RINGING, ausgehend bei IDLE→OFFHOOK. | Ohne Nummer-Extra wird verworfen. Ein- und ausgehend unterscheidet die Zustandsfolge. Automate hatte dieselbe Doppel-Meldung (Google Groups A2Zvi0SPFkE). |
+| Ausgehende Anrufe | `ACTION_NEW_OUTGOING_CALL` ist seit API 29 veraltet; Android 15 schickt ihn nicht mehr geordnet. | Nicht genutzt; Erkennung über den Zustand. |
+| Anrufen | `TelecomManager.placeCall` = wie ACTION_CALL, aber ohne Activity, mit CALL_PHONE. SIM über `PhoneAccountHandle` (API 30+). | Kein Activity-Start nötig, geht auch im Hintergrund. |
+| Auflegen / Annehmen | `endCall()` und `acceptRingingCall()` brauchen ANSWER_PHONE_CALLS, sind seit API 29 veraltet, Notrufe lassen sich nicht beenden. | Umgesetzt; bei Problemen hilft laut Automate-Entwickler ein kurzer Delay. |
+| Klingeln stumm | `silenceRinger()` braucht MODIFY_PHONE_STATE oder die Telefon-App-Rolle. | Ringer silence fehlt. |
+| USSD | `sendUssdRequest` braucht CALL_PHONE; Rufumleitungs-Codes nur mit Sonderrechten. | Umgesetzt. |
+| SMS-Rechte bei Sideload | Android 15 dehnt „eingeschränkte Einstellungen“ auf die SMS-Berechtigung aus (Android Authority). Ob RECEIVE_SMS dazugehört, ist nicht offiziell belegt. | Wird ein Recht sofort verweigert, öffnet FlowPilot die App-Info (dort „Eingeschränkte Einstellungen zulassen“). ⚠ Auf dem Gerät prüfen. |
+| SMS-Empfang | SMS_RECEIVED ist ein geschützter System-Broadcast. | Dynamischer Empfänger nur für Absender mit BROADCAST_SMS (= System). |
+
+### 15.3 Quellen §15
+- Blöcke: [call_incoming](https://llamalab.com/automate/doc/block/call_incoming.html), [call_outgoing](https://llamalab.com/automate/doc/block/call_outgoing.html), [call_state](https://llamalab.com/automate/doc/block/call_state.html), [call_number](https://llamalab.com/automate/doc/block/call_number.html), [dial_number](https://llamalab.com/automate/doc/block/dial_number.html), [call_end](https://llamalab.com/automate/doc/block/call_end.html), [call_answer](https://llamalab.com/automate/doc/block/call_answer.html), [ringer_silence](https://llamalab.com/automate/doc/block/ringer_silence.html), [call_screening](https://llamalab.com/automate/doc/block/call_screening.html), [call_screening_response](https://llamalab.com/automate/doc/block/call_screening_response.html), [dtmf_tone_play](https://llamalab.com/automate/doc/block/dtmf_tone_play.html), [dtmf_tone_stop](https://llamalab.com/automate/doc/block/dtmf_tone_stop.html), [ussd_request](https://llamalab.com/automate/doc/block/ussd_request.html), [mobile_operator](https://llamalab.com/automate/doc/block/mobile_operator.html), [mobile_service_state](https://llamalab.com/automate/doc/block/mobile_service_state.html), [roaming](https://llamalab.com/automate/doc/block/roaming.html), [subscription_pick](https://llamalab.com/automate/doc/block/subscription_pick.html), [subscription_default_get](https://llamalab.com/automate/doc/block/subscription_default_get.html), [sms_send](https://llamalab.com/automate/doc/block/sms_send.html), [sms_received](https://llamalab.com/automate/doc/block/sms_received.html), [sms_sent](https://llamalab.com/automate/doc/block/sms_sent.html), [compose_sms](https://llamalab.com/automate/doc/block/compose_sms.html), [compose_mms](https://llamalab.com/automate/doc/block/compose_mms.html), [compose_email](https://llamalab.com/automate/doc/block/compose_email.html), [email_send](https://llamalab.com/automate/doc/block/email_send.html), [mms_send](https://llamalab.com/automate/doc/block/mms_send.html)
+- Android: [TelecomManager](https://developer.android.com/reference/android/telecom/TelecomManager), [TelephonyManager](https://developer.android.com/reference/android/telephony/TelephonyManager), [Intent.ACTION_NEW_OUTGOING_CALL](https://developer.android.com/reference/android/content/Intent#ACTION_NEW_OUTGOING_CALL), [SmsManager](https://developer.android.com/reference/android/telephony/SmsManager), [SubscriptionManager](https://developer.android.com/reference/android/telephony/SubscriptionManager), [CallScreeningService](https://developer.android.com/reference/android/telecom/CallScreeningService), [TelephonyCallback.CallStateListener](https://developer.android.com/reference/android/telephony/TelephonyCallback.CallStateListener)
+- Google Groups (ganz gelesen): [RTI3HK1trjs](https://groups.google.com/g/automate-user/c/RTI3HK1trjs) (Call number Android 15), [vffTiAkVf8M](https://groups.google.com/g/automate-user/c/vffTiAkVf8M) (Call end), [yLKCLuKS3H0](https://groups.google.com/g/automate-user/c/yLKCLuKS3H0) (MMI-Codes Android 14), [A2Zvi0SPFkE](https://groups.google.com/g/automate-user/c/A2Zvi0SPFkE) (Call incoming ohne Nummer); [6IMowB7nX-Y](https://groups.google.com/g/automate-user/c/6IMowB7nX-Y) (SMS received, nur Suchauszug)
+- Sideload-Einschränkungen: [Android Authority: Android 15 restricted settings](https://androidauthority.com/android-15-restricted-settings-sideloading-3481098), [Google-Hilfe: eingeschränkte Einstellungen](https://support.google.com/android/answer/12623953?hl=en)
+- Gesucht, ohne Ergebnis: offizielle Liste der Automate-Sicherheitslimit-Werte; Verhalten von `endCall()` auf Android 14–17 (nur Javadoc gefunden).

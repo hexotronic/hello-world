@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,19 +51,33 @@ fun PrivilegeList(privileges: List<Privilege>, showHelp: Boolean = false, modifi
         onPauseOrDispose { }
     }
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
-
-    fun request(p: Privilege) {
-        val permission = Privileges.runtimePermission(p)
-        if (permission != null && ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
-            permissionLauncher.launch(permission)
-            return
-        }
+    fun openSettings(p: Privilege) {
         try {
             settingsLauncher.launch(Privileges.requestIntent(context, p))
         } catch (_: ActivityNotFoundException) {
             scope.launch { refresh++ }
         }
+    }
+
+    var asked by remember { mutableStateOf<Privilege?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        refresh++
+        // denied for good (or restricted on a sideloaded install): continue in the app's settings
+        val p = asked
+        if (p != null && result.values.any { !it }) openSettings(p)
+        asked = null
+    }
+
+    fun request(p: Privilege) {
+        val missing = Privileges.runtimePermissions(p).filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            asked = p
+            permissionLauncher.launch(missing.toTypedArray())
+            return
+        }
+        openSettings(p)
     }
 
     Column(modifier) {

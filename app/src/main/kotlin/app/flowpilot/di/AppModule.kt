@@ -4,9 +4,12 @@ import android.content.Context
 import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
+import app.flowpilot.blocks.android.AndroidMessagingHost
 import app.flowpilot.blocks.android.AndroidNotificationHost
+import app.flowpilot.blocks.android.AndroidPhoneHost
 import app.flowpilot.blocks.android.AndroidSystemHost
 import app.flowpilot.blocks.android.AndroidToastHost
 import app.flowpilot.data.FlowPilotDatabase
@@ -21,6 +24,7 @@ import app.flowpilot.engine.FlowSource
 import app.flowpilot.runtime.AlarmTimer
 import app.flowpilot.runtime.DialogController
 import app.flowpilot.runtime.PersistentAtomicStore
+import app.flowpilot.runtime.SafetyLimiter
 import app.flowpilot.settings.AppSettings
 import dagger.Module
 import dagger.Provides
@@ -69,9 +73,18 @@ object AppModule {
         system = system,
     )
 
+    /** Platform services of package 3 "Telephony & Messaging". */
     @Provides
     @Singleton
-    fun blockRegistry(hosts: UiHosts): BlockRegistry = AndroidBlocks.registry(hosts)
+    fun phoneHosts(@ApplicationContext context: Context, settings: AppSettings): PhoneHosts = PhoneHosts(
+        phone = AndroidPhoneHost(context),
+        messaging = AndroidMessagingHost(context),
+        limits = SafetyLimiter(context, settings),
+    )
+
+    @Provides
+    @Singleton
+    fun blockRegistry(hosts: UiHosts, phone: PhoneHosts): BlockRegistry = AndroidBlocks.registry(hosts, phone)
 
     @Provides
     @Singleton

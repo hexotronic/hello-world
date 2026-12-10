@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – FlowPilot
 
-Stand: Phase 5, Paket 2 (alle Module umgesetzt: `model`, `expression`, `engine`, `blocks`, `data`, `ui-editor`, `app`; Laufzeit, Debugger, Foreground Service und 47 Blöcke). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
+Stand: Phase 5, Paket 3 (alle Module umgesetzt: `model`, `expression`, `engine`, `blocks`, `data`, `ui-editor`, `app`; Laufzeit, Debugger, Foreground Service und 64 Blöcke). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 1. Festgelegte Entscheidungen
 | Nr. | Entscheidung | Begründung |
@@ -25,6 +25,7 @@ Stand: Phase 5, Paket 2 (alle Module umgesetzt: `model`, `expression`, `engine`,
 | E19 | **Google Drive** später mit AppAuth und einer OAuth-Client-ID, die du in den Einstellungen einträgst. **Xiaomi:** Hinweis-Seite mit Links zu Autostart und Akku (Phase 6). | Deine Vorgabe „entscheide selbst“; ohne Play Services der einzige Weg (RESEARCH §13.3). |
 | E20 | **Dialoge wie in Automate:** zuerst eine Benachrichtigung, Antippen öffnet ein durchsichtiges Fenster (`DialogActivity`). Mit „Show window“ und dem Privileg „appear on top“ öffnet es sofort. Wegwischen der Benachrichtigung = Abbrechen. | Automate-Doku jeder Dialog-Seite (RESEARCH §14); Android erlaubt Activity-Starts aus dem Hintergrund nur mit Ausnahmen. |
 | E21 | **Android-Blöcke sind Klassen mit Plattform-Hosts** (`UiHosts`: Dialoge, Benachrichtigungen, Toasts, Zwischenablage, System). Die Blöcke liegen im Modul `blocks` und werden mit Test-Doubles auf der JVM getestet; die Android-Umsetzungen der Hosts liegen daneben (`blocks/…/android`), nur der Dialog-Host in `app` (braucht Compose und Theme). | Blöcke bleiben zustandslos und testbar; kein Android im Engine-Modul. |
+| E22 | **Telefonie und SMS über eigene Hosts (`PhoneHosts`: Telefon, Nachrichten, Sicherheitslimit).** Anrufe und SMS aus Flows zählen gegen ein Limit aus den Einstellungen (Standard wie Automate: 10 in 12 Stunden), gespeichert über Neustarts. Die Privilegien eines Flows werden aus den `permissions` seiner Blöcke abgeleitet. | Automate-Einstellungen → Safety (Video V2); Automate zeigt pro Flow nur die nötigen Privilegien. |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
@@ -124,6 +125,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Dialoge | `app/…/runtime/DialogController.kt`, `ui/dialog/*` | `DialogController` (E20) hält offene Dialoge als `StateFlow`; `DialogActivity` zeigt `DialogContent` (Neon-Karte: Message, Confirm, Input mit Regex und Vorschlägen, Choice, Number als Rad oder Schieber, Time/Date/Duration, Flow-Liste) und schließt sich, sobald der Dialog nicht mehr offen ist. `DialogDismissReceiver` für weggewischte Benachrichtigungen. |
 | App | `di/AppModule.kt`, `RuntimeCoordinator.kt`, `Privileges.kt` | Registry aus `AndroidBlocks`, Zeitzonen-Wechsel → `EngineSettings.zone`, neues Privileg OVERLAY („appear on top“). |
 
+### Umsetzung (Phase 5, Paket 3)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Hosts | `blocks/…/PhoneHosts.kt` | `PhoneHost` (Anrufzustand, Anruf-Ereignisse als Flow, Anrufen, Wählen, Auflegen, Annehmen, USSD, Betreiber, Roaming, SIM-Karten), `MessagingHost` (SMS teilen/senden/empfangen/gesendet, Compose), `SafetyLimits`. |
+| Blöcke | `blocks/…/TelephonyBlocks.kt`, `MessagingBlocks.kt` | 12 Telefonie- und 5 Nachrichten-Blöcke. `CallTracker` verfolgt die Zustandsfolge eines Anrufs (IDLE→RINGING = eingehend, IDLE→OFFHOOK = ausgehend). Subscription pick nutzt den Auswahl-Dialog. `AndroidBlocks.registry(ui, phone)`. |
+| Android | `blocks/…/android/AndroidPhoneHost.kt`, `AndroidMessagingHost.kt` | `ACTION_PHONE_STATE_CHANGED` (doppelte Meldungen verworfen), `TelecomManager.placeCall/endCall/acceptRingingCall`, `sendUssdRequest`, `TelephonyCallback`; SMS über `SmsManager` mit Sent/Delivered-PendingIntents, `SMS_RECEIVED` (nur vom System), ContentObserver für gesendete SMS. Berechtigungen im Manifest von `blocks`. |
+| App | `runtime/SafetyLimiter.kt`, `settings/AppSettings.kt`, `runtime/Privileges.kt`, `ui/settings`, `ui/detail` | Gleitendes Zeitfenster pro Art; Einstellungen → Safety; Privilegien mit Laufzeit-Berechtigungen (Dialog, bei Ablehnung App-Info); Detailseite zeigt die Privilegien des Flows. |
+
 ### Umsetzung (Phase 2)
 | Klasse | Aufgabe |
 |---|---|
@@ -211,7 +220,8 @@ Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** i
    - Zustand über mehrere Eintritte (wie For each) gehört in `ctx.state`, nie in Felder des Objekts.
 4. `summary(block)` für den Kurztext im Diagramm.
 5. Hat der Block keinen Eingang (wie *Flow beginning*), `hasInput = false` setzen. Optionen, die in Automate unter „Options“ stehen, bekommen `section = ParamSection.OPTIONS`.
-6. In die Registry eintragen: Blöcke ohne Android in eine Paketliste von `StandardBlocks` (z. B. `package2`). Android-Blöcke sind **Klassen** im Modul `blocks`, die ihre Plattform-Dienste über `UiHosts` bekommen (fehlt einer, die Schnittstelle in `UiHosts.kt` erweitern und in `blocks/…/android` umsetzen); sie kommen in `AndroidBlocks.packageN(hosts)`.
+6. In die Registry eintragen: Blöcke ohne Android in eine Paketliste von `StandardBlocks` (z. B. `package2`). Android-Blöcke sind **Klassen** im Modul `blocks`, die ihre Plattform-Dienste über `UiHosts` oder `PhoneHosts` bekommen (fehlt einer, die Schnittstelle erweitern und in `blocks/…/android` umsetzen); sie kommen in `AndroidBlocks.packageN(...)`.
+   - Braucht der Block eine Laufzeit-Berechtigung, sie in `permissions` angeben und in `Privilege` (app) einem Privileg zuordnen; die Detailseite zeigt sie dann beim Flow.
    - Warten auf etwas anderes als Zeit (Dialog, Ereignis) immer in `ctx.waitFor { … }`, damit die Laufzeitansicht „wartet“ zeigt und Stoppen abbricht.
    - Was beim Fiber-Ende weg muss (Benachrichtigung), mit `ctx.onFiberStop(key) { … }` anmelden. Ein Symbol in `ui-editor/…/BlockIcons.kt` ergänzen.
    - Variablenlisten als `ParamType.VARIABLES`, Verweise auf andere Blöcke als `ParamType.BLOCK` mit `blockType`.

@@ -4,6 +4,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.CallEvent
+import app.flowpilot.blocks.CallState
+import app.flowpilot.blocks.MessagingHost
+import app.flowpilot.blocks.OperatorInfo
+import app.flowpilot.blocks.PhoneHost
+import app.flowpilot.blocks.PhoneHosts
+import app.flowpilot.blocks.SimInfo
+import app.flowpilot.blocks.SmsMessage
+import app.flowpilot.blocks.SmsWait
+import app.flowpilot.blocks.SubscriptionUsage
 import app.flowpilot.blocks.ChoiceItem
 import app.flowpilot.blocks.ClipboardHost
 import app.flowpilot.blocks.DialogHost
@@ -21,6 +31,7 @@ import app.flowpilot.data.FlowSummary
 import app.flowpilot.ui.dialog.DialogContent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.flow.emptyFlow
 import java.time.ZoneId
 import app.flowpilot.editor.BlockEditorDialog
 import app.flowpilot.editor.BlockPickerDialog
@@ -83,7 +94,34 @@ class ScreenshotTest {
         override suspend fun awaitTimeZoneChange(): ZoneId = timeZone()
     }
 
-    private val registry: BlockRegistry = AndroidBlocks.registry(UiHosts(NoHosts, NoHosts, NoHosts, NoHosts, NoHosts))
+    private object NoPhone : PhoneHost, MessagingHost {
+        override fun callState(subscriptionId: Int?) = CallState.IDLE
+        override fun callEvents(): kotlinx.coroutines.flow.Flow<CallEvent> = emptyFlow()
+        override fun sameNumber(a: String, b: String) = a == b
+        override fun isEmergencyNumber(number: String) = false
+        override fun placeCall(number: String, subscriptionId: Int?) = Unit
+        override fun dial(number: String, subscriptionId: Int?) = Unit
+        override fun endCall() = false
+        override fun answerCall() = Unit
+        override suspend fun ussd(request: String, subscriptionId: Int?) = ""
+        override fun operator(subscriptionId: Int?) = OperatorInfo(null, null, null)
+        override fun roaming(subscriptionId: Int?) = false
+        override fun serviceChanges(subscriptionId: Int?): kotlinx.coroutines.flow.Flow<Unit> = emptyFlow()
+        override fun subscriptions() = emptyList<SimInfo>()
+        override fun defaultSubscription(usage: SubscriptionUsage): Int? = null
+        override fun defaultSubscriptionChanges(): kotlinx.coroutines.flow.Flow<Unit> = emptyFlow()
+        override fun divide(message: String) = listOf(message)
+        override suspend fun sendSms(number: String, subscriptionId: Int?, parts: List<String>, wait: SmsWait) = Unit
+        override fun received(): kotlinx.coroutines.flow.Flow<SmsMessage> = emptyFlow()
+        override fun sent(): kotlinx.coroutines.flow.Flow<SmsMessage> = emptyFlow()
+        override fun composeSms(number: String?, message: String?, packageName: String?) = Unit
+        override fun composeEmail(to: List<String>, cc: List<String>, bcc: List<String>, subject: String?, body: String?, packageName: String?) = Unit
+    }
+
+    private val registry: BlockRegistry = AndroidBlocks.registry(
+        UiHosts(NoHosts, NoHosts, NoHosts, NoHosts, NoHosts),
+        PhoneHosts(NoPhone, NoPhone) { _, _ -> true },
+    )
     private val out = "build/outputs/roborazzi"
 
     private fun shot(name: String, dialog: Boolean = false, content: @Composable () -> Unit) {
@@ -262,6 +300,20 @@ class ScreenshotTest {
                 "timeZone" to ParamValue.Fixed.text("Europe/Ber"),
                 "wakeUp" to ParamValue.Fixed.bool(true),
             ),
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun smsSendEditor() = shot("block_editor_sms_send", dialog = true) {
+        val block = Block(
+            11, "messaging.sms_send", proceed = "when_sent",
+            params = mapOf(
+                "phoneNumber" to ParamValue.Expr("caller"),
+                "message" to ParamValue.Fixed.text("I'm driving, I'll call you back."),
+                "multipartLimit" to ParamValue.Fixed.number(3),
+            ),
+            outputs = mapOf("multipartCount" to "parts"),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }

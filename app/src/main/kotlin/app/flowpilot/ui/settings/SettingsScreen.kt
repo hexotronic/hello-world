@@ -47,6 +47,7 @@ import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.runtime.Privilege
 import app.flowpilot.settings.AppSettings
+import app.flowpilot.settings.SafetyLimit
 import app.flowpilot.settings.SettingsState
 import app.flowpilot.ui.common.PrivilegeList
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -59,6 +60,8 @@ class SettingsViewModel @Inject constructor(private val settings: AppSettings) :
     fun setRunOnStartup(value: Boolean) = settings.update { it.copy(runOnStartup = value) }
     fun setLogLevel(value: LogLevel) = settings.update { it.copy(logLevel = value) }
     fun setLogBlockEntries(value: Boolean) = settings.update { it.copy(logBlockEntries = value) }
+    fun setCallLimit(value: SafetyLimit) = settings.update { it.copy(callLimit = value) }
+    fun setSmsLimit(value: SafetyLimit) = settings.update { it.copy(smsLimit = value) }
 }
 
 @Composable
@@ -70,6 +73,8 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
         onRunOnStartup = viewModel::setRunOnStartup,
         onLogLevel = viewModel::setLogLevel,
         onLogBlockEntries = viewModel::setLogBlockEntries,
+        onCallLimit = viewModel::setCallLimit,
+        onSmsLimit = viewModel::setSmsLimit,
     )
 }
 
@@ -82,6 +87,8 @@ fun SettingsScreen(
     onRunOnStartup: (Boolean) -> Unit,
     onLogLevel: (LogLevel) -> Unit,
     onLogBlockEntries: (Boolean) -> Unit,
+    onCallLimit: (SafetyLimit) -> Unit = {},
+    onSmsLimit: (SafetyLimit) -> Unit = {},
     showPrivileges: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -113,6 +120,16 @@ fun SettingsScreen(
         ) {
             NeonSectionTitle(stringResource(R.string.settings_privileges))
             if (showPrivileges) PrivilegeList(Privilege.entries, showHelp = true)
+
+            NeonSectionTitle(stringResource(R.string.settings_safety))
+            Text(
+                stringResource(R.string.settings_limit_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            LimitRow(stringResource(R.string.settings_call_limit), state.callLimit, onCallLimit)
+            LimitRow(stringResource(R.string.settings_sms_limit), state.smsLimit, onSmsLimit)
 
             NeonSectionTitle(stringResource(R.string.settings_startup_section))
             SwitchRow(
@@ -179,6 +196,34 @@ private fun LogLevelRow(level: LogLevel, onChange: (LogLevel) -> Unit) {
         }
     }
 }
+
+@Composable
+private fun LimitRow(title: String, limit: SafetyLimit, onChange: (SafetyLimit) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(limit.text(), color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (l in SafetyLimit.entries) {
+                DropdownMenuItem(
+                    text = { Text(l.text()) },
+                    leadingIcon = { RadioButton(selected = l == limit, onClick = null, colors = neonRadioColors()) },
+                    onClick = { open = false; onChange(l) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafetyLimit.text(): String =
+    if (this == SafetyLimit.NONE) stringResource(R.string.settings_limit_none) else stringResource(R.string.settings_limit_value, max, hours)
 
 private fun LogLevel.label(): Int = when (this) {
     LogLevel.DEBUG -> R.string.settings_log_debug

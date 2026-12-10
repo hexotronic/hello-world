@@ -1,5 +1,6 @@
 package app.flowpilot.blocks
 
+import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.engine.EngineClock
 import app.flowpilot.engine.EngineSettings
@@ -13,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow as CoFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -92,6 +95,84 @@ class FakeSystem : SystemHost {
     override suspend fun awaitTimeZoneChange() = change.await()
 }
 
+/** Phone with scripted state; [events] reach blocks that are already waiting. */
+class FakePhone : PhoneHost {
+    var state = CallState.IDLE
+    val events = MutableSharedFlow<CallEvent>(extraBufferCapacity = 16)
+    val calls = mutableListOf<Pair<String, Int?>>()
+    val dialed = mutableListOf<String>()
+    var ended = 0
+    var answered = 0
+    var ussdResponse = "Balance 5.00"
+    var operator = OperatorInfo("Phonix", "26201", "de")
+    var roaming = false
+    val service = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    var sims = listOf(SimInfo(1, 0, "Work", null), SimInfo(2, 1, "Private", null))
+    val defaults = mutableMapOf(SubscriptionUsage.GENERIC to 1, SubscriptionUsage.SMS to 2)
+    val defaultChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+    fun emit(state: CallState, number: String? = "+4930123", subscriptionId: Int? = 1) {
+        this.state = state
+        events.tryEmit(CallEvent(state, number, subscriptionId))
+    }
+
+    override fun callState(subscriptionId: Int?) = state
+    override fun callEvents(): CoFlow<CallEvent> = events
+    override fun sameNumber(a: String, b: String) = a.filter(Char::isDigit).takeLast(7) == b.filter(Char::isDigit).takeLast(7)
+    override fun isEmergencyNumber(number: String) = number == "112"
+    override fun placeCall(number: String, subscriptionId: Int?) {
+        calls += number to subscriptionId
+    }
+    override fun dial(number: String, subscriptionId: Int?) {
+        dialed += number
+    }
+    override fun endCall(): Boolean = (state != CallState.IDLE).also { ended++ }
+    override fun answerCall() {
+        answered++
+    }
+    override suspend fun ussd(request: String, subscriptionId: Int?) = ussdResponse
+    override fun operator(subscriptionId: Int?) = operator
+    override fun roaming(subscriptionId: Int?) = roaming
+    override fun serviceChanges(subscriptionId: Int?): CoFlow<Unit> = service
+    override fun subscriptions() = sims
+    override fun defaultSubscription(usage: SubscriptionUsage) = defaults[usage]
+    override fun defaultSubscriptionChanges(): CoFlow<Unit> = defaultChanges
+}
+
+class FakeMessaging : MessagingHost {
+    val sent = mutableListOf<Triple<String, List<String>, SmsWait>>()
+    val incoming = MutableSharedFlow<SmsMessage>(extraBufferCapacity = 16)
+    val outgoing = MutableSharedFlow<SmsMessage>(extraBufferCapacity = 16)
+    val composed = mutableListOf<String>()
+    var failure: String? = null
+
+    /** 10 characters per part, so tests can split short texts. */
+    override fun divide(message: String) = message.chunked(10)
+    override suspend fun sendSms(number: String, subscriptionId: Int?, parts: List<String>, wait: SmsWait) {
+        failure?.let { throw BlockFailure(it, "SmsException") }
+        sent += Triple(number, parts, wait)
+    }
+    override fun received(): CoFlow<SmsMessage> = incoming
+    override fun sent(): CoFlow<SmsMessage> = outgoing
+    override fun composeSms(number: String?, message: String?, packageName: String?) {
+        composed += "sms:$number:$message"
+    }
+    override fun composeEmail(to: List<String>, cc: List<String>, bcc: List<String>, subject: String?, body: String?, packageName: String?) {
+        composed += "mail:${to.joinToString(";")}|${cc.joinToString(";")}|${bcc.joinToString(";")}:$subject"
+    }
+}
+
+/** Safety limit counting uses; [max] per kind. */
+class FakeLimits(var max: Int = 10) : SafetyLimits {
+    val used = mutableMapOf<LimitKind, Int>()
+    override fun tryAcquire(kind: LimitKind, count: Int): Boolean {
+        val now = used[kind] ?: 0
+        if (now + count > max) return false
+        used[kind] = now + count
+        return true
+    }
+}
+
 class Fakes {
     val dialogs = FakeDialogs()
     val notifications = FakeNotifications()
@@ -99,6 +180,10 @@ class Fakes {
     val clipboard = FakeClipboard()
     val system = FakeSystem()
     val hosts = UiHosts(dialogs, notifications, toasts, clipboard, system)
+    val phone = FakePhone()
+    val messaging = FakeMessaging()
+    val limits = FakeLimits()
+    val phoneHosts = PhoneHosts(phone, messaging, limits)
 }
 
 /** Engine with all FlowPilot blocks on the test scheduler; clock starts 2026-12-09T20:00:00Z. */
@@ -107,7 +192,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     val scope = CoroutineScope(SupervisorJob())
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts),
         parentScope = scope,
         dispatcher = StandardTestDispatcher(testScheduler),
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

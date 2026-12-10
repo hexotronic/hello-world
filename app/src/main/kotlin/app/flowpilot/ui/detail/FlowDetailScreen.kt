@@ -281,7 +281,7 @@ private fun DetailBody(
                     )
                 }
                 NeonSectionTitle(stringResource(R.string.detail_privileges))
-                if (showPrivileges) PrivilegeList(Privileges.FOR_FLOWS)
+                if (showPrivileges) PrivilegeList(state.privileges)
                 NeonSectionTitle(stringResource(R.string.detail_log_size, formatBytes(state.logBytes)))
             }
         }

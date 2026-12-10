@@ -26,6 +26,28 @@ object AndroidBlocks {
         ClipboardSetBlock(hosts),
     )
 
+    /** Package 3 "Telephony & Messaging". */
+    fun package3(ui: UiHosts, hosts: PhoneHosts): List<BlockDefinition> = listOf(
+        CallIncomingBlock(hosts),
+        CallOutgoingBlock(hosts),
+        CallStateBlock(hosts),
+        CallNumberBlock(hosts),
+        DialNumberBlock(hosts),
+        CallEndBlock(hosts),
+        CallAnswerBlock(hosts),
+        UssdRequestBlock(hosts),
+        MobileOperatorBlock(hosts),
+        RoamingBlock(hosts),
+        SubscriptionPickBlock(ui, hosts),
+        SubscriptionDefaultGetBlock(hosts),
+        SmsSendBlock(hosts),
+        SmsReceivedBlock(hosts),
+        SmsSentBlock(hosts),
+        ComposeSmsBlock(hosts),
+        ComposeEmailBlock(hosts),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
-    fun registry(hosts: UiHosts): BlockRegistry = BlockRegistry(StandardBlocks.all + package2(hosts))
+    fun registry(ui: UiHosts, phone: PhoneHosts): BlockRegistry =
+        BlockRegistry(StandardBlocks.all + package2(ui) + package3(ui, phone))
 }

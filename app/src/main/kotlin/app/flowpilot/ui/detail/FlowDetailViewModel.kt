@@ -6,11 +6,14 @@ import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.LoadedFlow
 import app.flowpilot.data.LogLine
 import app.flowpilot.data.LogRepository
+import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.engine.FlowEngine
 import app.flowpilot.engine.FlowStartException
 import app.flowpilot.engine.LogEntry
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.model.Flow
+import app.flowpilot.runtime.Privilege
+import app.flowpilot.runtime.Privileges
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -37,6 +40,8 @@ data class FlowDetailState(
     val log: List<String> = emptyList(),
     /** Size of the shown log in bytes (Automate shows "Log (430 B)"). */
     val logBytes: Int = 0,
+    /** Privileges the flow's blocks need, as Automate's per-flow "Privileges" list. */
+    val privileges: List<Privilege> = Privileges.FOR_FLOWS,
 )
 
 /** Formats stored log lines like the engine (`MM-dd HH:mm:ss.SSS L fiber@block: message`). */
@@ -58,6 +63,7 @@ class FlowDetailViewModel @AssistedInject constructor(
     private val repository: FlowRepository,
     private val engine: FlowEngine,
     private val logs: LogRepository,
+    private val registry: BlockRegistry,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -83,6 +89,7 @@ class FlowDetailViewModel @AssistedInject constructor(
                 is LoadedFlow.Ok -> DetailContent.Ready(loaded.flow)
             },
             runningFibers = running[flowId] ?: 0,
+            privileges = (loaded as? LoadedFlow.Ok)?.flow?.let { Privileges.forFlow(it, registry) } ?: Privileges.FOR_FLOWS,
             log = log,
             logBytes = log.sumOf { it.toByteArray().size + 1 },
         )

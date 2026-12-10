@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 5.3] – 2026-12-10 – Paket 3 „Telefonie & Nachrichten“ (Version 0.7.0)
+### Hinzugefügt
+- **17 Blöcke** (jetzt 64):
+  - Telephony: Call incoming, Call outgoing, Call state, Call number, Dial number, Call end, Call answer, USSD request, Mobile operator, Roaming, Subscription pick, Subscription default get.
+  - Messaging: SMS send, SMS received, SMS sent, Compose SMS, Compose e-mail.
+- **Sicherheitslimit** wie in Automate (Einstellungen → Safety): „Outgoing call limit“ und „SMS sent limit“, Standard 10 in 12 Stunden. Über dem Limit scheitern Call number und SMS send mit einem Fehler. Die Zählung überlebt Neustarts.
+- **Privilegien** make phone calls, read phone status and identity, read call log, answer phone calls, send and view SMS messages. Antippen fragt die Berechtigung an; wird sie verweigert, öffnet sich die App-Info.
+- **Privilegien pro Flow:** Die Detailseite zeigt neben den allgemeinen Privilegien nur die, die die Blöcke des Flows brauchen.
+- Tests: `Package3BlocksTest` (16) mit Fake-Telefon, Fake-SMS und Fake-Limit; Screenshot `block_editor_sms_send`.
+
+### Doku
+- `RESEARCH.md` §15, `ARCHITECTURE.md` (E22, Umsetzung Paket 3, neuer Block), `MISSING.md`.
+
 ## [Phase 5.2] – 2026-12-10 – Paket 2 „Zeit & Oberfläche“ (Version 0.6.0)
 ### Hinzugefügt
 - **18 Blöcke** (jetzt 47):
