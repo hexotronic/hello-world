@@ -727,10 +727,12 @@ private fun PortDot(
     val half = PORT_TOUCH.value / 2
     val neon = LocalNeon.current
     val hole = MaterialTheme.colorScheme.background
+    // the gesture modifier goes after offset and size, so the touch area lies on the port itself
     Box(
-        modifier
+        Modifier
             .offset((centerX - half).dp, (centerY - half).dp)
             .size(PORT_TOUCH)
+            .then(modifier)
             .drawBehind { drawPort(labels, center, label, color, filled, neon, hole) },
     )
 }

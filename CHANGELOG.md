@@ -2,6 +2,11 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.9.1] – 2026-12-10 – Fehler: Anschlüsse ließen sich nicht verbinden
+### Behoben
+- Die Berührungsfläche jedes Anschlusses (IN, OK, YES, NO …) lag in der **linken oberen Ecke des Blocks** statt auf dem Punkt. Der Gesten-Modifier stand vor `offset`. Gedrückthalten auf dem Punkt bewegte deshalb nur die Ansicht, Verbindungen entstanden nicht. Der Fehler bestand seit 0.8.0.
+- Neuer Test `ConnectGestureTest` (Robolectric, echte Touch-Folge): Halten + Ziehen auf IN verbindet, Ablegen auf dem Block verbindet, schnelles Wischen schiebt nur die Ansicht, IN-Anschluss halten nimmt die Verbindungen auf. Ohne den Fix schlägt er fehl.
+
 ## [Phase 5.5] – 2026-12-10 – Paket 5 „Sensor“ (Version 0.9.0)
 ### Hinzugefügt
 - **15 Blöcke** (jetzt 110): Ambient light?, Ambient temperature?, Atmospheric pressure?, Relative humidity?, Device acceleration?, Magnetic field strength?, Proximity?, Device hinge angle?, Heart rate?, Device orientation?, Pedometer, Significant device motion, Motion gesture, Physical activity, User asleep?.
