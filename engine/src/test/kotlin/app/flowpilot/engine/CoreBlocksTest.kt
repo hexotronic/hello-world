@@ -166,11 +166,19 @@ class CoreBlocksTest {
     }
 
     @Test
-    fun `fiber stop without uri stops the own fiber`() = runTest {
+    fun `fiber stop without uri does nothing`() = runTest {
         val engine = testEngine()
-        engine.start(testFlow(begin(1, 2), block(2, "flow.fiber_stop", Port.OK to 3), logLine(3, "not reached")))
+        engine.start(testFlow(begin(1, 2), block(2, "flow.fiber_stop", Port.OK to 3), logLine(3, "still running")))
         advanceUntilIdle()
-        assertEquals(emptyList<String>(), engine.appended())
+        assertEquals(listOf("still running"), engine.appended())
+    }
+
+    @Test
+    fun `log append truncates long messages`() = runTest {
+        val engine = testEngine()
+        engine.start(testFlow(begin(1, 2), logLine(2, "x".repeat(3000))))
+        advanceUntilIdle()
+        assertEquals(2048, engine.appended().single().length)
     }
 
     @Test
@@ -185,6 +193,25 @@ class CoreBlocksTest {
         assertTrue(lines.any { it.endsWith(" F 1@2: Stopped by failure") }, lines.toString())
         val stopped = events.filterIsInstance<EngineEvent.FiberStopped>().single()
         assertEquals(StopReason.ByFailure("ExpressionError", "Cannot mix bigint and number; convert with + or bigint()"), stopped.reason)
+    }
+
+    @Test
+    fun `failure catch with unconnected fail stops catching`() = runTest {
+        val engine = testEngine()
+        val events = mutableListOf<EngineEvent>()
+        backgroundScope.launchCollect(engine, events)
+        val flow = testFlow(
+            begin(1, 2),
+            block(2, "flow.failure_catch", Port.OK to 3, Port.FAIL to 6),
+            block(3, "flow.failure_catch", Port.OK to 4),
+            setVar(4, "x", "10n / 0n", 5),
+            logLine(5, "not reached"),
+            logLine(6, "not caught either"),
+        )
+        engine.start(flow)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), engine.appended())
+        assertTrue(events.filterIsInstance<EngineEvent.FiberStopped>().single().reason is StopReason.ByFailure)
     }
 
     @Test

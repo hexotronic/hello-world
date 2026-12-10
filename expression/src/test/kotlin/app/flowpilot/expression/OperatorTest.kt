@@ -36,7 +36,7 @@ class OperatorTest {
             "5 & 3 => 1",
             "5 | 3 => 7",
             "5 ^ 3 => 6",
-            "~0 => -1",
+            "~0 => 4294967295",
             "1 << 8 => 256",
             "-16 >> 2 => -4",
             "-1 >>> 28 => 15",
@@ -91,7 +91,8 @@ class OperatorTest {
         assertValue(Value.TRUE, "null < 0") // null is less than any non-null
         assertValue(Value.TRUE, "null = null")
         assertValue(Value.FALSE, "null = 0")
-        assertValue(Value.TRUE, "\"5\" = 5")
+        assertValue(Value.FALSE, "\"5\" = 5") // doc: number vs text always 0
+        assertValue(Value.FALSE, "\"5\" != 5")
         assertValue(Value.FALSE, "NaN = NaN")
         assertValue(Value.TRUE, "NaN != NaN")
         assertValue(Value.TRUE, "[1,2] < [1,3]")

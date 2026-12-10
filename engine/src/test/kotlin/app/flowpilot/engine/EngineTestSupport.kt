@@ -75,6 +75,6 @@ fun logLine(id: Int, message: String, next: Int? = null) = block(
 /** Messages written by Log append blocks of a flow, oldest first. */
 fun FlowEngine.appended(flowId: String = "flow-1"): List<String> =
     log.entries(flowId).filter {
-        it.level == LogLevel.INFO && !it.entered && !it.message.startsWith("Fiber ") && !it.message.startsWith("Stopped")
+        it.level == LogLevel.INFO && !it.entered && !it.message.startsWith("Fiber ") && !it.message.startsWith("Resumed after") && !it.message.startsWith("Stopped")
     }
         .map { it.message }

@@ -301,7 +301,7 @@ class FlowEngine(
         run.fibers[fiber.id] = fiber
         updateRunning()
         emit(EngineEvent.FiberStarted(fiber.flowId, fiber.id, fiber.parentId, fiber.blockId))
-        if (resumed) logLine(fiber.flowId, fiber.id, fiber.blockId, LogLevel.INFO, "Fiber resumed")
+        if (resumed) logLine(fiber.flowId, fiber.id, fiber.blockId, LogLevel.INFO, "Resumed after app restart")
         val job = scope.launch { runFiber(run, fiber) }
         fiber.job = job
         job.invokeOnCompletion { cause ->
@@ -358,11 +358,12 @@ class FlowEngine(
 
     /**
      * Handles a block failure: proceeds through the FAIL port of the armed Failure catch, or stops
-     * the fiber. A retry limit of 0 or less means unlimited.
+     * the fiber. A retry limit of 0 or less means unlimited. A Failure catch with an unconnected
+     * FAIL dot stops catching, so the fiber stops by failure (Automate doc, RESEARCH §12.7).
      */
     private fun failure(run: FlowRun, fiber: Fiber, blockId: Int, type: String, message: String): Int? {
         val armed = fiber.catchState
-        val catchBlock = armed?.let { run.flow.block(it.blockId) }
+        val catchBlock = armed?.let { run.flow.block(it.blockId) }?.takeIf { it.exits[Port.FAIL] != null }
         if (armed != null && catchBlock != null && (armed.retryLimit <= 0 || armed.retryCount < armed.retryLimit)) {
             armed.retryCount++
             fun out(id: String, value: Value) {
@@ -375,9 +376,7 @@ class FlowEngine(
             out("failureType", Value.Text(type))
             out("failureMessage", Value.Text(message))
             logLine(fiber.flowId, fiber.id, blockId, LogLevel.WARNING, "Failure caught by block ${catchBlock.id}: $message")
-            val target = catchBlock.exits[Port.FAIL]
-            if (target == null) fiber.stopReason = StopReason.Completed
-            return target
+            return catchBlock.exits[Port.FAIL]
         }
         logLine(fiber.flowId, fiber.id, blockId, LogLevel.FAILURE, message)
         fiber.stopReason = StopReason.ByFailure(type, message)

@@ -110,8 +110,9 @@ object Operators {
     fun bitOr(a: Value, b: Value, position: Int? = null) = bitwise(a, b, position, BigInteger::or, Int::or)
     fun bitXor(a: Value, b: Value, position: Int? = null) = bitwise(a, b, position, BigInteger::xor, Int::xor)
 
+    /** `~`: Automate documents `~0b1` = `0xFFFFFFFE`, i.e. the 32 bits read as unsigned. */
     fun bitNot(a: Value): Value =
-        if (a is Value.Big) Value.Big(a.value.not()) else Value.of(toInt32(a.toNumber()).inv())
+        if (a is Value.Big) Value.Big(a.value.not()) else Value.of(toInt32(a.toNumber()).inv().toLong() and 0xFFFFFFFFL)
 
     fun shiftLeft(a: Value, b: Value, position: Int? = null): Value =
         bothBig(a, b, position)?.let { (x, y) -> Value.Big(x.shiftLeft(shiftCount(y, position))) }
@@ -190,6 +191,23 @@ object Operators {
     }
 
     fun equalTo(a: Value, b: Value): Boolean = compare(a, b) == 0
+
+    /**
+     * True if neither is null and they are of different kinds (number/bigint, text, array,
+     * dictionary). Automate's comparison operators then always return 0.
+     */
+    fun differentKinds(a: Value, b: Value): Boolean {
+        fun kind(v: Value) = when (v) {
+            Value.Null -> 0
+            is Value.Num, is Value.Big -> 1
+            is Value.Text -> 2
+            is Value.Arr -> 3
+            is Value.Dict -> 4
+        }
+        val ka = kind(a)
+        val kb = kind(b)
+        return ka != 0 && kb != 0 && ka != kb
+    }
 
     /** Strict equality (same type and equal), used by indexOf/contains. */
     fun same(a: Value, b: Value): Boolean = when {

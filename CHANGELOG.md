@@ -2,6 +2,23 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 4.2] – 2026-12-10 – Abgleich mit der Original-Doku
+### Geändert (Verhalten wie Automate)
+- Ausdrücke: Ein Vergleich von Werten verschiedener Art (z. B. Zahl und Text) liefert immer 0; `"5" = 5` ist jetzt falsch.
+- Ausdrücke: `~` arbeitet vorzeichenlos auf 32 Bit (`~0` = 4294967295).
+- *Fiber stop* ohne Fiber URI tut nichts mehr (stoppte vorher die eigene Fiber).
+- *Log append* kürzt den Text auf 2048 Zeichen.
+- *Failure catch*: Ist FAIL nicht verbunden, wird nicht mehr gefangen; die Fiber stoppt mit dem Fehler.
+- Log-Zeile beim Fortsetzen nach Prozess-Ende: „Resumed after app restart“.
+
+### Hinzugefügt
+- `AutomateDocExamplesTest`: alle Beispiele der Automate-Ausdrucks-Doku als Tests.
+- Tests für Fiber stop ohne URI, Log-Kürzung und unverbundenes FAIL.
+
+### Doku
+- `RESEARCH.md` §12.7: Ergebnisse aus der Original-Doku und Google Groups (Funktionsliste, Physical-activity-Bitmaske, Content changed, System setting get, Call number, Auswahlmodus/Kopieren, Hotspot, Blocknamen). §10.4 mit Status je Annahme.
+- `MISSING.md`: 62 fehlende Funktionen, Auswahlmodus, Hotspot-Grenze; erledigte Fragen und Bitten entfernt.
+
 ## [Phase 4.1] – 2026-12-10 – Nachrecherche
 ### Geändert
 - `RESEARCH.md` §12.6: Ergebnisse zu Neustart-Verhalten, Parallelstart, Debugging, Time window?, Location at?, Physical activity, Notification show, Call outgoing, Toast show, Dialog confirm?, Kopieren/Einfügen, Shizuku-Befehlen, Google Drive ohne Play Services und Xiaomi.

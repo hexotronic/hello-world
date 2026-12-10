@@ -214,18 +214,18 @@ Zugriff weiterhin nur über Suchauszüge (llamalab.com gesperrt). Was belegt ist
 | Fiber stop | Stoppt eine andere Fiber (URI aus Fork oder Flow start). | [fiber_stop](https://www.llamalab.com/automate/doc/block/fiber_stop.html) |
 
 ### 10.4 ⚠ Annahmen (nicht belegt, im Code umgesetzt)
-1. **Operator-Rangfolge** (niedrig → hoch): `?:` · `||` · `&&` · `|` · `^` · `&` · `=` `!=` · `<` `<=` `>` `>=` · `<<` `>>` `>>>` · `++` · `+` `-` · `*` `/` `//` `%` · Präfix `- + ++ ! ~ #` · `[]` / Aufruf. Damit gilt `"Sum: " ++ 1 + 2` → "Sum: 3".
-2. Bitweise Operatoren `& | ^ ~ << >> >>>` (nur „32 Bit“ ist belegt, nicht die Zeichen).
+1. ⚠ **weiter Annahme** (die Original-Doku hat keine Tabelle, §12.7) – **Operator-Rangfolge** (niedrig → hoch): `?:` · `||` · `&&` · `|` · `^` · `&` · `=` `!=` · `<` `<=` `>` `>=` · `<<` `>>` `>>>` · `++` · `+` `-` · `*` `/` `//` `%` · Präfix `- + ++ ! ~ #` · `[]` / Aufruf. Damit gilt `"Sum: " ++ 1 + 2` → "Sum: 3".
+2. ✔ **bestätigt** (§12.7): Bitweise Operatoren `& | ^ ~ << >> >>>` auf 32 Bit. `~` liefert vorzeichenlos (`~0b1` = 0xFFFFFFFE).
 3. Umwandlungen: null → 0 bzw. "", Text ohne Zahl → NaN (auch leerer Text), Array/Dictionary → NaN bzw. JSON-Text. Zahlen als Text ohne `.0`.
-4. Vergleich: Text mit Text lexikografisch, Arrays elementweise, sonst numerisch (`"5" = 5` ist wahr); NaN ist mit nichts gleich.
+4. ✘ **widerlegt und korrigiert** (§12.7): Werte verschiedener Art (Zahl und Text usw.) sind nie gleich, jeder Vergleich liefert 0 (`"5" = 5` → 0). null ist kleiner als jeder andere Wert. Text mit Text lexikografisch, Arrays elementweise; NaN ist mit nichts gleich.
 5. `//` rundet Richtung −∞ (auch bei negativen Werten); `%` hat das Vorzeichen des Dividenden.
 6. Funktionen: `round` rundet .5 auf; `random(min,max)`; `matches`/`findAll` liefern Arrays `[Treffer, Gruppe1, …]`; `contains` prüft bei Dictionaries den **Schlüssel**; `time(h, m, s)` = Sekunden des Tages; `substr` mit negativem Start zählt vom Ende.
-7. Fiber stop ohne URI stoppt die eigene Fiber.
+7. ✘ **widerlegt und korrigiert** (§12.7): Fiber stop ohne URI tut nichts.
 8. Failure catch: Retry limit ≤ 0 = unbegrenzt; Retry count beim ersten gefangenen Fehler = 1.
 9. For each mit Zahl n: Entry value = Entry index = 0 … n−1.
 10. Fork: Blockzustände (z. B. For-each-Position) werden mit kopiert, der Failure-catch-Zustand nicht.
-11. Log-Zeitformat `MM-dd HH:mm:ss.SSS` (Automate-Format nur grob aus dem Video bekannt).
-12. Gleichzeitiger Start eines laufenden Flows fügt eine Fiber hinzu („Parallel launch“ wird erst mit dem Startdialog in Phase 3/4 ausgewertet).
+11. ✔ **bestätigt** (§12.7): Log-Zeitformat `MM-dd HH:mm:ss.SSS L fiber@block: Text`.
+12. ✔ **ersetzt** (§12.6): „Parallel launch“ wird ausgewertet; ohne die Option wird ein zweiter Start mit Meldung verweigert.
 
 ### 10.5 Build-Umgebung (direkt geprüft)
 - Gradle 9.9.3 (Wrapper), Kotlin 2.5.0, kotlinx-serialization 1.13.0, kotlinx-coroutines 1.11.0, JUnit 6.1.3 – alle von Maven Central/Gradle-Portal geladen, Build und 93 Tests erfolgreich mit JDK 21 (Bytecode-Ziel 17).
@@ -332,4 +332,67 @@ Auf deinen Wunsch habe ich alle offenen Fragen noch einmal gesucht. Eine Freigab
 | Google Drive ohne Play Services | Möglich über **OAuth im Browser-Tab** (Bibliothek AppAuth, RFC 8252) und die Drive-REST-API mit dem engen Bereich `drive.file`. Dafür braucht es **ein eigenes OAuth-Projekt in der Google Cloud Console** (Paketname + SHA-1). | [AppAuth-Android](https://github.com/openid/AppAuth-Android), [appauth.io](https://appauth.io/), [Drive-Scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [OAuth-Scopes](https://developers.google.com/identity/protocols/oauth2/scopes), [Medium: Google-Login ohne Play Services](https://medium.com/huawei-developers-latinoam%C3%A9rica/inicio-de-sesi%C3%B3n-con-google-sin-google-play-services-dd96310d4e08) | Machbar. Du müsstest einmalig ein Google-Cloud-Projekt anlegen. ⚠ Ablauf der Tokens im Testmodus nicht geprüft. |
 | Xiaomi / MIUI / HyperOS | dontkillmyapp nennt Xiaomi eine der strengsten Marken. Abhilfe: **Autostart** in der Sicherheits-App erlauben, Akku-Sparmodus der App auf **„Keine Einschränkungen“**, App in den letzten Apps **sperren**. Ab HyperOS 2 gibt es zusätzlich „Battery Usage Limits“. Laut Nutzerberichten ist nichts davon eine Garantie. | [dontkillmyapp.com/xiaomi](https://dontkillmyapp.com/xiaomi), [kdroidfilter-Blog](https://kdroidfilter.github.io/blog/2024/prevent-app-from-being-killed-xiaomi), [SPIKYTHING 2026](https://www.spikything.com/blog/index.php/2026/05/09/stop-android-killing-your-apps-in-the-background/), [XDA HyperOS 3](https://xdaforums.com/t/hyperos-3-0-cn-instantly-kills-my-background-apps.4792408/) | Phase 6: Hinweis-Seite für Xiaomi. Den Autostart-Status kann eine App nicht offiziell abfragen (dontkillmyapp verweist auf ein Hilfswerkzeug). |
 
-Weiter offen: Operator-Rangfolge und vollständige Funktionsliste, Ausgabe von *Physical activity*, Parameter von *Content changed*, *System setting get* und *Call*/*Call number*, Hotspot über Shell, Bedienung von Kopieren/Einfügen.
+Weiter offen waren danach: Operator-Rangfolge und vollständige Funktionsliste, Ausgabe von *Physical activity*, Parameter von *Content changed*, *System setting get* und *Call*/*Call number*, Hotspot über Shell, Bedienung von Kopieren/Einfügen. → Siehe §12.7.
+
+### 12.7 Zweiter Durchgang: Original-Doku und Google Groups direkt gelesen (2026-12-10)
+Nach deinem „Nochmal“ waren **llamalab.com** und **groups.google.com** erreichbar. Ich habe die Doku-Seiten und Threads direkt geladen und gelesen, nicht nur Suchauszüge. **reddit.com antwortet weiter mit 403** (gesperrt). Das habe ich nicht umgangen. Reddit fehlt also als Quelle.
+
+#### Ausdruckssprache (Original-Doku)
+| Punkt | Ergebnis | Folge für FlowPilot |
+|---|---|---|
+| Operator-Rangfolge | Die Seite `expression.html` listet die Operatoren nach Gruppen, **ohne Rangfolge-Tabelle**. | Bleibt ⚠ Annahme (§10.4 Punkt 1). Alle Doku-Beispiele ergeben mit unserer Rangfolge das dokumentierte Ergebnis. |
+| Vergleich verschiedener Typen | Zahl mit Text (und andere Mischungen) liefert **immer 0**. null ist kleiner als ein Wert ungleich null. Ergebnis 1 oder 0. | **Korrigiert:** `"5" = 5` war bisher 1, jetzt 0 (`Operators.differentKinds`). |
+| `&&` / `\|\|` | Liefern einen der Operanden, nicht 1/0. | War schon so. |
+| Bitweise | 32 Bit, `~0b1` = 0xFFFFFFFE. Bei BigInt (`n`-Suffix) beliebig groß. | **Korrigiert:** `~` lieferte −2, jetzt 4294967294. |
+| Doku-Widerspruch | Die Doku nennt `~0b1n` = −1n. Nach Zweierkomplement ist es −2n (wie in JavaScript). | FlowPilot bleibt bei −2n. Kommentar im Test. |
+| Text-Index | `"Hi"[1]` liefert den Zeichencode (105). Negativer Array-Index zählt vom Ende. | War schon so, jetzt als Test belegt. |
+| Escapes | `\b \f \n \r \t \' \" \\ \{ \uXXXX` | War schon so. |
+| Funktionsliste | `function_index.html` nennt **103 Funktionen**. FlowPilot hat 41. | Fehlende 62 in MISSING §1. |
+
+Alle Beispiele der Doku-Seite stehen jetzt als Tests in `AutomateDocExamplesTest.kt`.
+
+**Fehlende Funktionen (62):** acos, asin, associate, atan, atan2, base64Decode, base64Encode, bearing, celsius, char, cliEncode, coalesce, colorRecode, coordFormat, copy, crc32, ctz, dateParts, dateParse, disjoint, distance, distinct, declination, durationFormat, except, extend, fahrenheit, fileUri, filter, glob, hexDecode, hexEncode, intersect, levenshtein, localTime, md5, mimeType, phoneq, phoneFormat, reverse, runtime, sha1, sha256, shuffle, sift, sizeFormat, sqlEncode, storage, tan, timePart, trunc, undead, union, unorm, urlDecode, urlEncode, utcTime, uuid4, vercmp, xmlDecode, xmlEncode, xpathEncode.
+
+#### Basisblöcke (Original-Doku) – Abgleich mit Phase 2
+| Block | Doku | Stand FlowPilot |
+|---|---|---|
+| Flow beginning | Kein IN-Anschluss. Optionen Title, Hidden, Parallel launch. „Current values: Flow URI“. Ausgabe „Fiber URI“ veraltet, Ersatz ist die Funktion `runtime`. | Passt. `runtime` fehlt noch. |
+| Fork | Neue Fiber mit Kopie der Variablen, Ausgabe Fiber URI. | Passt. |
+| Fiber stop | Ohne Fiber URI passiert **nichts**. | **Korrigiert** (vorher: stoppte die eigene Fiber). |
+| Fiber stopped? | null gilt als gestoppt. | Passt. |
+| Failure catch | Retry limit Standard 3. Ausgaben Retry count, Failure block id, Failure type, Failure message. Zähler wird am IN zurückgesetzt. **Ist FAIL nicht verbunden, wird nicht mehr gefangen.** | **Korrigiert:** ein unverbundenes FAIL beendet das Fangen, die Fiber stoppt mit dem Fehler. |
+| Log append | Text wird auf ca. 2048 Zeichen gekürzt. | **Korrigiert:** Kürzung auf 2048 Zeichen. |
+| For each | Array, Dictionary, Text, Zahl; flache Kopie zu Beginn. | Passt. |
+| Delay | Proceed exact / Wake up. | Passt. |
+
+#### Laufzeit und Log (Google Groups)
+- **Log-Format bestätigt:** Zeilen in Threads haben exakt die Form `MM-dd HH:mm:ss.SSS L fiber@block: Text`.
+- **Fortsetzen nach Prozess-Ende:** Automate schreibt dann ins Log „Resumed after restart“. Eine Antwort im Thread MyXAy1fcYHg nennt diese Zeile als Zeichen dafür, dass das System die App beendet hat. FlowPilot schreibt jetzt sinngemäß **„Resumed after app restart“** (eigener Text).
+
+#### Offene Blöcke (Original-Doku)
+| Block | Parameter | Folge |
+|---|---|---|
+| Content changed | Content URI, Descendants (auch Unterpfade beobachten). Ausgabe Content URI. | Parameter für Paket 4 geklärt. |
+| System setting get | Proceed Immediately / When changed. Category (Standard System), Name. Ausgabe „Current value“ **immer als Text**. Ab Android 12 kann eine SecurityException kommen; Automate verweist dann auf eine eigene Legacy-Erweiterung. | Geklärt. FlowPilot braucht für gesperrte Einstellungen Shizuku. |
+| Call number | Phone number, Subscription id, SIM slot (veraltet), Flags. Begrenzt durch das Sicherheitslimit; **keine Notrufnummern**. | Geklärt. Der Block „Call“ aus Flow C ist sehr wahrscheinlich *Call number*. |
+| Physical activity | Braucht in Automate Play Services. „Current activity“ ist eine **Bitmaske `1 << Typ`**: In vehicle 1, On foot 4, Running 256 usw. (Antwort des Entwicklers). | ⚠-Frage geklärt. FlowPilot übernimmt die Bitwerte. |
+
+#### Editor (Google Groups, Release-Notes)
+- **Kein Verschieben mehrerer Blöcke.** Der Entwickler: Das steht „auf der To-do-Liste“, bis dahin soll man Kopieren & Einfügen nutzen.
+- **Auswahlmodus für Blöcke** existiert. Alpha 1.44.0: Blöcke nach verwendetem Privileg auswählen, Scroll-Position und Zoom werden gespeichert, Suche in der Flow-Liste. Alpha 1.45.1: Dialog „Select blocks by privilege“, Verbindungen im Auswahlmodus nicht bearbeitbar, Tastenkürzel im Editor.
+- Nutzer kopieren Blöcke aus einem eigenen „Rucksack“-Flow in andere Flows.
+- **Folge:** FlowPilot braucht Auswahlmodus + Kopieren/Einfügen (auch zwischen Flows), kein Mehrfach-Verschieben. Wie die Auswahl genau startet, ist weiter nur per Video zu klären (MISSING §4).
+
+#### Hotspot
+- Laut Entwickler gibt es **keinen Shell-Befehl (ADB), um WLAN-Tethering einzuschalten**.
+- Auf Android 16 scheitert *Wi-Fi hotspot set state* in Automate mit „IllegalStateException: Unknown error“. Die Doku rät, vorher WLAN auszuschalten.
+- **Folge:** Hotspot in FlowPilot nur als „versuchen, sonst Fehler“. ⚠ Grenze, siehe MISSING §3.
+
+#### Blocknamen
+`block_index.html` listet **416 Blöcke**, die App in deinen Videos 419. Einige Namen weichen ab, z. B. Doku „App foreground“ gegenüber App „App in foreground?“. In der Doku fehlen Network connected?, Network type? und Time zone set. **Die App-Namen aus den Videos gelten.**
+
+#### Quellen §12.7
+- [expression.html](https://llamalab.com/automate/doc/expression.html), [value.html](https://llamalab.com/automate/doc/value.html), [function_index.html](https://llamalab.com/automate/doc/function_index.html), [block_index.html](https://llamalab.com/automate/doc/block_index.html), [flow.html](https://llamalab.com/automate/doc/flow.html), [faq.html](https://llamalab.com/automate/doc/faq.html)
+- Blöcke: [flow_beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), [fork](https://llamalab.com/automate/doc/block/fork.html), [fiber_stop](https://llamalab.com/automate/doc/block/fiber_stop.html), [fiber_stopped](https://llamalab.com/automate/doc/block/fiber_stopped.html), [failure_catch](https://llamalab.com/automate/doc/block/failure_catch.html), [log_append](https://llamalab.com/automate/doc/block/log_append.html), [for_each](https://llamalab.com/automate/doc/block/for_each.html), [delay](https://llamalab.com/automate/doc/block/delay.html), [content_changed](https://llamalab.com/automate/doc/block/content_changed.html), [system_setting_get](https://llamalab.com/automate/doc/block/system_setting_get.html), [call_number](https://llamalab.com/automate/doc/block/call_number.html), [physical_activity](https://llamalab.com/automate/doc/block/physical_activity.html)
+- Google Groups (automate-user): [FLj0k8U3eNM](https://groups.google.com/g/automate-user/c/FLj0k8U3eNM) (Physical activity), [nnrPXs7EvEI](https://groups.google.com/g/automate-user/c/nnrPXs7EvEI) (Mehrfach-Verschieben), [spw0ZSEWqhU](https://groups.google.com/g/automate-user/c/spw0ZSEWqhU) (Alpha 1.45.1), [_WAxehKIl3I](https://groups.google.com/g/automate-user/c/_WAxehKIl3I) (Alpha 1.44.0), [hkUUxdVKmDE](https://groups.google.com/g/automate-user/c/hkUUxdVKmDE) (Kopieren aus „Rucksack“-Flow), [UFGt34K_m_U](https://groups.google.com/g/automate-user/c/UFGt34K_m_U) (Hotspot, Log-Zeilen), [MyXAy1fcYHg](https://groups.google.com/g/automate-user/c/MyXAy1fcYHg) („resumed after restart“ im Log = Android hat die App beendet)
+- reddit.com: nicht erreichbar (HTTP 403).

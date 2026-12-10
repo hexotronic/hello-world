@@ -72,6 +72,8 @@ internal class Evaluator(
         val a = eval(node.left)
         val b = eval(node.right)
         val p = node.position
+        // Automate: comparing different value types (e.g. number with text) always gives 0
+        if (node.op in COMPARISONS && Operators.differentKinds(a, b)) return Value.of(false)
         return when (node.op) {
             TokenType.PLUS -> Operators.add(a, b, p)
             TokenType.MINUS -> Operators.subtract(a, b, p)
@@ -96,3 +98,5 @@ internal class Evaluator(
         }
     }
 }
+
+private val COMPARISONS = setOf(TokenType.EQ, TokenType.NE, TokenType.LT, TokenType.LE, TokenType.GT, TokenType.GE)

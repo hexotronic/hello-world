@@ -228,7 +228,7 @@ class FlowEngineTest {
         second.resume(flow, json.map { FiberSnapshot.fromJson(it) })
         advanceUntilIdle()
         assertEquals(listOf("resumed with {\"k\":null} bigint"), second.appended())
-        assertTrue(second.log.entries().any { it.message == "Fiber resumed" })
+        assertTrue(second.log.entries().any { it.message == "Resumed after app restart" })
     }
 
     @Test

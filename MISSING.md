@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-10, nach Phase 4 und Nachrecherche (App-Version 0.4.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
+Stand: 2026-12-10, nach Phase 4 und zwei Nachrecherchen (App-Version 0.4.0, Code-Stand 4.2). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V8).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -32,8 +32,10 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 ### App-Funktionen
 | Funktion (Quelle) | Aufwand |
 |---|---|
+| **62 Funktionen der Ausdruckssprache** (Automate: 103, FlowPilot: 41; Liste in RESEARCH §12.7). Leicht: Mathe, Text, Kodierung, Hash, Mengen (acos … xmlEncode). Schwerer: `runtime`, `storage`, `fileUri`, `phoneFormat`, `dateParse`, `localTime`/`utcTime`, `colorRecode` | mittel |
 | Teilen/Export/Import von Flows (Toolbar-Symbol „Teilen“, V1/V7) – Phase 6 | mittel |
-| Mehrfachauswahl, Kopieren/Einfügen von Blöcken: Automate hat „Flowchart copy & paste“ (RESEARCH §12.6), die Bedienung ist unbekannt (§4) | mittel |
+| **Auswahlmodus + Kopieren/Einfügen** von Blöcken, auch zwischen Flows; „Blöcke nach Privileg auswählen“. Automate kann **kein** Mehrfach-Verschieben (RESEARCH §12.7). Wie man die Auswahl startet, ist noch unbekannt (§4) | mittel |
+| Scroll-Position und Zoom pro Flow speichern, Suche in der Flow-Liste (Automate-Alpha 1.44.0) | klein |
 | Beschriftungen in den Anschluss-Kreisen (IN/OK/YES/NO/NEW … wie im Video) – FlowPilot zeigt nur farbige Punkte | klein |
 | Bearbeiten-FAB mit zwei Mini-FABs (Eigenschaften / Flowchart, V1). FlowPilot öffnet direkt den Flowchart | klein |
 | Feld **Notification channel** in den Flow-Eigenschaften (V7) und Benachrichtigungskanäle pro Block | mittel |
@@ -54,6 +56,7 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | Debugger | Schritt-Modus und Haltepunkte funktionieren (Tests). Haltepunkte werden **nicht gespeichert**. Die Laufzeitansicht zeigt die gespeicherte Flow-Version: Wer während des Laufs editiert, sieht die neue Version, ausgeführt wird die alte. | klein |
 | Variableninspektor | Nur lesend, Werte einzeilig gekürzt (3 Zeilen). Kein Bearbeiten von Variablen | klein |
 | Log | In Room, 1000 Zeilen pro Flow, gesammelt alle 250 ms. Bei einem Absturz können die letzten 250 ms fehlen. Log-Level gilt sofort, alte Zeilen bleiben | klein |
+| Fortsetzen-Meldung | Nach einem Prozess-Ende schreibt FlowPilot „Resumed after app restart“, sinngemäß wie Automate (RESEARCH §12.7) | – |
 | Paralleler Start | Weigerung mit Meldung „Already running from block N; parallel launches are disabled for this block“, sinngemäß wie Automate (RESEARCH §12.6). Fork ist nicht betroffen | – |
 | Exakte Alarme | *Delay* reicht „Exact“ und „Wake up“ an den `AlarmTimer` weiter. Exakt wird nur gewartet, wenn die Erlaubnis da ist, sonst ungenau, ohne Hinweis im Log | klein |
 | Editor-Gesten | Nach V8 umgesetzt. „Langes Drücken → Blockmenü“ ist weiter ⚠ eigene Annahme. Kein Auto-Scroll am Rand beim Ziehen | klein |
@@ -73,21 +76,23 @@ FlowPilot hat **10 Blöcke**: Flow beginning, Fork, Fiber stop, Fiber stopped?, 
 | **Google Drive upload** ohne Play Services geht nur mit Anmeldung im Browser-Tab (AppAuth) und **einem eigenen Google-Cloud-Projekt** | [AppAuth](https://github.com/openid/AppAuth-Android), [Drive-Scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) | Du legst einmalig ein OAuth-Projekt an, oder Upload über SAF/WebDAV/FTP |
 | **Xiaomi/HyperOS** beendet Hintergrund-Apps trotz Dienst | [dontkillmyapp](https://dontkillmyapp.com/xiaomi) | Autostart erlauben, Akku-Sparmodus „Keine Einschränkungen“, App in den letzten Apps sperren. Keine Garantie |
 | Shizuku muss ohne Root nach jedem Neustart neu gestartet werden | [Better Internet Tiles](https://github.com/Monday1908/Better-Internet-Tiles) | Root, oder Shizuku nach dem Boot per kabellosem Debugging starten |
+| **Hotspot** lässt sich nicht per Shell einschalten (laut Automate-Entwickler) und ist in Automate auf Android 16 kaputt | [Google Groups UFGt34K_m_U](https://groups.google.com/g/automate-user/c/UFGt34K_m_U) | Nur „versuchen, sonst Fehler“; Hotspot-Einstellung öffnen lassen |
+| *System setting get* kann ab Android 12 für manche Einstellungen eine SecurityException werfen | [system_setting_get](https://llamalab.com/automate/doc/block/system_setting_get.html) | Shizuku |
 | Hintergrund-Activity-Starts (Dialoge, App start) sind eingeschränkt | [background-starts](https://developer.android.com/guide/components/activities/background-starts) | Full-Screen-Benachrichtigung, Overlay-Recht oder Accessibility |
 
 ## 4. Was mir von dir fehlt
 1. **Video eines laufenden Flows in Automate:** Flow starten, Flowchart öffnen, eine Weile zuschauen (wird der aktive Block markiert?), dann die Benachrichtigung aufklappen und stoppen. Daran kann ich die Laufzeitansicht angleichen.
-2. **Video „Block hinzufügen“:** `+` antippen, Block wählen. Wo erscheint er? Danach: langes Drücken auf einen Block, mehrere Blöcke auswählen (falls möglich), Kopieren/Einfügen, Block löschen.
-3. **Video der Einstellungsfenster** von *Call* (Block 12 in „Daily Automat…“), *Content changed* und *System setting get*. *(Call outgoing, Notification show, Toast show, Dialog confirm?, Time window? und Location at? sind über die Online-Doku geklärt.)*
+2. **Video „Block hinzufügen“:** `+` antippen, Block wählen. Wo erscheint er? Danach: den **Auswahlmodus** starten (laut Recherche gibt es ihn), Blöcke auswählen, Kopieren und in einen anderen Flow einfügen, Block löschen.
+3. *(erledigt: Parameter von Call number, Content changed und System setting get stehen in der Online-Doku, RESEARCH §12.7. Nur falls „Call“ in deinem Flow C **nicht** Call number ist, bräuchte ich ein Bild davon.)*
 4. **Screenshot der Einstellungen → „Privileges“** in Automate und des Dialogs „Notification channels“ (Einstellungen → Interface).
-5. **Log in Automate im Querformat**, ganz nach links gescrollt, damit ich das Zeitformat vollständig sehe.
+5. *(erledigt: das Log-Format ist über Forenbeiträge bestätigt.)*
 6. **Dein Gerät:** Hersteller, Modell, Android-Version. Im Video sieht man einen MIUI-Ordner. Xiaomi beendet Hintergrund-Apps besonders streng, dann brauche ich Hinweise für die Autostart-Erlaubnis.
 7. **Gerätetest von FlowPilot 0.4.0:** Debug-APK installieren. Flow „Count to three“ anlegen, starten, Laufzeitansicht und Schritt-Modus ausprobieren, Gerät neu starten (einmal mit, einmal ohne „Run on system startup“). Bitte schreib mir, was nicht klappt.
 8. **Google Drive:** Ist der Upload wichtig? Ohne Play Services geht er nur, wenn du einmalig ein Google-Cloud-Projekt mit OAuth-Zugang anlegst. Ich würde dir die Schritte dafür aufschreiben.
 9. **Xiaomi:** Hast du in der Sicherheits-App Autostart für Automate erlaubt? Das Gleiche bräuchte FlowPilot.
 
 ## 5. Offene Recherche-Fragen
-Seit der Nachrecherche (RESEARCH §12.6) **geklärt**:
+Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
 - Debug-Funktionen: Automate hat keine bekannten, FlowPilot geht hier weiter.
 - Fortsetzen nach Prozess-Ende: Automate unterscheidet es nicht vom Neustart.
 - Meldung beim verweigerten Parallelstart.
@@ -95,30 +100,35 @@ Seit der Nachrecherche (RESEARCH §12.6) **geklärt**:
 - Xiaomi-Einstellungen.
 - Shizuku-Befehle für WLAN, Flugmodus und mobile Daten.
 - Weg zu Google Drive ohne Play Services.
+- Vollständige Funktionsliste (103 Funktionen) und alle Operator-Beispiele der Doku; Vergleich verschiedener Typen und `~` korrigiert.
+- Physical activity: „Current activity“ ist eine Bitmaske `1 << Typ`.
+- Parameter von Content changed, System setting get und Call number.
+- Kopieren/Einfügen und Auswahlmodus existieren, Mehrfach-Verschieben nicht.
+- Hotspot: kein Shell-Befehl.
+- Log-Format und die Log-Zeile beim Fortsetzen.
 
-Weiter **offen** (llamalab.com, reddit.com und groups.google.com sind hier nicht direkt lesbar, Suchauszüge reichen nicht):
-1. Vollständige **Funktionsliste und Operator-Rangfolge** der Ausdruckssprache (RESEARCH §10.4).
-2. Ausgabe von **Physical activity → Current activity**: Bitmaske oder `DetectedActivity`-Zahl?
-3. Parameter von **Content changed**, **System setting get** und **Call** / **Call number**.
-4. **Hotspot** über die Shell; alle Shizuku-Befehle auf Android 17 ungetestet.
-5. **Bedienung von Kopieren/Einfügen** und Mehrfachauswahl in Automate.
-6. Ob ein Google-OAuth-Projekt im Testmodus regelmäßig neu angemeldet werden muss.
+Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
+1. **Operator-Rangfolge**: Die Original-Doku hat keine Tabelle. Alle Doku-Beispiele passen zu unserer Annahme (RESEARCH §10.4).
+2. Shizuku-Befehle auf Android 17 ungetestet.
+3. **Wie man den Auswahlmodus startet** (Video, §4 Punkt 2).
+4. Ob ein Google-OAuth-Projekt im Testmodus regelmäßig neu angemeldet werden muss.
+5. Die Funktionen `runtime`, `storage` und `undead` sind in der Doku nur kurz beschrieben. Details klären, wenn sie gebaut werden.
 
 ## 6. Testfälle aus deinen Videos
 | Flow (Video) | Gebraucht | FlowPilot heute |
 |---|---|---|
 | „Count to three“ (Beispiel aus den Tests) | Flow beginning, Variable set, For each, Log append, Delay, Expression true?, Fiber stop | ✔ läuft (Engine-Test und Screenshot) |
 | A „Settings finder“ (V1, Automate-Beispiel) | Flow beginning, For each, Fork, Failure catch, Variable set, Log append ✔ · **Content changed, System setting get, Toast show** ✘ | ✘ – Grundgerüst baubar, 3 Blöcke fehlen |
-| B „Driving / Riding Notifier“ (V1, dein Flow) | Flow beginning, Expression true? ✔ · **Call incoming, Physical activity, SMS send** (Clipboard set nur Rest) ✘ | ✘ – 3 Blöcke fehlen |
+| B „Driving / Riding Notifier“ (V1, dein Flow) | Flow beginning, Expression true? ✔ · **Call incoming, Physical activity, SMS send** (Clipboard set nur Rest) ✘ | ✘ – 3 Blöcke fehlen; Bitwerte von Physical activity jetzt bekannt |
 | „App start inspect“ (V2, Automate-Beispiel) | Flow beginning, Variable set ✔ · **Assist request, Dialog confirm?, Clipboard set, Toast show** ✘ | ✘ – 4 Blöcke fehlen |
 | `<Untitled>` Bluetooth (V7) | Flow beginning ✔ · **Bluetooth device connect, Bluetooth device pick?** ✘ | ✘ – 2 Blöcke fehlen |
-| C „Daily Automat…“ (V8, dein Flow) | Flow beginning, Fork ✔ · **Account pick?, Time pick?, Time await, Call outgoing, Notification show, Content read, Google Drive upload, File delete, Call** ✘ | ✘ – 9 Blöcke fehlen, Drive ungeklärt |
+| C „Daily Automat…“ (V8, dein Flow) | Flow beginning, Fork ✔ · **Account pick?, Time pick?, Time await, Call outgoing, Notification show, Content read, Google Drive upload, File delete, Call number** ✘ | ✘ – 9 Blöcke fehlen, Drive ungeklärt |
 
 Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen geht erst, wenn alle Blöcke existieren. Unbekannte Blocktypen bleiben beim Laden erhalten.
 
 ## 7. Empfohlene Reihenfolge
 1. **Gerätetest Phase 4** durch dich (§4 Punkt 7) und Fehler beheben. Danach steht die Laufzeitbasis.
-2. **Phase 5, Paket 1 „Flow & General“:** Subroutine, Go to, Label, Flow start/stop, Array/Dictionary, Atomics (klein/mittel, ohne Android-Rechte).
+2. **Phase 5, Paket 1 „Flow & General“:** Subroutine, Go to, Label, Flow start/stop, Array/Dictionary, Atomics (klein/mittel, ohne Android-Rechte), dazu die einfachen fehlenden Funktionen.
 3. **Paket 2 „Zeit & Oberfläche“:** Time await, Time window?, Time pick?, Toast show, Notification show, Dialog confirm?, Clipboard. Damit gehen Teile von C und „App start inspect“.
 4. **Paket 3 „Telefonie & Nachrichten“:** Call incoming/outgoing, Call, SMS send, mit Sicherheitslimit wie in Automate.
 5. **Paket 4 „Inhalt & Dateien & Einstellungen“:** Content changed, Content read, File delete, System setting get/set, Account pick?. Damit läuft A.

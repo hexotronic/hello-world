@@ -89,7 +89,7 @@ object ForkBlock : BlockDefinition {
 object FiberStopBlock : BlockDefinition {
     override val typeId = "flow.fiber_stop"
     override val displayName = "Fiber stop"
-    override val description = "Stops the fiber with the given URI, e.g. from Fork or Flow start. Without URI this fiber stops (assumed)."
+    override val description = "Stops another fiber, e.g. from Fork or Flow start. Without URI nothing is stopped. The own fiber stops at an unconnected dot."
     override val category = BlockCategory.FLOW
     override val kind = BlockKind.ACTION
     override val params = listOf(ParamSpec("fiberUri", "Fiber URI", ParamType.TEXT))
@@ -97,8 +97,9 @@ object FiberStopBlock : BlockDefinition {
     override fun summary(block: Block) = block.paramText("fiberUri")?.let { "Stop $it" } ?: displayName
 
     override suspend fun execute(ctx: BlockContext): Port {
+        // Automate: without a Fiber URI the block does nothing (RESEARCH §12.7)
         val uri = ctx.param("fiberUri").takeIf { it !== Value.Null && it.toText().isNotEmpty() }?.toText()
-        ctx.stopFiber(uri)
+        if (uri != null) ctx.stopFiber(uri)
         return Port.OK
     }
 }
@@ -158,7 +159,7 @@ object FailureCatchBlock : BlockDefinition {
 object LogAppendBlock : BlockDefinition {
     override val typeId = "flow.log_append"
     override val displayName = "Log append"
-    override val description = "Appends a message to the flow log."
+    override val description = "Appends a message to the flow log. Messages are cut to about 2048 characters."
     override val category = BlockCategory.FLOW
     override val kind = BlockKind.ACTION
     override val params = listOf(
@@ -170,10 +171,13 @@ object LogAppendBlock : BlockDefinition {
 
     override suspend fun execute(ctx: BlockContext): Port {
         if (!ctx.param("onlyWhenLoggingEnabled").truthy || ctx.settings.loggingEnabled) {
-            ctx.log(ctx.param("message").toText(), LogLevel.INFO)
+            ctx.log(ctx.param("message").toText().take(MAX_MESSAGE), LogLevel.INFO)
         }
         return Port.OK
     }
+
+    /** Automate truncates log messages to ~2048 characters (RESEARCH §12.7). */
+    const val MAX_MESSAGE = 2048
 }
 
 /** Raised by blocks for invalid arguments. */
