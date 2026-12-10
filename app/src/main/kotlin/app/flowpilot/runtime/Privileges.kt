@@ -27,6 +27,7 @@ enum class Privilege(@param:StringRes val label: Int, @param:StringRes val help:
     EXACT_ALARMS(R.string.privilege_exact_alarms, R.string.privilege_exact_alarms_help),
     BATTERY(R.string.privilege_battery, R.string.privilege_battery_help),
     HIBERNATION(R.string.privilege_hibernation, R.string.privilege_hibernation_help),
+    OVERLAY(R.string.privilege_overlay, R.string.privilege_overlay_help),
 }
 
 object Privileges {
@@ -42,6 +43,7 @@ object Privileges {
             null
         }
         Privilege.BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+        Privilege.OVERLAY -> Settings.canDrawOverlays(context)
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -69,6 +71,7 @@ object Privileges {
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg"))
             }
             Privilege.HIBERNATION -> IntentCompat.createManageUnusedAppRestrictionsIntent(context, pkg)
+            Privilege.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg"))
         }
     }
 

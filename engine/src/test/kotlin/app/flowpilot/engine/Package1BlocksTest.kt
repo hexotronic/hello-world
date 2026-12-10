@@ -25,9 +25,9 @@ class Package1BlocksTest {
     private fun names(vararg names: String): ParamValue = ParamValue.Fixed(JsonArray(names.map { JsonPrimitive(it) }))
 
     @Test
-    fun `standard registry holds 29 blocks with Automate names`() {
+    fun `standard registry holds 31 blocks with Automate names`() {
         val registry = BlockRegistry.standard()
-        assertEquals(29, StandardBlocks.all.size)
+        assertEquals(31, StandardBlocks.all.size)
         assertEquals(
             listOf(
                 "Failure catch", "Fiber stop", "Fiber stopped?", "Flow beginning", "Flow start", "Flow stop", "Fork",

@@ -3,7 +3,25 @@ package app.flowpilot.screenshots
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.ChoiceItem
+import app.flowpilot.blocks.ClipboardHost
+import app.flowpilot.blocks.DialogHost
+import app.flowpilot.blocks.DialogRequest
+import app.flowpilot.blocks.DialogResult
+import app.flowpilot.blocks.InputTypes
+import app.flowpilot.blocks.NotificationHost
+import app.flowpilot.blocks.NotificationSpec
+import app.flowpilot.blocks.SystemHost
+import app.flowpilot.blocks.ToastHost
+import app.flowpilot.blocks.ToastWait
+import app.flowpilot.blocks.UiHosts
+import app.flowpilot.blocks.UiOrigin
 import app.flowpilot.data.FlowSummary
+import app.flowpilot.ui.dialog.DialogContent
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.ZoneId
 import app.flowpilot.editor.BlockEditorDialog
 import app.flowpilot.editor.BlockPickerDialog
 import app.flowpilot.editor.FlowEditorActions
@@ -50,7 +68,22 @@ class ScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val registry = BlockRegistry.standard()
+    /** The blocks only describe themselves here, so the platform hosts are never called. */
+    private object NoHosts : DialogHost, NotificationHost, ToastHost, ClipboardHost, SystemHost {
+        override suspend fun show(origin: UiOrigin, request: DialogRequest, channel: String?, showWindow: Boolean) = DialogResult.Cancelled
+        override fun idFor(fiberUri: String) = 1
+        override fun post(id: Int, origin: UiOrigin, spec: NotificationSpec) = Unit
+        override suspend fun awaitResponse(id: Int) = false
+        override fun cancel(id: Int) = Unit
+        override suspend fun show(message: String, long: Boolean, wait: ToastWait) = Unit
+        override suspend fun read(): String? = null
+        override suspend fun awaitChange() = Unit
+        override fun write(text: String?, html: String?, uri: String?, mimeType: String?, label: String?, sensitive: Boolean) = Unit
+        override fun timeZone(): ZoneId = ZoneId.of("UTC")
+        override suspend fun awaitTimeZoneChange(): ZoneId = timeZone()
+    }
+
+    private val registry: BlockRegistry = AndroidBlocks.registry(UiHosts(NoHosts, NoHosts, NoHosts, NoHosts, NoHosts))
     private val out = "build/outputs/roborazzi"
 
     private fun shot(name: String, dialog: Boolean = false, content: @Composable () -> Unit) {
@@ -217,6 +250,65 @@ class ScreenshotTest {
             block, registry[block.type], emptyList(), emptyList(), false, {}, {},
             currentValues = registry[block.type]!!.currentValues(demo, block),
         )
+    }
+
+    @Test
+    fun timeAwaitEditor() = shot("block_editor_time_await", dialog = true) {
+        val block = Block(
+            10, "date_time.time_await", proceed = "exact",
+            params = mapOf(
+                "timeOfDay" to ParamValue.Fixed.number(25200),
+                "weekdays" to ParamValue.Fixed(JsonArray(listOf("1", "2", "3", "4", "5").map { JsonPrimitive(it) })),
+                "timeZone" to ParamValue.Fixed.text("Europe/Ber"),
+                "wakeUp" to ParamValue.Fixed.bool(true),
+            ),
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun dialogConfirm() = shot("dialog_confirm") {
+        DialogContent(
+            "Daily backup",
+            DialogRequest.Confirm("Upload backup?", "The backup is ready. See https://example.org/help for details.", setOf("web"), "Upload", "Later"),
+            null, {},
+        )
+    }
+
+    @Test
+    fun dialogInput() = shot("dialog_input") {
+        DialogContent(
+            "Notes",
+            DialogRequest.Input("Note", InputTypes.CAP_SENTENCES, "(?s).+", "What happened?", "Bought milk", listOf("Bought bread", "Bought coffee")),
+            null, {},
+        )
+    }
+
+    @Test
+    fun dialogChoice() = shot("dialog_choice") {
+        DialogContent(
+            "Settings finder",
+            DialogRequest.Choice(
+                "Categories",
+                listOf(
+                    ChoiceItem(Value.Num(0.0), "System", "content://settings/system"),
+                    ChoiceItem(Value.Num(1.0), "Secure", "content://settings/secure"),
+                    ChoiceItem(Value.Num(2.0), "Global", "content://settings/global"),
+                ),
+                preselected = listOf(Value.Num(0.0), Value.Num(2.0)), multiSelect = true, allowNone = false, sort = true,
+            ),
+            null, {},
+        )
+    }
+
+    @Test
+    fun dialogTimePick() = shot("dialog_time_pick") {
+        DialogContent("Daily backup", DialogRequest.TimePick("Backup time", "radial", 7.5 * 3600), null, {})
+    }
+
+    @Test
+    fun dialogNumber() = shot("dialog_number") {
+        DialogContent("Volume", DialogRequest.Number("Volume", "wheel", 0.0, 15.0, 7.0), null, {})
     }
 
     @Test

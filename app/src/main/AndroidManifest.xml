@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Settings → Battery optimization (private app, not published on Play) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- "appear on top": dialogs with Show window, Clipboard get from the background (RESEARCH §14) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:name=".FlowPilotApp"
@@ -52,6 +54,19 @@
 
         <receiver
             android:name=".runtime.AlarmReceiver"
+            android:exported="false" />
+
+        <!-- dialogs of flows (Dialog …, … pick? blocks) -->
+        <activity
+            android:name=".ui.dialog.DialogActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="app.flowpilot.dialogs"
+            android:theme="@style/Theme.FlowPilot.Dialog"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".runtime.DialogDismissReceiver"
             android:exported="false" />
     </application>
 </manifest>

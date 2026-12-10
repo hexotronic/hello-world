@@ -6,6 +6,7 @@ import app.flowpilot.expression.Expression
 import app.flowpilot.expression.ExpressionException
 import app.flowpilot.expression.JsonValues
 import app.flowpilot.expression.MapEnvironment
+import app.flowpilot.expression.Value
 import app.flowpilot.expression.toText
 import app.flowpilot.expression.truthy
 import app.flowpilot.model.ParamValue
@@ -31,6 +32,18 @@ object ParamValues {
     /** Stored form of a VARIABLES argument; null (unset) for an empty list. */
     fun variableListValue(names: List<String>): ParamValue? =
         if (names.isEmpty()) null else ParamValue.Fixed(JsonArray(names.map { JsonPrimitive(it) }))
+
+    /** Choice ids of a CHOICES argument (fixed JSON array). */
+    fun choiceList(value: ParamValue?): List<String> = variableList(value)
+
+    /** Stored form of a CHOICES argument; null (unset) when nothing is chosen. */
+    fun choiceListValue(ids: List<String>): ParamValue? = variableListValue(ids)
+
+    /** Up to [max] [candidates] containing [typed] (ignoring case); none once [typed] is one of them. */
+    fun matching(typed: String, candidates: List<String>, max: Int = 6): List<String> {
+        if (typed.isBlank() || candidates.any { it == typed }) return emptyList()
+        return candidates.filter { it.contains(typed, ignoreCase = true) }.take(max)
+    }
 
     /** Text literal in expression syntax: `abc"{` → `"abc\"\{"`. */
     fun quote(text: String): String = buildString {
@@ -82,6 +95,13 @@ object ParamValues {
         is ParamValue.Fixed -> {
             val json = value.value
             when {
+                // weekday and month ids are numbers: [1, 5] rather than ["1", "5"]
+                spec.type == ParamType.CHOICES && json is JsonArray -> ParamValue.Expr(
+                    json.joinToString(", ", "[", "]") { item ->
+                        val id = (item as? JsonPrimitive)?.contentOrNull.orEmpty()
+                        if (id.toIntOrNull() != null) id else quote(id)
+                    },
+                )
                 json is JsonPrimitive && json.isString -> ParamValue.Expr(quote(json.content))
                 json is JsonPrimitive && json.booleanOrNull != null -> ParamValue.Expr(if (json.booleanOrNull == true) "1" else "0")
                 json == JsonNull -> ParamValue.Expr("null")
@@ -109,6 +129,11 @@ object ParamValues {
                     ParamType.TEXT, ParamType.ANY, ParamType.CHOICE -> ParamValue.Fixed.text(v.toText())
                     ParamType.NUMBER, ParamType.DURATION -> v.toText().toDoubleOrNull()?.let { ParamValue.Fixed.number(it) }
                     ParamType.BOOLEAN -> ParamValue.Fixed.bool(v.truthy)
+                    ParamType.CHOICES -> when (v) {
+                        is Value.Arr -> choiceListValue(v.items.map { it.toText() })
+                        Value.Null -> null
+                        else -> choiceListValue(listOf(v.toText()))
+                    }
                     ParamType.VARIABLES, ParamType.BLOCK -> null
                 }
             }

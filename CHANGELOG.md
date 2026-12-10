@@ -2,6 +2,27 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 5.2] – 2026-12-10 – Paket 2 „Zeit & Oberfläche“ (Version 0.6.0)
+### Hinzugefügt
+- **18 Blöcke** (jetzt 47):
+  - Date & time: Time await, Time window?, Time pick?, Date pick?, Duration pick?, Time zone get.
+  - Interface: Dialog message, Dialog confirm?, Dialog input?, Dialog choice?, Dialog number?, Toast show, Notification show, Notification cancel, Clipboard get, Clipboard set.
+  - Flow: Flow pick?, Flow beginning pick?.
+- Neues Modul **`blocks`** für Blöcke mit Android-Bezug. Sie sprechen nur über Schnittstellen (`UiHosts`) mit Android, damit sie ohne Gerät testbar sind (E21).
+- **Dialoge** (E20): Zuerst erscheint eine Benachrichtigung „Tap to respond“, ein Tipp öffnet den Dialog. Mit „Show window“ und dem neuen Privileg **„Appear on top“** öffnet sich das Fenster direkt. Wer die Benachrichtigung wegwischt, bricht ab (NO).
+- Dialog-Fenster im Neon-Stil: Text mit Links, Eingabe mit Tastaturtyp und Regex, Auswahl (einfach/mehrfach), Zahlenrad und Schieberegler, Uhr- und Tastatur-Zeitwahl, Kalender, Dauer, Flow- und Startpunktliste.
+- Engine: `waitFor` (Warten ohne Zeitgeber), Aufräumaktionen beim Fiber-Ende (`onFiberStop`, z. B. Benachrichtigung entfernen), eigene Uhr für Tests.
+- Parametertyp **Mehrfachauswahl** (Wochentage, Monate, Linkify) und Vorschläge für Textfelder (Zeitzonen).
+- Zeitzonenwechsel des Geräts gehen sofort in die Engine.
+- Tests: `TimeBlocksTest` (8), `Package2BlocksTest` (15) mit Fake-Hosts; Screenshots `block_editor_time_await`, `dialog_confirm`, `dialog_input`, `dialog_choice`, `dialog_number`, `dialog_time_pick`.
+
+### Geändert
+- Die App nutzt `AndroidBlocks.registry(...)` statt `BlockRegistry.standard()`.
+- Einstellungen → Privileges: neuer Eintrag „Appear on top“.
+
+### Doku
+- `RESEARCH.md` §14, `ARCHITECTURE.md` (E20, E21, Umsetzung Paket 2), `MISSING.md`.
+
 ## [Phase 5.1] – 2026-12-10 – Paket 1 „Flow & General“ und Concurrency (Version 0.5.0)
 ### Hinzugefügt
 - **19 Blöcke** (jetzt 29):

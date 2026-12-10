@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
 import android.util.Log
+import app.flowpilot.blocks.android.AndroidSystemHost
 import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.LoadedFlow
 import app.flowpilot.data.LogEntity
@@ -40,7 +41,7 @@ import javax.inject.Singleton
  * - saves the fibers of running flows (so they survive process death and, with "Run on system
  *   startup", a reboot) and restores them when the process starts,
  * - keeps [EngineService] in the foreground while any flow runs,
- * - applies the log settings to the engine.
+ * - applies the log settings and the device time zone to the engine.
  */
 @Singleton
 class RuntimeCoordinator @Inject constructor(
@@ -50,6 +51,7 @@ class RuntimeCoordinator @Inject constructor(
     private val logs: LogRepository,
     private val states: RuntimeStateDao,
     private val settings: AppSettings,
+    private val system: AndroidSystemHost,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     private val prefs: SharedPreferences = context.getSharedPreferences("runtime", Context.MODE_PRIVATE)
@@ -63,7 +65,15 @@ class RuntimeCoordinator @Inject constructor(
         started = true
         scope.launch {
             settings.state.collect { s ->
-                engine.settings = engine.settings.copy(logLevel = s.logLevel, logBlockEntries = s.logBlockEntries)
+                synchronized(engine) {
+                    engine.settings = engine.settings.copy(logLevel = s.logLevel, logBlockEntries = s.logBlockEntries)
+                }
+            }
+        }
+        scope.launch {
+            // expressions and time blocks follow the device time zone
+            system.timeZoneChanges().collect { zone ->
+                synchronized(engine) { engine.settings = engine.settings.copy(zone = zone) }
             }
         }
         persistLogs()

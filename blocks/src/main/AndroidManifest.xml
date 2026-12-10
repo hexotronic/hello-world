@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- clicks and dismissals of notifications shown by Notification show -->
+        <receiver
+            android:name=".android.NotificationEventReceiver"
+            android:exported="false" />
+
+        <!-- Clipboard get: briefly takes input focus, the only way to read the clipboard on Android 10+ -->
+        <activity
+            android:name=".android.ClipboardReadActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="app.flowpilot.clipboard"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

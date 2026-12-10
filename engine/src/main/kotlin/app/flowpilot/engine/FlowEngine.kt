@@ -427,6 +427,15 @@ class FlowEngine(
         logLine(fiber.flowId, fiber.id, fiber.blockId, level, text)
         emit(EngineEvent.FiberStopped(fiber.flowId, fiber.id, fiber.blockId, reason))
         fiber.stopped.complete(Unit)
+        val actions = fiber.stopActions.values.toList()
+        fiber.stopActions.clear()
+        for (action in actions) {
+            try {
+                action()
+            } catch (e: Exception) {
+                logLine(fiber.flowId, fiber.id, fiber.blockId, LogLevel.WARNING, "Cleanup failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
         run.fibers.values.filter { it.parentId == fiber.id && it.stopWithParent }
             .forEach { stopFiberInternal(it, StopReason.WithParent) }
         fiber.linkedChildren.mapNotNull(::findFiber).forEach { stopFiberInternal(it, StopReason.WithParent) }
@@ -541,6 +550,18 @@ class FlowEngine(
             }
 
         override fun log(message: String, level: LogLevel) = logLine(fiber.flowId, fiber.id, block.id, level, message)
+
+        override fun currentTimeMillis(): Long = clock.nowMillis()
+
+        override suspend fun <T> waitFor(action: suspend () -> T): T = waiting(action)
+
+        override fun onFiberStop(key: String, action: () -> Unit) {
+            fiber.stopActions[key] = action
+        }
+
+        override fun removeOnFiberStop(key: String) {
+            fiber.stopActions.remove(key)
+        }
 
         private suspend fun <T> waiting(action: suspend () -> T): T {
             fiber.waiting = true

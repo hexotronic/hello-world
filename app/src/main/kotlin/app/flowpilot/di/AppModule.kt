@@ -2,6 +2,13 @@ package app.flowpilot.di
 
 import android.content.Context
 import android.os.Build
+import app.flowpilot.R
+import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.UiHosts
+import app.flowpilot.blocks.android.AndroidClipboardHost
+import app.flowpilot.blocks.android.AndroidNotificationHost
+import app.flowpilot.blocks.android.AndroidSystemHost
+import app.flowpilot.blocks.android.AndroidToastHost
 import app.flowpilot.data.FlowPilotDatabase
 import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.LoadedFlow
@@ -12,6 +19,7 @@ import app.flowpilot.engine.EngineSettings
 import app.flowpilot.engine.FlowEngine
 import app.flowpilot.engine.FlowSource
 import app.flowpilot.runtime.AlarmTimer
+import app.flowpilot.runtime.DialogController
 import app.flowpilot.runtime.PersistentAtomicStore
 import app.flowpilot.settings.AppSettings
 import dagger.Module
@@ -48,7 +56,22 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun blockRegistry(): BlockRegistry = BlockRegistry.standard()
+    fun systemHost(@ApplicationContext context: Context): AndroidSystemHost = AndroidSystemHost(context)
+
+    /** Platform services of the Android blocks (package 2 "Time & Interface"). */
+    @Provides
+    @Singleton
+    fun uiHosts(@ApplicationContext context: Context, dialogs: DialogController, system: AndroidSystemHost): UiHosts = UiHosts(
+        dialogs = dialogs,
+        notifications = AndroidNotificationHost(context, R.drawable.ic_stat_flowpilot),
+        toasts = AndroidToastHost(context),
+        clipboard = AndroidClipboardHost(context),
+        system = system,
+    )
+
+    @Provides
+    @Singleton
+    fun blockRegistry(hosts: UiHosts): BlockRegistry = AndroidBlocks.registry(hosts)
 
     @Provides
     @Singleton

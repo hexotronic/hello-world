@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – FlowPilot
 
-Stand: Phase 5, Paket 1 (Module `model`, `expression`, `engine`, `data`, `ui-editor`, `app` umgesetzt, inkl. Laufzeit, Debugger, Foreground Service und 29 Blöcken ohne Android-Rechte; das Modul `blocks` für Android-Blöcke entsteht mit Paket 2). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
+Stand: Phase 5, Paket 2 (alle Module umgesetzt: `model`, `expression`, `engine`, `blocks`, `data`, `ui-editor`, `app`; Laufzeit, Debugger, Foreground Service und 47 Blöcke). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md).
 
 ## 1. Festgelegte Entscheidungen
 | Nr. | Entscheidung | Begründung |
@@ -23,6 +23,8 @@ Stand: Phase 5, Paket 1 (Module `model`, `expression`, `engine`, `data`, `ui-edi
 | E17 | **Atomics in Room** (Tabelle `atomic`, Schema 3) mit dem Änderungsstempel des Flows. Ein anderer Stempel gilt als gelöscht: So verschwinden sie, wenn der Flow geändert wird, wie in Automate. | Automate-Doku (RESEARCH §13). Kein Aufräumlauf nötig. |
 | E18 | **Flow-URIs** `flowpilot://flow/<id>` und `flowpilot://flow/<id>/beginning/<n>` für Flow start/stop und „Current values“. | Automate nutzt ebenfalls URIs; eigenes Schema statt Automates. |
 | E19 | **Google Drive** später mit AppAuth und einer OAuth-Client-ID, die du in den Einstellungen einträgst. **Xiaomi:** Hinweis-Seite mit Links zu Autostart und Akku (Phase 6). | Deine Vorgabe „entscheide selbst“; ohne Play Services der einzige Weg (RESEARCH §13.3). |
+| E20 | **Dialoge wie in Automate:** zuerst eine Benachrichtigung, Antippen öffnet ein durchsichtiges Fenster (`DialogActivity`). Mit „Show window“ und dem Privileg „appear on top“ öffnet es sofort. Wegwischen der Benachrichtigung = Abbrechen. | Automate-Doku jeder Dialog-Seite (RESEARCH §14); Android erlaubt Activity-Starts aus dem Hintergrund nur mit Ausnahmen. |
+| E21 | **Android-Blöcke sind Klassen mit Plattform-Hosts** (`UiHosts`: Dialoge, Benachrichtigungen, Toasts, Zwischenablage, System). Die Blöcke liegen im Modul `blocks` und werden mit Test-Doubles auf der JVM getestet; die Android-Umsetzungen der Hosts liegen daneben (`blocks/…/android`), nur der Dialog-Host in `app` (braucht Compose und Theme). | Blöcke bleiben zustandslos und testbar; kein Android im Engine-Modul. |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
@@ -31,7 +33,7 @@ build-logic/        Gradle-Convention-Plugins (Android-Library, JVM-Library, Com
 model/        JVM   Flow-Modell (Flow, Block, ParamValue, Ports), JSON-Serialisierung, Schema-Migration
 expression/   JVM   Lexer, Parser, AST, Interpreter, Value-Typen, eingebaute Funktionen
 engine/       JVM   Fiber-Scheduler, Block-Registry, BlockDefinition-API, Flusssteuerungs-Blöcke
-blocks/       AAR   Android-Blöcke (Gerät, Konnektivität, UI, …), Berechtigungs-Beschreibungen, Android-Adapter
+blocks/       AAR   Android-Blöcke (ab Paket 2: Zeit-Dialoge, Oberfläche), Host-Schnittstellen (UiHosts) und ihre Android-Umsetzungen
 data/         AAR   Room-3-Datenbank, Repositories, DataStore-Einstellungen, Import/Export
 ui-editor/    AAR   Compose: Flowchart-Canvas, Block-Picker, Block-Editor
 app/          APK   Activity, Navigation, Flow-Liste, Laufzeitansicht, Einstellungen, Foreground Service, Boot-Receiver, Alarme, Hilt-Graph
@@ -52,7 +54,7 @@ Begründung:
 
 **Umsetzungsstand Phase 3:**
 - `build-logic`: Plugins `flowpilot.jvm.library`, `flowpilot.kotlin.serialization`, `flowpilot.android.library`, `flowpilot.android.application`, `flowpilot.android.compose`, `flowpilot.hilt`, `flowpilot.room`; SDK-Stufen in `FlowPilotSdk.kt`.
-- Fertig und getestet: `model`, `expression`, `engine`, `data`, `ui-editor`, `app`. Das Modul `blocks` (Android-Blöcke) entsteht in Phase 5.
+- Fertig und getestet: `model`, `expression`, `engine`, `blocks` (seit Phase 5.2), `data`, `ui-editor`, `app`.
 - Kotlin-Paket: `app.flowpilot.<modul>` (`ui-editor` → `app.flowpilot.editor`).
 - Bauen: `./gradlew :app:assembleDebug` (Android-SDK mit Plattform `android-37.2`, JDK 17+). Testen: `./gradlew test`.
 - Screenshot-Tests (Robolectric + Roborazzi) schreiben PNGs nach `app/build/outputs/roborazzi/`; eine Kopie liegt in [docs/screenshots](docs/screenshots).
@@ -110,6 +112,17 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Blöcke | `blocks/FlowControlBlocks.kt`, `CollectionBlocks.kt`, `ConcurrencyBlocks.kt`, `StandardBlocks.kt` | 19 neue Blöcke; `StandardBlocks.all` = Kern + Paket 1, `BlockRegistry.standard()`. |
 | Funktionen | `expression/…/MoreBuiltins.kt` | 52 weitere Funktionen, `FunctionRegistry.DEFAULT = Builtins.all + MoreBuiltins.all`. `Environment.runtime(name)` liefert Laufzeitwerte (`fiberUri`, `flowUri`). |
 | Editor | `BlockEditorDialog.kt`, `ParamValues.kt`, `FlowEdits.kt` | Variablenlisten-Feld (hinzufügen, entfernen, überspringen), Blockauswahl (nur Blöcke des passenden Typs), Abschnitt „Current values“ (markierbarer Text). Umbenennen von Variablen erfasst auch VARIABLES-Listen. |
+
+### Umsetzung (Phase 5, Paket 2)
+| Teil | Datei(en) | Inhalt |
+|---|---|---|
+| Kontext | `BlockContext.kt`, `Fiber.kt`, `FlowEngine.kt` | Neu: `currentTimeMillis()` (Engine-Uhr, in Tests virtuell), `waitFor { … }` (Fiber gilt als wartend, z. B. auf einen Dialog; Stoppen bricht ab), `onFiberStop(key) { … }` / `removeOnFiberStop` (Aufräumen beim Fiber-Ende, z. B. Benachrichtigung entfernen; nicht gespeichert). |
+| Parameter | `BlockDefinition.kt`, Editor | `ParamType.CHOICES` (Mehrfachauswahl, fest als JSON-Array der Choice-IDs; mit fx z. B. `[1, 5]`), `ParamSpec.suggestions` (Vorschläge beim Tippen, z. B. alle Zeitzonen). |
+| Zeit-Blöcke | `engine/…/blocks/TimeBlocks.kt` | `TimeRule` (Uhrzeit + Wochentage/Tag/Monate/Jahr + Zeitzone; nächster Beginn, Fenster um einen Zeitpunkt, Sommerzeit-Lücken), Time await, Time window?. |
+| Android-Blöcke | `blocks/…/DialogBlocks.kt`, `InterfaceBlocks.kt`, `AndroidBlocks.kt` | `DialogBlock` (Timeout per `withTimeoutOrNull`, Kanal, Show window) und 10 Dialog-/Pick-Blöcke; Toast show, Notification show/cancel, Clipboard get/set, Time zone get. `AndroidBlocks.registry(hosts)` = Standard + Android. |
+| Hosts | `blocks/…/UiHosts.kt`, `blocks/…/android/*` | `DialogRequest`/`DialogResult`, `NotificationSpec`. Android: `AndroidToastHost` (Toast.Callback), `AndroidNotificationHost` (Kanal „Flow“, Id aus der Fiber-URI, Klick/Wegwischen über `NotificationEventReceiver`), `AndroidClipboardHost` (+ `ClipboardReadActivity` für den Fokus), `AndroidSystemHost` (Zeitzonen-Broadcast). |
+| Dialoge | `app/…/runtime/DialogController.kt`, `ui/dialog/*` | `DialogController` (E20) hält offene Dialoge als `StateFlow`; `DialogActivity` zeigt `DialogContent` (Neon-Karte: Message, Confirm, Input mit Regex und Vorschlägen, Choice, Number als Rad oder Schieber, Time/Date/Duration, Flow-Liste) und schließt sich, sobald der Dialog nicht mehr offen ist. `DialogDismissReceiver` für weggewischte Benachrichtigungen. |
+| App | `di/AppModule.kt`, `RuntimeCoordinator.kt`, `Privileges.kt` | Registry aus `AndroidBlocks`, Zeitzonen-Wechsel → `EngineSettings.zone`, neues Privileg OVERLAY („appear on top“). |
 
 ### Umsetzung (Phase 2)
 | Klasse | Aufgabe |
@@ -198,11 +211,13 @@ Material 3 mit eigenem Neon-Theme (E12), immer dunkel, alle Texte **Englisch** i
    - Zustand über mehrere Eintritte (wie For each) gehört in `ctx.state`, nie in Felder des Objekts.
 4. `summary(block)` für den Kurztext im Diagramm.
 5. Hat der Block keinen Eingang (wie *Flow beginning*), `hasInput = false` setzen. Optionen, die in Automate unter „Options“ stehen, bekommen `section = ParamSection.OPTIONS`.
-6. In die Registry eintragen: Ablaufblöcke in die Paketliste von `StandardBlocks` (z. B. `package1`), Android-Blöcke später per Hilt `@IntoSet`. Ein Symbol in `ui-editor/…/BlockIcons.kt` ergänzen.
+6. In die Registry eintragen: Blöcke ohne Android in eine Paketliste von `StandardBlocks` (z. B. `package2`). Android-Blöcke sind **Klassen** im Modul `blocks`, die ihre Plattform-Dienste über `UiHosts` bekommen (fehlt einer, die Schnittstelle in `UiHosts.kt` erweitern und in `blocks/…/android` umsetzen); sie kommen in `AndroidBlocks.packageN(hosts)`.
+   - Warten auf etwas anderes als Zeit (Dialog, Ereignis) immer in `ctx.waitFor { … }`, damit die Laufzeitansicht „wartet“ zeigt und Stoppen abbricht.
+   - Was beim Fiber-Ende weg muss (Benachrichtigung), mit `ctx.onFiberStop(key) { … }` anmelden. Ein Symbol in `ui-editor/…/BlockIcons.kt` ergänzen.
    - Variablenlisten als `ParamType.VARIABLES`, Verweise auf andere Blöcke als `ParamType.BLOCK` mit `blockType`.
    - Ausgaben, die Automate oben unter „Variable“ zeigt, bekommen `section = OutputSection.VARIABLE`.
    - Werte für „Current values“ liefert `currentValues(flow, block)`.
-7. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), danach die Blockliste in `RESEARCH.md` §4 abhaken.
+7. Unit-Test mit `runTest` und `testEngine()` (siehe `engine/src/test/.../EngineTestSupport.kt`), für Android-Blöcke mit `engineWith(Fakes())` (`blocks/src/test/.../FakeHosts.kt`). Neue Dialoge bekommen einen Screenshot-Test.
 
 ## 8. Konventionen
 - Kotlin offizieller Stil, keine Platzhalter-Dateien, jede Datei kompilierbar.

@@ -3,8 +3,9 @@ package app.flowpilot.engine.blocks
 import app.flowpilot.engine.BlockDefinition
 
 /**
- * All blocks of the engine module: the ten basic blocks of Phase 2 and block package 1
- * "Flow & General & Concurrency" of Phase 5 (no Android APIs needed).
+ * All blocks of the engine module (no Android APIs needed): the ten basic blocks of Phase 2,
+ * block package 1 "Flow & General & Concurrency" and the time blocks of package 2. The Android
+ * blocks of package 2 and later live in the module `blocks`.
  */
 object StandardBlocks {
     val package1: List<BlockDefinition> = listOf(
@@ -29,5 +30,11 @@ object StandardBlocks {
         VariablesTakeBlock,
     )
 
-    val all: List<BlockDefinition> = CoreBlocks.all + package1
+    /** Package 2 "Time & Interface": the blocks that need no Android API. */
+    val package2: List<BlockDefinition> = listOf(
+        TimeAwaitBlock,
+        TimeWindowBlock,
+    )
+
+    val all: List<BlockDefinition> = CoreBlocks.all + package1 + package2
 }

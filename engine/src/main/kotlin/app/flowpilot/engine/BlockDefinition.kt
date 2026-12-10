@@ -45,6 +45,12 @@ enum class ParamType {
     /** One value out of [ParamSpec.choices]. */
     CHOICE,
 
+    /**
+     * Any number of values out of [ParamSpec.choices] (Weekdays, Months, Linkify). Fixed values
+     * are a JSON array of choice ids; null (unset) usually means "all" or "none", see the block.
+     */
+    CHOICES,
+
     /** Any value; normally given as expression (e.g. the value of Variable set). */
     ANY,
 
@@ -76,6 +82,7 @@ enum class ParamSection {
  *   [Value.Null] makes the check box tri-state.
  * @property multiline the editor shows a multi-line text field.
  * @property blockType for [ParamType.BLOCK]: the type id of the blocks that may be chosen.
+ * @property suggestions values the editor offers while typing a fixed value (e.g. time zones).
  */
 data class ParamSpec(
     val id: String,
@@ -87,6 +94,7 @@ data class ParamSpec(
     val section: ParamSection = ParamSection.INPUT,
     val multiline: Boolean = false,
     val blockType: String? = null,
+    val suggestions: List<String> = emptyList(),
 ) {
     /** VARIABLES and BLOCK arguments have no expression form. */
     val fixedOnly: Boolean get() = type == ParamType.VARIABLES || type == ParamType.BLOCK

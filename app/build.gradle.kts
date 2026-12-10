@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "app.flowpilot"
         versionCode = 1
-        versionName = "0.5.0"
+        versionName = "0.6.0"
     }
 
     buildTypes {
@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":model"))
     implementation(project(":expression"))
     implementation(project(":engine"))
+    implementation(project(":blocks"))
     implementation(project(":data"))
     implementation(project(":ui-editor"))
 

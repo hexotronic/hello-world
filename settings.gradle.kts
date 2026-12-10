@@ -22,7 +22,8 @@ include(":model")
 include(":expression")
 include(":engine")
 
-// Android modules (the Android block package "blocks" follows in Phase 5)
+// Android modules
+include(":blocks")
 include(":data")
 include(":ui-editor")
 include(":app")

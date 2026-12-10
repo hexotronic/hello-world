@@ -52,6 +52,19 @@
     <string name="privilege_battery">ignore battery optimizations</string>
     <string name="privilege_battery_help">Keeps waiting flows from being delayed or stopped by battery saving.</string>
     <string name="privilege_hibernation">ignore app hibernation</string>
+    <string name="privilege_overlay">appear on top</string>
+    <string name="privilege_overlay_help">Dialogs with “Show window” open at once, and Clipboard get works while FlowPilot is in the background.</string>
+    <string name="dialog_tap_to_respond">Tap to respond</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_hours">Hours</string>
+    <string name="dialog_minutes">Minutes</string>
+    <string name="dialog_seconds">Seconds</string>
+    <string name="dialog_negative">Negative</string>
+    <string name="dialog_loading">Loading…</string>
+    <string name="dialog_no_flows">No flows</string>
+    <string name="dialog_choose_flow">Choose a flow</string>
+    <string name="dialog_choose_beginning">Choose a flow beginning</string>
     <string name="privilege_hibernation_help">Prevents Android from removing permissions when the app is not opened for months.</string>
 
     <string name="runtime_title">Runtime</string>

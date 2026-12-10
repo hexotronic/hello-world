@@ -46,6 +46,9 @@ internal class Fiber(
     /** Completed when a value set is given while this fiber waits at Variables take. */
     var takeSignal: CompletableDeferred<Unit>? = null
 
+    /** Run when the fiber stops (BlockContext.onFiberStop); not persisted. */
+    val stopActions = LinkedHashMap<String, () -> Unit>()
+
     /** Steps in the current throttling window. */
     var windowStart: Long = 0
     var windowSteps: Int = 0

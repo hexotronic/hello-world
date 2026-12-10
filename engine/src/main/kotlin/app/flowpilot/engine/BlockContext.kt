@@ -60,6 +60,24 @@ interface BlockContext {
 
     fun log(message: String, level: LogLevel = LogLevel.INFO)
 
+    /** Current time of the engine clock in milliseconds (virtual time in tests). */
+    fun currentTimeMillis(): Long
+
+    /**
+     * Marks the fiber as waiting while [action] runs, e.g. until the user answers a dialog.
+     * Stopping the fiber cancels [action].
+     */
+    suspend fun <T> waitFor(action: suspend () -> T): T
+
+    /**
+     * Runs [action] once when this fiber stops (e.g. removes the notification it shows).
+     * An action registered earlier under the same [key] is replaced.
+     */
+    fun onFiberStop(key: String, action: () -> Unit)
+
+    /** Forgets the stop action registered under [key]. */
+    fun removeOnFiberStop(key: String)
+
     /** Suspends this fiber; [exact] and [wakeUp] select the alarm type on Android. */
     suspend fun sleep(seconds: Double, exact: Boolean = false, wakeUp: Boolean = false)
 

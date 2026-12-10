@@ -1,0 +1,226 @@
+package app.flowpilot.blocks
+
+import app.flowpilot.expression.Value
+import java.time.ZoneId
+
+/** Which flow, fiber and block asks for a dialog or shows a notification. */
+data class UiOrigin(
+    val flowId: String,
+    val flowTitle: String,
+    val fiberUri: String,
+    val blockId: Int,
+)
+
+/**
+ * Shows the dialogs of the Dialog and "pick" blocks. As in Automate, a dialog first appears as
+ * a notification; tapping it opens the dialog window. With [showWindow] the window opens at once
+ * (needs the "appear on top" privilege on Android 10+, RESEARCH §14).
+ *
+ * [show] suspends until the user answers or cancels. Cancelling the coroutine (timeout, fiber
+ * stopped) must remove the notification and close the window.
+ */
+interface DialogHost {
+    suspend fun show(origin: UiOrigin, request: DialogRequest, channel: String?, showWindow: Boolean): DialogResult
+}
+
+/** Status bar notifications of Notification show / Notification cancel. */
+interface NotificationHost {
+    /** Notification id of [fiberUri]; the same fiber always gets the same id. */
+    fun idFor(fiberUri: String): Int
+
+    /**
+     * Shows or updates the notification [id]. A pending [awaitResponse] for it is kept.
+     * @throws app.flowpilot.engine.BlockFailure if notifications are blocked.
+     */
+    fun post(id: Int, origin: UiOrigin, spec: NotificationSpec)
+
+    /** Suspends until notification [id] is clicked (true) or dismissed / cancelled (false). */
+    suspend fun awaitResponse(id: Int): Boolean
+
+    fun cancel(id: Int)
+}
+
+/** How long a toast stays on screen and what Toast show waits for. */
+enum class ToastWait { NONE, SHOWN, HIDDEN }
+
+interface ToastHost {
+    /** Shows a toast; with [wait] SHOWN/HIDDEN suspends until then (Android 11+). Cancelling hides it. */
+    suspend fun show(message: String, long: Boolean, wait: ToastWait)
+}
+
+interface ClipboardHost {
+    /** Text of the first clipboard item; null if empty, not text or not readable. */
+    suspend fun read(): String?
+
+    /** Suspends until the clipboard content changes. */
+    suspend fun awaitChange()
+
+    /** Sets the clipboard; all of [text], [html] and [uri] null clears it. */
+    fun write(text: String?, html: String?, uri: String?, mimeType: String?, label: String?, sensitive: Boolean)
+}
+
+interface SystemHost {
+    /** The device's current time zone. */
+    fun timeZone(): ZoneId
+
+    /** Suspends until the device time zone changes, then returns the new one. */
+    suspend fun awaitTimeZoneChange(): ZoneId
+}
+
+/** Everything the Android blocks of package 2 need from the platform. */
+data class UiHosts(
+    val dialogs: DialogHost,
+    val notifications: NotificationHost,
+    val toasts: ToastHost,
+    val clipboard: ClipboardHost,
+    val system: SystemHost,
+)
+
+/** Arguments of Notification show that FlowPilot supports (RESEARCH §14). */
+data class NotificationSpec(
+    val title: String?,
+    val message: String?,
+    val channel: String?,
+    /** "private" (default), "public" or "secret", as Notification.VISIBILITY_*. */
+    val visibility: String,
+    val groupKey: String?,
+    val category: String?,
+    /** Epoch milliseconds shown as time of the event; null = not shown. */
+    val whenMillis: Long?,
+    /** Percent 0–100; negative = indeterminate; null = no progress bar. */
+    val progress: Int?,
+    val ongoing: Boolean,
+    val cancellable: Boolean,
+    /** ARGB accent color; null = system default. */
+    val color: Int?,
+    /** Keep the notification after a click (proceed "When clicked"). */
+    val keepOnClick: Boolean,
+)
+
+/** A choice of Dialog choice?: [key] is the array index or the dictionary key. */
+data class ChoiceItem(val key: Value, val title: String, val description: String?)
+
+/** A dialog to show. Every dialog has an optional [title]. */
+sealed interface DialogRequest {
+    val title: String?
+
+    data class Message(
+        override val title: String?,
+        val message: String,
+        val linkify: Set<String>,
+        val dismissButton: String,
+    ) : DialogRequest
+
+    data class Confirm(
+        override val title: String?,
+        val message: String,
+        val linkify: Set<String>,
+        val yesButton: String,
+        val noButton: String,
+    ) : DialogRequest
+
+    data class Input(
+        override val title: String?,
+        /** One of [InputTypes.ALL]. */
+        val inputType: String,
+        val pattern: String,
+        val hint: String?,
+        val prefill: String?,
+        val suggestions: List<String>,
+    ) : DialogRequest
+
+    data class Choice(
+        override val title: String?,
+        val items: List<ChoiceItem>,
+        val preselected: List<Value>,
+        val multiSelect: Boolean,
+        val allowNone: Boolean,
+        val sort: Boolean,
+    ) : DialogRequest
+
+    data class Number(
+        override val title: String?,
+        /** "wheel" or "slider". */
+        val style: String,
+        val min: Double,
+        val max: Double,
+        val initial: Double,
+    ) : DialogRequest
+
+    data class TimePick(
+        override val title: String?,
+        /** "keypad" or "radial". */
+        val style: String,
+        /** Seconds past midnight, or null. */
+        val initial: Double?,
+    ) : DialogRequest
+
+    data class DatePick(
+        override val title: String?,
+        /** "keypad" or "calendar". */
+        val style: String,
+        /** Epoch seconds of a moment on the initial date, or null. */
+        val initial: Double?,
+        val zone: ZoneId,
+    ) : DialogRequest
+
+    data class DurationPick(
+        override val title: String?,
+        val secondsPrecision: Boolean,
+        val signed: Boolean,
+        /** Seconds, or null. */
+        val initial: Double?,
+    ) : DialogRequest
+
+    /** Flow pick? ([beginnings] false) and Flow beginning pick? ([beginnings] true). */
+    data class FlowPick(override val title: String?, val beginnings: Boolean) : DialogRequest
+}
+
+/** Answer of a dialog. */
+sealed interface DialogResult {
+    /** Cancelled by the user (Back, No button, dismissed notification). */
+    data object Cancelled : DialogResult
+
+    /** Dialog message dismissed or Dialog confirm? confirmed. */
+    data object Confirmed : DialogResult
+
+    data class Text(val text: String) : DialogResult
+
+    /** Keys of the chosen items of Dialog choice?. */
+    data class Chosen(val keys: List<Value>) : DialogResult
+
+    /** Number, time of day (seconds), date (epoch seconds) or duration (seconds). */
+    data class Number(val value: Double) : DialogResult
+
+    data class Flow(
+        val flowId: String,
+        val title: String,
+        val description: String,
+        /** Number of the chosen Flow beginning, null for Flow pick?. */
+        val beginningBlock: Int?,
+        val beginningTitle: String?,
+    ) : DialogResult
+}
+
+/** Input types of Dialog input? (subset of Automate's list, RESEARCH §14). */
+object InputTypes {
+    const val TEXT = "text"
+    const val TEXT_MULTILINE = "text_multiline"
+    const val CAP_SENTENCES = "text_cap_sentences"
+    const val CAP_WORDS = "text_cap_words"
+    const val CAP_CHARACTERS = "text_cap_characters"
+    const val EMAIL = "email"
+    const val URI = "uri"
+    const val PASSWORD = "password"
+    const val NUMBER = "number"
+    const val NUMBER_DECIMAL = "number_decimal"
+    const val NUMBER_SIGNED = "number_signed"
+    const val PHONE = "phone"
+
+    val ALL = listOf(
+        TEXT to "Text", TEXT_MULTILINE to "Multi-line text", CAP_SENTENCES to "Text, capitalize sentences",
+        CAP_WORDS to "Text, capitalize words", CAP_CHARACTERS to "Text, all caps", EMAIL to "E-mail address",
+        URI to "URI", PASSWORD to "Password", NUMBER to "Number", NUMBER_DECIMAL to "Decimal number",
+        NUMBER_SIGNED to "Signed decimal number", PHONE to "Phone number",
+    )
+}

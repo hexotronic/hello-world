@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -376,12 +377,15 @@ private fun FixedField(
                 Suggestions(ParamValues.suggestions(text, variables)) {
                     onChange(ParamValue.Fixed.text(ParamValues.complete(text, it) + "}"))
                 }
+            } else if (spec.suggestions.isNotEmpty()) {
+                Suggestions(ParamValues.matching(text, spec.suggestions)) { onChange(ParamValue.Fixed.text(it)) }
             }
         }
         ParamType.NUMBER -> NumberField(spec, value, enabled, placeholder, onChange)
         ParamType.DURATION -> DurationField(spec, value, enabled, onChange)
         ParamType.BOOLEAN -> BooleanField(spec, value, enabled, onChange)
         ParamType.CHOICE -> ChoiceField(spec, value, enabled, onChange)
+        ParamType.CHOICES -> ChoicesField(spec, value, enabled, onChange)
         // shown by their own fields (ParamField), never as fixed text
         ParamType.VARIABLES, ParamType.BLOCK -> Unit
     }
@@ -596,6 +600,32 @@ private fun ChoiceField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Bool
                     Text(choice.label)
                     if (choice.help.isNotEmpty()) Text(choice.help, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+    }
+}
+
+/** Any number of choices (check boxes); nothing checked leaves the argument unset. */
+@Composable
+private fun ChoicesField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boolean, onChange: (ParamValue?) -> Unit) {
+    val selected = ParamValues.choiceList(value)
+    Column {
+        Text(spec.label, style = MaterialTheme.typography.labelLarge)
+        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
+        for (choice in spec.choices) {
+            val checked = choice.id in selected
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = checked, enabled = enabled) { on ->
+                        // keep the order of the choices, not the order of clicks
+                        val ids = spec.choices.map { it.id }.filter { if (it == choice.id) on else it in selected }
+                        onChange(ParamValues.choiceListValue(ids))
+                    },
+            ) {
+                Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+                Text(choice.label, Modifier.padding(start = 8.dp))
             }
         }
     }

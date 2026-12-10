@@ -22,7 +22,7 @@ import app.flowpilot.model.ParamValue
 import app.flowpilot.model.Port
 
 /** Short text of a parameter for block summaries: the expression source or the fixed value. */
-internal fun Block.paramText(id: String): String? = when (val p = params[id]) {
+fun Block.paramText(id: String): String? = when (val p = params[id]) {
     is ParamValue.Expr -> p.source.takeIf { it.isNotBlank() }
     is ParamValue.Fixed -> p.value.toString().removeSurrounding("\"").takeIf { it.isNotEmpty() && it != "null" }
     null -> null
@@ -185,5 +185,5 @@ object LogAppendBlock : BlockDefinition {
 }
 
 /** Raised by blocks for invalid arguments. */
-internal fun invalidArgument(label: String, detail: String): Nothing =
+fun invalidArgument(label: String, detail: String): Nothing =
     throw BlockFailure("$label: $detail", "IllegalArgument")
