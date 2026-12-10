@@ -39,6 +39,21 @@ object FlowLayout {
     /** Topmost block under [p] (later blocks are drawn above earlier ones). */
     fun blockAt(flow: Flow, p: Pt): Block? = flow.blocks.lastOrNull { contains(it, p) }
 
+    /** How close (dp) a dragged connection end must come to an IN port to snap onto it. */
+    const val SNAP_RADIUS = 28f
+
+    /**
+     * Block a dragged connection end at [p] connects to: the block whose IN port is nearest within
+     * [SNAP_RADIUS] (point to point), else the block under [p]. [exclude] is never a target.
+     */
+    fun dropTarget(flow: Flow, p: Pt, exclude: Int? = null): Block? {
+        val near = flow.blocks.filter { it.id != exclude }
+            .map { it to inPort(it).let { q -> (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) } }
+            .filter { it.second <= SNAP_RADIUS * SNAP_RADIUS }
+            .minByOrNull { it.second }?.first
+        return near ?: blockAt(flow, p)?.takeIf { it.id != exclude }
+    }
+
     /** Size needed to show all blocks plus room for edges and new blocks. */
     fun contentSize(flow: Flow): Pt {
         val maxX = flow.blocks.maxOfOrNull { it.x.toFloat() + BLOCK_WIDTH } ?: 0f

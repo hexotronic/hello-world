@@ -134,6 +134,8 @@ Bildschirmaufnahme (ca. 42 s) im Automate-Editor, nur Gesten, keine neuen Blöck
 
 **Umsetzung in FlowPilot:** alles oben, dazu Ablegen auf der Kontextleiste = Löschen (Block bzw. Verbindungen) und automatisches Scrollen am Rand. Unterschiede: Die Port-Schrift ist auf gefüllten Kreisen dunkel (Automate: weiß; bei unseren hellen Neonfarben sonst kaum lesbar). Ob Automate beim Ziehen an den Seitenrändern ebenfalls scrollt, ist im Video nicht eindeutig (⚠ eigene Annahme).
 
+**Nachtrag 0.8.1 (deine Vorgabe, nicht aus dem Video):** Anschluss gedrückt halten, dann von Punkt zu Punkt ziehen; das Ende rastet am IN-Anschluss ein, mit leichtem Vibrations-Feedback.
+
 ## Abgeleitete UI-Anforderungen (nach Phase)
 **Phase 3 (Liste/Editor):** Flow-Liste mit Suche/Sortierung; Flow-Detailseite (Start/Stop, Privilegien-Checkliste, Log, Teilen, Duplizieren, Löschen); Flowchart mit Raster, Blocknummern, farbigen Anschlüssen, rechtwinkligen Kanten, Undo/Redo, Lock, „Go to“ (Block per Nummer anspringen), Variablen umbenennen; Block-Picker mit Kategorien + Suche; Block-Editor mit Abschnitten Options/Input arguments/Output variables/Conditions, fx-Schalter pro Feld, Variablen-Autovervollständigung, Dropdowns mit Erklärtext, Mehrfachauswahl-Dialog, Dauer-Picker, dreistufige Checkboxen, Privilegien-Banner, `?`-Hilfe pro Block.
 **Phase 4 (Laufzeit):** Log im Format `Zeit Level Fiber@Block: Text`, Fehler rot, „Stopped by failure“.

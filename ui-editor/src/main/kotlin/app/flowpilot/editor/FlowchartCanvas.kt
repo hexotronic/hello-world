@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -127,8 +130,9 @@ private data class ConnectionDrag(val sources: List<Pair<Int, Port>>, val end: P
  * glowing orthogonal edges and labelled ports (IN, OK, YES, NO, NEW …).
  *
  * Gestures (as in Automate, videos V8 and V9): dragging a block moves it; it turns translucent and
- * its connections follow. Dragging an exit port creates its connection or moves it to another
- * block; dropping it on empty space deletes it. Dragging an IN port picks up every connection
+ * its connections follow. Holding an exit port, then dragging, creates its connection or moves it
+ * to another block: the loose end snaps onto IN ports (point to point) with a light haptic tick;
+ * dropping it on empty space deletes it. Holding and dragging an IN port picks up every connection
  * leading into the block. While dragging, the screen shows a contextual bar with DELETE: dropping
  * onto it (above the canvas) deletes the block or the connections. Near the edges the view scrolls
  * along; a block dropped left of or above everything makes the flowchart grow there.
@@ -168,6 +172,9 @@ fun FlowchartCanvas(
     /** Block being dragged and its displacement (flow dp, without [shift]). */
     var moving by remember { mutableStateOf<Pair<Int, Pt>?>(null) }
     var connection by remember { mutableStateOf<ConnectionDrag?>(null) }
+    /** Block whose IN port the dragged connection end snapped onto. */
+    var snapTarget by remember { mutableStateOf<Int?>(null) }
+    val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     // lighter slate canvas with a clearly visible grid; tiles are darker so they stand out
     val dotColor = if (neon.dark) Neon.CanvasLine.copy(alpha = 0.95f) else colors.outline.copy(alpha = 0.45f)
@@ -186,6 +193,16 @@ fun FlowchartCanvas(
     fun endDrag() {
         pointer = null
         shift = Pt(0f, 0f)
+        snapTarget = null
+    }
+
+    /** Snaps the loose end onto the nearest IN port, with a light tick each time it lands on one. */
+    fun snap(end: Pt, exclude: Int?) {
+        val target = FlowLayout.dropTarget(currentFlow, shifted(end), exclude)?.id
+        if (target != snapTarget) {
+            if (target != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            snapTarget = target
+        }
     }
 
     LaunchedEffect(viewport.viewSize) {
@@ -260,7 +277,7 @@ fun FlowchartCanvas(
                 .drawBehind {
                     drawEdges(shown, neon, hidden)
                     val drag = connection ?: return@drawBehind
-                    val end = shifted(drag.end)
+                    val end = snapTarget?.let { shown.block(it) }?.let(FlowLayout::inPort) ?: shifted(drag.end)
                     for ((from, port) in drag.sources) {
                         val source = shown.block(from) ?: continue
                         val points = FlowLayout.routeTo(source, port, end).map { Offset(it.x * density, it.y * density) }
@@ -323,9 +340,13 @@ fun FlowchartCanvas(
                                 endDrag()
                                 onConnectionDrag(null)
                             } else {
-                                if (connection == null) onConnectionDrag(1)
+                                if (connection == null) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                    onConnectionDrag(1)
+                                }
                                 connection = ConnectionDrag(listOf(block.id to port), current, color)
                                 pointer = current
+                                snap(current, null)
                             }
                         },
                         onPortDrop = { port, raw ->
@@ -333,10 +354,13 @@ fun FlowchartCanvas(
                             connection = null
                             endDrag()
                             onConnectionDrag(null)
-                            val target = FlowLayout.blockAt(currentFlow, point)
+                            val target = FlowLayout.dropTarget(currentFlow, point)
                             when {
                                 onBar(point) || target == null -> onDisconnect(block.id, port)
-                                else -> onConnect(block.id, port, target.id)
+                                else -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    onConnect(block.id, port, target.id)
+                                }
                             }
                         },
                         onInDrag = { current ->
@@ -346,9 +370,13 @@ fun FlowchartCanvas(
                                 endDrag()
                                 onConnectionDrag(null)
                             } else {
-                                if (connection == null) onConnectionDrag(sources.size)
+                                if (connection == null) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                    onConnectionDrag(sources.size)
+                                }
                                 connection = ConnectionDrag(sources, current, inColor)
                                 pointer = current
+                                snap(current, block.id)
                             }
                         },
                         onInDrop = { raw ->
@@ -358,10 +386,13 @@ fun FlowchartCanvas(
                             endDrag()
                             onConnectionDrag(null)
                             if (had) {
-                                val target = FlowLayout.blockAt(currentFlow, point)
+                                val target = FlowLayout.dropTarget(currentFlow, point)
                                 when {
                                     onBar(point) || target == null -> onRetarget(block.id, null)
-                                    target.id != block.id -> onRetarget(block.id, target.id)
+                                    target.id != block.id -> {
+                                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        onRetarget(block.id, target.id)
+                                    }
                                 }
                             }
                         },
@@ -610,7 +641,8 @@ private fun BlockNode(
                 modifier = Modifier.pointerInput(block.id, locked) {
                     if (locked) return@pointerInput
                     var current = Pt(0f, 0f)
-                    detectDragGestures(
+                    // hold, then drag (as the user asked): a quick swipe still pans the view
+                    detectDragGesturesAfterLongPress(
                         onDragStart = {
                             current = FlowLayout.inPort(currentBlock)
                             onInDrag(current)
@@ -664,7 +696,7 @@ private fun BlockNode(
                 modifier = Modifier.pointerInput(block.id, port, locked) {
                     if (locked) return@pointerInput
                     var current = Pt(0f, 0f)
-                    detectDragGestures(
+                    detectDragGesturesAfterLongPress(
                         onDragStart = {
                             current = FlowLayout.outPort(currentBlock, port)
                             onPortDrag(port, current, color)

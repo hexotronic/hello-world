@@ -70,4 +70,21 @@ class FlowLayoutTest {
         assertOrthogonal(r)
         assertTrue(r.all { it.x <= FlowLayout.inPort(b).x }, "route must not pass right of the target")
     }
+
+    @Test
+    fun `a connection end snaps onto the nearest IN port, point to point`() {
+        val a = Block(id = 1, type = "t", x = 0.0, y = 0.0)
+        val b = Block(id = 2, type = "t", x = 0.0, y = 200.0)
+        val c = Block(id = 3, type = "t", x = 200.0, y = 200.0)
+        val flow = Flow(id = "f", title = "f", blocks = listOf(a, b, c))
+        // 20 dp above b's IN port (68, 200): outside every block, but close enough to snap
+        assertEquals(2, FlowLayout.dropTarget(flow, Pt(68f, 180f))?.id)
+        // between the IN ports of b and c, nearer to c's (268, 200)
+        assertEquals(3, FlowLayout.dropTarget(flow, Pt(250f, 190f))?.id)
+        // far from any port and block
+        assertNull(FlowLayout.dropTarget(flow, Pt(68f, 120f)))
+        // anywhere on a block still works; the dragged block itself is never a target
+        assertEquals(3, FlowLayout.dropTarget(flow, Pt(300f, 260f))?.id)
+        assertNull(FlowLayout.dropTarget(flow, Pt(68f, 205f), exclude = 2))
+    }
 }

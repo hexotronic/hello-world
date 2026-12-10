@@ -2,6 +2,14 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.8.1] – 2026-12-10 – Verbinden durch Gedrückthalten
+### Geändert (auf deinen Wunsch)
+- Verbindungen entstehen jetzt durch **Gedrückthalten** eines Anschlusses und Ziehen von Punkt zu Punkt. Ein kurzes Wischen über einen Anschluss verschiebt nur die Ansicht.
+- Das lose Ende **rastet** auf dem nächsten IN-Anschluss ein (bis 28 dp Abstand). Loslassen irgendwo auf dem Block geht weiterhin.
+- **Leichtes Vibrations-Feedback**: beim Aufnehmen, bei jedem Einrasten (kurzer Tick) und beim Verbinden (Bestätigung).
+- Gleiches für den IN-Anschluss (alle eingehenden Verbindungen umhängen).
+- Test: `FlowLayoutTest` (Einrasten).
+
 ## [Phase 5.4] – 2026-12-10 – Paket 4 „Inhalt, Dateien & Einstellungen“ (Version 0.8.0)
 ### Hinzugefügt
 - **31 Blöcke** (jetzt 95):
