@@ -915,3 +915,13 @@ Gelesen: Automate-Blockseiten mit `curl -A "research-client"`, die OSMF-Kachelri
 - **Geocoding:** Androids Geocoder; Location name = Adresszeilen mit Komma verbunden ⚠. Ohne Backend Fehler „No geocoder on this device“.
 - **Location mock:** Test-Provider (`addTestProvider`), Berechtigung `ACCESS_MOCK_LOCATION` im Manifest, damit FlowPilot in der Liste der Entwickleroptionen erscheint. Der Test-Provider bleibt aktiv ⚠.
 
+### 25.4 Nachtrag: OpenWeatherMap als Wahl (0.17.1)
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Kostenloser Tarif | „Free“: Current Weather API, 3-hour Forecast (5 days), Air Pollution, Geocoding; 60 Abrufe/Minute, 1 000 000/Monat; Schlüssel nötig. Die Tagesvorhersage (16 Tage) steht nur bei den bezahlten Abos. | [Pricing](https://openweathermap.org/price) |
+| Aktuelles Wetter | `/data/2.5/weather?lat&lon&appid&units=metric`: `main.temp` °C, `main.humidity` %, `main.pressure` hPa (Meereshöhe), `clouds.all` %, `wind.speed` m/s, `wind.deg`, `rain.1h`/`snow.1h` mm/h (nur wenn vorhanden), `dt`. | [Current weather](https://openweathermap.org/api/current) |
+| 3-Stunden-Vorhersage | `/data/2.5/forecast`: `list[].dt`, `main.*`, `clouds.all`, `wind.*`, `rain.3h`/`snow.3h` mm in 3 h; Fehler als JSON mit `cod` und `message`. | [5 day / 3 hour](https://openweathermap.org/api/forecast5) |
+| Tagesvorhersage | `/data/2.5/forecast/daily?cnt=16`: `list[].dt`, `temp.day`. | [16 day daily](https://openweathermap.org/api/forecast16) |
+
+Entscheidung (deine Wahl „Wahl in den Einstellungen“): Einstellungen → Weather mit Open-Meteo (Standard, ohne Schlüssel) oder OpenWeatherMap (eigener Schlüssel, verschlüsselt im AndroidKeyStore wie das Google-Client-Secret). Mit OpenWeatherMap: Forecast advance < 3 h → aktuelles Wetter; Zeitraum innerhalb von 5 Tagen → Mittel der 3-Stunden-Einträge, die ihn überdecken (Regen/Schnee ÷ 3 → mm/h); bis 16 Tage → Tagesvorhersage, nur Temperatur (`temp.day`) und Zeitstempel wie bei Automate; ohne bezahltes Abo meldet OpenWeatherMap dann 401 und FlowPilot einen Fehler mit Hinweis. Fehlen `rain`/`snow`, gibt FlowPilot 0 aus ⚠. Druck = `main.pressure` (Meereshöhe), bei Open-Meteo Bodendruck ⚠.
+

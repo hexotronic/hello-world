@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.17.1] – 2026-12-11 – Wetterquelle wählbar
+### Hinzugefügt
+- **Einstellungen → Weather:** Quelle für *Weather?* wählen: Open-Meteo (Standard, ohne Konto) oder OpenWeatherMap (wie Automate) mit eigenem kostenlosen API-Schlüssel. Der Schlüssel wird verschlüsselt gespeichert; Link zur Anmeldung bei openweathermap.org.
+- OpenWeatherMap: aktuelles Wetter, 3-Stunden-Vorhersage bis 5 Tage, Tagesvorhersage bis 16 Tage (nur mit bezahltem Abo, dann nur Temperatur wie bei Automate).
+
+### Tests
+- 3 neue Tests in `LocationBlocksTest` (jetzt 23). Insgesamt 433 Tests.
+
+### Doku
+- `RESEARCH.md` §25.4, `ARCHITECTURE.md`, `MISSING.md`.
+
 ## [0.17.0] – 2026-12-11 – Location
 ### Hinzugefügt
 - **10 Blöcke** (jetzt 180), die ganze Kategorie Location: *Location get*, *Location at?*, *Location mock*, *Location pick?*, *Location provider enabled?*, *Location provider set state*, *Location show*, *Geocoding?*, *Geocoding reverse?*, *Weather?*.

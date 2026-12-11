@@ -95,6 +95,20 @@ data class WeatherReport(
     val timestamp: Long,
 )
 
+/** Weather services of Weather? (Settings → Weather). */
+enum class WeatherSource(val id: String, val label: String) {
+    OPEN_METEO("open_meteo", "Open-Meteo"),
+    OPEN_WEATHER_MAP("openweathermap", "OpenWeatherMap"),
+    ;
+
+    companion object {
+        fun byId(id: String?) = entries.firstOrNull { it.id == id } ?: OPEN_METEO
+    }
+}
+
+/** The chosen weather service; [apiKey] only for OpenWeatherMap. */
+data class WeatherConfig(val source: WeatherSource = WeatherSource.OPEN_METEO, val apiKey: String? = null)
+
 /** Location, geocoding and weather for the Location blocks. */
 interface LocationHost {
     val sdk: Int
@@ -127,6 +141,9 @@ interface LocationHost {
 
     /** Body of a HTTPS GET (weather service); fails with a BlockFailure. */
     suspend fun httpGet(url: String): String
+
+    /** The weather service chosen in Settings → Weather. */
+    fun weatherConfig(): WeatherConfig = WeatherConfig()
 
     fun nowMillis(): Long = System.currentTimeMillis()
 }
@@ -244,6 +261,119 @@ object OpenMeteo {
             rain = rain,
             snow = snow,
             timestamp = times[rows.first()]!!,
+        )
+    }
+}
+
+/**
+ * OpenWeatherMap, the service Automate uses (RESEARCH §25.4), with the user's own API key. The
+ * free plan has the current weather and the 3-hour forecast for 5 days; the daily forecast
+ * (16 days) needs a paid plan. Daily forecasts give only temperature and timestamp, as in Automate.
+ */
+object OpenWeatherMap {
+    const val ATTRIBUTION = "Weather data by OpenWeather (ODbL)"
+    private const val BASE = "https://api.openweathermap.org/data/2.5"
+    private const val FORECAST_DAYS = 5
+
+    enum class Kind { CURRENT, FORECAST, DAILY }
+
+    /** What to ask for: the endpoint and the seconds [start, end) to cover; null = beyond 16 days. */
+    data class Request(val kind: Kind, val window: LongRange)
+
+    fun request(nowSeconds: Long, advance: Double?, period: Double?): Request? {
+        if (advance == null || advance < OpenMeteo.CURRENT_LIMIT) return Request(Kind.CURRENT, nowSeconds..nowSeconds)
+        val start = nowSeconds + advance.toLong()
+        val end = start + maxOf(1L, (period ?: 0.0).toLong())
+        return when {
+            end <= nowSeconds + FORECAST_DAYS * 86_400L -> Request(Kind.FORECAST, start until end)
+            end <= nowSeconds + OpenMeteo.MAX_DAYS * 86_400L -> Request(Kind.DAILY, start until end)
+            else -> null
+        }
+    }
+
+    fun url(request: Request, latitude: Double, longitude: Double, apiKey: String): String {
+        val path = when (request.kind) {
+            Kind.CURRENT -> "weather"
+            Kind.FORECAST -> "forecast"
+            Kind.DAILY -> "forecast/daily"
+        }
+        val count = if (request.kind == Kind.DAILY) "&cnt=${OpenMeteo.MAX_DAYS}" else ""
+        return String.format(Locale.ROOT, "%s/%s?lat=%.5f&lon=%.5f&units=metric%s&appid=%s",
+            BASE, path, latitude, longitude, count, java.net.URLEncoder.encode(apiKey.trim(), "UTF-8"))
+    }
+
+    private fun JsonObject.num(vararg path: String): Double? {
+        var node: JsonObject = this
+        for (key in path.dropLast(1)) node = node[key] as? JsonObject ?: return null
+        return (node[path.last()] as? kotlinx.serialization.json.JsonPrimitive)?.doubleOrNull
+    }
+
+    /** The report for [request] from a response body; null if no forecast covers it. */
+    fun parse(body: String, request: Request): WeatherReport? {
+        val root = try {
+            Json.parseToJsonElement(body).jsonObject
+        } catch (e: IllegalArgumentException) {
+            throw BlockFailure("Weather service answered no JSON: ${e.message}")
+        }
+        val code = (root["cod"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        if (code != null && code != "200") {
+            val message = (root["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "error $code"
+            val hint = if (code == "401" && request.kind == Kind.DAILY) " (forecasts beyond 5 days need a paid plan)" else ""
+            throw BlockFailure("OpenWeatherMap: $message$hint")
+        }
+        return when (request.kind) {
+            Kind.CURRENT -> WeatherReport(
+                temperature = root.num("main", "temp"),
+                humidity = root.num("main", "humidity"),
+                pressure = root.num("main", "pressure"),
+                cloudiness = root.num("clouds", "all"),
+                windSpeed = root.num("wind", "speed"),
+                windDirection = root.num("wind", "deg"),
+                // OpenWeatherMap leaves rain and snow out when there is none
+                rain = root.num("rain", "1h") ?: 0.0,
+                snow = root.num("snow", "1h") ?: 0.0,
+                timestamp = root.num("dt")?.toLong() ?: return null,
+            )
+            Kind.FORECAST -> average(entries(root, request.window, 3 * 3600L))
+            Kind.DAILY -> {
+                val days = entries(root, request.window, 86_400L)
+                if (days.isEmpty()) null else WeatherReport(
+                    temperature = days.mapNotNull { it.num("temp", "day") }.takeIf { it.isNotEmpty() }?.average(),
+                    humidity = null, pressure = null, cloudiness = null, windSpeed = null, windDirection = null,
+                    rain = null, snow = null,
+                    timestamp = days.first().num("dt")!!.toLong(),
+                )
+            }
+        }
+    }
+
+    /** List entries whose span [dt, dt + [span]) overlaps [window]. */
+    private fun entries(root: JsonObject, window: LongRange, span: Long): List<JsonObject> =
+        (root["list"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { entry ->
+            val dt = entry.num("dt")?.toLong() ?: return@filter false
+            dt <= window.last && dt + span > window.first
+        }
+
+    private fun average(entries: List<JsonObject>): WeatherReport? {
+        if (entries.isEmpty()) return null
+        fun mean(vararg path: String) = entries.mapNotNull { it.num(*path) }.takeIf { it.isNotEmpty() }?.average()
+        val directions = entries.mapNotNull { it.num("wind", "deg") }
+        val direction = if (directions.isEmpty()) null else {
+            val x = directions.sumOf { cos(Math.toRadians(it)) }
+            val y = directions.sumOf { sin(Math.toRadians(it)) }
+            (Math.toDegrees(atan2(y, x)) + 360) % 360
+        }
+        return WeatherReport(
+            temperature = mean("main", "temp"),
+            humidity = mean("main", "humidity"),
+            pressure = mean("main", "pressure"),
+            cloudiness = mean("clouds", "all"),
+            windSpeed = mean("wind", "speed"),
+            windDirection = direction,
+            // 3-hour sums → mm/h
+            rain = entries.sumOf { it.num("rain", "3h") ?: 0.0 } / (entries.size * 3.0),
+            snow = entries.sumOf { it.num("snow", "3h") ?: 0.0 } / (entries.size * 3.0),
+            timestamp = entries.first().num("dt")!!.toLong(),
         )
     }
 }

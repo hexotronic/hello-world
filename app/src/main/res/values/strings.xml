@@ -214,4 +214,12 @@
     <string name="map_attribution">© OpenStreetMap contributors</string>
     <string name="map_tap_hint">Tap the map to choose the location</string>
     <string name="map_radius">Radius: %1$d m</string>
+    <string name="settings_weather">Weather</string>
+    <string name="settings_weather_help">Service of the Weather? block. Open-Meteo needs no account. OpenWeatherMap is the service Automate uses and needs your own free API key.</string>
+    <string name="settings_weather_open_meteo">No key needed · forecasts up to 16 days · free for personal use</string>
+    <string name="settings_weather_owm">Own API key · free plan: current weather and 5-day forecast</string>
+    <string name="settings_weather_key">OpenWeatherMap API key</string>
+    <string name="settings_weather_remove_key">Remove key</string>
+    <string name="settings_weather_no_key">No API key saved: Weather? fails until you save one.</string>
+    <string name="settings_weather_get_key">Get a free API key at openweathermap.org</string>
 </resources>

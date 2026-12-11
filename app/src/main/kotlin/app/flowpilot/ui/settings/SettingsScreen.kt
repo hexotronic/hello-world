@@ -72,6 +72,9 @@ import app.flowpilot.ui.common.FileTransfers
 import app.flowpilot.ui.common.transferMessage
 import app.flowpilot.runtime.AccountsState
 import app.flowpilot.runtime.GoogleAccounts
+import app.flowpilot.runtime.WeatherSettings
+import app.flowpilot.runtime.WeatherState
+import app.flowpilot.blocks.WeatherSource
 import app.flowpilot.runtime.Privilege
 import app.flowpilot.settings.AppSettings
 import app.flowpilot.settings.SafetyLimit
@@ -93,6 +96,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     private val settings: AppSettings,
     private val google: GoogleAccounts,
+    private val weatherSettings: WeatherSettings,
     private val transfer: FlowTransfer,
     private val engine: FlowEngine,
 ) : ViewModel() {
@@ -107,6 +111,10 @@ class SettingsViewModel @Inject constructor(
 
     val state = settings.state
     val accounts = google.state
+    val weather = weatherSettings.state
+
+    fun setWeatherSource(source: WeatherSource) = weatherSettings.setSource(source)
+    fun setWeatherKey(key: String) = weatherSettings.setApiKey(key)
 
     /** Progress or result of "Connect Google account"; null = nothing to show. */
     val accountStatus = MutableStateFlow<AccountStatus?>(null)
@@ -153,6 +161,7 @@ sealed interface AccountStatus {
 fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val weather by viewModel.weather.collectAsStateWithLifecycle()
     val accountStatus by viewModel.accountStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -208,6 +217,16 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
         onSaveClient = viewModel::saveClient,
         onConnect = { viewModel.connect(context) },
         onRemoveAccount = viewModel::removeAccount,
+        weather = weather,
+        onWeatherSource = viewModel::setWeatherSource,
+        onWeatherKey = viewModel::setWeatherKey,
+        onOpenUrl = { url ->
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: android.content.ActivityNotFoundException) {
+                report { context.getString(R.string.settings_keep_running_missing) }
+            }
+        },
         snackbar = snackbar,
         onBackup = { backupLauncher.launch(FlowTransfer.backupFileName(java.time.Instant.now())) },
         onRestore = { restoreLauncher.launch(arrayOf("*/*")) },
@@ -245,6 +264,10 @@ fun SettingsScreen(
     onSaveClient: (String, String) -> Unit = { _, _ -> },
     onConnect: () -> Unit = {},
     onRemoveAccount: (String) -> Unit = {},
+    weather: WeatherState = WeatherState(WeatherSource.OPEN_METEO, false),
+    onWeatherSource: (WeatherSource) -> Unit = {},
+    onWeatherKey: (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
@@ -313,6 +336,9 @@ fun SettingsScreen(
 
             NeonSectionTitle(stringResource(R.string.settings_accounts))
             AccountsSection(accounts, accountStatus, onSaveClient, onConnect, onRemoveAccount)
+
+            NeonSectionTitle(stringResource(R.string.settings_weather))
+            WeatherSection(weather, onWeatherSource, onWeatherKey, onOpenUrl)
 
             NeonSectionTitle(stringResource(R.string.settings_startup_section))
             SwitchRow(
@@ -477,6 +503,76 @@ private fun AccountsSection(
                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_remove_account, email))
             }
         }
+    }
+}
+
+/** Settings → Weather: the service of Weather? and the OpenWeatherMap API key (RESEARCH §25.4). */
+@Composable
+private fun WeatherSection(
+    weather: WeatherState,
+    onSource: (WeatherSource) -> Unit,
+    onKey: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var key by rememberSaveable { mutableStateOf("") }
+    Text(
+        stringResource(R.string.settings_weather_help),
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    for (source in WeatherSource.entries) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onSource(source) }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = weather.source == source, onClick = { onSource(source) }, colors = neonRadioColors())
+            Column(Modifier.padding(start = 8.dp)) {
+                Text(source.label, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(
+                        if (source == WeatherSource.OPEN_METEO) R.string.settings_weather_open_meteo
+                        else R.string.settings_weather_owm,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (weather.source == WeatherSource.OPEN_WEATHER_MAP) {
+        OutlinedTextField(
+            value = key,
+            onValueChange = { key = it },
+            label = { Text(stringResource(R.string.settings_weather_key)) },
+            placeholder = if (weather.hasKey) ({ Text(stringResource(R.string.settings_client_secret_saved)) }) else null,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = {
+                    onKey(key)
+                    key = ""
+                },
+                enabled = key.isNotBlank(),
+            ) { Text(stringResource(R.string.settings_client_save)) }
+            Spacer(Modifier.width(8.dp))
+            if (weather.hasKey) {
+                TextButton(onClick = { onKey("") }) { Text(stringResource(R.string.settings_weather_remove_key)) }
+            }
+        }
+        if (!weather.hasKey) {
+            Text(
+                stringResource(R.string.settings_weather_no_key),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        ActionRow(stringResource(R.string.settings_weather_get_key)) { onOpenUrl("https://openweathermap.org/api") }
     }
 }
 

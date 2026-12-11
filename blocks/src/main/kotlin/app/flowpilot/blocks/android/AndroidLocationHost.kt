@@ -23,6 +23,7 @@ import app.flowpilot.blocks.GeoAddress
 import app.flowpilot.blocks.LocationFix
 import app.flowpilot.blocks.LocationHost
 import app.flowpilot.blocks.LocationProvider
+import app.flowpilot.blocks.WeatherConfig
 import app.flowpilot.engine.BlockFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -42,7 +43,13 @@ import kotlin.coroutines.resumeWithException
  * (RESEARCH §25): Balanced, High accuracy and Low power use the fused provider on Android 12+,
  * before that the network or GPS provider.
  */
-class AndroidLocationHost(private val context: Context) : LocationHost {
+class AndroidLocationHost(
+    private val context: Context,
+    /** Settings → Weather, read at every Weather? block. */
+    private val weather: () -> WeatherConfig = { WeatherConfig() },
+) : LocationHost {
+    override fun weatherConfig(): WeatherConfig = weather()
+
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
     override val sdk: Int get() = Build.VERSION.SDK_INT

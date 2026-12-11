@@ -490,7 +490,8 @@ class WeatherBlock(private val host: LocationHost) : BlockDefinition {
     override val description = "Gets the current weather or a forecast. The fiber pauses until done: YES if weather " +
         "for the location and period was found, NO if not. Without a forecast advance, or one below 3 hours, it " +
         "gets the current weather; forecasts reach up to 16 days ahead. A forecast period averages its hours. " +
-        OpenMeteo.ATTRIBUTION + "."
+        "The weather service is chosen in Settings → Weather: Open-Meteo (default, no key) or OpenWeatherMap " +
+        "(own API key; the free plan forecasts 5 days)."
     override val category = BlockCategory.LOCATION
     override val kind = BlockKind.DECISION
     override val params = listOf(
@@ -511,7 +512,8 @@ class WeatherBlock(private val host: LocationHost) : BlockDefinition {
         OutputSpec("snow", "Snow volume", "Snow in millimeters/hour (water equivalent)."),
         OutputSpec("timestamp", "Forecast timestamp", "Unix timestamp of the start of the forecast period."),
     )
-    override val notice = "Weather data by Open-Meteo.com, free for personal use (CC BY 4.0). Needs internet."
+    override val notice = "Needs internet. ${OpenMeteo.ATTRIBUTION}, free for personal use; or ${OpenWeatherMap.ATTRIBUTION} " +
+        "with your API key (Settings → Weather)."
 
     override suspend fun execute(ctx: BlockContext): Port {
         val lat = ctx.latitude()
@@ -520,8 +522,19 @@ class WeatherBlock(private val host: LocationHost) : BlockDefinition {
         val period = ctx.number("period", "Forecast period")
         if (period != null && period < 0) invalidArgument("Forecast period", "must not be negative")
         val now = host.nowMillis() / 1000
-        val window = OpenMeteo.window(now, advance, period)
-        val report = window?.let { ctx.waitFor { OpenMeteo.parse(host.httpGet(OpenMeteo.url(lat, lon, it, now)), it) } }
+        val config = host.weatherConfig()
+        val report = when (config.source) {
+            WeatherSource.OPEN_METEO -> OpenMeteo.window(now, advance, period)?.let {
+                ctx.waitFor { OpenMeteo.parse(host.httpGet(OpenMeteo.url(lat, lon, it, now)), it) }
+            }
+            WeatherSource.OPEN_WEATHER_MAP -> {
+                val key = config.apiKey?.trim()?.ifEmpty { null }
+                    ?: throw BlockFailure("OpenWeatherMap API key missing, see Settings → Weather")
+                OpenWeatherMap.request(now, advance, period)?.let {
+                    ctx.waitFor { OpenWeatherMap.parse(host.httpGet(OpenWeatherMap.url(it, lat, lon, key)), it) }
+                }
+            }
+        }
         fun out(id: String, v: Double?) = ctx.setOutput(id, v?.let { Value.of(it) } ?: Value.Null)
         out("temperature", report?.temperature)
         out("humidity", report?.humidity)

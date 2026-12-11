@@ -364,6 +364,9 @@ class FakeLocation : LocationHost {
     var response = ""
     val urls = mutableListOf<String>()
     var now = 1_796_846_400_000L
+    var weather = WeatherConfig()
+
+    override fun weatherConfig() = weather
 
     fun fix(lat: Double, lon: Double, ageMillis: Long = 0) =
         LocationFix(lat, lon, altitude = 35.0, accuracy = 12.0, timeMillis = now - ageMillis, provider = "fused")

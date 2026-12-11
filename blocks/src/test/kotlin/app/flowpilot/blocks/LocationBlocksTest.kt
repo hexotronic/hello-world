@@ -348,4 +348,75 @@ class LocationBlocksTest {
         assertEquals(listOf("no "), run(far).appended())
         assertEquals(1, location.urls.size)
     }
+
+    @Test
+    fun `OpenWeatherMap request picks current, 3-hour or daily forecast`() {
+        val now = 1_796_846_400L
+        assertEquals(OpenWeatherMap.Kind.CURRENT, OpenWeatherMap.request(now, null, null)!!.kind)
+        assertEquals(OpenWeatherMap.Kind.CURRENT, OpenWeatherMap.request(now, 3_600.0, null)!!.kind)
+        val day = OpenWeatherMap.request(now, 86_400.0, 6 * 3600.0)!!
+        assertEquals(OpenWeatherMap.Kind.FORECAST, day.kind)
+        assertEquals(now + 86_400 until now + 86_400 + 6 * 3600, day.window)
+        assertEquals(OpenWeatherMap.Kind.DAILY, OpenWeatherMap.request(now, 7 * 86_400.0, null)!!.kind)
+        assertNull(OpenWeatherMap.request(now, 17 * 86_400.0, null))
+        assertEquals(
+            "https://api.openweathermap.org/data/2.5/forecast/daily?lat=52.52000&lon=13.40500&units=metric&cnt=16&appid=k%2By",
+            OpenWeatherMap.url(OpenWeatherMap.request(now, 7 * 86_400.0, null)!!, 52.52, 13.405, " k+y "),
+        )
+    }
+
+    @Test
+    fun `OpenWeatherMap responses become reports`() {
+        val current = """{"main":{"temp":21.5,"pressure":1015,"humidity":64},"wind":{"speed":0.62,"deg":349},""" +
+            """"clouds":{"all":100},"rain":{"1h":3.16},"dt":1661870592,"cod":200}"""
+        val now = OpenWeatherMap.Request(OpenWeatherMap.Kind.CURRENT, 0L..0L)
+        val report = OpenWeatherMap.parse(current, now)!!
+        assertEquals(21.5, report.temperature)
+        assertEquals(64.0, report.humidity)
+        assertEquals(1015.0, report.pressure)
+        assertEquals(100.0, report.cloudiness)
+        assertEquals(349.0, report.windDirection)
+        assertEquals(3.16, report.rain)
+        assertEquals(0.0, report.snow)
+        assertEquals(1_661_870_592L, report.timestamp)
+
+        val forecast = """{"cod":"200","list":[
+            {"dt":1000,"main":{"temp":10,"humidity":50,"pressure":1000},"clouds":{"all":0},"wind":{"speed":1,"deg":0},"rain":{"3h":3.0}},
+            {"dt":11800,"main":{"temp":14,"humidity":70,"pressure":1010},"clouds":{"all":50},"wind":{"speed":3,"deg":90}},
+            {"dt":22600,"main":{"temp":99,"humidity":0,"pressure":0},"clouds":{"all":0},"wind":{"speed":0,"deg":0}}]}"""
+        val two = OpenWeatherMap.parse(forecast, OpenWeatherMap.Request(OpenWeatherMap.Kind.FORECAST, 5_000L until 15_000L))!!
+        assertEquals(12.0, two.temperature)
+        assertEquals(1005.0, two.pressure)
+        assertEquals(45.0, two.windDirection!!, 1e-9)
+        assertEquals(0.5, two.rain!!, 1e-9)
+        assertEquals(1_000L, two.timestamp)
+        assertNull(OpenWeatherMap.parse(forecast, OpenWeatherMap.Request(OpenWeatherMap.Kind.FORECAST, 90_000L until 95_000L)))
+
+        val daily = """{"cod":"200","list":[{"dt":86400,"temp":{"day":7.5,"min":2}},{"dt":172800,"temp":{"day":9.5}}]}"""
+        val days = OpenWeatherMap.parse(daily, OpenWeatherMap.Request(OpenWeatherMap.Kind.DAILY, 100_000L until 200_000L))!!
+        assertEquals(8.5, days.temperature)
+        assertNull(days.humidity)
+        assertEquals(86_400L, days.timestamp)
+
+        val denied = assertThrows<BlockFailure> {
+            OpenWeatherMap.parse("""{"cod":401,"message":"Invalid API key."}""", OpenWeatherMap.Request(OpenWeatherMap.Kind.DAILY, 0L..1L))
+        }
+        assertTrue(denied.message!!.contains("Invalid API key") && denied.message!!.contains("paid plan"), denied.message)
+    }
+
+    @Test
+    fun `Weather block uses OpenWeatherMap when chosen in the settings`() = runTest {
+        location.weather = WeatherConfig(WeatherSource.OPEN_WEATHER_MAP, "secret")
+        location.response = """{"main":{"temp":-2.5,"humidity":90,"pressure":1020},"wind":{"speed":5,"deg":180},""" +
+            """"clouds":{"all":75},"snow":{"1h":0.4},"dt":1796846000,"cod":200}"""
+        val flow = decision("location.weather", berlin, mapOf("temperature" to "v", "snow" to "s", "rain" to "r"),
+            message = "{v} {s} {r}")
+        assertEquals(listOf("yes -2.5 0.4 0"), run(flow).appended())
+        assertTrue(location.urls.single().startsWith("https://api.openweathermap.org/data/2.5/weather?lat=52.52000"))
+
+        location.weather = WeatherConfig(WeatherSource.OPEN_WEATHER_MAP, null)
+        val missing = run(flow)
+        assertTrue(failures(missing).single().contains("API key missing"))
+        assertEquals(1, location.urls.size)
+    }
 }

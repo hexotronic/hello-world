@@ -44,6 +44,7 @@ import app.flowpilot.engine.FlowSource
 import app.flowpilot.runtime.AlarmTimer
 import app.flowpilot.runtime.DialogController
 import app.flowpilot.runtime.GoogleAccounts
+import app.flowpilot.runtime.WeatherSettings
 import app.flowpilot.runtime.PersistentAtomicStore
 import app.flowpilot.runtime.SafetyLimiter
 import app.flowpilot.settings.AppSettings
@@ -154,7 +155,13 @@ object AppModule {
     /** Location, geocoder and weather (RESEARCH §25). */
     @Provides
     @Singleton
-    fun locationHost(@ApplicationContext context: Context): LocationHost = AndroidLocationHost(context)
+    fun locationHost(@ApplicationContext context: Context, weather: WeatherSettings): LocationHost =
+        AndroidLocationHost(context) { weather.config() }
+
+    /** Settings → Weather: service and OpenWeatherMap key of Weather?. */
+    @Provides
+    @Singleton
+    fun weatherSettings(@ApplicationContext context: Context): WeatherSettings = WeatherSettings(context)
 
     @Provides
     @Singleton
