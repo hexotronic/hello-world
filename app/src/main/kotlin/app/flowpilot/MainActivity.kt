@@ -22,6 +22,7 @@ import app.flowpilot.engine.FlowEngine
 import app.flowpilot.ui.common.FileTransfers
 import app.flowpilot.ui.common.transferMessage
 import app.flowpilot.ui.nav.FlowPilotNavigation
+import app.flowpilot.settings.AppSettings
 import app.flowpilot.ui.theme.FlowPilotTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var registry: BlockRegistry
     @Inject lateinit var transfer: FlowTransfer
     @Inject lateinit var engine: FlowEngine
+    @Inject lateinit var settings: AppSettings
 
     /** The recovery link was opened; ask before stopping everything. */
     private val askStopAll = mutableStateOf(false)
@@ -46,7 +48,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             FlowPilotTheme {
-                FlowPilotNavigation(registry)
+                FlowPilotNavigation(registry, alwaysEditFlowchart = { settings.state.value.alwaysEditFlowchart })
                 if (askStopAll.value) {
                     AlertDialog(
                         onDismissRequest = { askStopAll.value = false },

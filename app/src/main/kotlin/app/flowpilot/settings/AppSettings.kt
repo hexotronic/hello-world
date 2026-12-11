@@ -31,6 +31,12 @@ data class SettingsState(
     val callLimit: SafetyLimit = SafetyLimit.MAX_10_IN_12,
     /** Settings → Safety: SMS of SMS send (each part counts). */
     val smsLimit: SafetyLimit = SafetyLimit.MAX_10_IN_12,
+    /** Settings → Interface: first day of the week in date dialogs; null = from the device language. */
+    val firstDayOfWeek: java.time.DayOfWeek? = null,
+    /** Settings → Interface: tapping a flow opens the flowchart instead of the details (⚠ RESEARCH §21). */
+    val alwaysEditFlowchart: Boolean = false,
+    /** Settings → Interface: the flowchart editor opens locked. */
+    val lockByDefault: Boolean = false,
 )
 
 /**
@@ -51,6 +57,9 @@ class AppSettings(private val prefs: SharedPreferences) {
             .putBoolean(KEY_BLOCK_ENTRIES, next.logBlockEntries)
             .putString(KEY_CALL_LIMIT, next.callLimit.name)
             .putString(KEY_SMS_LIMIT, next.smsLimit.name)
+            .putString(KEY_FIRST_DAY, next.firstDayOfWeek?.name)
+            .putBoolean(KEY_ALWAYS_EDIT, next.alwaysEditFlowchart)
+            .putBoolean(KEY_LOCK_DEFAULT, next.lockByDefault)
             .apply()
         _state.value = next
     }
@@ -62,6 +71,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         logBlockEntries = prefs.getBoolean(KEY_BLOCK_ENTRIES, true),
         callLimit = limit(KEY_CALL_LIMIT),
         smsLimit = limit(KEY_SMS_LIMIT),
+        firstDayOfWeek = prefs.getString(KEY_FIRST_DAY, null)
+            ?.let { name -> java.time.DayOfWeek.entries.firstOrNull { it.name == name } },
+        alwaysEditFlowchart = prefs.getBoolean(KEY_ALWAYS_EDIT, false),
+        lockByDefault = prefs.getBoolean(KEY_LOCK_DEFAULT, false),
     )
 
     private fun limit(key: String) =
@@ -74,5 +87,8 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_BLOCK_ENTRIES = "log_block_entries"
         const val KEY_CALL_LIMIT = "call_limit"
         const val KEY_SMS_LIMIT = "sms_limit"
+        const val KEY_FIRST_DAY = "first_day_of_week"
+        const val KEY_ALWAYS_EDIT = "always_edit_flowchart"
+        const val KEY_LOCK_DEFAULT = "lock_by_default"
     }
 }

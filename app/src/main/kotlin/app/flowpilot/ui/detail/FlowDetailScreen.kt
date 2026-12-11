@@ -1,5 +1,11 @@
 package app.flowpilot.ui.detail
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import app.flowpilot.engine.StartingPoints
+import app.flowpilot.engine.StartingPoint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -140,7 +146,8 @@ fun FlowDetailScreen(
     state: FlowDetailState,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
-    onStart: () -> Unit,
+    /** Starts at the given Flow beginning; null = the lowest numbered one. */
+    onStart: (Int?) -> Unit,
     onStop: () -> Unit,
     onClearLog: () -> Unit,
     onEditFlowchart: () -> Unit,
@@ -155,7 +162,13 @@ fun FlowDetailScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var editProperties by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var pickStart by rememberSaveable { mutableStateOf(false) }
     val flow = (state.content as? DetailContent.Ready)?.flow
+    // Start: with more than one listed starting point the user picks one, as in Automate.
+    val start: () -> Unit = {
+        val points = flow?.let(StartingPoints::of).orEmpty()
+        if (points.size > 1) pickStart = true else onStart(points.singleOrNull()?.blockId)
+    }
 
     Scaffold(
         modifier = Modifier.neonCanvas(),
@@ -241,7 +254,7 @@ fun FlowDetailScreen(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(16.dp),
                 )
-                is DetailContent.Ready -> DetailBody(content.flow, state, onStart, onStop, onOpenRuntime, showPrivileges)
+                is DetailContent.Ready -> DetailBody(content.flow, state, start, onStop, onOpenRuntime, showPrivileges)
             }
         }
     }
@@ -251,6 +264,14 @@ fun FlowDetailScreen(
             onSaveProperties(t, d)
             editProperties = false
         }
+    }
+    if (pickStart && flow != null) {
+        StartingPointsDialog(
+            flow = flow,
+            points = StartingPoints.of(flow),
+            onPick = { pickStart = false; onStart(it) },
+            onDismiss = { pickStart = false },
+        )
     }
     if (confirmDelete && flow != null) {
         AlertDialog(
@@ -355,6 +376,41 @@ private fun PropertiesDialog(flow: Flow, onDismiss: () -> Unit, onSave: (String,
                 Text(stringResource(android.R.string.ok))
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+/** List of starting points: one row per listed Flow beginning; an untitled one shows the flow title. */
+@Composable
+internal fun StartingPointsDialog(
+    flow: Flow,
+    points: List<StartingPoint>,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.detail_starting_points)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (point in points) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(point.blockId) }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Text(point.title ?: flow.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.detail_starting_point_block, point.blockId),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
 }

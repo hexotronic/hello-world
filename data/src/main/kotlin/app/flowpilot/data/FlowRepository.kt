@@ -43,10 +43,14 @@ class FlowRepository(
 
     suspend fun load(id: String): LoadedFlow? = dao.get(id)?.let(::decode)
 
-    /** Saves [flow]; returns the stored version (with updated modification time). */
-    suspend fun save(flow: Flow): Flow {
+    /**
+     * Saves [flow]; returns the stored version. [touch] = false keeps the modification time (only
+     * the editor's zoom and position changed).
+     */
+    suspend fun save(flow: Flow, touch: Boolean = true): Flow {
         val time = now()
-        val stored = flow.copy(createdAt = flow.createdAt ?: time, modifiedAt = time)
+        val modified = if (touch) time else flow.modifiedAt ?: time
+        val stored = flow.copy(createdAt = flow.createdAt ?: time, modifiedAt = modified)
         val existing = dao.get(flow.id)
         dao.upsert(
             FlowEntity(
@@ -57,7 +61,7 @@ class FlowRepository(
                 schemaVersion = FlowDocument(flow = stored).schemaVersion,
                 sortOrder = existing?.sortOrder ?: 0,
                 createdAt = stored.createdAt!!.toEpochMilli(),
-                modifiedAt = time.toEpochMilli(),
+                modifiedAt = modified.toEpochMilli(),
             ),
         )
         return stored

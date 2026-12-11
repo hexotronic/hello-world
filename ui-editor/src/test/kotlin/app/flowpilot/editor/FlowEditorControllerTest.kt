@@ -31,6 +31,23 @@ class FlowEditorControllerTest {
     }
 
     @Test
+    fun `view and lock on open add no undo step`() {
+        val c = FlowEditorController(newFlow(), registry)
+        c.setView(1.5, 120.0, -40.0)
+        val editor = c.state.value.flow.editor
+        assertEquals(1.5, editor.zoom)
+        assertEquals(120.0, editor.panX)
+        assertEquals(-40.0, editor.panY)
+        c.lockOnOpen()
+        assertTrue(c.state.value.locked)
+        assertFalse(c.state.value.canUndo)
+        val stripped = c.state.value.flow.editor.withoutView()
+        assertEquals(1.0, stripped.zoom)
+        assertEquals(0.0, stripped.panX)
+        assertTrue(stripped.locked)
+    }
+
+    @Test
     fun `nothing connects into a flow beginning`() {
         val c = FlowEditorController(newFlow(), registry)
         val id = c.addBlock("flow.log_append", 0.0, 120.0)!!

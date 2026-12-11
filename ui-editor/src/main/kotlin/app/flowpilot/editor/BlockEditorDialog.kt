@@ -1,5 +1,7 @@
 package app.flowpilot.editor
 
+import app.flowpilot.model.Port
+import app.flowpilot.engine.BlockKind
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -722,7 +724,28 @@ fun BlockHelpDialog(definition: BlockDefinition, onDismiss: () -> Unit) {
         title = { Text(definition.displayName, textDecoration = if (definition.deprecated) TextDecoration.LineThrough else null) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    stringResource(R.string.help_kind, definition.category.displayName, kindLabel(definition.kind)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (definition.deprecated) {
+                    Text(stringResource(R.string.help_deprecated), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Text(definition.description)
+                definition.notice?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                }
+                if (definition.ports.isNotEmpty()) {
+                    Text(stringResource(R.string.help_exits), style = MaterialTheme.typography.titleSmall)
+                    Text(definition.ports.joinToString(" · ") { portLabel(it) }, style = MaterialTheme.typography.bodySmall)
+                }
+                if (definition.permissions.isNotEmpty()) {
+                    Text(stringResource(R.string.help_permissions), style = MaterialTheme.typography.titleSmall)
+                    for (p in definition.permissions) {
+                        Text("• ${permissionLabel(p.permission)} – ${p.rationale}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (definition.proceedModes.size > 1) {
                     Text(stringResource(R.string.help_proceed), style = MaterialTheme.typography.titleSmall)
                     for (mode in definition.proceedModes) Text("• ${mode.label} – ${mode.help}", style = MaterialTheme.typography.bodySmall)
@@ -743,3 +766,28 @@ fun BlockHelpDialog(definition: BlockDefinition, onDismiss: () -> Unit) {
         },
     )
 }
+
+@Composable
+private fun kindLabel(kind: BlockKind): String = stringResource(
+    when (kind) {
+        BlockKind.ACTION -> R.string.help_kind_action
+        BlockKind.DECISION -> R.string.help_kind_decision
+        BlockKind.SPECIAL -> R.string.help_kind_special
+    },
+)
+
+/** Name of an exit as the help page lists it. */
+internal fun portLabel(port: Port): String = when (port) {
+    Port.OK -> "OK"
+    Port.YES -> "Yes"
+    Port.NO -> "No"
+    Port.FAIL -> "Catch"
+    Port.NEW -> "New fiber"
+    Port.DO -> "Do"
+    Port.GO -> "Go"
+    Port.NA -> "N/A"
+}
+
+/** Short name of a permission for the help page; Shizuku's API permission reads as "Shizuku". */
+internal fun permissionLabel(permission: String): String =
+    if (permission.startsWith("moe.shizuku.")) "Shizuku" else permission.substringAfterLast('.')

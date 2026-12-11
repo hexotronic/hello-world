@@ -38,6 +38,7 @@ class DialogActivity : ComponentActivity() {
     @Inject lateinit var flows: FlowRepository
     @Inject lateinit var content: ContentHosts
     @Inject lateinit var bluetooth: BluetoothHost
+    @Inject lateinit var settings: app.flowpilot.settings.AppSettings
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,7 +72,10 @@ class DialogActivity : ComponentActivity() {
                     if (request is DialogRequest.SystemPick && fileRoot == null) {
                         SystemPicker(request, content.storage.root, ::answer)
                     } else {
-                        DialogContent(dialog.origin.flowTitle, request, choices, ::answer, fileRoot, devices)
+                        DialogContent(
+                            dialog.origin.flowTitle, request, choices, ::answer, fileRoot, devices,
+                            firstDayOfWeek = settings.state.value.firstDayOfWeek,
+                        )
                     }
                 }
             }

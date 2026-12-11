@@ -37,7 +37,7 @@ data object SettingsKey : NavKey
 
 /** Back stack and screens (Navigation 3). Every entry gets its own ViewModel store. */
 @Composable
-fun FlowPilotNavigation(registry: BlockRegistry) {
+fun FlowPilotNavigation(registry: BlockRegistry, alwaysEditFlowchart: () -> Boolean = { false }) {
     val backStack = rememberNavBackStack(FlowListKey)
     NavDisplay(
         backStack = backStack,
@@ -49,7 +49,11 @@ fun FlowPilotNavigation(registry: BlockRegistry) {
         entryProvider = entryProvider {
             entry<FlowListKey> {
                 FlowListRoute(
-                    onOpenFlow = { backStack.add(FlowDetailKey(it)) },
+                    onOpenFlow = { id ->
+                        // Settings → Always edit flowchart: details stay below, so Back leads there.
+                        backStack.add(FlowDetailKey(id))
+                        if (alwaysEditFlowchart()) backStack.add(FlowEditorKey(id))
+                    },
                     onFlowCreated = { id ->
                         backStack.add(FlowDetailKey(id))
                         backStack.add(FlowEditorKey(id))

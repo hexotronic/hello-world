@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,9 @@ interface FlowEditorActions {
     fun renameVariable(from: String, to: String)
     fun setProperties(title: String, description: String)
     fun setLocked(locked: Boolean)
+
+    /** The view when the editor closes: zoom and the flowchart point (dp) at the center. */
+    fun saveView(zoom: Double, centerX: Double, centerY: Double) {}
 }
 
 /** Which dialog the editor currently shows. */
@@ -98,6 +102,14 @@ fun FlowEditorScreen(
 ) {
     val viewport = rememberViewportState()
     val density = LocalDensity.current.density
+    DisposableEffect(viewport) {
+        onDispose {
+            if (viewport.initialized) {
+                val center = viewport.center(density)
+                actions.saveView(viewport.scale.toDouble(), center.x.toDouble(), center.y.toDouble())
+            }
+        }
+    }
     var dialog by remember { mutableStateOf<EditorDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var selectMenuOpen by remember { mutableStateOf(false) }

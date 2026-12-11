@@ -749,3 +749,29 @@ Gelesen: Automate-Doku (FAQ, Flow, Device recovery, Security) direkt mit `curl -
 - **Keep running**: Schritte je Hersteller (Xiaomi, Samsung, Huawei/Honor, OnePlus/Oppo/Realme, sonst Akku-Optimierung) plus Link zu dontkillmyapp.com.
 - **Wiederherstellung**: Link `flowpilot://stop_all_flows` und Knopf in den Einstellungen, beide mit Rückfrage.
 
+## 21. Phase-6-Recherche, Teil 2: Einstellungen, Startpunkte, Ansicht pro Flow (2026-12-11, 0.13.0)
+
+Gelesen: Automate-Doku direkt mit `curl -A "research-client"` (Seite *Flow beginning*), Automate-Forum (Google Groups) über die Websuche, Android-Quelltext von Material 3 (DatePicker). Video V2 (Einstellungen, nur das Bild). Eine eigene Doku-Seite zu Automates Einstellungen gibt es nicht (`doc/settings.html` liefert eine leere Seite). Reddit bleibt gesperrt (HTTP 403).
+
+### 21.1 Automate
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Einstellungen → Interface | Notification channels, Theme, First day of week, Always edit flowchart, Lock flowchart by default, Clear defaults. | Video V2 (docs/VIDEO_ANALYSIS.md) |
+| Startpunkte | Flow beginning: „Title — title for this starting point, may be shown when starting the flow“, „Hidden — whether to hide this starting point from the list when starting the flow“. Hat ein Flow mehrere sichtbare Startpunkte, fragt Start, welcher gemeint ist. | [Flow beginning](https://llamalab.com/automate/doc/block/flow_beginning.html), Video V7 |
+| Always edit flowchart / Lock by default | Nur die Namen sind bekannt (V2). Im Forum wird „Always edit flowchart“ als Abkürzung beschrieben, die beim Antippen eines Flows gleich den Flowchart öffnet. | Video V2, [Google Groups f2AiNDftf6A](https://groups.google.com/g/automate-user/c/f2AiNDftf6A) |
+| Scroll und Zoom pro Flow | Automate merkt sich Ausschnitt und Zoom eines Flowcharts (Alpha 1.44.0, siehe §20 und MISSING). | MISSING §1 (frühere Recherche) |
+
+### 21.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Erster Wochentag im DatePicker | Material 3 (1.5.0) nimmt den ersten Wochentag aus `WeekFields.of(locale)`. `rememberDatePickerState` hat keinen Locale-Parameter, der Konstruktor `DatePickerState(locale, …)` schon. | Quelltext `androidx.compose.material3` (CalendarModelImpl, DatePickerState) |
+| Locale mit Wochenbeginn | Unicode-Erweiterung `fw` (`de-DE-u-fw-sun`) wird nicht überall ausgewertet ⚠. FlowPilot prüft sie mit `WeekFields` und weicht sonst auf eine Region mit passendem Wochenbeginn aus (DE = Montag, US = Sonntag, EG = Samstag). | java.time `WeekFields`, eigener Test `WeekStartTest` |
+
+### 21.3 Entscheidungen und ⚠ Annahmen
+- **First day of week** gilt für Date pick? und den Kalender im Datumsdialog. „Device default“ = Sprache des Geräts.
+- **Always edit flowchart** ⚠: Antippen eines Flows öffnet den Flowchart; die Flow-Details liegen darunter (Zurück führt dorthin).
+- **Lock flowchart by default** ⚠: Der Editor öffnet Flows mit mehr als einem Block gesperrt (ohne Undo-Schritt). Ein leerer neuer Flow bleibt offen, damit man gleich Blöcke hinzufügen kann.
+- **Ansicht pro Flow**: Zoom und Mittelpunkt werden beim Verlassen des Editors gespeichert. Nur die Ansicht zu ändern, ändert die „zuletzt geändert“-Zeit nicht.
+- **Startpunkte**: Start zeigt die Liste, wenn mehr als ein sichtbarer Flow beginning da ist. Ein Startpunkt ohne Title zeigt den Flow-Titel. „Hidden“ als Ausdruck lässt sich vorher nicht auswerten, solche Startpunkte werden gezeigt ⚠. Sind alle versteckt, startet Start den mit der kleinsten Nummer ⚠.
+- **Hilfe pro Block**: Kategorie und Art, Hinweis (notice), Ausgänge, Berechtigungen, Proceed-Optionen, Ein- und Ausgaben. Automates Hilfe-Seiten mit Links (V5) werden nicht kopiert; der Text ist FlowPilots eigener.
+

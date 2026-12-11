@@ -59,6 +59,18 @@ class FlowRepositoryTest {
     }
 
     @Test
+    fun `saving only the view keeps the modified time`() = runTest {
+        val flow = repo.create("B")
+        clock = clock.plusSeconds(60)
+        val saved = repo.save(flow.copy(editor = flow.editor.copy(zoom = 2.0, panX = 50.0, panY = 80.0)), touch = false)
+        assertEquals(Instant.parse("2026-12-09T20:00:00Z"), saved.modifiedAt)
+        assertEquals(Instant.parse("2026-12-09T20:00:00Z"), repo.observeSummaries().first().single().modifiedAt)
+        val loaded = (repo.load(flow.id) as LoadedFlow.Ok).flow
+        assertEquals(2.0, loaded.editor.zoom)
+        assertEquals(50.0, loaded.editor.panX)
+    }
+
+    @Test
     fun `duplicate and delete`() = runTest {
         val flow = repo.create("Original")
         val withEdge = repo.save(flow.copy(blocks = flow.blocks.map { it.copy(exits = mapOf(Port.GO to 1)) }))

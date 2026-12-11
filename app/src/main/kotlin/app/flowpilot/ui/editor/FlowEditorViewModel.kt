@@ -12,6 +12,7 @@ import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.Port
+import app.flowpilot.settings.AppSettings
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -44,6 +45,7 @@ class FlowEditorViewModel @AssistedInject constructor(
     private val repository: FlowRepository,
     val registry: BlockRegistry,
     @ApplicationScope private val appScope: CoroutineScope,
+    private val settings: AppSettings,
 ) : ViewModel(), FlowEditorActions {
 
     @AssistedFactory
@@ -62,7 +64,12 @@ class FlowEditorViewModel @AssistedInject constructor(
             when (val loaded = repository.load(flowId)) {
                 null -> _state.value = EditorScreenState.Missing
                 is LoadedFlow.Broken -> _state.value = EditorScreenState.Broken(loaded.message)
-                is LoadedFlow.Ok -> attach(FlowEditorController(loaded.flow, registry))
+                is LoadedFlow.Ok -> attach(
+                    FlowEditorController(loaded.flow, registry).apply {
+                        // Settings → Lock flowchart by default; a new flow (only Flow beginning) stays open
+                        if (settings.state.value.lockByDefault && loaded.flow.blocks.size > 1) lockOnOpen()
+                    },
+                )
             }
         }
     }
@@ -84,8 +91,9 @@ class FlowEditorViewModel @AssistedInject constructor(
         }
     }
 
-    /** The flow without timestamps: what decides whether a save is needed. */
-    private fun content(flow: Flow): Flow = flow.copy(createdAt = null, modifiedAt = null)
+    /** The flow without timestamps, zoom and position: what decides whether the flow changed. */
+    private fun content(flow: Flow): Flow =
+        flow.copy(createdAt = null, modifiedAt = null, editor = flow.editor.withoutView())
 
     private suspend fun save() {
         val c = controller ?: return
@@ -96,13 +104,17 @@ class FlowEditorViewModel @AssistedInject constructor(
         c.replaceSaved(stored)
     }
 
+    override fun saveView(zoom: Double, centerX: Double, centerY: Double) {
+        controller?.setView(zoom, centerX, centerY)
+    }
+
     override fun onCleared() {
         // Leaving the editor before the debounce fired: save in a scope that outlives the screen.
+        // A changed view alone (zoom, position) keeps the modification time.
         val c = controller ?: return
-        if (content(c.flow) != savedContent) {
-            val pending = c.flow
-            appScope.launch { repository.save(pending) }
-        }
+        val pending = c.flow
+        val changed = content(pending) != savedContent
+        appScope.launch { repository.save(pending, touch = changed) }
     }
 
     override fun undo() { controller?.undo() }

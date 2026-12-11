@@ -97,11 +97,12 @@ class FlowDetailViewModel @AssistedInject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FlowDetailState())
 
-    fun start() {
+    /** Starts the flow at [beginningBlockId], or at its lowest numbered Flow beginning. */
+    fun start(beginningBlockId: Int? = null) {
         val flow = (state.value.content as? DetailContent.Ready)?.flow ?: return
         viewModelScope.launch {
             try {
-                engine.start(flow)
+                engine.start(flow, beginningBlockId)
             } catch (e: FlowStartException) {
                 messageChannel.send(DetailMessage.StartFailed(e.message ?: e.toString()))
             }

@@ -151,6 +151,16 @@
 
     <string name="loading">Loading…</string>
     <string name="not_found">This flow no longer exists.</string>
+    <string name="detail_starting_points">Starting points</string>
+    <string name="detail_starting_point_block">Flow beginning, block %1$d</string>
+    <string name="settings_interface">Interface</string>
+    <string name="settings_first_day">First day of week</string>
+    <string name="settings_first_day_default">Device default</string>
+    <string name="settings_always_edit">Always edit flowchart</string>
+    <string name="settings_always_edit_help">Tapping a flow opens its flowchart instead of the flow details</string>
+    <string name="settings_lock_default">Lock flowchart by default</string>
+    <string name="settings_lock_default_help">The flowchart opens locked, so blocks cannot be moved by accident</string>
+    <string name="settings_notification_channels">Notification channels</string>
     <string name="settings_accounts">Accounts</string>
     <string name="settings_accounts_help">Google Drive blocks use a Google account connected here; a flow only names the account. FlowPilot has no Google key of its own: create an OAuth client of type “Desktop app” in your Google Cloud project (Drive API enabled, publishing status “In production”, otherwise the sign-in expires after 7 days) and enter its client ID and secret.</string>
     <string name="settings_client_id">OAuth client ID</string>

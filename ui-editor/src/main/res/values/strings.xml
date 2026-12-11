@@ -103,6 +103,13 @@
     <string name="duration_seconds">s</string>
     <string name="block_unknown">Unknown block type “%1$s”. It cannot be edited or run with this version of FlowPilot.</string>
     <string name="block_problems">Problems</string>
+    <string name="help_kind">%1$s · %2$s</string>
+    <string name="help_kind_action">Action block</string>
+    <string name="help_kind_decision">Decision block</string>
+    <string name="help_kind_special">Special block</string>
+    <string name="help_deprecated">Deprecated: kept for older flows, use a newer block instead.</string>
+    <string name="help_exits">Exits</string>
+    <string name="help_permissions">Permissions</string>
     <string name="help_inputs">Input arguments</string>
     <string name="help_outputs">Output variables</string>
     <string name="help_proceed">Proceed options</string>

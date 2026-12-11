@@ -76,6 +76,11 @@ import app.flowpilot.runtime.Privilege
 import app.flowpilot.settings.AppSettings
 import app.flowpilot.settings.SafetyLimit
 import app.flowpilot.settings.SettingsState
+import app.flowpilot.settings.WeekStart
+import android.provider.Settings
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 import app.flowpilot.ui.common.PrivilegeList
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -133,6 +138,9 @@ class SettingsViewModel @Inject constructor(
     fun setLogBlockEntries(value: Boolean) = settings.update { it.copy(logBlockEntries = value) }
     fun setCallLimit(value: SafetyLimit) = settings.update { it.copy(callLimit = value) }
     fun setSmsLimit(value: SafetyLimit) = settings.update { it.copy(smsLimit = value) }
+    fun setFirstDayOfWeek(value: DayOfWeek?) = settings.update { it.copy(firstDayOfWeek = value) }
+    fun setAlwaysEditFlowchart(value: Boolean) = settings.update { it.copy(alwaysEditFlowchart = value) }
+    fun setLockByDefault(value: Boolean) = settings.update { it.copy(lockByDefault = value) }
 }
 
 sealed interface AccountStatus {
@@ -182,6 +190,19 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
         onLogBlockEntries = viewModel::setLogBlockEntries,
         onCallLimit = viewModel::setCallLimit,
         onSmsLimit = viewModel::setSmsLimit,
+        onFirstDayOfWeek = viewModel::setFirstDayOfWeek,
+        onAlwaysEditFlowchart = viewModel::setAlwaysEditFlowchart,
+        onLockByDefault = viewModel::setLockByDefault,
+        onNotificationChannels = {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(intent)
+            } catch (_: android.content.ActivityNotFoundException) {
+                report { context.getString(R.string.settings_keep_running_missing) }
+            }
+        },
         accounts = accounts,
         accountStatus = accountStatus,
         onSaveClient = viewModel::saveClient,
@@ -214,6 +235,10 @@ fun SettingsScreen(
     onLogBlockEntries: (Boolean) -> Unit,
     onCallLimit: (SafetyLimit) -> Unit = {},
     onSmsLimit: (SafetyLimit) -> Unit = {},
+    onFirstDayOfWeek: (DayOfWeek?) -> Unit = {},
+    onAlwaysEditFlowchart: (Boolean) -> Unit = {},
+    onLockByDefault: (Boolean) -> Unit = {},
+    onNotificationChannels: () -> Unit = {},
     showPrivileges: Boolean = true,
     accounts: AccountsState = AccountsState("", false, emptyList()),
     accountStatus: AccountStatus? = null,
@@ -269,6 +294,22 @@ fun SettingsScreen(
             )
             LimitRow(stringResource(R.string.settings_call_limit), state.callLimit, onCallLimit)
             LimitRow(stringResource(R.string.settings_sms_limit), state.smsLimit, onSmsLimit)
+
+            NeonSectionTitle(stringResource(R.string.settings_interface))
+            FirstDayRow(state.firstDayOfWeek, onFirstDayOfWeek)
+            SwitchRow(
+                stringResource(R.string.settings_always_edit),
+                stringResource(R.string.settings_always_edit_help),
+                state.alwaysEditFlowchart,
+                onAlwaysEditFlowchart,
+            )
+            SwitchRow(
+                stringResource(R.string.settings_lock_default),
+                stringResource(R.string.settings_lock_default_help),
+                state.lockByDefault,
+                onLockByDefault,
+            )
+            ActionRow(stringResource(R.string.settings_notification_channels)) { onNotificationChannels() }
 
             NeonSectionTitle(stringResource(R.string.settings_accounts))
             AccountsSection(accounts, accountStatus, onSaveClient, onConnect, onRemoveAccount)
@@ -501,6 +542,34 @@ private fun LimitRow(title: String, limit: SafetyLimit, onChange: (SafetyLimit) 
         }
     }
 }
+
+@Composable
+private fun FirstDayRow(day: DayOfWeek?, onChange: (DayOfWeek?) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.settings_first_day), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(dayLabel(day), color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (d in WeekStart.CHOICES) {
+                DropdownMenuItem(
+                    text = { Text(dayLabel(d)) },
+                    leadingIcon = { RadioButton(selected = d == day, onClick = null, colors = neonRadioColors()) },
+                    onClick = { open = false; onChange(d) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun dayLabel(day: DayOfWeek?): String =
+    day?.getDisplayName(TextStyle.FULL, Locale.ENGLISH) ?: stringResource(R.string.settings_first_day_default)
 
 @Composable
 private fun SafetyLimit.text(): String =

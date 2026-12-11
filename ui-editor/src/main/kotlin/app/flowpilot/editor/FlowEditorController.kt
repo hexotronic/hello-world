@@ -103,4 +103,22 @@ class FlowEditorController(initial: Flow, private val registry: BlockRegistry) {
 
     /** Locking is itself undoable but works while locked. */
     fun setLocked(locked: Boolean) = commit(history.push(FlowEdits.setLocked(flow, locked)))
+
+    /**
+     * Remembers zoom and the flowchart point at the center of the view (dp), so the flow opens
+     * where it was left. Not an edit: no undo step, works while locked.
+     */
+    fun setView(zoom: Double, centerX: Double, centerY: Double) {
+        val next = flow.copy(editor = flow.editor.copy(zoom = zoom, panX = centerX, panY = centerY))
+        if (next == flow) return
+        history = history.replace(next)
+        _state.value = _state.value.copy(flow = next)
+    }
+
+    /** Locks without an undo step (setting "Lock flowchart by default" when the editor opens). */
+    fun lockOnOpen() {
+        if (flow.editor.locked) return
+        history = history.replace(FlowEdits.setLocked(flow, true))
+        _state.value = stateOf(history)
+    }
 }

@@ -316,6 +316,23 @@ class ScreenshotTest {
     }
 
     @Test
+    fun startingPoints() = shot("starting_points", dialog = true) {
+        val flow = app.flowpilot.model.Flow(
+            id = "sp", title = "Lights",
+            blocks = listOf(
+                app.flowpilot.model.Block(1, "flow.flow_beginning"),
+                app.flowpilot.model.Block(9, "flow.flow_beginning", params = mapOf("title" to app.flowpilot.model.ParamValue.Fixed.text("Evening scene"))),
+            ),
+        )
+        app.flowpilot.ui.detail.StartingPointsDialog(flow, app.flowpilot.engine.StartingPoints.of(flow), onPick = {}, onDismiss = {})
+    }
+
+    @Test
+    fun blockHelp() = shot("block_help", dialog = true) {
+        app.flowpilot.editor.BlockHelpDialog(registry["bluetooth.device_connect"]!!, onDismiss = {})
+    }
+
+    @Test
     fun blockPicker() = shot("block_picker", dialog = true) {
         BlockPickerDialog(registry, onPick = {}, onDismiss = {})
     }

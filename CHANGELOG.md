@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 6] – 2026-12-11 – Feinschliff (Version 0.13.0)
+### Hinzugefügt
+- **Einstellungen → Interface** (wie V2): *First day of week* (Device default, Monday, Sunday, Saturday; gilt für Datumsdialoge), *Always edit flowchart* (Antippen eines Flows öffnet den Flowchart), *Lock flowchart by default*, *Notification channels* (öffnet die Benachrichtigungs-Einstellungen der App).
+- **Liste der Startpunkte**: Hat ein Flow mehrere Flow beginnings, fragt Start, wo der Flow beginnen soll. „Title“ und „Hidden“ wirken jetzt.
+- **Ansicht pro Flow**: Zoom und Ausschnitt des Flowcharts bleiben gespeichert.
+- **Hilfe pro Block** ausführlicher: Kategorie, Art, Hinweis, Ausgänge und Berechtigungen.
+
+### Tests
+- `StartingPointsTest` (2), `WeekStartTest`, neue Fälle in `FlowEditorControllerTest` und `FlowRepositoryTest`, Screenshots `starting_points` und `block_help`.
+
+### Doku
+- `RESEARCH.md` §21, `ARCHITECTURE.md` (Umsetzung 0.13.0), `MISSING.md`.
+
 ## [Phase 6] – 2026-12-11 – Import/Export, Backup, Keep running (Version 0.12.0)
 ### Hinzugefügt
 - **Flow teilen**: Symbol in der Werkzeugleiste der Flow-Details (wie Automate, V1/V7). Teilt den Flow als lesbare Datei `<Titel>.flow.json`.

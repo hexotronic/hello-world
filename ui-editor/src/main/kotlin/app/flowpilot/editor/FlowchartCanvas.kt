@@ -218,7 +218,14 @@ fun FlowchartCanvas(
 
     LaunchedEffect(viewport.viewSize) {
         if (!viewport.initialized && viewport.viewSize != IntSize.Zero) {
-            viewport.fit(FlowLayout.bounds(flow), density)
+            val saved = flow.editor
+            if (saved.zoom != 1.0 || saved.panX != 0.0 || saved.panY != 0.0) {
+                // where the flow was left the last time
+                viewport.scale = saved.zoom.toFloat().coerceIn(ViewportState.MIN_SCALE, ViewportState.MAX_SCALE)
+                viewport.centerOn(Pt(saved.panX.toFloat(), saved.panY.toFloat()), density)
+            } else {
+                viewport.fit(FlowLayout.bounds(flow), density)
+            }
             viewport.initialized = true
         }
     }

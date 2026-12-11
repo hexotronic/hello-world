@@ -25,11 +25,17 @@ data class Flow(
     fun blocksOfType(type: String): List<Block> = blocks.filter { it.type == type }
 }
 
-/** View state of the flowchart editor; has no influence on execution. */
+/**
+ * View state of the flowchart editor; has no influence on execution. [panX]/[panY] are the
+ * flowchart point (dp) at the center of the view; all three at their defaults = "fit the flow".
+ */
 @Serializable
 data class EditorState(
     val locked: Boolean = false,
     val zoom: Double = 1.0,
     val panX: Double = 0.0,
     val panY: Double = 0.0,
-)
+) {
+    /** Without zoom and position: what counts as a change of the flow. */
+    fun withoutView(): EditorState = copy(zoom = 1.0, panX = 0.0, panY = 0.0)
+}

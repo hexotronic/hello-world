@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -118,6 +119,8 @@ fun DialogContent(
     fileRoot: File? = null,
     /** Devices of Bluetooth device pick?, null while loading. */
     bluetooth: BluetoothPickState? = null,
+    /** Settings → First day of week; null = from the device language. */
+    firstDayOfWeek: java.time.DayOfWeek? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -151,7 +154,7 @@ fun DialogContent(
                     is DialogRequest.Choice -> ChoiceDialog(request, onAnswer)
                     is DialogRequest.Number -> NumberDialog(request, onAnswer)
                     is DialogRequest.TimePick -> TimeDialog(request, onAnswer)
-                    is DialogRequest.DatePick -> DateDialog(request, onAnswer)
+                    is DialogRequest.DatePick -> DateDialog(request, onAnswer, firstDayOfWeek)
                     is DialogRequest.DurationPick -> DurationDialog(request, onAnswer)
                     is DialogRequest.FlowPick -> FlowDialog(request, choices, onAnswer)
                     is DialogRequest.BluetoothPick -> BluetoothDialog(bluetooth, onAnswer)
@@ -417,13 +420,23 @@ private fun TimeDialog(request: DialogRequest.TimePick, onAnswer: (DialogResult)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateDialog(request: DialogRequest.DatePick, onAnswer: (DialogResult) -> Unit) {
+private fun DateDialog(request: DialogRequest.DatePick, onAnswer: (DialogResult) -> Unit, firstDayOfWeek: java.time.DayOfWeek?) {
     // the picker works with UTC midnight of the shown date
     val initialDate = request.initial?.let { Instant.ofEpochSecond(it.toLong()).atZone(request.zone).toLocalDate() }
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        initialDisplayMode = if (request.style == "calendar") DisplayMode.Picker else DisplayMode.Input,
-    )
+    val initialMillis = initialDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+    val mode = if (request.style == "calendar") DisplayMode.Picker else DisplayMode.Input
+    val state = if (firstDayOfWeek == null) {
+        rememberDatePickerState(initialSelectedDateMillis = initialMillis, initialDisplayMode = mode)
+    } else {
+        // the calendar takes the first day of the week from its locale
+        remember(firstDayOfWeek) {
+            DatePickerState(
+                locale = app.flowpilot.settings.WeekStart.locale(java.util.Locale.getDefault(), firstDayOfWeek),
+                initialSelectedDateMillis = initialMillis,
+                initialDisplayMode = mode,
+            )
+        }
+    }
     DatePicker(state, title = null, headline = null, showModeToggle = true, modifier = Modifier.heightIn(max = 520.dp))
     Buttons(
         onCancel = { onAnswer(DialogResult.Cancelled) },

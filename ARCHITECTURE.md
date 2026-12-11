@@ -167,6 +167,15 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (Phase 6, 0.13.0: Feinschliff)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Einstellungen | `settings/AppSettings.kt`, `settings/WeekStart.kt`, `ui/settings/SettingsScreen.kt` | Abschnitt Interface: First day of week, Always edit flowchart, Lock flowchart by default, Notification channels (System-Einstellungen der App). `WeekStart.locale` baut die Locale für den DatePicker. |
+| Ansicht pro Flow | `ui-editor/…/FlowEditorController.kt`, `FlowEditorScreen.kt`, `FlowchartCanvas.kt`, `data/…/FlowRepository.kt` | `setView` und `lockOnOpen` ohne Undo-Schritt; der Bildschirm speichert Zoom und Mittelpunkt beim Verlassen; `save(flow, touch = false)` behält die Änderungszeit. `EditorState.withoutView()` trennt Ansicht und Inhalt. |
+| Startpunkte | `engine/…/StartingPoints.kt`, `ui/detail/FlowDetailScreen.kt` | Liste der sichtbaren Flow beginnings; Dialog „Starting points“; `FlowEngine.start(flow, blockId)`. |
+| Navigation | `ui/nav/Navigation.kt`, `MainActivity.kt` | Always edit flowchart legt Details und Editor auf den Stapel. |
+| Hilfe | `ui-editor/…/BlockEditorDialog.kt` | `BlockHelpDialog` mit Kategorie, Art, Hinweis, Ausgängen und Berechtigungen. |
+
 ### Umsetzung (Phase 6, 0.12.0: Import/Export, Backup, Keep running)
 | Bereich | Datei | Inhalt |
 |---|---|---|
