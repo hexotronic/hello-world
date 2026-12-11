@@ -96,6 +96,8 @@ Ergebnis ist die Blockliste in RESEARCH.md §3 (16 Kategorien, 419 Blöcke). Auf
 - **Detailseite**: Kopf „Log (430 B)“ (Größe in Byte). F-Zeilen sind ganz rot. Danach folgt eine eigene Zeile „I … Stopped by failure“. Ins Log kommt der volle Blockname („Bluetooth device connect“), während die Kachel den Kurztext zeigt. Unten rechts gibt es einen Bearbeiten-FAB (Stift). Die Toolbar zeigt Log, Teilen und ⋮. Die Privilegienliste hat Kontrollkästchen.
 - Das Eigenschaften-Fenster des Flows hat zusätzlich ein Feld **Notification channel**.
 
+**Umsetzung in 0.10.0 (Paket 6):** Beide Blöcke und die übrigen 12 Bluetooth-Blöcke sind da, ebenso der gelbe Hinweis, der Knopf PICK DEVICE, die dreistufige Paired-Checkbox und die Geräteklassen-Liste. Abweichungen: Der Hinweistext ist eigener Wortlaut; die Liste der Device profiles und die Ausgabe von Device type als Klassen-Zahl sind Annahmen (⚠ RESEARCH §18.3); der Kurztext auf der Kachel heißt „When Bluetooth connected …“ bzw. „Pick Bluetooth device“ statt „When BT device connect“ / „Pick BT device“.
+
 ## V8 – Flow „Daily Automat…“ und Editor-Gesten (Phase 4)
 Testfall-Flow C (eigener Flow; Titel im Bild abgeschnitten):
 ```

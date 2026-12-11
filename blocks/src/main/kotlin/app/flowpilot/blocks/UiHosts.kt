@@ -175,6 +175,13 @@ sealed interface DialogRequest {
     /** Flow pick? ([beginnings] false) and Flow beginning pick? ([beginnings] true). */
     data class FlowPick(override val title: String?, val beginnings: Boolean) : DialogRequest
 
+    /**
+     * Bluetooth device pick?: a list of paired devices and, unless only paired ones are wanted,
+     * devices found nearby. [deviceType] is a [BtDeviceClass] id or null for any; [paired] null =
+     * paired and unpaired. Answer: [DialogResult.Picked] with address, name, device class.
+     */
+    data class BluetoothPick(override val title: String?, val deviceType: String?, val paired: Boolean?) : DialogRequest
+
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest
 

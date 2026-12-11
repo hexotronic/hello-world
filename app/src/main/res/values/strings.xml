@@ -80,6 +80,10 @@
     <string name="privilege_location_help">Physical activity uses the speed to tell driving and cycling apart (optional).</string>
     <string name="privilege_background_location">location all the time</string>
     <string name="privilege_background_location_help">The speed also while FlowPilot is in the background (optional). Choose \"Allow all the time\" in the app\'s location settings.</string>
+    <string name="privilege_bt_connect">connect to paired Bluetooth devices</string>
+    <string name="privilege_bt_connect_help">Bluetooth blocks: paired devices, connections, pairing and Bluetooth on/off. Not needed before Android 12.</string>
+    <string name="privilege_bt_scan">scan for nearby Bluetooth devices</string>
+    <string name="privilege_bt_scan_help">Bluetooth device scan and the device list of Bluetooth device pick?. Before Android 12 this is the location permission.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>
@@ -89,6 +93,9 @@
     <string name="dialog_negative">Negative</string>
     <string name="dialog_loading">Loading…</string>
     <string name="dialog_no_flows">No flows</string>
+    <string name="dialog_bt_searching">Searching for devices…</string>
+    <string name="dialog_bt_none">No devices</string>
+    <string name="dialog_bt_paired">Paired</string>
     <string name="dialog_choose_flow">Choose a flow</string>
     <string name="dialog_choose_beginning">Choose a flow beginning</string>
     <string name="dialog_choose_file">Choose a file</string>

@@ -148,7 +148,40 @@ class ScreenshotTest {
         PhoneHosts(NoPhone, NoPhone) { _, _ -> true },
         app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent),
         NoSensors,
+        NoBluetooth,
     )
+
+    /** Package 6 Bluetooth without an adapter. */
+    private object NoBluetooth : app.flowpilot.blocks.BluetoothHost {
+        override fun available() = false
+        override fun isEnabled() = false
+        override fun enabledChanges() = emptyFlow<Boolean>()
+        override suspend fun setEnabled(enabled: Boolean) = Unit
+        override fun paired() = emptyList<app.flowpilot.blocks.BtDevice>()
+        override fun device(address: String): app.flowpilot.blocks.BtDevice? = null
+        override suspend fun connected() = emptyList<app.flowpilot.blocks.BtDevice>()
+        override fun connectionEvents() = emptyFlow<app.flowpilot.blocks.BtConnectionEvent>()
+        override suspend fun connect(device: app.flowpilot.blocks.BtDevice, profile: app.flowpilot.blocks.BtProfile, wait: Boolean) = false
+        override suspend fun disconnect(device: app.flowpilot.blocks.BtDevice, profile: app.flowpilot.blocks.BtProfile) = false
+        override suspend fun pair(device: app.flowpilot.blocks.BtDevice) = false
+        override suspend fun unpair(device: app.flowpilot.blocks.BtDevice) = false
+        override suspend fun scan(
+            mode: app.flowpilot.blocks.BtScanMode,
+            filters: List<app.flowpilot.blocks.BtScanFilter>,
+            connectableOnly: Boolean,
+        ) = emptyList<app.flowpilot.blocks.BtDevice>()
+        override fun discover() = emptyFlow<app.flowpilot.blocks.BtDevice>()
+        override suspend fun gattRead(
+            device: app.flowpilot.blocks.BtDevice,
+            target: app.flowpilot.blocks.GattTarget,
+            notify: Boolean,
+        ): app.flowpilot.blocks.GattValue? = null
+        override suspend fun tetheringOn() = false
+        override suspend fun setTethering(enabled: Boolean) = Unit
+        override suspend fun setActive(device: app.flowpilot.blocks.BtDevice?, profile: app.flowpilot.blocks.BtProfile) = false
+        override suspend fun startSco(keepEnabled: Boolean) = Unit
+        override fun stopSco() = Unit
+    }
 
     /** Package 5 sensors that never report. */
     private object NoSensors : app.flowpilot.blocks.SensorHost {
@@ -393,6 +426,33 @@ class ScreenshotTest {
             val block = Block(14, "sensor.ambient_light", params = mapOf("min" to ParamValue.Fixed.number(100)))
             BlockEditorDialog(block, light, emptyList(), emptyList(), false, {}, {})
         }
+    }
+
+    @Test
+    fun bluetoothConnectEditor() = shot("block_editor_bluetooth_connect", dialog = true) {
+        val connect = app.flowpilot.blocks.BluetoothDeviceConnectBlock(NoBluetooth)
+        val block = Block(
+            21, "bluetooth.device_connect",
+            params = mapOf("address" to ParamValue.Fixed.text("00:1A:7D:DA:71:13"), "name" to ParamValue.Fixed.text("Car audio")),
+            proceed = "when_connected",
+        )
+        BlockEditorDialog(block, connect, emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun dialogBluetoothPick() = shot("dialog_bluetooth_pick") {
+        val devices = listOf(
+            app.flowpilot.blocks.BtDevice("00:1A:7D:DA:71:13", "Car audio", 0x0420, paired = true),
+            app.flowpilot.blocks.BtDevice("F4:4E:FD:10:22:8B", "Studio headphones", 0x0418, paired = true),
+            app.flowpilot.blocks.BtDevice("C8:2B:96:4A:0F:31", "Fitness band", 0x0704, rssi = -61.0),
+            app.flowpilot.blocks.BtDevice("5C:F3:70:91:AA:04", null, 0x0104, rssi = -78.0),
+        )
+        DialogContent(
+            "Headset switcher",
+            DialogRequest.BluetoothPick("Choose Bluetooth device", null, null),
+            null, {},
+            bluetooth = app.flowpilot.ui.dialog.BluetoothPickState(devices, searching = true),
+        )
     }
 
     @Test

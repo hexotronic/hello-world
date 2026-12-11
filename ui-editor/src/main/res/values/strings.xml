@@ -123,4 +123,6 @@
 
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>
+    <string name="picker_loading">Loading…</string>
+    <string name="picker_cancel">Cancel</string>
 </resources>

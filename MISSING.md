@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-10, nach Phase 5, Paket 5 (App-Version 0.9.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V9).
+Stand: 2026-12-11, nach Phase 5, Paket 6 (App-Version 0.10.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V11).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -8,7 +8,7 @@ Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr a
 ## 1. Fehlende Funktionen im Vergleich zu Automate
 
 ### Blöcke (laut Block-Picker in V3–V5: 419 Blöcke in 16 Kategorien)
-FlowPilot hat **110 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber stop, Fiber stopped?, Failure catch, Log append, Variable set, Expression true?, For each, Delay), aus Paket 1 Subroutine, Go to, Label, Flow start, Flow stop, Android version?, Array add/remove/set, Destructuring assign, Dictionary put/remove, alle 5 Atomic-Blöcke, Variables give, Variables take? und aus Paket 2 Time await, Time window?, Time pick?, Date pick?, Duration pick?, Time zone get, Dialog message, Dialog confirm?, Dialog input?, Dialog choice?, Dialog number?, Toast show, Notification show, Notification cancel, Clipboard get, Clipboard set, Flow pick?, Flow beginning pick? und aus Paket 3 Call incoming, Call outgoing, Call state, Call number, Dial number, Call end, Call answer, USSD request, Mobile operator, Roaming, Subscription pick, Subscription default get, SMS send, SMS received, SMS sent, Compose SMS, Compose e-mail und aus Paket 4 Account pick?, Content pick?, Content changed, Content read, Content write, Content query, Content view, File delete, File copy, File move, File exists?, File list, File make directory, File read text, File write, File pick?, Storage space?, die 6 Google-Drive-Blöcke (upload, download, list, delete, file exists?, make directory), System setting get/set, Ringer mode?/set, Screen brightness?/set, Screen off timeout?/set und aus Paket 5 alle 15 Sensor-Blöcke.
+FlowPilot hat **124 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber stop, Fiber stopped?, Failure catch, Log append, Variable set, Expression true?, For each, Delay), aus Paket 1 Subroutine, Go to, Label, Flow start, Flow stop, Android version?, Array add/remove/set, Destructuring assign, Dictionary put/remove, alle 5 Atomic-Blöcke, Variables give, Variables take? und aus Paket 2 Time await, Time window?, Time pick?, Date pick?, Duration pick?, Time zone get, Dialog message, Dialog confirm?, Dialog input?, Dialog choice?, Dialog number?, Toast show, Notification show, Notification cancel, Clipboard get, Clipboard set, Flow pick?, Flow beginning pick? und aus Paket 3 Call incoming, Call outgoing, Call state, Call number, Dial number, Call end, Call answer, USSD request, Mobile operator, Roaming, Subscription pick, Subscription default get, SMS send, SMS received, SMS sent, Compose SMS, Compose e-mail und aus Paket 4 Account pick?, Content pick?, Content changed, Content read, Content write, Content query, Content view, File delete, File copy, File move, File exists?, File list, File make directory, File read text, File write, File pick?, Storage space?, die 6 Google-Drive-Blöcke (upload, download, list, delete, file exists?, make directory), System setting get/set, Ringer mode?/set, Screen brightness?/set, Screen off timeout?/set und aus Paket 5 alle 15 Sensor-Blöcke und aus Paket 6 alle 14 Bluetooth-Blöcke (Bluetooth enabled?, set state, device connected?/connect/disconnect/pair/unpair/pick?/scan, GATT read, tethering enabled?/set state, device active set, SCO set state).
 
 | Kategorie (Automate-Anzahl) | Fehlt in FlowPilot | Aufwand |
 |---|---|---|
@@ -20,13 +20,13 @@ FlowPilot hat **110 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 | Telephony (25) | Ringer silence (braucht Telefon-App-Rolle), Call screening + response (Rolle „Anruf-Screening“), DTMF tone play/stop, Mobile service state, Subscription default set / set state, Mobile network preferred (+ set), Cell signal strength, Cell tower near/pick | mittel |
 | Messaging (12) | **E-mail send** (SMTP, braucht Zugangsdaten-Speicher), MMS send, Compose MMS; Gmail send/unread und Cloud message entfallen (keine Play Services) | mittel |
 | Sensor (15) | – (vollständig; Physical activity und User asleep? als eigene Schätzung, E24) | – |
-| Connectivity (51) | u. a. **Bluetooth device connect/pick?**, Wi-Fi/BT set state (Shizuku), HTTP request, NFC | groß |
+| Connectivity (51) | u. a. Wi-Fi-Blöcke (Wi-Fi set state braucht Shizuku), HTTP request, NFC, Mobile data, Airplane mode. Bluetooth: vollständig (12 Blöcke) | groß |
 | Content (30) | u. a. Content shared, Calendar-Blöcke, Contact-Blöcke, Media-Store-Blöcke | groß |
 | File & storage (36) | u. a. File monitor, Zip/Unzip, die übrigen 2 Google-Drive-Blöcke, OneDrive (6), FTP (5) | groß |
 | Settings (24) | u. a. Do not disturb, Auto rotate, Airplane mode (Shizuku), Locale, Wallpaper | mittel |
 | Apps (43) | u. a. App start, App in foreground?, Broadcast receive/send, Shell command (privileged/superuser) | groß |
 | Battery & power (17) | u. a. Battery level?, Power source plugged?, Device interactive? | mittel |
-| Camera & sound (52) | u. a. Sound play, Speak, Vibrate, Audio volume set, Flashlight set state, Take picture | groß |
+| Camera & sound (52) | (Bluetooth device active set und Bluetooth SCO set state sind da) u. a. Sound play, Speak, Vibrate, Audio volume set, Flashlight set state, Take picture | groß |
 | Location (10) | u. a. Location at? (Geofence), Location get, Geocoding | groß |
 
 ### App-Funktionen
@@ -89,7 +89,10 @@ FlowPilot hat **110 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 | Neue Apps bekommen **keine exakten Alarme**, bis du sie in den Einstellungen erlaubst (seit Android 14) | [schedule-exact-alarms](https://developer.android.com/about/versions/14/changes/schedule-exact-alarms) | Einstellungen → „schedule exact alarms“ antippen. Ohne Erlaubnis wartet FlowPilot ungenau (`setAndAllowWhileIdle`) |
 | Foreground Services dürfen seit Android 12 meist **nicht aus dem Hintergrund** starten | [Android 12 FGS](https://developer.android.com/about/versions/12/foreground-services) | Dienst läuft weiter, solange ein Flow wartet. Ausnahmen nutzen: Boot, exakter Alarm, Klick auf die Benachrichtigung |
 | Nach dem Boot sind nur bestimmte FGS-Typen erlaubt (Android 15) | [foreground-service-types](https://developer.android.com/about/versions/15/changes/foreground-service-types) | `specialUse` ist erlaubt. Kamera und Mikrofon nicht beim Boot |
-| WLAN, Bluetooth, mobile Daten und Flugmodus lassen sich nicht direkt schalten | RESEARCH §5 ([WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager), [BluetoothAdapter](https://developer.android.com/reference/android/bluetooth/BluetoothAdapter)) | Shizuku (E4) oder Root |
+| **Bluetooth ausschalten** geht ab Android 13 nicht mehr; Einschalten nur per Systemfrage an den Nutzer | RESEARCH §18.2 | *Bluetooth set state* fragt beim Einschalten; beim Ausschalten versucht FlowPilot die versteckte Systemfrage und scheitert sonst mit Hinweis. Shizuku (`svc bluetooth disable`) kommt mit dem Shizuku-Paket |
+| **Bluetooth verbinden/trennen, entkoppeln, aktives Gerät, Tethering** sind System-APIs | RESEARCH §18.2 (AOSP `system-current.txt`) | FlowPilot versucht sie per Reflection (wie Automate „nicht offiziell unterstützt“, gelbes Banner). Klappt es nicht: NO bzw. Fehler. Auf neuen Android-Versionen scheitert *connect* meist, *disconnect* und *unpair* oft nicht |
+| **Bluetooth device connected?** kann Android nicht direkt fragen | Automate-Doku | FlowPilot fragt die Profile (Headset, A2DP, HID, Hearing aid, LE audio, GATT) und das versteckte `isConnected` der gekoppelten Geräte ab. Kann unzuverlässig sein, wie bei Automate |
+| WLAN, mobile Daten und Flugmodus lassen sich nicht direkt schalten | RESEARCH §5 ([WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager), [BluetoothAdapter](https://developer.android.com/reference/android/bluetooth/BluetoothAdapter)) | Shizuku (E4) oder Root |
 | Sideload-Apps: Accessibility und Notification Listener sind erst gesperrt („Eingeschränkte Einstellungen“) | RESEARCH §5 | Einmalig in App-Info „Eingeschränkte Einstellungen zulassen“ |
 | SMS mit Einmalcodes kommen bis zu 3 h verzögert an (Android 17) | [behavior-changes-17](https://developer.android.com/about/versions/17/behavior-changes-17) | Keine. Nur die Standard-SMS-App ist ausgenommen |
 | Audio und Lautstärke im Hintergrund nur mit passendem FGS (Android 17) | [bg-audio](https://developer.android.com/about/versions/17/changes/bg-audio) | Bei Audio-Blöcken passenden FGS-Typ starten |
@@ -158,6 +161,7 @@ Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
 10. **E-mail send:** Automate liest die Zugangsdaten aus einem „generic credentials account“. Einstellungen → Accounts gibt es jetzt (verschlüsselt, E23); SMTP-Zugangsdaten können dort dazukommen. Ein eigenes Paket, sobald du es brauchst.
 11. Die Namen der Call-state-Zustände und der Usage-Werte von Subscription default get stehen nicht in der Doku (⚠ angenommen: Idle/Ringing/Off-hook, Generic/Voice calls/SMS/Mobile data).
 12. Werte der „Column result types“ von *Content query* und ob Automates Datei-Blöcke „Zugriff auf alle Dateien“ voraussetzen (RESEARCH §16.4). *Content shared* und *File monitor* sind deshalb noch nicht gebaut.
+13. **Bluetooth (⚠ Annahmen, RESEARCH §18.3):** Automates Liste der Device profiles, die Namen der Scan modes und der GATT-Value-formats, ob Device type als Zahl ausgegeben wird, und wie Automate „Passive discovery“ umsetzt. FlowPilot hat eigene Listen gewählt.
 
 ## 6. Testfälle aus deinen Videos
 | Flow (Video) | Gebraucht | FlowPilot heute |
@@ -166,7 +170,7 @@ Weiter **offen** (reddit.com ist hier gesperrt, HTTP 403):
 | A „Settings finder“ (V1, Automate-Beispiel) | Flow beginning, For each, Fork, Failure catch, Variable set, Log append, Toast show, Content changed, System setting get ✔ | ✔ alle Blöcke da (Gerätetest offen) |
 | B „Driving / Riding Notifier“ (V1, dein Flow) | Flow beginning, Expression true?, Call incoming, SMS send, Clipboard set ✔ · **Physical activity** ✘ | ✔ alle Blöcke da; Physical activity ist eine eigene Schätzung (E24), Gerätetest offen |
 | „App start inspect“ (V2, Automate-Beispiel) | Flow beginning, Variable set, Dialog confirm?, Clipboard set, Toast show ✔ · **Assist request** ✘ | ✘ – 1 Block fehlt (braucht den Assistenten-Dienst) |
-| `<Untitled>` Bluetooth (V7) | Flow beginning ✔ · **Bluetooth device connect, Bluetooth device pick?** ✘ | ✘ – 2 Blöcke fehlen |
+| `<Untitled>` Bluetooth (V7) | Flow beginning, Bluetooth device connect, Bluetooth device pick? ✔ | ✔ alle Blöcke da; *connect* braucht auf neuem Android meist Systemrechte (§3), Gerätetest offen |
 | C „Daily Automat…“ (V8, dein Flow) | Flow beginning, Fork, Time pick?, Time await, Notification show, Call outgoing, Call number, Account pick?, Content read, Google Drive upload, File delete ✔ | ✔ alle Blöcke da; Drive braucht dein OAuth-Projekt (§4 Punkt 8). `content://com.llamalab.automate.provider/backup` gibt es nur in Automate selbst |
 
 Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen geht erst, wenn alle Blöcke existieren. Unbekannte Blocktypen bleiben beim Laden erhalten.
@@ -178,5 +182,5 @@ Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen ge
 4. ~~Paket 3 „Telefonie & Nachrichten“~~ ✔ erledigt (0.7.0): 17 Blöcke, Sicherheitslimit, Privilegien pro Flow. E-mail send wartet auf deine Entscheidung (§5 Punkt 10).
 5. ~~Paket 4 „Inhalt & Dateien & Einstellungen“~~ ✔ erledigt (0.8.0): 31 Blöcke, Google Drive (E23), Editor-Ziehen nach V9. A und C haben alle Blöcke.
 6. ~~Paket 5 „Sensor“~~ ✔ erledigt (0.9.0): 15 Blöcke, eigene Aktivitäts- und Schlaf-Erkennung, Gesten-Aufnahme. B hat alle Blöcke.
-7. **Paket 6 „Bluetooth“ (als Nächstes):** Bluetooth device connect / pick?. Damit läuft der V7-Flow.
-8. Danach Phase 6: Import/Export, Feinschliff, Akku, Xiaomi-Hinweise.
+7. ~~Paket 6 „Bluetooth“~~ ✔ erledigt (0.10.0): 14 Blöcke, Geräteauswahl, „Pick device“ im Block-Editor. Alle Flows aus deinen Videos außer „App start inspect“ haben jetzt ihre Blöcke.
+8. **Als Nächstes (deine Wahl):** Phase 6 (Import/Export, Feinschliff, Akku, Xiaomi-Hinweise) **oder** ein Shizuku-Paket (Bluetooth/WLAN/Flugmodus schalten, Zeitzone, Bluetooth verbinden auf neuem Android). Shizuku liegt nicht im Offline-Cache der Build-Umgebung; dafür bräuchte ich Netzzugang zu Maven Central oder ein eigenes kleines Binder-Protokoll.

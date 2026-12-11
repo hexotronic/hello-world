@@ -7,6 +7,7 @@ import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.SensorHost
+import app.flowpilot.blocks.BluetoothHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
 import app.flowpilot.blocks.android.AndroidContentHost
@@ -14,6 +15,7 @@ import app.flowpilot.blocks.android.AndroidMessagingHost
 import app.flowpilot.blocks.android.AndroidNotificationHost
 import app.flowpilot.blocks.android.AndroidPhoneHost
 import app.flowpilot.blocks.android.AndroidSensorHost
+import app.flowpilot.blocks.android.AndroidBluetoothHost
 import app.flowpilot.blocks.android.AndroidSettingsHost
 import app.flowpilot.blocks.android.AndroidStorageHost
 import app.flowpilot.blocks.android.AndroidSystemHost
@@ -104,10 +106,20 @@ object AppModule {
     @Singleton
     fun sensorHost(@ApplicationContext context: Context): SensorHost = AndroidSensorHost(context)
 
+    /** Bluetooth of package 6 "Bluetooth"; also feeds the device list of Bluetooth device pick?. */
     @Provides
     @Singleton
-    fun blockRegistry(hosts: UiHosts, phone: PhoneHosts, content: ContentHosts, sensors: SensorHost): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors)
+    fun bluetoothHost(@ApplicationContext context: Context): BluetoothHost = AndroidBluetoothHost(context)
+
+    @Provides
+    @Singleton
+    fun blockRegistry(
+        hosts: UiHosts,
+        phone: PhoneHosts,
+        content: ContentHosts,
+        sensors: SensorHost,
+        bluetooth: BluetoothHost,
+    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth)
 
     @Provides
     @Singleton

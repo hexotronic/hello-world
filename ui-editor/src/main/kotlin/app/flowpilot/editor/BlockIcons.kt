@@ -124,6 +124,18 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothAudio
+import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
+import androidx.compose.material.icons.filled.DevicesOther
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.HeadsetMic
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material.icons.filled.WifiTetheringOff
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.flowpilot.engine.BlockCategory
@@ -241,6 +253,20 @@ object BlockIcons {
         "sensor.relative_humidity" to Icons.Filled.WaterDrop,
         "sensor.significant_motion" to Icons.Filled.Waves,
         "sensor.user_asleep" to Icons.Filled.Bedtime,
+        "bluetooth.enabled" to Icons.Filled.Bluetooth,
+        "bluetooth.set_state" to Icons.Filled.BluetoothDisabled,
+        "bluetooth.device_connected" to Icons.Filled.BluetoothConnected,
+        "bluetooth.device_connect" to Icons.Filled.BluetoothConnected,
+        "bluetooth.device_disconnect" to Icons.Filled.BluetoothDisabled,
+        "bluetooth.device_pair" to Icons.Filled.Link,
+        "bluetooth.device_unpair" to Icons.Filled.LinkOff,
+        "bluetooth.device_pick" to Icons.Filled.DevicesOther,
+        "bluetooth.device_scan" to Icons.AutoMirrored.Filled.BluetoothSearching,
+        "bluetooth.gatt_read" to Icons.Filled.BluetoothAudio,
+        "bluetooth.tethering_enabled" to Icons.Filled.WifiTethering,
+        "bluetooth.tethering_set_state" to Icons.Filled.WifiTetheringOff,
+        "bluetooth.device_active_set" to Icons.Filled.Headphones,
+        "bluetooth.sco_set_state" to Icons.Filled.HeadsetMic,
     )
 
     fun of(typeId: String, category: BlockCategory?): ImageVector =

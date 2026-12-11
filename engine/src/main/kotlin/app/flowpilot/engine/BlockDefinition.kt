@@ -147,6 +147,24 @@ data class CurrentValue(val label: String, val value: String?, val unit: String 
     }
 }
 
+/**
+ * A button in the block editor that fills arguments from a list the user picks from, e.g.
+ * "Pick device" of the Bluetooth blocks (video V6).
+ */
+interface ArgumentPicker {
+    /** Button text, e.g. "Pick device". */
+    val label: String
+
+    /**
+     * The entries to pick from. Called off the main thread; may block. A [BlockFailure] is shown
+     * to the user as the reason why nothing can be picked.
+     */
+    fun options(): List<PickOption>
+}
+
+/** An entry of an [ArgumentPicker]: picking it sets the arguments in [values] (argument id → fixed value). */
+data class PickOption(val label: String, val detail: String, val values: Map<String, Value>)
+
 /** Android permission a block needs; requested only when a flow using the block is started. */
 data class PermissionSpec(val permission: String, val rationale: String)
 
@@ -201,6 +219,15 @@ interface BlockDefinition {
      * the block editor shows it as a notice. Null = no sensor or not on this device.
      */
     fun powerUsage(): Double? = null
+
+    /**
+     * Warning the block editor shows on top (Automate shows a yellow banner for blocks that use
+     * features Android doesn't officially support, video V6). Null = none.
+     */
+    val notice: String? get() = null
+
+    /** Button that fills arguments from a list, e.g. "Pick device"; null = none. */
+    val argumentPicker: ArgumentPicker? get() = null
 
     /** Runs the block and returns the port to continue with. Throw [BlockFailure] on failure. */
     suspend fun execute(ctx: BlockContext): Port

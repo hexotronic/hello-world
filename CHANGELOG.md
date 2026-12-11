@@ -2,6 +2,31 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 5.6] – 2026-12-11 – Paket 6 „Bluetooth“ (Version 0.10.0)
+### Hinzugefügt
+- **14 Blöcke** (jetzt 124):
+  - Connectivity: Bluetooth enabled?, Bluetooth set state, Bluetooth device connected?, Bluetooth device connect, Bluetooth device disconnect, Bluetooth device pair, Bluetooth device unpair, Bluetooth device pick?, Bluetooth device scan, Bluetooth GATT read, Bluetooth tethering enabled?, Bluetooth tethering set state.
+  - Camera & sound: Bluetooth device active set, Bluetooth SCO set state.
+  - Damit hat der Bluetooth-Flow aus Video V7 alle Blöcke.
+- **Geräteauswahl** für *Bluetooth device pick?*: erst die gekoppelten Geräte, dann laufend die in der Nähe gefundenen, mit Gerätetyp und Signalstärke. Gefiltert nach Device type (58 Geräteklassen wie „Audiovisual: Headphones“, V7) und Paired devices (dreistufig).
+- **Knopf „PICK DEVICE“** im Block-Editor (V6): wählt ein gekoppeltes Gerät und füllt Device address und Device name.
+- **Gelber Hinweis „not officially supported“** oben im Block-Editor bei Blöcken, die Android nur System-Apps erlaubt (connect, disconnect, unpair, tethering, active set), wie in V6.
+- *Bluetooth device scan* liest bei Low Energy die Werbedaten: iBeacon, Eddystone (UID, URL, TLM), URI, txPower. Filter als Array von Dictionaries.
+- *Bluetooth GATT read* kennt 18 Wertformate (u. a. uint8–64, sint8–64, float32/64, IEEE-11073 SFLOAT/FLOAT, UTF-8, Bytes als Hex) und nimmt ohne Angabe das Format, das das Gerät beschreibt. When changed wartet auf Benachrichtigungen.
+- **Current values** live bei *Bluetooth enabled?* (On/Off) und *Bluetooth device connected?* (verbundene Geräte).
+- **Privilegien** „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“.
+
+### Grenzen (siehe MISSING.md §3)
+- Bluetooth **ausschalten** geht ab Android 13 nur, wenn das System die versteckte Nachfrage zeigt; sonst Fehler mit Hinweis. Einschalten fragt den Nutzer.
+- *connect* scheitert auf neuem Android meist (System-API), dann NO. Shizuku kommt in einem eigenen Paket.
+
+### Tests
+- `Package6BlocksTest` (18): alle Blöcke mit Fake-Bluetooth, Werbedaten-Parser, GATT-Formate, Geräteklassen und Filter, „Pick device“.
+- Screenshots `block_editor_bluetooth_connect` und `dialog_bluetooth_pick`.
+
+### Doku
+- `RESEARCH.md` §18, `ARCHITECTURE.md` (E25, Umsetzung Paket 6), `MISSING.md`.
+
 ## [0.9.2] – 2026-12-10 – Auswahlmodus (Video V10) und „Current values“ (Video V11)
 ### Hinzugefügt
 - **Auswahlmodus wie Automate:** Ein langer Druck auf einen Block wählt ihn aus. Das bisherige Menü Edit/Duplicate/Delete entfällt.

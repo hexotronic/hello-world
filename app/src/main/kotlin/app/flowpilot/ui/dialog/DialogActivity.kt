@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.flowpilot.blocks.BluetoothHost
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.DialogRequest
 import app.flowpilot.blocks.DialogResult
@@ -36,6 +37,7 @@ class DialogActivity : ComponentActivity() {
     @Inject lateinit var dialogs: DialogController
     @Inject lateinit var flows: FlowRepository
     @Inject lateinit var content: ContentHosts
+    @Inject lateinit var bluetooth: BluetoothHost
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +61,9 @@ class DialogActivity : ComponentActivity() {
                     val choices by produceState<List<FlowChoice>?>(null, request) {
                         value = if (request is DialogRequest.FlowPick) loadChoices(request.beginnings) else emptyList()
                     }
+                    val devices by produceState<BluetoothPickState?>(null, request) {
+                        if (request is DialogRequest.BluetoothPick) bluetoothPickStates(bluetooth, request).collect { value = it }
+                    }
                     // File pick? browses the file system itself when FlowPilot may access all files
                     // (as Automate's own file chooser); otherwise, and for the other picks, the
                     // system screens are used
@@ -66,7 +71,7 @@ class DialogActivity : ComponentActivity() {
                     if (request is DialogRequest.SystemPick && fileRoot == null) {
                         SystemPicker(request, content.storage.root, ::answer)
                     } else {
-                        DialogContent(dialog.origin.flowTitle, request, choices, ::answer, fileRoot)
+                        DialogContent(dialog.origin.flowTitle, request, choices, ::answer, fileRoot, devices)
                     }
                 }
             }

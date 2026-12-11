@@ -101,7 +101,28 @@ object AndroidBlocks {
         UserAsleepBlock(sensors),
     )
 
+    /** Package 6: Bluetooth (RESEARCH §18). */
+    fun package6(ui: UiHosts, bt: BluetoothHost): List<BlockDefinition> = listOf(
+        BluetoothEnabledBlock(bt),
+        BluetoothSetStateBlock(bt),
+        BluetoothDeviceConnectedBlock(bt),
+        BluetoothDeviceConnectBlock(bt),
+        BluetoothDeviceDisconnectBlock(bt),
+        BluetoothDevicePairBlock(bt),
+        BluetoothDeviceUnpairBlock(bt),
+        BluetoothDevicePickBlock(ui, bt),
+        BluetoothDeviceScanBlock(bt),
+        BluetoothGattReadBlock(bt),
+        BluetoothTetheringEnabledBlock(bt),
+        BluetoothTetheringSetStateBlock(bt),
+        BluetoothDeviceActiveSetBlock(bt),
+        BluetoothScoSetStateBlock(bt),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
-    fun registry(ui: UiHosts, phone: PhoneHosts, content: ContentHosts, sensors: SensorHost): BlockRegistry =
-        BlockRegistry(StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors))
+    fun registry(ui: UiHosts, phone: PhoneHosts, content: ContentHosts, sensors: SensorHost, bt: BluetoothHost): BlockRegistry =
+        BlockRegistry(
+            StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
+                package6(ui, bt),
+        )
 }

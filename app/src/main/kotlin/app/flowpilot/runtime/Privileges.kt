@@ -17,6 +17,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
+import app.flowpilot.blocks.BluetoothPermissions
 import app.flowpilot.blocks.ContentPermissions
 import app.flowpilot.blocks.PhonePermissions
 import app.flowpilot.blocks.SensorPermissions
@@ -60,6 +61,8 @@ enum class Privilege(
         R.string.privilege_background_location, R.string.privilege_background_location_help,
         listOf(SensorPermissions.BACKGROUND_LOCATION),
     ),
+    BLUETOOTH_CONNECT(R.string.privilege_bt_connect, R.string.privilege_bt_connect_help, listOf(BluetoothPermissions.CONNECT)),
+    BLUETOOTH_SCAN(R.string.privilege_bt_scan, R.string.privilege_bt_scan_help, listOf(BluetoothPermissions.SCAN)),
 }
 
 object Privileges {
@@ -102,6 +105,9 @@ object Privileges {
             null
         }
         Privilege.HEART_RATE, Privilege.LOCATION -> granted(context, runtimePermissions(privilege))
+        // runtime permissions since Android 12; before, connecting needs nothing and scanning the location
+        Privilege.BLUETOOTH_CONNECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) granted(context, privilege.permissions) else null
+        Privilege.BLUETOOTH_SCAN -> granted(context, runtimePermissions(privilege))
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -143,7 +149,8 @@ object Privileges {
             Privilege.SECURE_SETTINGS -> appDetails(pkg)
             Privilege.DO_NOT_DISTURB -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             // Android 11+ grants "allow all the time" only on the app's location settings
-            Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION -> appDetails(pkg)
+            Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION,
+            Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN -> appDetails(pkg)
         }
     }
 
@@ -165,6 +172,12 @@ object Privileges {
         Privilege.LOCATION -> listOf(SensorPermissions.COARSE_LOCATION, SensorPermissions.FINE_LOCATION)
         // a separate request after the location; Android 11+ only offers it in the settings
         Privilege.BACKGROUND_LOCATION -> if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) privilege.permissions else emptyList()
+        Privilege.BLUETOOTH_CONNECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) privilege.permissions else emptyList()
+        Privilege.BLUETOOTH_SCAN -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            privilege.permissions
+        } else {
+            listOf(SensorPermissions.COARSE_LOCATION, SensorPermissions.FINE_LOCATION)
+        }
         // special access, granted on a system settings screen (or over ADB)
         Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB -> emptyList()
         else -> privilege.permissions

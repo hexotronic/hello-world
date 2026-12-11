@@ -116,6 +116,8 @@ fun DialogContent(
     onAnswer: (DialogResult) -> Unit,
     /** Root of the in-app file browser of File pick?; null = not available. */
     fileRoot: File? = null,
+    /** Devices of Bluetooth device pick?, null while loading. */
+    bluetooth: BluetoothPickState? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -152,6 +154,7 @@ fun DialogContent(
                     is DialogRequest.DatePick -> DateDialog(request, onAnswer)
                     is DialogRequest.DurationPick -> DurationDialog(request, onAnswer)
                     is DialogRequest.FlowPick -> FlowDialog(request, choices, onAnswer)
+                    is DialogRequest.BluetoothPick -> BluetoothDialog(bluetooth, onAnswer)
                     is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
                     // shown by system screens (SystemPicker)
                     is DialogRequest.AccountPick, is DialogRequest.ContentPick -> Unit

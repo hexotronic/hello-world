@@ -166,6 +166,7 @@ fun BlockEditorDialog(
                         return@Column
                     }
                     Text(definition.description, style = MaterialTheme.typography.bodyMedium)
+                    definition.notice?.let { NoticeBanner(it) }
                     if (power != null) PowerNotice(power)
                     if (issues.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.block_problems))
@@ -203,6 +204,9 @@ fun BlockEditorDialog(
                     val inputs = definition.params.filter { it.section == ParamSection.INPUT }
                     if (inputs.isNotEmpty()) {
                         SectionTitle(stringResource(R.string.section_inputs))
+                        definition.argumentPicker?.let { picker ->
+                            ArgumentPickerButton(picker, enabled = !readOnly) { option -> params = pickedParams(params, option) }
+                        }
                         for (spec in inputs) {
                             ParamField(spec, params[spec.id], variables, !readOnly, blockOptions) { v ->
                                 params = if (v == null) params - spec.id else params + (spec.id to v)

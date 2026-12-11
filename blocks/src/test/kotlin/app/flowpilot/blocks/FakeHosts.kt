@@ -337,6 +337,7 @@ class Fakes {
     val drive = FakeDrive()
     val contentHosts = ContentHosts(storage, content, settings, drive)
     val sensors = FakeSensors()
+    val bluetooth = FakeBluetooth()
 }
 
 /**
@@ -400,6 +401,100 @@ class FakeSensors : SensorHost {
     }
 }
 
+/**
+ * Bluetooth driven by the test: [on], [paired] and [connectedNow] are the state; [enabled] and
+ * [events] emit changes; the results of the system-only calls are configurable.
+ */
+class FakeBluetooth : BluetoothHost {
+    var present = true
+    var on = true
+    val paired = mutableListOf<BtDevice>()
+    val others = mutableListOf<BtDevice>()
+    val connectedNow = mutableListOf<BtDevice>()
+    val enabled = MutableSharedFlow<Boolean>()
+    val events = MutableSharedFlow<BtConnectionEvent>()
+    val calls = mutableListOf<String>()
+    var accept = true
+    var scanResult = emptyList<BtDevice>()
+    var gatt: GattValue? = null
+    var tethering = false
+    var sco = false
+    var userAcceptsEnable = true
+
+    override fun available() = present
+    override fun isEnabled() = present && on
+    override fun enabledChanges(): CoFlow<Boolean> = enabled
+
+    override suspend fun setEnabled(enabled: Boolean) {
+        calls += "setEnabled $enabled"
+        if (!userAcceptsEnable) throw BlockFailure("Bluetooth wasn't switched on")
+        on = enabled
+    }
+
+    override fun paired(): List<BtDevice> = paired.toList()
+    override fun device(address: String): BtDevice? =
+        (paired + others).firstOrNull { it.address.equals(address, ignoreCase = true) } ?: BtDevice(address.uppercase(), null)
+
+    override suspend fun connected(): List<BtDevice> = connectedNow.toList()
+    override fun connectionEvents(): CoFlow<BtConnectionEvent> = events
+
+    override suspend fun connect(device: BtDevice, profile: BtProfile, wait: Boolean): Boolean {
+        calls += "connect ${device.address} ${profile.id} wait=$wait"
+        return accept
+    }
+
+    override suspend fun disconnect(device: BtDevice, profile: BtProfile): Boolean {
+        calls += "disconnect ${device.address} ${profile.id}"
+        return accept
+    }
+
+    override suspend fun pair(device: BtDevice): Boolean {
+        calls += "pair ${device.address}"
+        if (accept) paired += device.copy(paired = true)
+        return accept
+    }
+
+    override suspend fun unpair(device: BtDevice): Boolean {
+        calls += "unpair ${device.address}"
+        if (accept) paired.removeAll { it.address == device.address }
+        return accept
+    }
+
+    override suspend fun scan(mode: BtScanMode, filters: List<BtScanFilter>, connectableOnly: Boolean): List<BtDevice> {
+        calls += "scan ${mode.id}"
+        return scanResult
+    }
+
+    override fun discover(): CoFlow<BtDevice> = flow { (paired + others).forEach { emit(it) } }
+
+    override suspend fun gattRead(device: BtDevice, target: GattTarget, notify: Boolean): GattValue? {
+        calls += "gatt ${device.address} ${target.service} ${target.characteristic} notify=$notify"
+        return gatt
+    }
+
+    override suspend fun tetheringOn() = tethering
+
+    override suspend fun setTethering(enabled: Boolean) {
+        if (!accept) throw BlockFailure("Need BLUETOOTH_PRIVILEGED", "SecurityException")
+        tethering = enabled
+    }
+
+    override suspend fun setActive(device: BtDevice?, profile: BtProfile): Boolean {
+        calls += "active ${device?.address} ${profile.id}"
+        return accept
+    }
+
+    override suspend fun startSco(keepEnabled: Boolean) {
+        calls += "sco on keep=$keepEnabled"
+        sco = true
+    }
+
+    override fun stopSco() {
+        calls += "sco off"
+        sco = false
+    }
+}
+
 /** Engine with all FlowPilot blocks on the test scheduler; clock starts 2026-12-09T20:00:00Z. */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun TestScope.engineWith(fakes: Fakes): FlowEngine {
@@ -407,7 +502,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
