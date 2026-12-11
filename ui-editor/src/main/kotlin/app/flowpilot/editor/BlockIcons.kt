@@ -1,6 +1,20 @@
 package app.flowpilot.editor
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Dangerous
+import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material.icons.filled.MiscellaneousServices
+import androidx.compose.material.icons.filled.PendingActions
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Battery5Bar
@@ -291,6 +305,26 @@ object BlockIcons {
         "bluetooth.sco_set_state" to Icons.Filled.HeadsetMic,
         "apps.shell_command" to Icons.Filled.Terminal,
         "apps.shell_command_privileged" to Icons.Filled.AdminPanelSettings,
+        "apps.app_start" to Icons.Filled.Launch,
+        "apps.app_decision" to Icons.Filled.PendingActions,
+        "apps.service_start" to Icons.Filled.MiscellaneousServices,
+        "apps.broadcast_send" to Icons.Filled.CellTower,
+        "apps.broadcast_decision" to Icons.Filled.QuestionAnswer,
+        "apps.broadcast_receive" to Icons.Filled.Podcasts,
+        "apps.resolve_activity" to Icons.Filled.TravelExplore,
+        "apps.resolve_receiver" to Icons.Filled.SettingsInputAntenna,
+        "apps.resolve_service" to Icons.Filled.FindInPage,
+        "apps.preferred_activity" to Icons.Filled.Star,
+        "apps.app_installed" to Icons.Filled.InstallMobile,
+        "apps.app_foreground" to Icons.Filled.Visibility,
+        "apps.app_kill" to Icons.Filled.Dangerous,
+        "apps.app_kill_background" to Icons.Filled.Block,
+        "apps.app_list" to Icons.Filled.Apps,
+        "apps.app_pick" to Icons.Filled.Checklist,
+        "apps.app_usage" to Icons.Filled.QueryStats,
+        "apps.app_clear_cache" to Icons.Filled.CleaningServices,
+        "apps.app_op_mode" to Icons.Filled.Policy,
+        "apps.app_op_mode_set" to Icons.Filled.Gavel,
         "connectivity.wifi_enabled" to Icons.Filled.Wifi,
         "connectivity.wifi_set_state" to Icons.Filled.WifiOff,
         "connectivity.airplane_mode_enabled" to Icons.Filled.AirplanemodeActive,

@@ -160,7 +160,7 @@ fun DialogContent(
                     is DialogRequest.BluetoothPick -> BluetoothDialog(bluetooth, onAnswer)
                     is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
                     // shown by system screens (SystemPicker)
-                    is DialogRequest.AccountPick, is DialogRequest.ContentPick -> Unit
+                    is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
                 }
             }
         }

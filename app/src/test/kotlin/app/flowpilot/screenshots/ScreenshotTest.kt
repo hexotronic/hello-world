@@ -152,7 +152,36 @@ class ScreenshotTest {
         app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged),
         NoSwitches,
         NoPower,
+        NoApps,
     )
+
+    /** Apps of a device that has nothing installed and refuses every intent. */
+    private object NoApps : app.flowpilot.blocks.AppHost {
+        private fun refuse(): Nothing = throw app.flowpilot.engine.BlockFailure("Not on this device")
+        override fun bootCount() = 1
+        override fun appInfo(packageName: String): app.flowpilot.blocks.AppInfo? = null
+        override fun packageChanges() = emptyFlow<String>()
+        override fun apps() = emptyList<app.flowpilot.blocks.AppEntry>()
+        override fun launcherActivities() = emptyList<app.flowpilot.blocks.ComponentEntry>()
+        override fun startActivity(spec: app.flowpilot.blocks.IntentSpec, options: app.flowpilot.expression.Value.Dict?, chooser: Boolean) = refuse()
+        override fun startService(spec: app.flowpilot.blocks.IntentSpec, foreground: Boolean) = refuse()
+        override fun sendBroadcast(spec: app.flowpilot.blocks.IntentSpec) = refuse()
+        override suspend fun sendOrderedBroadcast(spec: app.flowpilot.blocks.IntentSpec) = refuse()
+        override suspend fun awaitBroadcast(filter: app.flowpilot.blocks.BroadcastFilter, sticky: Boolean) = refuse()
+        override fun resolve(kind: app.flowpilot.blocks.ComponentKind, spec: app.flowpilot.blocks.IntentSpec) =
+            emptyList<app.flowpilot.blocks.ComponentEntry>()
+        override fun preferredActivity(spec: app.flowpilot.blocks.IntentSpec): app.flowpilot.blocks.ComponentEntry? = null
+        override fun hasUsageAccess() = false
+        override fun foreground(): app.flowpilot.blocks.ForegroundApp? = null
+        override fun foregroundChanges() = emptyFlow<Unit>()
+        override fun usage(
+            beginMillis: Long,
+            endMillis: Long,
+            interval: app.flowpilot.blocks.UsageInterval,
+            statistic: app.flowpilot.blocks.UsageStatistic,
+        ) = emptyList<app.flowpilot.blocks.UsageRecord>()
+        override fun killBackground(packageName: String) = false
+    }
 
     /** Battery & power of a device at 80 % on battery. */
     private object NoPower : app.flowpilot.blocks.PowerHost {
@@ -367,6 +396,20 @@ class ScreenshotTest {
     fun batteryLevel() = shot("block_editor_battery_level", dialog = true) {
         val block = app.flowpilot.model.Block(2, "battery.level", params = mapOf("min" to app.flowpilot.model.ParamValue.Fixed.number(20)), proceed = "when_changed")
         BlockEditorDialog(block, registry[block.type], listOf("level"), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun appStart() = shot("block_editor_app_start", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "apps.app_start",
+            params = mapOf(
+                "action" to app.flowpilot.model.ParamValue.Fixed.text("android.intent.action.SEND"),
+                "mimeType" to app.flowpilot.model.ParamValue.Fixed.text("text/plain"),
+                "extras" to ParamValue.Expr("{\"android.intent.extra.TEXT\" as CharSequence: \"Hello\"}"),
+                "chooser" to app.flowpilot.model.ParamValue.Fixed.bool(true),
+            ),
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }
 
     @Test

@@ -192,6 +192,13 @@ sealed interface DialogRequest {
     data class ContentPick(override val title: String?, val mimeType: String?, val persistent: Boolean) : SystemPick
 
     /** File pick?: the system file chooser; answer: the picked file system path. */
+    /** App decision: starts [intent] for a result (RESEARCH §24); answered with [DialogResult.ActivityResult]. */
+    data class ActivityStart(
+        override val title: String?,
+        val intent: IntentSpec,
+        val options: Value.Dict?,
+    ) : SystemPick
+
     data class FilePick(
         override val title: String?,
         val directory: Boolean,
@@ -219,6 +226,9 @@ sealed interface DialogResult {
 
     /** Answer of a [DialogRequest.SystemPick], in the order the request documents. */
     data class Picked(val values: List<String?>) : DialogResult
+
+    /** Result of [DialogRequest.ActivityStart]: Android's result code, the data URI and the extras. */
+    data class ActivityResult(val code: Int, val uri: String?, val extras: Value?) : DialogResult
 
     data class Flow(
         val flowId: String,

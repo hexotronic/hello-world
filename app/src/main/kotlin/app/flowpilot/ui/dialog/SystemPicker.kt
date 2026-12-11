@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,8 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityOptionsCompat
 import app.flowpilot.blocks.DialogRequest
 import app.flowpilot.blocks.DialogResult
+import app.flowpilot.blocks.android.AndroidIntents
+import app.flowpilot.engine.BlockFailure
 import java.io.File
 
 /**
@@ -30,6 +34,11 @@ internal fun SystemPicker(request: DialogRequest.SystemPick, storageRoot: File, 
     val context = LocalContext.current
     var launched by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (request is DialogRequest.ActivityStart) {
+            // App decision?: every result counts, the block decides by the result code
+            onAnswer(AndroidIntents.result(result.resultCode, result.data))
+            return@rememberLauncherForActivityResult
+        }
         val data = result.data
         val picked = if (result.resultCode == Activity.RESULT_OK && data != null) {
             runCatching { SystemPicks.answer(context, request, data, storageRoot) }.getOrNull()
@@ -42,17 +51,32 @@ internal fun SystemPicker(request: DialogRequest.SystemPick, storageRoot: File, 
         if (launched) return@LaunchedEffect
         launched = true
         try {
-            launcher.launch(SystemPicks.intent(request))
+            if (request is DialogRequest.ActivityStart) {
+                val options = AndroidIntents.options(context, request.options)
+                launcher.launch(AndroidIntents.build(context, request.intent), options?.let(::BundleOptions))
+            } else {
+                launcher.launch(SystemPicks.intent(request))
+            }
         } catch (_: ActivityNotFoundException) {
+            onAnswer(DialogResult.Cancelled)
+        } catch (_: SecurityException) {
+            onAnswer(DialogResult.Cancelled)
+        } catch (_: BlockFailure) {
             onAnswer(DialogResult.Cancelled)
         }
     }
+}
+
+/** Launch options given as a bundle of ActivityOptions keys (App decision?). */
+private class BundleOptions(private val bundle: Bundle) : ActivityOptionsCompat() {
+    override fun toBundle(): Bundle = bundle
 }
 
 internal object SystemPicks {
     private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 
     fun intent(request: DialogRequest.SystemPick): Intent = when (request) {
+        is DialogRequest.ActivityStart -> error("started with AndroidIntents")
         is DialogRequest.AccountPick -> AccountManager.newChooseAccountIntent(
             null, null, request.accountType?.let { arrayOf(it) }, null, null, null, null,
         )
@@ -71,6 +95,7 @@ internal object SystemPicks {
 
     fun answer(context: Context, request: DialogRequest.SystemPick, data: Intent, storageRoot: File): DialogResult? =
         when (request) {
+            is DialogRequest.ActivityStart -> AndroidIntents.result(Activity.RESULT_OK, data)
             is DialogRequest.AccountPick -> {
                 val name = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) ?: return null
                 DialogResult.Picked(listOf(name, data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)))

@@ -842,3 +842,41 @@ Gelesen: Automate-Block-Index und 15 Block-Seiten direkt mit `curl -A "research-
 - **Doze:** Aktivieren = `dumpsys deviceidle enable` + `force-idle`, Beenden = `unforce` + `dumpsys battery reset`; Ergebnis wird zurückgelesen. Am Ladegerät verweigert Android Doze meist ⚠.
 - Nicht umgesetzt: Display power mode set, CPU speed get/set.
 
+
+## 24. Recherche Apps (2026-12-11, 0.16.0)
+
+Gelesen: Automate-Blockseiten direkt mit `curl -A "research-client"` (die alte Adresse `block_index.html` liefert jetzt 404, der Index liegt unter `doc/block/index.html`), Automates Seite zu Werten (Umwandlungstypen), Android-Doku über die Websuche. Reddit bleibt gesperrt (HTTP 403).
+
+### 24.1 Automate (Kategorie mit 43 Blöcken; 20 umgesetzt)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| App start | Aktion, geht sofort weiter. Explizit (Package + Activity class, „Pick activity“) oder implizit (Action + Data URI); nur Package = Start wie im Launcher. Argumente: Package, Activity class, Action, Data URI, MIME type, Category (Array für mehrere), Extras, Flags, Launch options (Android 4.1+), Chooser. Datei-URIs brauchen Grant-Flags. Fehler meist: nicht exportiert, deaktiviert oder per Berechtigung geschützt. | [activity_start](https://llamalab.com/automate/doc/block/activity_start.html) |
+| App decision | Wie App start, wartet bis die Activity fertig ist oder der Timeout abläuft; YES bei OK-Ergebnis. Dazu Timeout, Notification channel, Show window; Ausgaben Result URI, Result extras. | [activity_start_result](https://llamalab.com/automate/doc/block/activity_start_result.html) |
+| Service start | Package, Service class, Action, Data URI, MIME type, Category, Extras, Flags, Foreground (Android 8+). | [service_start](https://llamalab.com/automate/doc/block/service_start.html) |
+| Broadcast send / decision | Receiver class, Package, Action, Data URI, MIME type, Category, Extras, Flags. Decision: geordneter Broadcast, wartet auf das Ergebnis; Result code (−1 auf dem YES-Pfad), Result data, Result extras. | [broadcast_send](https://llamalab.com/automate/doc/block/broadcast_send.html), [broadcast_send_ordered](https://llamalab.com/automate/doc/block/broadcast_send_ordered.html) |
+| Broadcast receive | Action, URI scheme, URI authority, URI path (Glob), MIME type, Category, Use sticky; Ausgaben Action, URI, MIME type, Categories, Extras. | [broadcast_receive](https://llamalab.com/automate/doc/block/broadcast_receive.html) |
+| Resolve activity/receiver/service | Proceed: Immediately (beste Übereinstimmung), Maybe immediately (Auswahl nur bei mehreren), When user picked; Ausgaben Resolved package, class, Display name. | [resolve_activity](https://llamalab.com/automate/doc/block/resolve_activity.html), [resolve_receiver](https://llamalab.com/automate/doc/block/resolve_receiver.html), [resolve_service](https://llamalab.com/automate/doc/block/resolve_service.html) |
+| Preferred activity | YES, wenn der Nutzer eine Standard-App gewählt hat; ab Android 10 evtl. falsch (veraltete API). | [preferred_activity](https://llamalab.com/automate/doc/block/preferred_activity.html) |
+| App installed | Immediately/When changed; Ausgaben Package, Display name, Version code/name, Cache/Data/Code size, APK paths. | [app_installed](https://llamalab.com/automate/doc/block/app_installed.html) |
+| App foreground | Immediately/When changed; ohne Package/Klasse nur Ausgabe der Vordergrund-App. Welche Technik Automate nutzt, steht nicht in der Doku; eine Store-Beschreibung nennt „determine foreground app“ unter den Bedienungshilfen-Funktionen. | [app_foreground](https://llamalab.com/automate/doc/block/app_foreground.html), [appwisp](https://appwisp.com/app/android/com.llamalab.automate) |
+| App kill / kill background | `am force-stop` (privilegierter Dienst) bzw. `am kill`; kill background ab Android 14 nicht mehr offiziell. | [app_kill](https://llamalab.com/automate/doc/block/app_kill.html), [app_kill_background](https://llamalab.com/automate/doc/block/app_kill_background.html) |
+| App list / App pick | Flags include/exclude, States, Category (Android 8+); „Is data only“ schließt deinstallierte Apps mit Daten aus. Die einzelnen Flags nennt die Doku nicht. | [app_list](https://llamalab.com/automate/doc/block/app_list.html), [app_pick](https://llamalab.com/automate/doc/block/app_pick.html) |
+| App usage | Minimum/Maximum timestamp, Interval (Standard Best fit), Package (Standard alle), Statistic (Standard Foreground); Ausgaben Usage duration (s), Last used, Stats start/end. | [app_usage](https://llamalab.com/automate/doc/block/app_usage.html) |
+| App clear cache | Privilegierter Dienst, nicht offiziell unterstützt. | [app_clear_cache](https://llamalab.com/automate/doc/block/app_clear_cache.html) |
+| AppOp mode / set | Privilegierter Dienst; Alternative `appops set <package> <operation> <allow|deny|ignore|default>`, Operation ohne „android:“. Mode beim Prüfen Standard Allowed, beim Setzen Default. | [app_op_mode](https://llamalab.com/automate/doc/block/app_op_mode.html), [app_op_mode_set](https://llamalab.com/automate/doc/block/app_op_mode_set.html) |
+| Umwandlungstypen | Dictionary-Einträge mit `"key" as Typ`; erlaubt sind Boolean(Array), Bundle(Array/List), Byte(Array), Char(Array), CharSequence(Array/List), ComponentName(Array/List), Double(Array), Float(Array), Int(Array/List), Intent(Array/List), Long(Array), Rect, Short(Array), String(Array/List), Uri(Array/List), Uuid. | [value.html](https://llamalab.com/automate/doc/value.html) |
+
+### 24.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Laufzeit-Empfänger | Ab Android 14 muss `registerReceiver` RECEIVER_EXPORTED oder RECEIVER_NOT_EXPORTED angeben (sonst SecurityException); für Broadcasts anderer Apps EXPORTED. | [Behavior changes 14](https://developer.android.com/about/versions/14/behavior-changes-14), [Broadcasts overview](https://developer.android.com/guide/components/broadcasts) |
+| Cache löschen | `pm clear --cache-only <package>` steht im AOSP-Quelltext; ob es auf Android 14+ überall geht, ist offen ⚠. | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/83f8e287b043b77cb9823899a63cdf9b3d6d8925), [technastic](https://technastic.com/clear-cache-android-adb-fastboot-recovery-settings/) |
+| Vordergrund-App | Ohne Bedienungshilfe üblich: Nutzungsstatistik (Usage access) abfragen. | [DEV Community](https://dev.to/rexa/how-to-block-apps-on-android-without-an-accessibilityservice-5gog) |
+
+### 24.3 Entscheidungen und ⚠ Annahmen
+- **App in foreground?** über `UsageStatsManager` (letztes `ACTIVITY_RESUMED`), beim Warten jede Sekunde; neues Privileg „usage access“. Ein Bedienungshilfen-Dienst wäre ereignisgesteuert, ist aber bei Sideload „eingeschränkt“ und kommt erst mit den Interact-Blöcken ⚠.
+- **Extras ohne Typ** (Doku: „können ausgelassen werden“): ganze Zahl → Int (zu groß → Long), sonst Double, Text → String, Text-Array → String[], Zahlen-Array → int[]/double[], Dictionary → Bundle, gemischte Arrays werden ausgelassen ⚠. Intent als Dictionary mit eigenen Schlüsseln package/class/action/uri/type/categories/extras/flags ⚠.
+- **Flags** sind eigene Auswahl aus Androids Konstanten (Activity, Broadcast, Grant) ⚠. App-Flags (System, Updated system, Data only, Debuggable, Stopped, Suspended, Persistent, External storage, Launchable) und States sind eigene Auswahl ⚠.
+- **Broadcast decision?**: Startwert des Ergebnisses 0 (cancelled) ⚠. **Broadcast receive** mit Boot completed: merkt die Boot-Nummer, nach dem Fortsetzen mit neuer Nummer geht es weiter (Android schickt den Broadcast, bevor Flows fortgesetzt werden).
+- **App kill background**: mit Shizuku `am kill`, sonst `killBackgroundProcesses`.
+- **Nicht umgesetzt:** Shell command superuser, ADB protocol set / ADB shell command, App start voice, die 6 App-notifications-Blöcke, App shortcut install/start/update, Plug-in action/decision?/event, Google Assistant action, Log await, Profile quiet mode enabled?/request.

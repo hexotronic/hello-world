@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.AppHost
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.SensorHost
@@ -12,6 +13,7 @@ import app.flowpilot.blocks.ShellHosts
 import app.flowpilot.blocks.SwitchHost
 import app.flowpilot.blocks.PowerHost
 import app.flowpilot.blocks.android.AndroidPowerHost
+import app.flowpilot.blocks.android.AndroidAppHost
 import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
@@ -142,6 +144,11 @@ object AppModule {
     @Singleton
     fun powerHost(@ApplicationContext context: Context): PowerHost = AndroidPowerHost(context)
 
+    /** Package manager, intents, broadcasts and usage statistics (RESEARCH §24). */
+    @Provides
+    @Singleton
+    fun appHost(@ApplicationContext context: Context): AppHost = AndroidAppHost(context)
+
     @Provides
     @Singleton
     fun blockRegistry(
@@ -153,7 +160,8 @@ object AppModule {
         shells: ShellHosts,
         switches: SwitchHost,
         power: PowerHost,
-    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power)
+        apps: AppHost,
+    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps)
 
     @Provides
     @Singleton

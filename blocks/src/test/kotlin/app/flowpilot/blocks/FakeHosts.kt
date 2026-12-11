@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.engine.EngineClock
 import app.flowpilot.engine.EngineSettings
 import app.flowpilot.engine.FlowEngine
+import app.flowpilot.expression.Value
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.ParamValue
@@ -343,6 +344,104 @@ class Fakes {
     val shells = ShellHosts(privileged, shell)
     val switches = FakeSwitches(privileged)
     val power = FakePower()
+    val apps = FakeApps()
+}
+
+/** Apps fed by the test; started intents and broadcasts are recorded. */
+class FakeApps : AppHost {
+    val installed = LinkedHashMap<String, AppInfo>()
+    var all = listOf<AppEntry>()
+    var launcher = listOf<ComponentEntry>()
+    val started = mutableListOf<String>()
+    val resolved = HashMap<ComponentKind, List<ComponentEntry>>()
+    var preferred: ComponentEntry? = null
+    var orderedResult = BroadcastResult(-1, "done", null)
+    var foreground: ForegroundApp? = null
+    var usageAccess = true
+    var records = listOf<UsageRecord>()
+    var usageQuery: String? = null
+    var boots = 3
+    var killAllowed = true
+    var now = 1_796_846_400_000L
+    val packages = MutableSharedFlow<String>(extraBufferCapacity = 100)
+    val foregroundUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val broadcasts = MutableSharedFlow<ReceivedBroadcast>(extraBufferCapacity = 100)
+    var lastFilter: BroadcastFilter? = null
+    var sticky: ReceivedBroadcast? = null
+
+    fun install(pkg: String, label: String = pkg) {
+        installed[pkg] = AppInfo(pkg, label, 12, "1.2", 100, 200, 300, listOf("/data/app/$pkg/base.apk"))
+        packages.tryEmit(pkg)
+    }
+
+    fun uninstall(pkg: String) {
+        installed.remove(pkg)
+        packages.tryEmit(pkg)
+    }
+
+    fun moveToFront(app: ForegroundApp?) {
+        foreground = app
+        foregroundUpdates.tryEmit(Unit)
+    }
+
+    private fun describe(spec: IntentSpec) = listOfNotNull(
+        spec.packageName, spec.className, spec.action, spec.dataUri, spec.mimeType,
+        spec.categories.takeIf { it.isNotEmpty() }?.joinToString(","),
+        spec.extras?.let { ExtrasCodec.encode(it).entries.joinToString(",") { (k, v) -> "$k:${v.type.id}=${v.value}" } },
+        spec.flags.takeIf { it.isNotEmpty() }?.sorted()?.joinToString("|"),
+    ).joinToString(" ")
+
+    override fun bootCount() = boots
+    override fun appInfo(packageName: String) = installed[packageName]
+    override fun packageChanges(): CoFlow<String> = packages
+    override fun apps() = all
+    override fun launcherActivities() = launcher
+
+    override fun startActivity(spec: IntentSpec, options: Value.Dict?, chooser: Boolean) {
+        started += "activity ${describe(spec)}" + (if (chooser) " chooser" else "") + (options?.let { " options=${it.entries.keys}" } ?: "")
+    }
+
+    override fun startService(spec: IntentSpec, foreground: Boolean) {
+        started += "service ${describe(spec)}" + if (foreground) " foreground" else ""
+    }
+
+    override fun sendBroadcast(spec: IntentSpec) {
+        started += "broadcast ${describe(spec)}"
+    }
+
+    override suspend fun sendOrderedBroadcast(spec: IntentSpec): BroadcastResult {
+        started += "ordered ${describe(spec)}"
+        return orderedResult
+    }
+
+    override suspend fun awaitBroadcast(filter: BroadcastFilter, sticky: Boolean): ReceivedBroadcast {
+        lastFilter = filter
+        if (sticky) this.sticky?.let { return it }
+        return broadcasts.first { it.action == filter.action }
+    }
+
+    override fun resolve(kind: ComponentKind, spec: IntentSpec) = resolved[kind].orEmpty()
+    override fun preferredActivity(spec: IntentSpec) = preferred
+    override fun hasUsageAccess() = usageAccess
+
+    override fun foreground(): ForegroundApp? {
+        if (!usageAccess) throw BlockFailure("Missing privilege \"usage access\"", "SecurityException")
+        return foreground
+    }
+
+    override fun foregroundChanges(): CoFlow<Unit> = foregroundUpdates
+
+    override fun usage(beginMillis: Long, endMillis: Long, interval: UsageInterval, statistic: UsageStatistic): List<UsageRecord> {
+        usageQuery = "$beginMillis-$endMillis ${interval.id} ${statistic.id}"
+        return records
+    }
+
+    override fun killBackground(packageName: String): Boolean {
+        started += "kill background $packageName"
+        return killAllowed
+    }
+
+    override fun nowMillis() = now
 }
 
 /** Shell that records the commands and answers with [result]. */
@@ -632,7 +731,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

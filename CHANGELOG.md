@@ -2,6 +2,20 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.16.0] – 2026-12-11 – Apps
+### Hinzugefügt
+- **20 Blöcke** (jetzt 170): *App start*, *App decision?*, *Service start*, *Broadcast send*, *Broadcast decision?*, *Broadcast receive*, *Resolve activity?*, *Resolve receiver?*, *Resolve service?*, *Preferred activity?*, *App installed?*, *App in foreground?*, *App kill*, *App kill background*, *App list*, *App pick?*, *App usage*, *App clear cache*, *AppOp mode?*, *AppOp mode set*. Die Kategorie Apps hat damit 22 von 43 Blöcken.
+- Extras als Dictionary mit Automates Umwandlungstypen (`{"count" as Int: 3}`, Uri, ComponentName, Rect, Bundle, Intent, Arrays/Listen …); empfangene Extras behalten ihren Typ.
+- Knöpfe „Pick activity“ (App start, App decision?, App in foreground?) und „Pick app“ im Block-Editor.
+- *Broadcast receive* mit „Boot completed“ geht nach dem nächsten Gerätestart weiter.
+- Neues Privileg **usage access** (App in foreground?, App usage, Größen bei App installed?); „appear on top“ wird jetzt bei Flows mit *App start* angezeigt.
+
+### Tests
+- `AppBlocksTest` (20), Screenshot `block_editor_app_start`. Insgesamt 408 Tests.
+
+### Doku
+- `RESEARCH.md` §24, `ARCHITECTURE.md` (Umsetzung 0.16.0), `MISSING.md`.
+
 ## [0.15.1] – 2026-12-11 – Ruhigere Farben
 ### Geändert
 - **Weniger farbige Oberfläche:** neutrale Graphit-Flächen statt Blau-Schwarz, nur noch ein gedämpfter Petrol-Akzent, Zweit- und Drittfarbe grau.

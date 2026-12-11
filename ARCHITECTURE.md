@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.16.0: Apps)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/AppHosts.kt` | `IntentSpec`, `ExtraType` (Automates 37 Umwandlungstypen), `ExtrasCodec` (Dictionary → typisierte Extras, Raten ohne Typ, Intent als Dictionary), `IntentFlags`, `AppEntry`/`AppFilter`/`AppFlag`/`AppState`/`AppCategory`, `UsageSummary`, `AppHost`, `AppPermissions`. |
+| Blöcke | `blocks/…/IntentBlocks.kt`, `blocks/…/AppBlocks.kt` | 20 Blöcke; `ActivityPicker`/`AppPicker` als `ArgumentPicker`; `ResolveBlock` mit drei Proceed-Modi und Auswahl-Dialog; `AppOps` (Parser für `appops get`). `AndroidBlocks.apps`, `registry(…, apps)`. |
+| Android | `blocks/…/android/AndroidIntents.kt`, `AndroidAppHost.kt` | Intent bauen (Dateipfade über den FileProvider), Bundle ↔ Dictionary mit Typen, PackageManager, Broadcasts (`RECEIVER_EXPORTED`, Glob-Pfade), `UsageStatsManager` (Vordergrund-App aus `ACTIVITY_RESUMED`, Abfrage nur seit dem letzten Lesen), `StorageStatsManager`. |
+| App | `ui/dialog/SystemPicker.kt`, `runtime/Privileges.kt` | *App decision?* läuft wie die System-Auswahlen über `DialogActivity` (`DialogRequest.ActivityStart` → `DialogResult.ActivityResult`, Launch options als `ActivityOptionsCompat`-Bundle). Privileg `USAGE`. |
+
 ### Umsetzung (0.15.0: Battery & power)
 | Bereich | Datei | Inhalt |
 |---|---|---|

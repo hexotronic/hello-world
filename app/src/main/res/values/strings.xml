@@ -53,7 +53,9 @@
     <string name="privilege_battery_help">Keeps waiting flows from being delayed or stopped by battery saving.</string>
     <string name="privilege_hibernation">ignore app hibernation</string>
     <string name="privilege_overlay">appear on top</string>
-    <string name="privilege_overlay_help">Dialogs with “Show window” open at once, and Clipboard get works while FlowPilot is in the background.</string>
+    <string name="privilege_overlay_help">Dialogs with “Show window” open at once, App start can open apps and Clipboard get works while FlowPilot is in the background.</string>
+    <string name="privilege_usage">usage access</string>
+    <string name="privilege_usage_help">App in foreground? and App usage read Android\'s usage statistics; App installed? gets the sizes of other apps.</string>
     <string name="privilege_phone_calls">make phone calls</string>
     <string name="privilege_phone_calls_help">Call number and USSD request call without asking.</string>
     <string name="privilege_phone_state">read phone status and identity</string>
@@ -85,7 +87,7 @@
     <string name="privilege_bt_scan">scan for nearby Bluetooth devices</string>
     <string name="privilege_bt_scan_help">Bluetooth device scan and the device list of Bluetooth device pick?. Before Android 12 this is the location permission.</string>
     <string name="privilege_privileged">use the privileged service (Shizuku)</string>
-    <string name="privilege_privileged_help">Shell command privileged, switching Bluetooth on Android 13+, connecting, disconnecting and unpairing Bluetooth devices, Bluetooth tethering. Install Shizuku, start it (wireless debugging or root), then allow FlowPilot in it.</string>
+    <string name="privilege_privileged_help">Shell command privileged, App kill, App clear cache, AppOp mode, switching Bluetooth on Android 13+, connecting, disconnecting and unpairing Bluetooth devices, Bluetooth tethering. Install Shizuku, start it (wireless debugging or root), then allow FlowPilot in it.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>

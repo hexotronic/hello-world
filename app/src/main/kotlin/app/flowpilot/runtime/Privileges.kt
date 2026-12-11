@@ -2,6 +2,7 @@ package app.flowpilot.runtime
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
@@ -17,6 +19,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
+import app.flowpilot.blocks.AppPermissions
 import app.flowpilot.blocks.BluetoothPermissions
 import app.flowpilot.blocks.ContentPermissions
 import app.flowpilot.blocks.PhonePermissions
@@ -44,7 +47,8 @@ enum class Privilege(
     EXACT_ALARMS(R.string.privilege_exact_alarms, R.string.privilege_exact_alarms_help),
     BATTERY(R.string.privilege_battery, R.string.privilege_battery_help),
     HIBERNATION(R.string.privilege_hibernation, R.string.privilege_hibernation_help),
-    OVERLAY(R.string.privilege_overlay, R.string.privilege_overlay_help),
+    OVERLAY(R.string.privilege_overlay, R.string.privilege_overlay_help, listOf(AppPermissions.OVERLAY)),
+    USAGE(R.string.privilege_usage, R.string.privilege_usage_help, listOf(AppPermissions.USAGE_STATS)),
     PHONE_CALLS(R.string.privilege_phone_calls, R.string.privilege_phone_calls_help, listOf(PhonePermissions.CALL_PHONE)),
     PHONE_STATE(R.string.privilege_phone_state, R.string.privilege_phone_state_help, listOf(PhonePermissions.READ_PHONE_STATE)),
     CALL_LOG(R.string.privilege_call_log, R.string.privilege_call_log_help, listOf(PhonePermissions.READ_CALL_LOG)),
@@ -93,6 +97,7 @@ object Privileges {
         }
         Privilege.BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         Privilege.OVERLAY -> Settings.canDrawOverlays(context)
+        Privilege.USAGE -> usageAccess(context)
         Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS,
         Privilege.SECURE_SETTINGS ->
             privilege.permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
@@ -144,6 +149,12 @@ object Privileges {
             }
             Privilege.HIBERNATION -> IntentCompat.createManageUnusedAppRestrictionsIntent(context, pkg)
             Privilege.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg"))
+            // the app's own page needs Android 10; before, the list of all apps
+            Privilege.USAGE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$pkg"))
+            } else {
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            }
             // granted with the permission dialog; the app details are the place to revoke them, or to
             // "allow restricted settings" for SMS on sideloaded installs (Android 15+)
             Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS -> appDetails(pkg)
@@ -189,8 +200,20 @@ object Privileges {
             listOf(SensorPermissions.COARSE_LOCATION, SensorPermissions.FINE_LOCATION)
         }
         // special access, granted on a system settings screen (or over ADB)
-        Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED -> emptyList()
+        Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED,
+        Privilege.OVERLAY, Privilege.USAGE -> emptyList()
         else -> privilege.permissions
+    }
+
+    private fun usageAccess(context: Context): Boolean {
+        val ops = context.getSystemService(AppOpsManager::class.java)
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
     }
 
     private fun granted(context: Context, permissions: List<String>) =

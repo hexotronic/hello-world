@@ -148,6 +148,30 @@ object AndroidBlocks {
         DisplayPowerModeBlock(power),
     )
 
+    /** Apps category: intents, broadcasts, app state and app operations (RESEARCH §24). */
+    fun apps(ui: UiHosts, apps: AppHost, shells: ShellHosts): List<BlockDefinition> = listOf(
+        AppStartBlock(apps),
+        AppDecisionBlock(ui, apps),
+        ServiceStartBlock(apps),
+        BroadcastSendBlock(apps),
+        BroadcastDecisionBlock(apps),
+        BroadcastReceiveBlock(apps),
+        ResolveBlock.activity(ui, apps),
+        ResolveBlock.receiver(ui, apps),
+        ResolveBlock.service(ui, apps),
+        PreferredActivityBlock(apps),
+        AppInstalledBlock(apps),
+        AppForegroundBlock(apps),
+        AppKillBlock(apps, shells.privileged),
+        AppKillBackgroundBlock(apps, shells.privileged),
+        AppListBlock(apps),
+        AppPickBlock(ui, apps),
+        AppUsageBlock(apps),
+        AppClearCacheBlock(apps, shells.privileged),
+        AppOpModeBlock(apps, shells.privileged),
+        AppOpModeSetBlock(apps, shells.privileged),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -158,9 +182,11 @@ object AndroidBlocks {
         shells: ShellHosts,
         switches: SwitchHost,
         power: PowerHost,
+        apps: AppHost,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
-                package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells),
+                package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
+                apps(ui, apps, shells),
         )
 }
