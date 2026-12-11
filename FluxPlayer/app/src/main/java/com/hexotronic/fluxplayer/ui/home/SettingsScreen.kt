@@ -609,6 +609,7 @@ private fun PlaybackPage(p: Prefs) {
     var customAspect by remember { mutableStateOf(p.customAspect) }
     var ratioEdit by remember { mutableStateOf(false) }
     var decoder by remember { mutableStateOf(p.decoder) }
+    var renderPath by remember { mutableStateOf(p.renderPath) }
     var orientation by remember { mutableStateOf(p.orientation) }
     var perFile by remember { mutableStateOf(p.rememberPerFile) }
     var seekPreview by remember { mutableStateOf(p.seekPreview) }
@@ -695,6 +696,9 @@ private fun PlaybackPage(p: Prefs) {
         }
         ChoiceSetting("Ausrichtung", orientation, OrientationMode.entries, { it.label }, { null }) { orientation = it; p.orientation = it }
         ChoiceSetting("Decoder", decoder, DecoderPreference.entries, { it.label }, { it.description }) { decoder = it; p.decoder = it }
+        ChoiceSetting("Bildaufbereitung", renderPath, com.hexotronic.fluxplayer.data.RenderPath.entries, { it.label }, { it.description }) {
+            renderPath = it; p.renderPath = it
+        }
     }
     Group("Formate") {
         SwitchSetting(

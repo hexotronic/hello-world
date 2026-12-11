@@ -141,6 +141,9 @@ class Prefs(context: Context) {
     var defaultAspect: AspectMode
         get() = enumValue("default_aspect", AspectMode.FIT)
         set(v) = putString("default_aspect", v.name)
+    var renderPath: RenderPath
+        get() = enumValue("render_path", RenderPath.AUTO)
+        set(v) = putString("render_path", v.name)
     var decoder: DecoderPreference
         get() = enumValue("decoder", DecoderPreference.AUTO)
         set(v) = putString("decoder", v.name)

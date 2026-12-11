@@ -7,6 +7,13 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.2 – Direktanzeige für schwache Grafikchips**
+- Neue Einstellung *Wiedergabe → Bildaufbereitung*: Automatisch / Volle Aufbereitung / Direktanzeige.
+  Die Direktanzeige bringt das Decoder-Bild ohne Zwischenpuffer auf den Bildschirm (Zoom, Verschieben,
+  Bildeinstellungen, Spiegeln und Schnappschuss gehen weiter; keine Zwischenbilder, kein Upscaler, kein Deinterlacer).
+- *Automatisch* wählt sie bei Einstiegs-Mali (z. B. Mali-G52 MC2 im POCO C95 Pro, G31/G51/G57/G71/G72, Midgard T…)
+  und PowerVR-Einstiegs-GPUs, deren Treiber die volle Aufbereitung nicht fehlerfrei schaffen (überlagerte Bilder).
+
 **3.6.1 – Bildfehler auf Mali-Grafik (z. B. POCO/Redmi mit MediaTek)**
 - Grüne Streifen und Farbfehler behoben: Dithering beim Speichern von Zwischendaten ist aus (Mali führt es
   im Gegensatz zu Adreno wirklich aus und verfälschte damit Bewegungsfeld und Deinterlacer-Zustand),

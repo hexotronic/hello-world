@@ -127,6 +127,8 @@ class PlayerActivity : ComponentActivity(),
     PlayerActions {
 
     companion object {
+        /** Hinweis auf die automatische Direktanzeige nur einmal je App-Start */
+        @Volatile private var directNoticeShown = false
         private const val EXTRA_URL = "flux.url"
         private const val EXTRA_HEADER_KEYS = "flux.hk"
         private const val EXTRA_HEADER_VALUES = "flux.hv"
@@ -319,6 +321,7 @@ class PlayerActivity : ComponentActivity(),
         glView.gestureListener = this
         glView.edgeMarginDp = prefs.edgeGuardDp
         glView.renderer.listener = this
+        glView.renderer.renderPath = prefs.renderPath
         subtitleView = SubtitleView(this)
         val overlay = ComposeView(this).apply {
             setContent { FluxTheme { PlayerOverlay(ui, this@PlayerActivity) } }
@@ -381,6 +384,7 @@ class PlayerActivity : ComponentActivity(),
     override fun onStart() {
         super.onStart()
         glView.onResume()
+        glView.renderer.renderPath = prefs.renderPath
         keepPlayingInBackground = false
         party.foreground(true)
         currentSurface?.let { player.setVideoSurface(it) }
@@ -1371,6 +1375,19 @@ class PlayerActivity : ComponentActivity(),
 
     override fun onRenderStats(stats: RenderStats) {
         mainHandler.post { ui.stats = stats }
+    }
+
+    override fun onDirectMode(gpu: String, auto: Boolean) {
+        if (!auto || directNoticeShown) return
+        directNoticeShown = true
+        mainHandler.post {
+            Toast.makeText(
+                this,
+                "Direktanzeige für ${gpu.ifBlank { "diesen Grafikchip" }}: ohne Zwischenbilder und Upscaler, dafür ohne Bildfehler. " +
+                    "Umstellbar unter Einstellungen → Wiedergabe → Bildaufbereitung.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     override fun onRendererError(message: String) {

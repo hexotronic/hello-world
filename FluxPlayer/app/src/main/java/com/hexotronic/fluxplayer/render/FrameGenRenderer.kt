@@ -66,6 +66,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         fun onVideoSurfaceCreated(surface: Surface, previous: Surface?, previousTexture: SurfaceTexture?)
         fun onRenderStats(stats: RenderStats)
         fun onRendererError(message: String)
+        /** Direktanzeige wurde aktiv (auto = wegen des Grafikchips gewählt). */
+        fun onDirectMode(gpu: String, auto: Boolean) {}
     }
 
     @Volatile var listener: Listener? = null
@@ -81,6 +83,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     @Volatile var displayRect: FloatArray = floatArrayOf(0f, 0f, 1f, 1f)
     /** Helligkeit, Kontrast, Sättigung, Gamma. */
     @Volatile var adjustments: FloatArray = floatArrayOf(0f, 1f, 1f, 1f)
+    /** Volle Aufbereitung oder Direktanzeige (siehe [RenderPath]). */
+    @Volatile var renderPath: com.hexotronic.fluxplayer.data.RenderPath = com.hexotronic.fluxplayer.data.RenderPath.AUTO
+    /** Name des Grafikchips (GL_RENDERER), nach dem Start des Renderers bekannt. */
+    @Volatile var gpuName: String = ""
+        private set
+    /** Gerade in der Direktanzeige? (für Statistik und Hinweise) */
+    @Volatile var directActive: Boolean = false
+        private set
     @Volatile var statsEnabled: Boolean = false
     @Volatile var nominalVsyncNs: Long = 16_666_667L
     /** Ziel-Ausgabebildrate (0 = jede Display-Aktualisierung). */
@@ -191,6 +201,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var cutH = 1
     private var cutLevels = 1
     private var progBlit = 0
+    private var progDirect = 0
+    private var weakGpu = false
+    private var directHasFrame = false
+    private var directNew = false
+    private var directSnapTex = 0
+    private var directSnapFbo = 0
+    private var directSnapW = 0
+    private var directSnapH = 0
 
     // Quellbild (Videoauflösung) – wird beim Eingang einmal hochgerechnet
     private var srcTex = 0
@@ -383,6 +401,14 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         GLES20.glDisable(GLES20.GL_DITHER)
         try {
             progCopy = GlUtil.buildProgram(Shaders.VS_COPY, Shaders.FS_COPY_OES)
+            gpuName = GLES20.glGetString(GLES20.GL_RENDERER) ?: ""
+            weakGpu = GpuProfile.isWeak(gpuName)
+            progDirect = try {
+                GlUtil.buildProgram(Shaders.VS_COPY, Shaders.FS_DIRECT_OES)
+            } catch (e: Exception) {
+                Log.w(TAG, "Direktanzeige nicht verfügbar", e)
+                0
+            }
             progDisplay = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.DISPLAY_FS)
             progUpscale = try {
                 GlUtil.buildProgram(Shaders.VS_ES3, Shaders.UPSCALE_FS)
@@ -448,6 +474,17 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         val now = System.nanoTime()
         trackVsync(now)
+        val direct = useDirect()
+        if (direct != directActive) switchPath(direct)
+        if (direct) {
+            try {
+                drawDirectFrame(st, now)
+            } catch (e: Exception) {
+                Log.e(TAG, "Renderfehler (Direktanzeige)", e)
+            }
+            if (statsEnabled) updateStats(now)
+            return
+        }
         try {
             val q = effectiveQuality()
             val qp = paramsFor(q)
@@ -487,6 +524,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         rawTex.fill(0); rawFbo.fill(0); rawW = 0; rawH = 0; rawPrevValid = false
         combTex = 0; combFbo = 0; deintOutTex = 0; deintOutFbo = 0; stateTex.fill(0); stateFbo.fill(0); deintResetPending = true
         progBlit = 0
+        progDirect = 0; directHasFrame = false
+        directSnapTex = 0; directSnapFbo = 0; directSnapW = 0; directSnapH = 0
         mirrorEgl = null // gehört zum alten Kontext; wird beim nächsten Bild neu angelegt
         mirrorFor = null
         srcTex = 0; srcFbo = 0; srcW = 0; srcH = 0; srcValid = false
@@ -1676,6 +1715,96 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
     }
 
+    // ------------------------------------------------------------------ Direktanzeige
+
+    private fun useDirect(): Boolean {
+        if (progDirect == 0) return false
+        return when (renderPath) {
+            com.hexotronic.fluxplayer.data.RenderPath.DIRECT -> true
+            com.hexotronic.fluxplayer.data.RenderPath.FULL -> false
+            com.hexotronic.fluxplayer.data.RenderPath.AUTO -> weakGpu
+        }
+    }
+
+    /** Wechsel zwischen voller Aufbereitung und Direktanzeige: alte Einzelbilder gelten nicht mehr. */
+    private fun switchPath(direct: Boolean) {
+        directActive = direct
+        directHasFrame = false
+        for (s in slots) s.valid = false
+        displayedSlot = null
+        lastIngest = null
+        lastDrawn = null
+        discontinuityPending = true
+        rawPrevValid = false
+        statsWindowStart = 0L
+        if (direct) listener?.onDirectMode(gpuName, renderPath == com.hexotronic.fluxplayer.data.RenderPath.AUTO)
+    }
+
+    /** Neuestes Decoder-Bild übernehmen und ohne Zwischenpuffer anzeigen. */
+    private fun drawDirectFrame(st: SurfaceTexture, now: Long) {
+        var n = pendingFrames.getAndSet(0)
+        if (n > 8) n = 8
+        var got = false
+        for (i in 0 until n) {
+            try {
+                st.updateTexImage()
+                got = true
+            } catch (e: Exception) {
+                Log.w(TAG, "updateTexImage fehlgeschlagen", e)
+                break
+            }
+        }
+        if (got) {
+            st.getTransformMatrix(texMatrix)
+            directHasFrame = true
+            directNew = true
+            statsUnique++
+        }
+        clearScreen()
+        if (directHasFrame) directPass(screenRect())
+        statsDraws++
+        drawMirror(null, now)
+        handleSnapshot()
+        directNew = false
+    }
+
+    private fun directPass(rect: FloatArray) {
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(progDirect)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
+        GLES20.glUniform1i(uniform(progDirect, "uTex"), 0)
+        GLES20.glUniformMatrix4fv(uniform(progDirect, "uTexMatrix"), 1, false, texMatrix, 0)
+        GLES20.glUniform4f(uniform(progDirect, "uRect"), rect[0], rect[1], rect[2], rect[3])
+        val adj = adjustments
+        GLES20.glUniform4f(uniform(progDirect, "uAdj"), adj[0], adj[1], adj[2], max(0.1f, adj[3]))
+        GLES20.glUniform1i(uniform(progDirect, "uAdjOn"), if (adjustmentsActive()) 1 else 0)
+        drawQuad()
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+    }
+
+    /** Schnappschuss in der Direktanzeige: Decoder-Bild in Videogröße kopieren und lesen. */
+    private fun directSnapshot(): Bitmap? {
+        val w = (if (videoWidth > 0) videoWidth else surfW).coerceIn(1, 4096)
+        val h = (if (videoHeight > 0) videoHeight else surfH).coerceIn(1, 4096)
+        if (directSnapTex == 0 || directSnapW != w || directSnapH != h) {
+            GlUtil.deleteFramebuffer(directSnapFbo); GlUtil.deleteTexture(directSnapTex)
+            directSnapTex = GlUtil.createStorageTexture(w, h, 1, mipmapped = false, linear = true)
+            directSnapFbo = GlUtil.createFramebuffer(directSnapTex)
+            directSnapW = w; directSnapH = h
+        }
+        copyOesToSource(directSnapFbo, w, h)
+        val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        buf.rewind()
+        val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        raw.copyPixelsFromBuffer(buf)
+        val flipped = Bitmap.createBitmap(raw, 0, 0, w, h, Matrix().apply { preScale(1f, -1f) }, false)
+        if (flipped !== raw) raw.recycle()
+        return flipped
+    }
+
     private fun clearScreen() {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, surfW, surfH)
@@ -1763,7 +1892,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             }
         }
         val last = lastDrawn
-        if (sel == null || last == null || last.first !== sel) return
+        if (directActive) {
+            if (!directHasFrame) return
+        } else if (sel == null || last == null || last.first !== sel) return
         // gleichmäßiger Takt: jedes N-te angezeigte Bild (120 Hz -> jedes 2. = 60 fps) statt zeitbasiert,
         // sonst wechseln sich bei 90/120/144 Hz kurze und lange Abstände ab (Ruckeln beim Empfänger)
         val idle = now - lastMirrorNs > 100_000_000L // Standbild/Pause: jedes Bild nehmen
@@ -1783,7 +1914,8 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             val r = screenRect()
             val sx = t.width.toFloat() / surfW
             val sy = t.height.toFloat() / surfH
-            displayPass(last.first, last.second, last.third, floatArrayOf(r[0] * sx, r[1] * sy, r[2] * sx, r[3] * sy))
+            val mr = floatArrayOf(r[0] * sx, r[1] * sy, r[2] * sx, r[3] * sy)
+            if (directActive) directPass(mr) else if (last != null) displayPass(last.first, last.second, last.third, mr)
             android.opengl.EGLExt.eglPresentationTimeANDROID(display, surface, now)
             EGL14.eglSwapBuffers(display, surface)
             t.frames++
@@ -1875,6 +2007,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
 
     private fun handleSnapshot() {
         val cb = snapshotRequest.getAndSet(null) ?: return
+        if (directActive) {
+            cb(if (directHasFrame) try { directSnapshot() } catch (e: Throwable) { Log.e(TAG, "Schnappschuss fehlgeschlagen", e); null } else null)
+            return
+        }
         val slot = displayedSlot
         if (slot == null || !slot.valid) {
             cb(null)
@@ -1956,6 +2092,16 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         val out = statsUnique * 1e9f / elapsed
         val src = if (intervalEmaNs > 0.0 && realtime) (1e9 / intervalEmaNs).toFloat() else 0f
         val pct = if (statsDraws > 0) statsGenerated * 100 / statsDraws else 0
+        if (directActive) {
+            listener?.onRenderStats(
+                RenderStats(
+                    src, out, 0, "Direktanzeige", videoWidth, videoHeight, 0, 0, !arrivalMode, "–", false, false,
+                    "Aus (Direktanzeige)", 1f, 0, videoWidth, videoHeight, false
+                )
+            )
+            statsWindowStart = now; statsUnique = 0; statsDraws = 0; statsGenerated = 0
+            return
+        }
         val active = when {
             mode == FrameGenMode.OFF -> "Aus"
             pct == 0 -> "Bereit"

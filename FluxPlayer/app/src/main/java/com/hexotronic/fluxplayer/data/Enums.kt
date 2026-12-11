@@ -122,6 +122,13 @@ enum class DecoderPreference(val label: String, val description: String) {
     SOFTWARE("Software (FFmpeg)", "FFmpeg-Decoder – maximale Formatunterstützung")
 }
 
+/** Wie das Video auf den Bildschirm kommt. */
+enum class RenderPath(val label: String, val description: String) {
+    AUTO("Automatisch", "Volle Aufbereitung; bei schwachen Grafikchips mit Treiberfehlern (z. B. Mali-G52) direkt"),
+    FULL("Volle Aufbereitung", "Frame-Generierung, Upscaler und Deinterlacer immer verfügbar"),
+    DIRECT("Direktanzeige", "Video ohne Zwischenpuffer direkt auf den Bildschirm – keine Zwischenbilder/Upscaler, sparsam")
+}
+
 enum class OrientationMode(val label: String) {
     AUTO("Automatisch (nach Video)"),
     SENSOR("Sensor (frei drehen)"),

@@ -56,6 +56,39 @@ internal object Shaders {
         }
     """.trimIndent()
 
+    /**
+     * Direktanzeige: Decoder-Bild ohne Zwischenpuffer auf den Bildschirm (mit Zoom/Position über uRect und
+     * Bildeinstellungen). Für schwache Grafikchips, deren Treiber die volle Aufbereitung nicht sauber schaffen.
+     */
+    val FS_DIRECT_OES = """
+        #extension GL_OES_EGL_image_external : require
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
+        precision mediump float;
+        #endif
+        uniform samplerExternalOES uTex;
+        uniform mat4 uTexMatrix;
+        uniform vec4 uRect;
+        uniform vec4 uAdj;
+        uniform int uAdjOn;
+        void main() {
+            vec2 vuv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
+            if (vuv.x < 0.0 || vuv.y < 0.0 || vuv.x > 1.0 || vuv.y > 1.0) {
+                gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+                return;
+            }
+            vec3 c = texture2D(uTex, (uTexMatrix * vec4(vuv, 0.0, 1.0)).xy).rgb;
+            if (uAdjOn == 1) {
+                c = (c - 0.5) * uAdj.y + 0.5 + uAdj.x;
+                float l = dot(c, vec3(0.299, 0.587, 0.114));
+                c = mix(vec3(l), c, uAdj.z);
+                c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / uAdj.w));
+            }
+            gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }
+    """.trimIndent()
+
     // ---------------------------------------------------------------- ES 3.00
     val VS_ES3 = """
         #version 300 es
