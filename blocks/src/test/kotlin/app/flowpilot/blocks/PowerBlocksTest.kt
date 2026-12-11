@@ -60,7 +60,7 @@ class PowerBlocksTest {
             ),
             blocks.map { it.displayName }.toSet(),
         )
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio)
         assertEquals(14, registry.byCategory()[BlockCategory.BATTERY_POWER]!!.size)
     }
 

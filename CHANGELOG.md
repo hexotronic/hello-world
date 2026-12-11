@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.18.0] – 2026-12-11 – Camera & sound
+### Hinzugefügt
+- **24 Blöcke** (jetzt 204): *Audio volume?*, *Audio volume set*, *Audio stream muted?*, *Audio stream set mute*, *Microphone muted?*, *Microphone set mute*, *Speakerphone on?*, *Speakerphone set state*, *Audio device connected?*, *Audio player control*, *Media playing?*, *Sound play*, *Sound stop*, *Tone play*, *Tone stop*, *Ringtone pick?*, *Speak*, *Speak stop*, *Speak to file*, *Vibrate*, *Vibrate stop*, *Flashlight enabled?*, *Flashlight set state*, *Camera available?*. Die Kategorie hat damit 26 von 52 Blöcken.
+- Vibrationsmuster als Zahl (vordefiniert), Text (Morse) oder Array; Taschenlampe mit Helligkeit (Android 13+) und automatischem Ausschalten am Fiber-Ende.
+- Neues Privileg **read media sessions (notification access)** für *Media playing?* und Transport controls.
+- „Current values“: Lautstärke, Stumm, Mikrofon, Lautsprecher, verbundene Audiogeräte, laufender Titel, Taschenlampe, Kameras, TTS-Engines.
+
+### Tests
+- `SoundBlocksTest` (22), Screenshot `block_editor_sound_play`. Insgesamt 456 Tests.
+
+### Doku
+- `RESEARCH.md` §26, `ARCHITECTURE.md` (Umsetzung 0.18.0), `MISSING.md`.
+
 ## [0.17.1] – 2026-12-11 – Wetterquelle wählbar
 ### Hinzugefügt
 - **Einstellungen → Weather:** Quelle für *Weather?* wählen: Open-Meteo (Standard, ohne Konto) oder OpenWeatherMap (wie Automate) mit eigenem kostenlosen API-Schlüssel. Der Schlüssel wird verschlüsselt gespeichert; Link zur Anmeldung bei openweathermap.org.

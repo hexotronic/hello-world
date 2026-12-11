@@ -1,6 +1,23 @@
 package app.flowpilot.editor
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MobileOff
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.SpeakerPhone
+import androidx.compose.material.icons.filled.VoiceOverOff
+import androidx.compose.material.icons.filled.VolumeMute
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.CleaningServices
@@ -345,6 +362,30 @@ object BlockIcons {
         "location.location_provider_set_state" to Icons.Filled.LocationDisabled,
         "location.location_show" to Icons.Filled.Map,
         "location.weather" to Icons.Filled.WbCloudy,
+        "sound.audio_device_connected" to Icons.Filled.Headphones,
+        "sound.audio_player_control" to Icons.Filled.SkipNext,
+        "sound.audio_stream_muted" to Icons.Filled.VolumeOff,
+        "sound.audio_stream_set_mute" to Icons.Filled.VolumeMute,
+        "sound.audio_volume" to Icons.Filled.VolumeUp,
+        "sound.audio_volume_set" to Icons.Filled.Tune,
+        "sound.camera_available" to Icons.Filled.CameraAlt,
+        "sound.flashlight_enabled" to Icons.Filled.FlashlightOn,
+        "sound.flashlight_set_state" to Icons.Filled.FlashlightOff,
+        "sound.media_playing" to Icons.Filled.PlayCircle,
+        "sound.microphone_muted" to Icons.Filled.MicOff,
+        "sound.microphone_set_mute" to Icons.Filled.Mic,
+        "sound.ringtone_pick" to Icons.Filled.LibraryMusic,
+        "sound.sound_play" to Icons.Filled.MusicNote,
+        "sound.sound_stop" to Icons.Filled.MusicOff,
+        "sound.speak" to Icons.Filled.RecordVoiceOver,
+        "sound.speak_stop" to Icons.Filled.VoiceOverOff,
+        "sound.speak_to_file" to Icons.Filled.AudioFile,
+        "sound.speakerphone_on" to Icons.Filled.Speaker,
+        "sound.speakerphone_set_state" to Icons.Filled.SpeakerPhone,
+        "sound.tone_play" to Icons.Filled.Dialpad,
+        "sound.tone_stop" to Icons.Filled.StopCircle,
+        "sound.vibrate" to Icons.Filled.Vibration,
+        "sound.vibrate_stop" to Icons.Filled.MobileOff,
         "connectivity.wifi_enabled" to Icons.Filled.Wifi,
         "connectivity.wifi_set_state" to Icons.Filled.WifiOff,
         "connectivity.airplane_mode_enabled" to Icons.Filled.AirplanemodeActive,

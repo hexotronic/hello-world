@@ -27,6 +27,8 @@ import app.flowpilot.blocks.PrivilegedPermissions
 import app.flowpilot.blocks.PrivilegedState
 import app.flowpilot.blocks.android.ShizukuAccess
 import app.flowpilot.blocks.SensorPermissions
+import app.flowpilot.blocks.SoundPermissions
+import app.flowpilot.blocks.android.MediaListenerService
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +73,10 @@ enum class Privilege(
     BLUETOOTH_CONNECT(R.string.privilege_bt_connect, R.string.privilege_bt_connect_help, listOf(BluetoothPermissions.CONNECT)),
     BLUETOOTH_SCAN(R.string.privilege_bt_scan, R.string.privilege_bt_scan_help, listOf(BluetoothPermissions.SCAN)),
     PRIVILEGED(R.string.privilege_privileged, R.string.privilege_privileged_help, listOf(PrivilegedPermissions.SHIZUKU)),
+    NOTIFICATION_ACCESS(
+        R.string.privilege_notification_access, R.string.privilege_notification_access_help,
+        listOf(SoundPermissions.NOTIFICATION_LISTENER),
+    ),
 }
 
 object Privileges {
@@ -118,6 +124,7 @@ object Privileges {
         Privilege.BLUETOOTH_CONNECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) granted(context, privilege.permissions) else null
         Privilege.BLUETOOTH_SCAN -> granted(context, runtimePermissions(privilege))
         Privilege.PRIVILEGED -> ShizukuAccess.state(context) == PrivilegedState.READY
+        Privilege.NOTIFICATION_ACCESS -> MediaListenerService.enabled(context)
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -172,6 +179,15 @@ object Privileges {
             Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN -> appDetails(pkg)
             // download page, the Shizuku app to start the service, or Shizuku's permission dialog
             Privilege.PRIVILEGED -> ShizukuAccess.request(context)
+            // the app's own switch needs Android 11; before, the list of all listeners
+            Privilege.NOTIFICATION_ACCESS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    MediaListenerService.component(context).flattenToString(),
+                )
+            } else {
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            }
         }
     }
 
@@ -201,7 +217,7 @@ object Privileges {
         }
         // special access, granted on a system settings screen (or over ADB)
         Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED,
-        Privilege.OVERLAY, Privilege.USAGE -> emptyList()
+        Privilege.OVERLAY, Privilege.USAGE, Privilege.NOTIFICATION_ACCESS -> emptyList()
         else -> privilege.permissions
     }
 

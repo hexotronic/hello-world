@@ -925,3 +925,48 @@ Gelesen: Automate-Blockseiten mit `curl -A "research-client"`, die OSMF-Kachelri
 
 Entscheidung (deine Wahl „Wahl in den Einstellungen“): Einstellungen → Weather mit Open-Meteo (Standard, ohne Schlüssel) oder OpenWeatherMap (eigener Schlüssel, verschlüsselt im AndroidKeyStore wie das Google-Client-Secret). Mit OpenWeatherMap: Forecast advance < 3 h → aktuelles Wetter; Zeitraum innerhalb von 5 Tagen → Mittel der 3-Stunden-Einträge, die ihn überdecken (Regen/Schnee ÷ 3 → mm/h); bis 16 Tage → Tagesvorhersage, nur Temperatur (`temp.day`) und Zeitstempel wie bei Automate; ohne bezahltes Abo meldet OpenWeatherMap dann 401 und FlowPilot einen Fehler mit Hinweis. Fehlen `rain`/`snow`, gibt FlowPilot 0 aus ⚠. Druck = `main.pressure` (Meereshöhe), bei Open-Meteo Bodendruck ⚠.
 
+
+## 26. Recherche Camera & sound (2026-12-11, 0.18.0)
+
+Gelesen: die Automate-Blockseiten der Kategorie (`curl -A "research-client"`) und die Android-Referenz zu `AudioManager`, `MediaSessionManager` und `CameraManager`. Reddit bleibt gesperrt (HTTP 403). Die Kategorie hat **52 Blöcke**. Bluetooth device active set und Bluetooth SCO set state gab es schon, **24** kommen jetzt dazu. Bilder, Kamera, Aufnahme, Erkennung und Media store fehlen (siehe `MISSING.md`).
+
+### 26.1 Automate (umgesetzte Blöcke)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Audio volume? | Entscheidung, Immediately/When changed; Minimum/Maximum volume in %, Audio stream (Standard Voice call). Ohne Grenzen wird nur Current volume gesetzt. | [audio_volume](https://llamalab.com/automate/doc/block/audio_volume.html) |
+| Audio volume set | Volume, Audio stream (Voice call), Popup, Test sound (ab Android 6 evtl. wirkungslos). Ring kann „Bitte nicht stören“ ändern; Media-Lautstärke auf manchen chinesischen Geräten unzuverlässig (Accessibility-Stream als Ausweg). | [audio_volume_set](https://llamalab.com/automate/doc/block/audio_volume_set.html) |
+| Audio stream muted? / set mute | Stream (Standard Ring); set mute: State, Popup, Test sound. | [audio_stream_muted](https://llamalab.com/automate/doc/block/audio_stream_muted.html), [audio_stream_set_mute](https://llamalab.com/automate/doc/block/audio_stream_set_mute.html) |
+| Microphone muted? / set mute | When changed ab Android 9; set mute: Microphone. | [microphone_muted](https://llamalab.com/automate/doc/block/microphone_muted.html), [microphone_set_mute](https://llamalab.com/automate/doc/block/microphone_set_mute.html) |
+| Speakerphone on? / set state | When changed ab Android 10; set state wirkt nicht auf allen Geräten, direkt nach Call incoming/outgoing kurz warten. | [speakerphone_on](https://llamalab.com/automate/doc/block/speakerphone_on.html), [speakerphone_set_state](https://llamalab.com/automate/doc/block/speakerphone_set_state.html) |
+| Audio device connected? | Device type, mode, brand (Glob), address (Android 9+); Ausgaben id, type, mode, brand, address. | [audio_device_connected](https://llamalab.com/automate/doc/block/audio_device_connected.html) |
+| Audio player control | Command (Standard Play/Pause), Seek position, Method (Standard Broadcast), Package, Receiver class. Broadcast kann weder Rewind noch Fast forward noch Seek to; Seek to nur mit Transport controls. | [audio_player_control](https://llamalab.com/automate/doc/block/audio_player_control.html) |
+| Media playing? | Immediately/When changed (Start oder Titelwechsel → YES, Stopp/Pause → NO); nur Player mit Android-Media-Session. Ausgaben Title, Album, Artist, Artwork URI, Duration, Position, Package. | [media_playing](https://llamalab.com/automate/doc/block/media_playing.html) |
+| Sound play / stop | Sound URI, Stream (Notification), Volume, Speed, Pitch (Android 6+), Start position, Repeat, Audio focus (Normal bei Musik, sonst Transient may duck), Notification channel. Stop nur für die eigene Fiber, gibt Stop position aus. | [sound_play](https://llamalab.com/automate/doc/block/sound_play.html), [sound_stop](https://llamalab.com/automate/doc/block/sound_stop.html) |
+| Tone play / stop | Tone (Standard Proprietary beep), Stream (DTMF), Volume, Duration; When complete wartet die Duration ab, ohne Duration unbegrenzt. | [tone_play](https://llamalab.com/automate/doc/block/tone_play.html), [tone_stop](https://llamalab.com/automate/doc/block/tone_stop.html) |
+| Ringtone pick? | Ringtone types (Standard alle), Silence, Timeout, Notification channel, Show window; Ausgabe Sound URI. | [ringtone_pick](https://llamalab.com/automate/doc/block/ringtone_pick.html) |
+| Speak / Speak stop / Speak to file | Message (SSML, falls die Engine es kann), Rate, Language, Engine, Offline; Speak zusätzlich Stream (Notification), Volume, Audio focus (Transient may duck), Notification channel. Speak to file: WAV, Path als Datei oder Verzeichnis, Standard im Ordner „Notifications“. | [speak_play](https://llamalab.com/automate/doc/block/speak_play.html), [speak_stop](https://llamalab.com/automate/doc/block/speak_stop.html), [speak_to_file](https://llamalab.com/automate/doc/block/speak_to_file.html) |
+| Vibrate / Vibrate stop | Pattern: Zahl = vordefiniert, Text = Morse, Array = [Pause, Vibration, …] ms, sonst „Strong“; Repeat. Stop beendet jede Vibration. | [vibrate_start](https://llamalab.com/automate/doc/block/vibrate_start.html), [vibrate_stop](https://llamalab.com/automate/doc/block/vibrate_stop.html) |
+| Flashlight enabled? / set state | Camera (Standard wohl die Rückkamera); set state: Strength in % (Android 13+); Licht geht aus, wenn die Fiber endet. | [flashlight_enabled](https://llamalab.com/automate/doc/block/flashlight_enabled.html), [flashlight_set_state](https://llamalab.com/automate/doc/block/flashlight_set_state.html) |
+| Camera available? | Camera (Standard jede); Ausgabe Camera id (bei „nicht verfügbar“ evtl. null). | [camera_available](https://llamalab.com/automate/doc/block/camera_available.html) |
+
+### 26.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Lautstärke, Stummschaltung | `getStreamVolume`/`getStreamMinVolume` (Android 9)/`getStreamMaxVolume`, `setStreamVolume`, `adjustStreamVolume(ADJUST_MUTE/UNMUTE)`, Flags `FLAG_SHOW_UI`, `FLAG_PLAY_SOUND`. Änderungen am Ring-Stream werfen ohne DND-Zugriff `SecurityException`. | [AudioManager](https://developer.android.com/reference/android/media/AudioManager) |
+| Mikrofon, Lautsprecher | `ACTION_MICROPHONE_MUTE_CHANGED` (Android 9), `ACTION_SPEAKERPHONE_STATE_CHANGED` (Android 10, ab 37 veraltet); `setSpeakerphoneOn` ab 34 veraltet → `setCommunicationDevice` (Android 12+) mit `addOnCommunicationDeviceChangedListener`. `setMicrophoneMute` ist laut Doku für Kommunikations-Apps gedacht. | [AudioManager](https://developer.android.com/reference/android/media/AudioManager) |
+| Media-Sessions | `getActiveSessions(ComponentName)` braucht eine aktivierte `NotificationListenerService`-Komponente; `dispatchMediaKeyEvent` geht an die aktive Session. | [MediaSessionManager](https://developer.android.com/reference/android/media/session/MediaSessionManager) |
+| Taschenlampe, Kamera | `setTorchMode`, `turnOnTorchWithStrengthLevel` mit `FLASH_INFO_STRENGTH_MAXIMUM_LEVEL` (Android 13), `TorchCallback`, `AvailabilityCallback` (meldet beim Registrieren den aktuellen Stand). Keine CAMERA-Berechtigung nötig. | [CameraManager](https://developer.android.com/reference/android/hardware/camera2/CameraManager) |
+
+### 26.3 Entscheidungen und ⚠ Annahmen
+- **Vordefinierte Vibrationsmuster:** Automate nennt nur „Strong“. FlowPilot: 0 Strong, 1 Short, 2 Double, 3 Triple, 4 Long, 5 Heartbeat, 6 Tick ⚠. Morse: Punkt 100 ms, Strich 300 ms, Pausen 100/300/700 ms ⚠.
+- **Tonliste:** DTMF 0–9, *, #, A–D, die Telefonie-Töne (Dial, Busy …), Proprietary beep/ack/nack/prompt und einige CDMA-Töne aus `ToneGenerator`. Automates genaue Liste steht nicht in der Doku ⚠.
+- **Wiederholter Sound:** Er endet auch, wenn seine Fiber endet (Automate: nur durch Sound stop oder die Benachrichtigung, die es in FlowPilot noch nicht gibt) ⚠. Ohne Repeat spielt der Sound nach dem Ende der Fiber zu Ende.
+- **Notification channel** bei Sound play und Speak wird angenommen, aber noch ignoriert: keine Benachrichtigung während der Wiedergabe (`MISSING.md`).
+- **Speak stop:** Android kann nur alles einer Engine stoppen; FlowPilot stoppt, wenn die Fiber gerade spricht, die Engine ganz ⚠.
+- **Speak to file:** automatischer Name `speech_JJJJMMTT_HHMMSS.wav` ⚠; braucht „access all files“.
+- **Ringtone pick?:** Androids eigener Auswahldialog (`RINGTONE_PICKER`), geöffnet wie *App decision?*; Silence → YES mit Sound URI null ⚠.
+- **Media playing? / Transport controls:** neues Privileg „read media sessions (notification access)“; der Listener ignoriert alle Benachrichtigungen. Bei Apps von außerhalb des Play Store verlangt Android 13+ zuerst „eingeschränkte Einstellungen zulassen“.
+- **Audio volume set / Audio stream set mute:** fehlt bei Ring/Notification der DND-Zugriff, meldet FlowPilot das mit Verweis auf Einstellungen → Privileges.
+- **Speakerphone:** ab Android 12 `setCommunicationDevice` (gilt nur, solange FlowPilot läuft) ⚠, davor `setSpeakerphoneOn`.
+- **Camera available? beim ersten Abfragen:** FlowPilot wartet 300 ms auf die ersten Rückrufe, dann gilt der Stand ⚠.
+- **Kamera-Argument:** Kamera-ID als Text, die vorhandenen IDs stehen unter „Current values“ (kein eigener Auswahlknopf).

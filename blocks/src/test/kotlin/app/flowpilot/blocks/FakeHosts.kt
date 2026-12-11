@@ -346,6 +346,153 @@ class Fakes {
     val power = FakePower()
     val apps = FakeApps()
     val location = FakeLocation()
+    val audio = FakeAudio()
+}
+
+/** Audio state set by the test; [changes] emits after every set call and on demand. */
+class FakeAudio : AudioHost {
+    val volumes = AudioStream.entries.associateWith { 50 }.toMutableMap()
+    val muted = mutableSetOf<AudioStream>()
+    var microphone = false
+    var speaker = false
+    var devices = listOf<AudioDevice>()
+    var mediaAllowed = true
+    var sessions = listOf<MediaInfo>()
+    var engines = listOf(TtsEngine("org.example.tts", "Example TTS"))
+    var cameraList = listOf(CameraEntry("0", "back", true), CameraEntry("1", "front", false))
+    val torch = mutableMapOf<String, Boolean>("0" to false)
+    val availability = MutableSharedFlow<Map<String, Boolean>>(replay = 1)
+    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val calls = mutableListOf<String>()
+    val playing = mutableMapOf<String, String>()
+    var stopPosition = 1.5
+    var spoken = mutableListOf<SpeechSpec>()
+
+    private fun changed() {
+        changes.tryEmit(Unit)
+    }
+
+    override fun volume(stream: AudioStream) = volumes.getValue(stream)
+
+    override fun setVolume(stream: AudioStream, percent: Double, popup: Boolean, testSound: Boolean) {
+        calls += "volume ${stream.id} $percent popup=$popup sound=$testSound"
+        volumes[stream] = percent.toInt()
+        changed()
+    }
+
+    override fun volumeChanges(): CoFlow<Unit> = changes
+
+    override fun isMuted(stream: AudioStream) = stream in muted
+
+    override fun setMuted(stream: AudioStream, muted: Boolean, popup: Boolean, testSound: Boolean) {
+        calls += "mute ${stream.id} $muted"
+        if (muted) this.muted += stream else this.muted -= stream
+        changed()
+    }
+
+    override fun microphoneMuted() = microphone
+
+    override fun setMicrophoneMuted(muted: Boolean) {
+        microphone = muted
+        changed()
+    }
+
+    override fun microphoneChanges(): CoFlow<Unit> = changes
+
+    override fun speakerphoneOn() = speaker
+
+    override fun setSpeakerphone(on: Boolean) {
+        speaker = on
+        changed()
+    }
+
+    override fun speakerphoneChanges(): CoFlow<Unit> = changes
+
+    override fun devices() = devices
+
+    override fun deviceChanges(): CoFlow<Unit> = changes
+
+    override fun mediaAccess() = mediaAllowed
+
+    override fun media(packageName: String?): MediaInfo? {
+        val candidates = sessions.filter { packageName == null || it.packageName == packageName }
+        return candidates.firstOrNull { it.playing } ?: candidates.firstOrNull()
+    }
+
+    override fun mediaChanges(): CoFlow<Unit> = changes
+
+    override fun control(command: PlayerCommand, method: PlayerMethod, packageName: String?, receiverClass: String?, seekMillis: Long?) {
+        calls += "control ${command.id} ${method.id} $packageName $receiverClass $seekMillis"
+    }
+
+    override suspend fun playSound(key: String, spec: SoundSpec, wait: Boolean) {
+        calls += "play ${spec.uri} ${spec.stream.id} vol=${spec.volume} speed=${spec.speed} pitch=${spec.pitch} " +
+            "start=${spec.startMillis} repeat=${spec.repeat} focus=${spec.focus.id} wait=$wait"
+        playing[key] = spec.uri
+        if (wait) {
+            try {
+                awaitCancellation()
+            } finally {
+                playing.remove(key)
+            }
+        }
+    }
+
+    override fun stopSound(key: String): Double? {
+        calls += "stop sound"
+        return playing.remove(key)?.let { stopPosition }
+    }
+
+    override suspend fun playTone(key: String, toneId: String, stream: AudioStream, volume: Double, durationMillis: Int?, wait: Boolean) {
+        calls += "tone $toneId ${stream.id} $volume $durationMillis wait=$wait"
+        if (wait) {
+            if (durationMillis != null) kotlinx.coroutines.delay(durationMillis.toLong()) else awaitCancellation()
+        }
+    }
+
+    override fun stopTone(key: String) {
+        calls += "stop tone"
+    }
+
+    override suspend fun speak(key: String, spec: SpeechSpec, wait: Boolean) {
+        spoken += spec
+        calls += "speak wait=$wait"
+    }
+
+    override fun stopSpeech(key: String) {
+        calls += "stop speech"
+    }
+
+    override suspend fun speakToFile(spec: SpeechSpec, file: File): File {
+        spoken += spec
+        file.parentFile?.mkdirs()
+        file.writeText("RIFF")
+        return file
+    }
+
+    override fun ttsEngines() = engines
+
+    override fun vibrate(timings: LongArray, repeat: Boolean) {
+        calls += "vibrate ${timings.joinToString(",")} repeat=$repeat"
+    }
+
+    override fun stopVibration() {
+        calls += "stop vibration"
+    }
+
+    override fun cameras() = cameraList
+
+    override fun torchOn(cameraId: String) = torch[cameraId]
+
+    override fun torchChanges(): CoFlow<Unit> = changes
+
+    override fun setTorch(cameraId: String, on: Boolean, strength: Double?) {
+        calls += "torch $cameraId $on $strength"
+        torch[cameraId] = on
+        changed()
+    }
+
+    override fun cameraAvailability(): CoFlow<Map<String, Boolean>> = availability
 }
 
 /** Location fed by the test: [fixes] emits updates, [known] is the last known fix. */
@@ -790,7 +937,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

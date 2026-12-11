@@ -77,6 +77,10 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
+    <!-- Camera & sound (RESEARCH §26): Vibrate; the flashlight needs no CAMERA permission -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+
     <!-- privileged service (Shizuku, RESEARCH §19): see whether the Shizuku app is installed -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
@@ -117,6 +121,18 @@
             android:noHistory="true"
             android:taskAffinity="app.flowpilot.clipboard"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Media playing? and Transport controls: media sessions of other apps need an enabled
+             notification listener; it ignores the notifications themselves -->
+        <service
+            android:name=".android.MediaListenerService"
+            android:exported="true"
+            android:label="@string/flowpilot_media_listener"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- Content view: hands files of the shared storage to the viewing app -->
         <provider

@@ -5,6 +5,7 @@ import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.AppHost
+import app.flowpilot.blocks.AudioHost
 import app.flowpilot.blocks.LocationHost
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
@@ -15,6 +16,7 @@ import app.flowpilot.blocks.SwitchHost
 import app.flowpilot.blocks.PowerHost
 import app.flowpilot.blocks.android.AndroidPowerHost
 import app.flowpilot.blocks.android.AndroidAppHost
+import app.flowpilot.blocks.android.AndroidAudioHost
 import app.flowpilot.blocks.android.AndroidLocationHost
 import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
@@ -158,6 +160,11 @@ object AppModule {
     fun locationHost(@ApplicationContext context: Context, weather: WeatherSettings): LocationHost =
         AndroidLocationHost(context) { weather.config() }
 
+    /** Audio, speech, vibration, flashlight and cameras (RESEARCH §26). */
+    @Provides
+    @Singleton
+    fun audioHost(@ApplicationContext context: Context): AudioHost = AndroidAudioHost(context)
+
     /** Settings → Weather: service and OpenWeatherMap key of Weather?. */
     @Provides
     @Singleton
@@ -176,7 +183,9 @@ object AppModule {
         power: PowerHost,
         apps: AppHost,
         location: LocationHost,
-    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location)
+        audio: AudioHost,
+    ): BlockRegistry =
+        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio)
 
     @Provides
     @Singleton

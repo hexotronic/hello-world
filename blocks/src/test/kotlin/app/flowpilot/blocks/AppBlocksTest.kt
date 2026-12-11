@@ -73,7 +73,7 @@ class AppBlocksTest {
             blocks.map { it.displayName }.toSet(),
         )
         assertEquals(blocks.size, blocks.map { it.typeId }.toSet().size)
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, apps, fakes.location)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, apps, fakes.location, fakes.audio)
         assertEquals(22, registry.byCategory()[BlockCategory.APPS]!!.size)
     }
 

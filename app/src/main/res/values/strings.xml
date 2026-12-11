@@ -87,6 +87,8 @@
     <string name="privilege_bt_scan">scan for nearby Bluetooth devices</string>
     <string name="privilege_bt_scan_help">Bluetooth device scan and the device list of Bluetooth device pick?. Before Android 12 this is the location permission.</string>
     <string name="privilege_privileged">use the privileged service (Shizuku)</string>
+    <string name="privilege_notification_access">read media sessions (notification access)</string>
+    <string name="privilege_notification_access_help">Media playing? and Audio player control with Transport controls. FlowPilot only reads the media sessions of players, not your notifications. If Android shows \"Restricted setting\", allow restricted settings in FlowPilot\'s app info first (sideloaded apps, Android 13+).</string>
     <string name="privilege_privileged_help">Shell command privileged, App kill, App clear cache, AppOp mode, switching Bluetooth on Android 13+, connecting, disconnecting and unpairing Bluetooth devices, Bluetooth tethering. Install Shizuku, start it (wireless debugging or root), then allow FlowPilot in it.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>

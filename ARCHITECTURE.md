@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.18.0: Camera & sound)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/SoundHosts.kt` | `AudioStream`, `AudioFocus`, `AudioDeviceType`, `AudioDevice`, `MediaInfo`, `PlayerCommand`/`PlayerMethod`, `SoundSpec`, `SpeechSpec`, `CameraEntry`, `TtsEngine`, `AudioHost`, `SoundPermissions`, `Tones`, `VibrationPatterns` (vordefiniert, Morse, Array), `VolumeRange`, `globMatches`. |
+| Blöcke | `blocks/…/SoundBlocks.kt` | 24 Blöcke, Typ-IDs `sound.*`. Wiedergaben (Sound, Ton, Sprache) laufen unter der Fiber-URI als Schlüssel, damit Stop-Blöcke nur die eigene Fiber treffen. Wiederholter Sound, Ton und Taschenlampe melden ihr Abschalten mit `ctx.onFiberStop` an. *Ringtone pick?* ist ein `DialogBlock` mit `DialogRequest.ActivityStart` (Action `RINGTONE_PICKER`). `AndroidBlocks.sound`, `registry(…, audio)`. |
+| Android | `blocks/…/android/AndroidAudioHost.kt`, `android/MediaListenerService.kt` | `AudioManager` (Lautstärke in % zwischen Min. und Max., versteckte Broadcasts `VOLUME_CHANGED_ACTION`/`STREAM_MUTE_CHANGED_ACTION`), `MediaPlayer` mit `AudioAttributes`/`AudioFocusRequest`/`PlaybackParams`, `ToneGenerator`, `TextToSpeech` (eine Instanz je Engine, `UtteranceProgressListener`, `synthesizeToFile`), `VibratorManager`, `CameraManager` (Torch- und Availability-Callbacks), `MediaSessionManager` über den leeren Notification-Listener. |
+| App | `runtime/Privileges.kt`, `di/AppModule.kt` | Privileg `NOTIFICATION_ACCESS` (Status über `NotificationManagerCompat.getEnabledListenerPackages`, Einstellungsseite des Listeners ab Android 11). |
+
 ### Umsetzung (0.17.0: Location)
 | Bereich | Datei | Inhalt |
 |---|---|---|

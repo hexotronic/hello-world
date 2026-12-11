@@ -154,7 +154,57 @@ class ScreenshotTest {
         NoPower,
         NoApps,
         NoLocation,
+        NoAudio,
     )
+
+    /** Audio of a quiet device: half volume, one back camera with a flash, nothing playing. */
+    private object NoAudio : app.flowpilot.blocks.AudioHost {
+        override fun volume(stream: app.flowpilot.blocks.AudioStream) = 50
+        override fun setVolume(stream: app.flowpilot.blocks.AudioStream, percent: Double, popup: Boolean, testSound: Boolean) = Unit
+        override fun volumeChanges() = emptyFlow<Unit>()
+        override fun isMuted(stream: app.flowpilot.blocks.AudioStream) = false
+        override fun setMuted(stream: app.flowpilot.blocks.AudioStream, muted: Boolean, popup: Boolean, testSound: Boolean) = Unit
+        override fun microphoneMuted() = false
+        override fun setMicrophoneMuted(muted: Boolean) = Unit
+        override fun microphoneChanges() = emptyFlow<Unit>()
+        override fun speakerphoneOn() = false
+        override fun setSpeakerphone(on: Boolean) = Unit
+        override fun speakerphoneChanges() = emptyFlow<Unit>()
+        override fun devices() = emptyList<app.flowpilot.blocks.AudioDevice>()
+        override fun deviceChanges() = emptyFlow<Unit>()
+        override fun mediaAccess() = false
+        override fun media(packageName: String?): app.flowpilot.blocks.MediaInfo? = null
+        override fun mediaChanges() = emptyFlow<Unit>()
+        override fun control(
+            command: app.flowpilot.blocks.PlayerCommand,
+            method: app.flowpilot.blocks.PlayerMethod,
+            packageName: String?,
+            receiverClass: String?,
+            seekMillis: Long?,
+        ) = Unit
+        override suspend fun playSound(key: String, spec: app.flowpilot.blocks.SoundSpec, wait: Boolean) = Unit
+        override fun stopSound(key: String): Double? = null
+        override suspend fun playTone(
+            key: String,
+            toneId: String,
+            stream: app.flowpilot.blocks.AudioStream,
+            volume: Double,
+            durationMillis: Int?,
+            wait: Boolean,
+        ) = Unit
+        override fun stopTone(key: String) = Unit
+        override suspend fun speak(key: String, spec: app.flowpilot.blocks.SpeechSpec, wait: Boolean) = Unit
+        override fun stopSpeech(key: String) = Unit
+        override suspend fun speakToFile(spec: app.flowpilot.blocks.SpeechSpec, file: java.io.File) = file
+        override fun ttsEngines() = emptyList<app.flowpilot.blocks.TtsEngine>()
+        override fun vibrate(timings: LongArray, repeat: Boolean) = Unit
+        override fun stopVibration() = Unit
+        override fun cameras() = listOf(app.flowpilot.blocks.CameraEntry("0", "back", true))
+        override fun torchOn(cameraId: String) = false
+        override fun torchChanges() = emptyFlow<Unit>()
+        override fun setTorch(cameraId: String, on: Boolean, strength: Double?) = Unit
+        override fun cameraAvailability() = kotlinx.coroutines.flow.flowOf(mapOf("0" to true))
+    }
 
     /** Location of a device without a fix, geocoder or network. */
     private object NoLocation : app.flowpilot.blocks.LocationHost {
@@ -639,6 +689,20 @@ class ScreenshotTest {
                 "longitude" to app.flowpilot.model.ParamValue.Fixed.number(13.3777),
             ),
             proceed = "when_changed",
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun soundPlay() = shot("block_editor_sound_play", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "sound.sound_play",
+            params = mapOf(
+                "uri" to app.flowpilot.model.ParamValue.Fixed.text("content://media/internal/audio/media/42"),
+                "volume" to app.flowpilot.model.ParamValue.Fixed.number(80),
+                "repeat" to app.flowpilot.model.ParamValue.Fixed.bool(true),
+            ),
+            proceed = "when_complete",
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }

@@ -186,6 +186,34 @@ object AndroidBlocks {
         WeatherBlock(location),
     )
 
+    /** Camera & sound category (RESEARCH §26): a subset of 24 of Automate's 52 blocks. */
+    fun sound(ui: UiHosts, audio: AudioHost, content: ContentHosts): List<BlockDefinition> = listOf(
+        AudioDeviceConnectedBlock(audio),
+        AudioPlayerControlBlock(audio),
+        AudioStreamMutedBlock(audio),
+        AudioStreamSetMuteBlock(audio),
+        AudioVolumeBlock(audio),
+        AudioVolumeSetBlock(audio),
+        CameraAvailableBlock(audio),
+        FlashlightEnabledBlock(audio),
+        FlashlightSetStateBlock(audio),
+        MediaPlayingBlock(audio),
+        MicrophoneMutedBlock(audio),
+        MicrophoneSetMuteBlock(audio),
+        RingtonePickBlock(ui),
+        SoundPlayBlock(audio),
+        SoundStopBlock(audio),
+        SpeakBlock(audio),
+        SpeakStopBlock(audio),
+        SpeakToFileBlock(audio, content.storage),
+        SpeakerphoneOnBlock(audio),
+        SpeakerphoneSetStateBlock(audio),
+        TonePlayBlock(audio),
+        ToneStopBlock(audio),
+        VibrateBlock(audio),
+        VibrateStopBlock(audio),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -198,10 +226,12 @@ object AndroidBlocks {
         power: PowerHost,
         apps: AppHost,
         location: LocationHost,
+        audio: AudioHost,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
-                apps(ui, apps, shells) + location(ui, location, apps, shells),
+                apps(ui, apps, shells) + location(ui, location, apps, shells) +
+                sound(ui, audio, content),
         )
 }

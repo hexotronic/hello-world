@@ -55,7 +55,7 @@ class Package4BlocksTest {
 
     @Test
     fun `registry has the content, file and settings blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio)
         val groups = registry.byCategory()
         assertEquals(
             listOf("Account pick?", "Content changed", "Content pick?", "Content query", "Content read", "Content view", "Content write"),
