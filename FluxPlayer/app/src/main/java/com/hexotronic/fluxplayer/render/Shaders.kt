@@ -22,22 +22,18 @@ internal object Shaders {
     // ---------------------------------------------------------------- ES 1.00: OES-Kopie
     val VS_COPY = """
         attribute vec2 aPos;
-        uniform mat4 uTexMatrix;
-        uniform vec2 uOff;
-        varying vec2 vUv0;
-        varying vec2 vUv1;
-        varying vec2 vUv2;
-        varying vec2 vUv3;
+        varying vec2 vUv;
         void main() {
             gl_Position = vec4(aPos, 0.0, 1.0);
-            vec2 uv = aPos * 0.5 + 0.5;
-            vUv0 = (uTexMatrix * vec4(uv + vec2(-uOff.x, -uOff.y), 0.0, 1.0)).xy;
-            vUv1 = (uTexMatrix * vec4(uv + vec2( uOff.x, -uOff.y), 0.0, 1.0)).xy;
-            vUv2 = (uTexMatrix * vec4(uv + vec2(-uOff.x,  uOff.y), 0.0, 1.0)).xy;
-            vUv3 = (uTexMatrix * vec4(uv + vec2( uOff.x,  uOff.y), 0.0, 1.0)).xy;
+            vUv = aPos * 0.5 + 0.5;
         }
     """.trimIndent()
 
+    /**
+     * Kopie aus der SurfaceTexture (bei Verkleinerung 4 Abtastpunkte). Gelesen wird nie über den sichtbaren
+     * Bereich hinaus: MediaTek-Decoder füllen den Rand bis zur Speicher-Ausrichtung mit Nullen (= grün in YUV),
+     * die Transformationsmatrix der SurfaceTexture schützt nur bei Abtastung innerhalb von 0..1.
+     */
     val FS_COPY_OES = """
         #extension GL_OES_EGL_image_external : require
         #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -46,12 +42,16 @@ internal object Shaders {
         precision mediump float;
         #endif
         uniform samplerExternalOES uTex;
-        varying vec2 vUv0;
-        varying vec2 vUv1;
-        varying vec2 vUv2;
-        varying vec2 vUv3;
+        uniform mat4 uTexMatrix;
+        uniform vec2 uOff;
+        varying vec2 vUv;
+        vec4 tap(vec2 o) {
+            vec2 uv = clamp(vUv + o, 0.0, 1.0);
+            return texture2D(uTex, (uTexMatrix * vec4(uv, 0.0, 1.0)).xy);
+        }
         void main() {
-            vec4 c = texture2D(uTex, vUv0) + texture2D(uTex, vUv1) + texture2D(uTex, vUv2) + texture2D(uTex, vUv3);
+            vec4 c = tap(vec2(-uOff.x, -uOff.y)) + tap(vec2(uOff.x, -uOff.y)) +
+                tap(vec2(-uOff.x, uOff.y)) + tap(vec2(uOff.x, uOff.y));
             gl_FragColor = vec4(c.rgb * 0.25, 1.0);
         }
     """.trimIndent()
@@ -79,7 +79,8 @@ internal object Shaders {
             vec2 s = u * 255.0;
             vec2 hi = floor(s);
             vec2 lo = s - hi;
-            return vec4(hi.x / 255.0, lo.x, hi.y / 255.0, lo.y);
+            // +0.25: auch GPUs, die beim Speichern abschneiden statt runden (Mali), behalten den oberen Wert
+            return vec4((hi.x + 0.25) / 255.0, lo.x, (hi.y + 0.25) / 255.0, lo.y);
         }
         vec2 unpackFlow(vec4 p) {
             vec2 u = vec2(p.x + p.y / 255.0, p.z + p.w / 255.0);

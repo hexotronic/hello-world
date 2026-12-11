@@ -185,6 +185,8 @@ void main() {
       const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('WebGL2 wird von dieser Grafikkarte nicht unterstützt.');
       this.gl = gl;
+      // gespeicherte Daten (Bewegungsfeld, Zustände) nicht durch Dithering verfälschen (manche Treiber rastern 8-Bit-Ziele)
+      gl.disable(gl.DITHER);
       this.floatTargets = !!gl.getExtension('EXT_color_buffer_float');
       gl.getExtension('OES_texture_float_linear');
       // Einstellungen

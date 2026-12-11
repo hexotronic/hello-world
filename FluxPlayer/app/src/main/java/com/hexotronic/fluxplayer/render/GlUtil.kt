@@ -96,6 +96,12 @@ internal object GlUtil {
             GLES20.glDeleteFramebuffers(1, ids, 0)
             throw GlException("Framebuffer unvollständig: 0x" + Integer.toHexString(status))
         }
+        // neue Texturen sind undefiniert (Mali: Reste alter Speicherinhalte) – einmal schwarz füllen
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ids[0])
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         return ids[0]
     }
 

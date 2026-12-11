@@ -378,6 +378,9 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         }
         eglContext = ctx
         forgetGlObjects()
+        // Mali (z. B. G52) rastert beim Schreiben in 8-Bit-Puffer standardmäßig mit Dithering – das verfälscht
+        // gespeicherte Daten (Bewegungsfeld, Zustände) und erzeugt Streifen/Farbfehler. Adreno ignoriert es.
+        GLES20.glDisable(GLES20.GL_DITHER)
         try {
             progCopy = GlUtil.buildProgram(Shaders.VS_COPY, Shaders.FS_COPY_OES)
             progDisplay = GlUtil.buildProgram(Shaders.VS_ES3, Shaders.DISPLAY_FS)

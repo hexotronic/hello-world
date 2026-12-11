@@ -47,6 +47,7 @@ class GlWorker private constructor(
                     throw IllegalStateException("eglMakeCurrent fehlgeschlagen")
                 }
             }
+            android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_DITHER)
             while (running) {
                 val task = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
                 try {

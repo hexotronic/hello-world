@@ -7,6 +7,12 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.1 – Bildfehler auf Mali-Grafik (z. B. POCO/Redmi mit MediaTek)**
+- Grüne Streifen und Farbfehler behoben: Dithering beim Speichern von Zwischendaten ist aus (Mali führt es
+  im Gegensatz zu Adreno wirklich aus und verfälschte damit Bewegungsfeld und Deinterlacer-Zustand),
+  Bewegungsdaten werden rundungssicher gespeichert, neue Zwischenpuffer starten schwarz statt mit Speicherresten,
+  die Kopie aus dem Decoder liest nie über den sichtbaren Bereich hinaus.
+
 **Neu in 3.6 – Gemeinsam schauen, Google Drive, Dialog verstärken, Ton-Versatz je Kopfhörer**
 
 - **Gemeinsam schauen (Windows + Android)**: Ein Video zusammen schauen – auf den eigenen Geräten oder mit Freunden,
