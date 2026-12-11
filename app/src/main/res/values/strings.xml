@@ -84,6 +84,8 @@
     <string name="privilege_bt_connect_help">Bluetooth blocks: paired devices, connections, pairing and Bluetooth on/off. Not needed before Android 12.</string>
     <string name="privilege_bt_scan">scan for nearby Bluetooth devices</string>
     <string name="privilege_bt_scan_help">Bluetooth device scan and the device list of Bluetooth device pick?. Before Android 12 this is the location permission.</string>
+    <string name="privilege_privileged">use the privileged service (Shizuku)</string>
+    <string name="privilege_privileged_help">Shell command privileged, switching Bluetooth on Android 13+, connecting, disconnecting and unpairing Bluetooth devices, Bluetooth tethering. Install Shizuku, start it (wireless debugging or root), then allow FlowPilot in it.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>

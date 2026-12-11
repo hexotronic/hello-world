@@ -53,8 +53,12 @@ fun PrivilegeList(privileges: List<Privilege>, showHelp: Boolean = false, modifi
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
     fun openSettings(p: Privilege) {
         try {
-            settingsLauncher.launch(Privileges.requestIntent(context, p))
+            val intent = Privileges.requestIntent(context, p)
+            if (intent == null) scope.launch { refresh++ } else settingsLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
+            scope.launch { refresh++ }
+        } catch (_: IllegalStateException) {
+            // Shizuku stopped between the status check and the request
             scope.launch { refresh++ }
         }
     }

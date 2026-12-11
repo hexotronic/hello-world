@@ -119,10 +119,23 @@ object AndroidBlocks {
         BluetoothScoSetStateBlock(bt),
     )
 
+    /** Shell blocks of the Apps category, plain and through the privileged service (RESEARCH §19). */
+    fun shell(content: ContentHosts, shells: ShellHosts): List<BlockDefinition> = listOf(
+        ShellCommandBlock(shells.shell) { content.storage.root.path },
+        ShellCommandPrivilegedBlock(shells.privileged) { content.storage.root.path },
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
-    fun registry(ui: UiHosts, phone: PhoneHosts, content: ContentHosts, sensors: SensorHost, bt: BluetoothHost): BlockRegistry =
+    fun registry(
+        ui: UiHosts,
+        phone: PhoneHosts,
+        content: ContentHosts,
+        sensors: SensorHost,
+        bt: BluetoothHost,
+        shells: ShellHosts,
+    ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
-                package6(ui, bt),
+                package6(ui, bt) + shell(content, shells),
         )
 }

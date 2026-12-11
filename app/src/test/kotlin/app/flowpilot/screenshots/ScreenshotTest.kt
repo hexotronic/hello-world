@@ -149,7 +149,15 @@ class ScreenshotTest {
         app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent),
         NoSensors,
         NoBluetooth,
+        app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged),
     )
+
+    /** Shell blocks without Shizuku. */
+    private object NoPrivileged : app.flowpilot.blocks.PrivilegedHost, app.flowpilot.blocks.ShellHost {
+        override fun state() = app.flowpilot.blocks.PrivilegedState.NOT_INSTALLED
+        override suspend fun exec(command: List<String>, directory: String?): app.flowpilot.blocks.ShellResult = awaitCancellation()
+        override suspend fun bluetooth(op: app.flowpilot.blocks.PrivilegedBtOp, profile: Int, address: String?, flag: Boolean) = false
+    }
 
     /** Package 6 Bluetooth without an adapter. */
     private object NoBluetooth : app.flowpilot.blocks.BluetoothHost {

@@ -338,6 +338,41 @@ class Fakes {
     val contentHosts = ContentHosts(storage, content, settings, drive)
     val sensors = FakeSensors()
     val bluetooth = FakeBluetooth()
+    val privileged = FakePrivileged()
+    val shell = FakeShell()
+    val shells = ShellHosts(privileged, shell)
+}
+
+/** Shell that records the commands and answers with [result]. */
+class FakeShell : ShellHost {
+    val commands = mutableListOf<Pair<List<String>, String?>>()
+    var result = ShellResult(0, "", "")
+
+    override suspend fun exec(command: List<String>, directory: String?): ShellResult {
+        commands += command to directory
+        return result
+    }
+}
+
+/** Privileged service in [state]; records the commands and Bluetooth calls. */
+class FakePrivileged : PrivilegedHost {
+    var state = PrivilegedState.READY
+    val commands = mutableListOf<Pair<List<String>, String?>>()
+    val bluetoothCalls = mutableListOf<String>()
+    var result = ShellResult(0, "", "")
+    var bluetoothResult = true
+
+    override fun state() = state
+
+    override suspend fun exec(command: List<String>, directory: String?): ShellResult {
+        commands += command to directory
+        return result
+    }
+
+    override suspend fun bluetooth(op: PrivilegedBtOp, profile: Int, address: String?, flag: Boolean): Boolean {
+        bluetoothCalls += "$op $profile $address $flag"
+        return bluetoothResult
+    }
 }
 
 /**
@@ -502,7 +537,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

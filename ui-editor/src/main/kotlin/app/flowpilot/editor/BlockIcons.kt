@@ -1,6 +1,8 @@
 package app.flowpilot.editor
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -267,6 +269,8 @@ object BlockIcons {
         "bluetooth.tethering_set_state" to Icons.Filled.WifiTetheringOff,
         "bluetooth.device_active_set" to Icons.Filled.Headphones,
         "bluetooth.sco_set_state" to Icons.Filled.HeadsetMic,
+        "apps.shell_command" to Icons.Filled.Terminal,
+        "apps.shell_command_privileged" to Icons.Filled.AdminPanelSettings,
     )
 
     fun of(typeId: String, category: BlockCategory?): ImageVector =

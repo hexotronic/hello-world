@@ -33,13 +33,23 @@ import app.flowpilot.blocks.BtDevice
 import app.flowpilot.blocks.BtProfile
 import app.flowpilot.blocks.BtScanFilter
 import app.flowpilot.blocks.BtScanMode
+import app.flowpilot.blocks.BtConnectedDevices
 import app.flowpilot.blocks.GattTarget
+import app.flowpilot.blocks.GattTransientFailure
 import app.flowpilot.blocks.GattValue
+import app.flowpilot.blocks.PrivilegedBtOp
+import app.flowpilot.blocks.PrivilegedHost
+import app.flowpilot.blocks.PrivilegedState
+import app.flowpilot.blocks.ScanThrottle
+import app.flowpilot.blocks.retrying
 import app.flowpilot.engine.BlockFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -51,17 +61,35 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.InvocationTargetException
 import java.util.UUID
 import kotlin.coroutines.resume
 
 /**
  * Bluetooth through BluetoothAdapter, the profile proxies and AudioManager. Calls Android reserves
- * for system apps (connect, disconnect, unpair, active device, tethering) go through reflection
- * and report failure if Android refuses them (RESEARCH §18.3).
+ * for system apps (switching on/off on 13+, connect, disconnect, unpair, active device, tethering)
+ * go through the privileged service when Shizuku is ready, else through reflection, and report
+ * failure if Android refuses them (RESEARCH §18.3, §19).
  */
 @SuppressLint("MissingPermission") // every call checks the privilege first (requireConnect / requireScan)
-class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
+class AndroidBluetoothHost(
+    private val context: Context,
+    private val privileged: PrivilegedHost,
+) : BluetoothHost {
+    init {
+        // reflection on hidden Bluetooth methods (isConnected, removeBond …) is blocked from Android 9 on
+        // an Error (not an Exception) where the runtime isn't ART, e.g. in JVM tests
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                HiddenApiBypass.addHiddenApiExemptions("Landroid/bluetooth/")
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private val acl = BluetoothAclStore(context)
+    private val leThrottle = ScanThrottle()
     private val manager = context.getSystemService(BluetoothManager::class.java)
     private val adapter: BluetoothAdapter? get() = manager?.adapter
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -83,6 +111,18 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         } else {
             // up to Android 11 a scan needs the location (RESEARCH §18.2)
             context.requirePermission(Manifest.permission.ACCESS_FINE_LOCATION, "scan for nearby Bluetooth devices")
+        }
+    }
+
+    private fun privilegedReady() = privileged.state() == PrivilegedState.READY
+
+    /** [op] through the privileged service; null if it isn't ready or failed (then the caller falls back). */
+    private suspend fun privilegedOp(op: PrivilegedBtOp, profile: Int = 0, device: BtDevice? = null, flag: Boolean = false): Boolean? {
+        if (!privilegedReady()) return null
+        return try {
+            privileged.bluetooth(op, profile, device?.address?.uppercase(), flag)
+        } catch (_: BlockFailure) {
+            null
         }
     }
 
@@ -129,6 +169,10 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         val adapter = requireAdapter()
         if (adapter.isEnabled == enabled) return
         requireConnect()
+        if (privilegedReady() && setEnabledPrivileged(enabled)) {
+            awaitEnabled(enabled, 15_000) ?: throw BlockFailure("Bluetooth didn't switch ${if (enabled) "on" else "off"}")
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             @Suppress("DEPRECATION")
             val accepted = if (enabled) adapter.enable() else adapter.disable()
@@ -141,12 +185,26 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         try {
             context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
-            throw BlockFailure("Android 13+ doesn't let apps switch Bluetooth off without privileged access", "UnsupportedOperationException", e)
+            throw BlockFailure(NEEDS_PRIVILEGED, "UnsupportedOperationException", e)
         } catch (e: SecurityException) {
-            throw BlockFailure("Android 13+ doesn't let apps switch Bluetooth off without privileged access", "SecurityException", e)
+            throw BlockFailure(NEEDS_PRIVILEGED, "SecurityException", e)
         }
         awaitEnabled(enabled, 60_000)
             ?: throw BlockFailure("Bluetooth wasn't switched ${if (enabled) "on" else "off"}; the user may have declined")
+    }
+
+    /** Shell commands first (they work as the shell user on every version), then the service's own call. */
+    private suspend fun setEnabledPrivileged(enabled: Boolean): Boolean {
+        val word = if (enabled) "enable" else "disable"
+        for (command in listOf(listOf("cmd", "bluetooth_manager", word), listOf("svc", "bluetooth", word))) {
+            val result = try {
+                privileged.exec(command)
+            } catch (_: BlockFailure) {
+                continue
+            }
+            if (result.exitCode == 0 && !result.output.contains("Unknown", ignoreCase = true)) return true
+        }
+        return privilegedOp(PrivilegedBtOp.SET_ENABLED, flag = enabled) == true
     }
 
     private suspend fun awaitEnabled(enabled: Boolean, millis: Long): Unit? = withTimeoutOrNull(millis) {
@@ -170,31 +228,34 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         val adapter = requireAdapter()
         requireConnect()
         if (!adapter.isEnabled) return emptyList()
-        val found = LinkedHashMap<String, BluetoothDevice>()
-        // profiles that list their connected devices
-        for (code in listOfNotNull(
+        // profiles that list their connected devices, asked at the same time
+        val codes = listOfNotNull(
             BluetoothProfile.HEADSET, BluetoothProfile.A2DP,
             HID_HOST.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.P },
             BluetoothProfile.HEARING_AID.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
             BluetoothProfile.LE_AUDIO.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
-        )) {
-            withProxy(code) { proxy -> proxy.connectedDevices.forEach { found[it.address] = it } }
-        }
-        manager?.getConnectedDevices(BluetoothProfile.GATT)?.forEach { found[it.address] = it }
+        )
+        val profiles = coroutineScope {
+            codes.map { code -> async { withProxy(code) { proxy -> proxy.connectedDevices.map { it.address } }.orEmpty() } }
+                .awaitAll().flatten()
+        } + manager?.getConnectedDevices(BluetoothProfile.GATT).orEmpty().map { it.address }
         // paired devices connected otherwise (hidden isConnected, "unreliable" as Automate says)
-        for (d in adapter.bondedDevices.orEmpty()) {
-            if (d.address !in found && hiddenBoolean(d, "isConnected") == true) found[d.address] = d
-        }
-        return found.values.map { it.toBt() }
+        val bonded = adapter.bondedDevices.orEmpty()
+        val hidden = bonded.associate { it.address to hiddenBoolean(it, "isConnected") }
+        // links the manifest receiver saw (watches, other apps' LE devices)
+        val addresses = BtConnectedDevices.merge(profiles, hidden, acl.connected())
+        return addresses.map { adapter.getRemoteDevice(it).toBt() }
     }
 
     override fun connectionEvents(): Flow<BtConnectionEvent> =
         broadcasts(BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED).map { intent ->
-            BtConnectionEvent(intent.device()?.toBt(), intent.action == BluetoothDevice.ACTION_ACL_CONNECTED)
+            val connected = intent.action == BluetoothDevice.ACTION_ACL_CONNECTED
+            intent.device()?.let { acl.set(it.address, connected) }
+            BtConnectionEvent(intent.device()?.toBt(), connected)
         }
 
     /** Runs [action] with the proxy of profile [code]; null if Android has no such proxy. */
-    private suspend fun <T> withProxy(code: Int, action: (BluetoothProfile) -> T): T? {
+    private suspend fun <T> withProxy(code: Int, action: suspend (BluetoothProfile) -> T): T? {
         val adapter = requireAdapter()
         val proxy = withTimeoutOrNull(5_000) {
             suspendCancellableCoroutine<BluetoothProfile?> { cont ->
@@ -218,19 +279,17 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
     override suspend fun connect(device: BtDevice, profile: BtProfile, wait: Boolean): Boolean {
         requireConnect()
         val remote = remote(device)
-        val accepted = withProxy(profile.code) { proxy ->
-            proxy.getConnectionState(remote) == BluetoothProfile.STATE_CONNECTED || hiddenCall(proxy, "connect", remote) == true
-        } ?: return false
-        if (!accepted || !wait) return accepted
-        return withTimeoutOrNull(30_000) {
-            while (true) {
-                val state = withProxy(profile.code) { it.getConnectionState(remote) }
-                if (state == BluetoothProfile.STATE_CONNECTED) return@withTimeoutOrNull true
-                if (state == null) return@withTimeoutOrNull false
-                delay(500)
-            }
-            @Suppress("UNREACHABLE_CODE")
-            false
+        quietly { if (adapter?.isDiscovering == true) adapter?.cancelDiscovery() }
+        // one proxy for the call and the wait, so the state isn't asked through a fresh binding each time
+        return withProxy(profile.code) { proxy ->
+            if (proxy.getConnectionState(remote) == BluetoothProfile.STATE_CONNECTED) return@withProxy true
+            val accepted = privilegedOp(PrivilegedBtOp.CONNECT, profile.code, device)
+                ?: (hiddenCall(proxy, "connect", remote) == true)
+            if (!accepted || !wait) return@withProxy accepted
+            withTimeoutOrNull(30_000) {
+                while (proxy.getConnectionState(remote) != BluetoothProfile.STATE_CONNECTED) delay(500)
+                true
+            } ?: false
         } ?: false
     }
 
@@ -238,7 +297,8 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         requireConnect()
         val remote = remote(device)
         return withProxy(profile.code) { proxy ->
-            proxy.getConnectionState(remote) == BluetoothProfile.STATE_DISCONNECTED || hiddenCall(proxy, "disconnect", remote) == true
+            if (proxy.getConnectionState(remote) == BluetoothProfile.STATE_DISCONNECTED) return@withProxy true
+            privilegedOp(PrivilegedBtOp.DISCONNECT, profile.code, device) ?: (hiddenCall(proxy, "disconnect", remote) == true)
         } ?: false
     }
 
@@ -258,6 +318,8 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
             context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED,
         )
         try {
+            // a running discovery makes bonding fail on many devices
+            quietly { if (adapter?.isDiscovering == true) adapter?.cancelDiscovery() }
             if (!remote.createBond()) return false
             return withTimeoutOrNull(120_000) {
                 while (true) {
@@ -278,7 +340,8 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         requireConnect()
         val remote = remote(device)
         if (remote.bondState == BluetoothDevice.BOND_NONE) return true
-        if (hiddenCall(remote, "removeBond") != true) return false
+        val removed = privilegedOp(PrivilegedBtOp.REMOVE_BOND, device = device) ?: (hiddenCall(remote, "removeBond") == true)
+        if (!removed) return false
         return withTimeoutOrNull(10_000) {
             while (remote.bondState != BluetoothDevice.BOND_NONE) delay(250)
             true
@@ -288,7 +351,9 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
     override suspend fun scan(mode: BtScanMode, filters: List<BtScanFilter>, connectableOnly: Boolean): List<BtDevice> {
         val adapter = requireAdapter()
         requireScan()
-        return if (mode.lowEnergy) scanLowEnergy(adapter, mode.active, filters) else scanClassic(adapter, mode.active)
+        if (!mode.lowEnergy) return scanClassic(adapter, mode.active)
+        // a scan failing to register (error 2, too many scanners) often works a moment later
+        return retrying(2, 2_000, { it is ScanStartFailure }) { scanLowEnergy(adapter, mode.active, filters) }
     }
 
     private suspend fun scanClassic(adapter: BluetoothAdapter, active: Boolean): List<BtDevice> {
@@ -353,13 +418,20 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
             .build()
         // hardware filters keep the scan running with the screen off; the block checks every key itself
         val hardware = filters.map { hardwareFilter(it) }.takeIf { list -> list.isNotEmpty() && list.all { it != null } }?.filterNotNull()
+        // Android silently ignores the 6th scan start within 30 s; wait instead (RESEARCH §19)
+        val wait = synchronized(leThrottle) { leThrottle.waitMillis(System.currentTimeMillis()) }
+        if (wait > 0) delay(wait)
+        synchronized(leThrottle) { leThrottle.record(System.currentTimeMillis()) }
         scanner.startScan(hardware, settings, callback)
         try {
             delay(LOW_ENERGY_MILLIS)
         } finally {
             quietly { scanner.stopScan(callback) }
         }
-        error?.let { throw BlockFailure("Bluetooth LE scan failed (error $it)") }
+        error?.let { code ->
+            if (code == ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED) throw ScanStartFailure(code)
+            throw BlockFailure("Bluetooth LE scan failed (error $code)")
+        }
         return synchronized(found) { found.toList() }
     }
 
@@ -427,6 +499,12 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
     override suspend fun gattRead(device: BtDevice, target: GattTarget, notify: Boolean): GattValue? {
         requireConnect()
         val remote = remote(device)
+        quietly { if (adapter?.isDiscovering == true) adapter?.cancelDiscovery() }
+        // status 133 and friends: close, wait a moment, connect again (RESEARCH §19)
+        return retrying(GATT_ATTEMPTS, GATT_PAUSE_MILLIS, { it is GattTransientFailure }) { gattAttempt(remote, target, notify) }
+    }
+
+    private suspend fun gattAttempt(remote: BluetoothDevice, target: GattTarget, notify: Boolean): GattValue? {
         val events = Channel<GattEvent>(Channel.UNLIMITED)
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -481,7 +559,7 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
                     do {
                         e = events.receive()
                         if (e is GattEvent.State && e.newState == BluetoothProfile.STATE_DISCONNECTED) {
-                            throw BlockFailure("GATT connection failed (status ${e.status})")
+                            throw GattTransientFailure(e.status)
                         }
                     } while (!type.isInstance(e))
                     type.cast(e)
@@ -491,7 +569,7 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
             next(GattEvent.State::class.java)
             if (!gatt.discoverServices()) throw BlockFailure("GATT service discovery failed")
             val discovered = next(GattEvent.Discovered::class.java)
-            if (discovered.status != BluetoothGatt.GATT_SUCCESS) throw BlockFailure("GATT service discovery failed (status ${discovered.status})")
+            if (discovered.status != BluetoothGatt.GATT_SUCCESS) throw GattTransientFailure(discovered.status)
             val service = gatt.services.filter { it.uuid == target.service }
                 .let { list -> target.serviceInstance?.let { id -> list.firstOrNull { it.instanceId == id } } ?: list.firstOrNull() }
                 ?: return null
@@ -555,12 +633,14 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
 
     override suspend fun tetheringOn(): Boolean {
         requireConnect()
+        privilegedOp(PrivilegedBtOp.TETHERING_ON)?.let { return it }
         return withProxy(PAN) { proxy -> invokeHidden(proxy, "isTetheringOn", emptyArray(), emptyArray()) as? Boolean }
             ?: throw BlockFailure("Android refused to tell the Bluetooth tethering state", "UnsupportedOperationException")
     }
 
     override suspend fun setTethering(enabled: Boolean) {
         requireConnect()
+        if (privilegedOp(PrivilegedBtOp.SET_TETHERING, flag = enabled) == true) return
         val done = withProxy(PAN) { proxy ->
             invokeHidden(proxy, "setBluetoothTethering", arrayOf(Boolean::class.javaPrimitiveType!!), arrayOf(enabled))
             true
@@ -572,6 +652,8 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         requireConnect()
         val remote = device?.let { remote(it) }
+        val op = if (device == null) PrivilegedBtOp.CLEAR_ACTIVE else PrivilegedBtOp.SET_ACTIVE
+        privilegedOp(op, profile.code, device)?.let { if (it) return true }
         return withProxy(profile.code) { proxy ->
             runCatching {
                 invokeHidden(proxy, "setActiveDevice", arrayOf(BluetoothDevice::class.java), arrayOf(remote)) as? Boolean
@@ -674,7 +756,16 @@ class AndroidBluetoothHost(private val context: Context) : BluetoothHost {
         throw BlockFailure("Not supported on this device ($method)", "UnsupportedOperationException", e)
     }
 
+    /** The LE scanner couldn't register the scan; worth another try. */
+    private class ScanStartFailure(code: Int) : BlockFailure("Bluetooth LE scan failed (error $code)")
+
     private companion object {
+        const val NEEDS_PRIVILEGED =
+            "Android 13+ only lets apps switch Bluetooth with the privileged service (Shizuku) or the user's confirmation; " +
+                "allow \"Appear on top\" or set up Shizuku in Settings → Privileges"
+        const val GATT_ATTEMPTS = 3
+        const val GATT_PAUSE_MILLIS = 600L
+
         /** System-API action of BluetoothAdapter (RESEARCH §18.2), not in the public SDK. */
         const val ACTION_REQUEST_DISABLE = "android.bluetooth.adapter.action.REQUEST_DISABLE"
         const val HID_HOST = 4

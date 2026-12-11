@@ -20,6 +20,9 @@ import app.flowpilot.R
 import app.flowpilot.blocks.BluetoothPermissions
 import app.flowpilot.blocks.ContentPermissions
 import app.flowpilot.blocks.PhonePermissions
+import app.flowpilot.blocks.PrivilegedPermissions
+import app.flowpilot.blocks.PrivilegedState
+import app.flowpilot.blocks.android.ShizukuAccess
 import app.flowpilot.blocks.SensorPermissions
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
@@ -63,6 +66,7 @@ enum class Privilege(
     ),
     BLUETOOTH_CONNECT(R.string.privilege_bt_connect, R.string.privilege_bt_connect_help, listOf(BluetoothPermissions.CONNECT)),
     BLUETOOTH_SCAN(R.string.privilege_bt_scan, R.string.privilege_bt_scan_help, listOf(BluetoothPermissions.SCAN)),
+    PRIVILEGED(R.string.privilege_privileged, R.string.privilege_privileged_help, listOf(PrivilegedPermissions.SHIZUKU)),
 }
 
 object Privileges {
@@ -108,6 +112,7 @@ object Privileges {
         // runtime permissions since Android 12; before, connecting needs nothing and scanning the location
         Privilege.BLUETOOTH_CONNECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) granted(context, privilege.permissions) else null
         Privilege.BLUETOOTH_SCAN -> granted(context, runtimePermissions(privilege))
+        Privilege.PRIVILEGED -> ShizukuAccess.state(context) == PrivilegedState.READY
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -119,8 +124,11 @@ object Privileges {
         }
     }
 
-    /** Screen where the user grants (or revokes) the privilege; start it for a result. */
-    fun requestIntent(context: Context, privilege: Privilege): Intent {
+    /**
+     * Screen where the user grants (or revokes) the privilege; start it for a result. Null if the
+     * request went out another way (Shizuku shows its own permission dialog).
+     */
+    fun requestIntent(context: Context, privilege: Privilege): Intent? {
         val pkg = context.packageName
         return when (privilege) {
             Privilege.NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
@@ -151,6 +159,8 @@ object Privileges {
             // Android 11+ grants "allow all the time" only on the app's location settings
             Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION,
             Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN -> appDetails(pkg)
+            // download page, the Shizuku app to start the service, or Shizuku's permission dialog
+            Privilege.PRIVILEGED -> ShizukuAccess.request(context)
         }
     }
 
@@ -179,7 +189,7 @@ object Privileges {
             listOf(SensorPermissions.COARSE_LOCATION, SensorPermissions.FINE_LOCATION)
         }
         // special access, granted on a system settings screen (or over ADB)
-        Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB -> emptyList()
+        Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED -> emptyList()
         else -> privilege.permissions
     }
 

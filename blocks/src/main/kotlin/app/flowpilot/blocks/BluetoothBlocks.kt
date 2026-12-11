@@ -34,7 +34,8 @@ private val WHEN_CHANGED = ProceedMode("when_changed", "When changed", "Pause un
 
 /** Shown by blocks that use calls Android reserves for system apps (Automate: yellow banner, video V6). */
 private const val NOT_SUPPORTED =
-    "This feature isn't officially supported by Android; it may not work on every device or Android version."
+    "This feature isn't officially supported by Android; it may not work on every device or Android version. " +
+        "It is most reliable with the privileged service (Shizuku, Settings → Privileges)."
 
 private val ADDRESS = ParamSpec("address", "Device address", ParamType.TEXT,
     help = "Hardware address of the device, like 00:11:22:AA:BB:CC.")
@@ -153,7 +154,7 @@ class BluetoothSetStateBlock(private val bt: BluetoothHost) : BlockDefinition {
         "switching off may not be possible there without privileged access."
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.ACTION
-    override val permissions = listOf(BluetoothPermissions.connect)
+    override val permissions = listOf(BluetoothPermissions.connect, PrivilegedPermissions.privileged)
     override val params = listOf(
         ParamSpec("enabled", "Enabled", ParamType.BOOLEAN, Value.TRUE, help = "Switch Bluetooth on (checked) or off."),
     )
@@ -249,7 +250,7 @@ class BluetoothDeviceConnectBlock(private val bt: BluetoothHost) : BlockDefiniti
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, whenConnected)
-    override val permissions = listOf(BluetoothPermissions.connect)
+    override val permissions = listOf(BluetoothPermissions.connect, PrivilegedPermissions.privileged)
     override val params = listOf(ADDRESS, nameParam("Name of the device; default is the first paired device."), PROFILE)
     override val notice = NOT_SUPPORTED
     override val argumentPicker: ArgumentPicker = PairedDevicePicker(bt)
@@ -276,7 +277,7 @@ class BluetoothDeviceDisconnectBlock(private val bt: BluetoothHost) : BlockDefin
     override val description = "Disconnects a profile of a Bluetooth device."
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.ACTION
-    override val permissions = listOf(BluetoothPermissions.connect)
+    override val permissions = listOf(BluetoothPermissions.connect, PrivilegedPermissions.privileged)
     override val params = listOf(ADDRESS, nameParam("Name of the device; default is the first paired device."), PROFILE)
     override val notice = NOT_SUPPORTED
     override val argumentPicker: ArgumentPicker = PairedDevicePicker(bt)
@@ -325,7 +326,7 @@ class BluetoothDeviceUnpairBlock(private val bt: BluetoothHost) : BlockDefinitio
         "paired, NO if Android refused."
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.DECISION
-    override val permissions = listOf(BluetoothPermissions.connect)
+    override val permissions = listOf(BluetoothPermissions.connect, PrivilegedPermissions.privileged)
     override val params = listOf(ADDRESS, nameParam("Name of the device; default is the first paired device."))
     override val notice = NOT_SUPPORTED
     override val argumentPicker: ArgumentPicker = PairedDevicePicker(bt)
@@ -556,7 +557,7 @@ class BluetoothTetheringSetStateBlock(private val bt: BluetoothHost) : BlockDefi
         "SecurityException on most devices, as Android reserves it for system apps."
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.ACTION
-    override val permissions = listOf(BluetoothPermissions.connect)
+    override val permissions = listOf(BluetoothPermissions.connect, PrivilegedPermissions.privileged)
     override val params = listOf(
         ParamSpec("enabled", "Enabled", ParamType.BOOLEAN, Value.TRUE, help = "Switch tethering on (checked) or off."),
     )
@@ -585,7 +586,7 @@ class BluetoothDeviceActiveSetBlock(private val bt: BluetoothHost) : BlockDefini
         "YES if Android accepted it, NO if not."
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.DECISION
-    override val permissions = listOf(BluetoothPermissions.connect)
+    override val permissions = listOf(BluetoothPermissions.connect, PrivilegedPermissions.privileged)
     override val params = listOf(
         ADDRESS.copy(help = "Hardware address of the device; leave empty with the name to clear the active device."),
         nameParam("Name of the device; leave empty with the address to clear the active device."),

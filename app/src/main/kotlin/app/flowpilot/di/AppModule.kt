@@ -8,6 +8,7 @@ import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.SensorHost
 import app.flowpilot.blocks.BluetoothHost
+import app.flowpilot.blocks.ShellHosts
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
 import app.flowpilot.blocks.android.AndroidContentHost
@@ -16,6 +17,8 @@ import app.flowpilot.blocks.android.AndroidNotificationHost
 import app.flowpilot.blocks.android.AndroidPhoneHost
 import app.flowpilot.blocks.android.AndroidSensorHost
 import app.flowpilot.blocks.android.AndroidBluetoothHost
+import app.flowpilot.blocks.android.AndroidShellHost
+import app.flowpilot.blocks.android.ShizukuPrivilegedHost
 import app.flowpilot.blocks.android.AndroidSettingsHost
 import app.flowpilot.blocks.android.AndroidStorageHost
 import app.flowpilot.blocks.android.AndroidSystemHost
@@ -109,7 +112,14 @@ object AppModule {
     /** Bluetooth of package 6 "Bluetooth"; also feeds the device list of Bluetooth device pick?. */
     @Provides
     @Singleton
-    fun bluetoothHost(@ApplicationContext context: Context): BluetoothHost = AndroidBluetoothHost(context)
+    fun bluetoothHost(@ApplicationContext context: Context, shells: ShellHosts): BluetoothHost =
+        AndroidBluetoothHost(context, shells.privileged)
+
+    /** The privileged service (Shizuku) and the plain shell (RESEARCH §19). */
+    @Provides
+    @Singleton
+    fun shellHosts(@ApplicationContext context: Context): ShellHosts =
+        ShellHosts(privileged = ShizukuPrivilegedHost(context), shell = AndroidShellHost())
 
     @Provides
     @Singleton
@@ -119,7 +129,8 @@ object AppModule {
         content: ContentHosts,
         sensors: SensorHost,
         bluetooth: BluetoothHost,
-    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth)
+        shells: ShellHosts,
+    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells)
 
     @Provides
     @Singleton

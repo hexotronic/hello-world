@@ -2,6 +2,26 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.11.0] – 2026-12-11 – Zuverlässiger: privilegierter Dienst (Shizuku), robusteres Bluetooth
+### Hinzugefügt
+- **Privilegierter Dienst über Shizuku** (E26): FlowPilot startet einen eigenen kleinen Dienst mit Shell- oder Root-Rechten. Einrichten unter Einstellungen → Privileges → „use the privileged service (Shizuku)“ (Antippen führt zu Download, Start oder Erlaubnis).
+- **2 Blöcke** (jetzt 126), Kategorie Apps: *Shell command* und *Shell command privileged*, mit Standard output text, Standard error text und Exit code wie in Automate.
+
+### Verbessert
+- *Bluetooth set state* schaltet mit Shizuku auch auf Android 13+ direkt an und aus.
+- *Bluetooth device connect / disconnect / unpair*, *Bluetooth device active set*, *Bluetooth tethering enabled? / set state* nutzen zuerst den privilegierten Dienst, sonst wie bisher Reflection (jetzt auch auf Android 9+ freigeschaltet).
+- *Bluetooth device connected?* erkennt zusätzlich Geräte ohne bekanntes Profil (z. B. Uhren) über einen Empfänger, der auch ohne laufenden Flow mitzählt; alte Einträge werden verworfen. Profile werden parallel abgefragt.
+- *Bluetooth GATT read* versucht es bei vorübergehenden Fehlern (z. B. Status 133) bis zu 3-mal.
+- *Bluetooth device scan* (LE) hält Androids Grenze von 5 Scans in 30 s ein, statt still nichts zu finden, und versucht es nach einem Registrierungsfehler noch einmal.
+- Koppeln, Verbinden und GATT beenden vorher eine laufende Gerätesuche.
+- Der gelbe Hinweis nennt jetzt Shizuku als zuverlässigeren Weg.
+
+### Tests
+- `ShellAndPrivilegedTest` (11): Shell-Blöcke mit Fakes, Befehlszeile zerlegen, Scan-Drosselung, Wiederholen, Zusammenführen der verbundenen Geräte.
+
+### Doku
+- `RESEARCH.md` §19, `ARCHITECTURE.md` (E26, Umsetzung 0.11.0), `MISSING.md`.
+
 ## [Phase 5.6] – 2026-12-11 – Paket 6 „Bluetooth“ (Version 0.10.0)
 ### Hinzugefügt
 - **14 Blöcke** (jetzt 124):

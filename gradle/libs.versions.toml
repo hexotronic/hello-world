@@ -1,5 +1,7 @@
 # Versions verified against Maven Central / Google Maven on 2026-12-09 (see RESEARCH.md §6, §9, §11).
 [versions]
+shizuku = "13.1.5"
+hiddenapibypass = "6.2"
 agp = "9.5.3"
 kotlin = "2.5.0"
 ksp = "2.3.15"
@@ -22,6 +24,9 @@ robolectric = "4.18.1"
 roborazzi = "1.81.0"
 
 [libraries]
+shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
+shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+hiddenapibypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", version.ref = "hiddenapibypass" }
 # Gradle plugins (used by build-logic)
 android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

@@ -681,3 +681,44 @@ Gelesen: die 14 Bluetooth-Seiten der Original-Doku (direkt geladen), die API-Lis
 - Blöcke: [bluetooth_enabled](https://llamalab.com/automate/doc/block/bluetooth_enabled.html), [bluetooth_set_state](https://llamalab.com/automate/doc/block/bluetooth_set_state.html), [bluetooth_device_connected](https://llamalab.com/automate/doc/block/bluetooth_device_connected.html), [bluetooth_device_connect](https://llamalab.com/automate/doc/block/bluetooth_device_connect.html), [bluetooth_device_disconnect](https://llamalab.com/automate/doc/block/bluetooth_device_disconnect.html), [bluetooth_device_bond_create](https://llamalab.com/automate/doc/block/bluetooth_device_bond_create.html), [bluetooth_device_bond_remove](https://llamalab.com/automate/doc/block/bluetooth_device_bond_remove.html), [bluetooth_device_pick](https://llamalab.com/automate/doc/block/bluetooth_device_pick.html), [bluetooth_device_scan](https://llamalab.com/automate/doc/block/bluetooth_device_scan.html), [bluetooth_gatt_read](https://llamalab.com/automate/doc/block/bluetooth_gatt_read.html), [bluetooth_tether_enabled](https://llamalab.com/automate/doc/block/bluetooth_tether_enabled.html), [bluetooth_tether_set_state](https://llamalab.com/automate/doc/block/bluetooth_tether_set_state.html), [bluetooth_device_active_set](https://llamalab.com/automate/doc/block/bluetooth_device_active_set.html), [bluetooth_sco_set_state](https://llamalab.com/automate/doc/block/bluetooth_sco_set_state.html)
 - Community: [Flow 44858](https://llamalab.com/automate/community/flows/44858) („Pick Device“ im Block-Editor).
 - Android: siehe Tabelle §18.2; API-Listen [current.txt](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/7bf239adf5/framework/api/current.txt) und [system-current.txt](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/c1a809d233/framework/api/system-current.txt).
+
+## 19. Zuverlässigkeit: privilegierter Dienst (Shizuku) und robusteres Bluetooth (2026-12-11, 0.11.0)
+
+Anlass: „Mach es zuverlässiger“ nach 0.10.0. Maven Central ist jetzt erreichbar, Shizuku kann also eingebunden werden. Gelesen: die README der Shizuku-API (direkt), das Manifest der AOSP-App „Shell“ (welche Rechte der ADB-Nutzer hat), Android-Doku zu impliziten Broadcasts und Bluetooth, Foren zu GATT-Fehler 133 und zur Scan-Drosselung, die Automate-Doku zu *Shell command* / *Shell command privileged* (mit `curl -A "research-client"`). Reddit ist weiter gesperrt (HTTP 403).
+
+### 19.1 Shizuku
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Bibliotheken | `dev.rikka.shizuku:api` und `:provider` 13.1.5 (Maven Central). Ein `ShizukuProvider` im Manifest (`${applicationId}.shizuku`, exported, Permission `INTERACT_ACROSS_USERS_FULL`) empfängt den Binder. | [Shizuku-API README](https://raw.githubusercontent.com/RikkaApps/Shizuku-API/master/README.md), Maven-Central-Metadaten |
+| Zustand | `pingBinder()` (läuft?), `isPreV11()` (zu alt), `checkSelfPermission()`, `requestPermission(code)` (Shizuku zeigt einen eigenen Dialog), `shouldShowRequestPermissionRationale()` = „für immer abgelehnt“. Die App heißt `moe.shizuku.privileged.api`. | README, Klassen mit `javap` geprüft |
+| UserService | `bindUserService(UserServiceArgs, ServiceConnection)` startet eine eigene Klasse in einem Prozess mit der Shizuku-UID (Shell 2000 oder Root). Die Klasse ist ein `Binder`; Shizuku probiert zuerst den Konstruktor mit `Context`. Code 16777115 beendet den Dienst. `version` erzwingt bei Änderungen einen Neustart. | README |
+| Rechte der Shell-UID | Unter anderem `BLUETOOTH_PRIVILEGED`, `MODIFY_PHONE_STATE`, `TETHER_PRIVILEGED`, `WRITE_SECURE_SETTINGS`, `BLUETOOTH_CONNECT`. Damit sind connect, disconnect, aktives Gerät und Tethering als Shell erlaubt. | [AOSP Shell-Manifest](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/Shell/AndroidManifest.xml) |
+| Bluetooth an/aus | `cmd bluetooth_manager enable|disable` (neuere Versionen), `svc bluetooth enable|disable` (älter). Automate empfiehlt bei Bluetooth-Problemen ebenfalls seinen privilegierten Dienst. | [Google Groups VOz5XsKSs6k](https://groups.google.com/g/automate-user/c/VOz5XsKSs6k), [OVrxx2bC48U](https://groups.google.com/g/automate-user/c/OVrxx2bC48U) |
+| Versteckte APIs | Reflection auf versteckte Methoden ist ab Android 9 gesperrt; `HiddenApiBypass.addHiddenApiExemptions` (org.lsposed, 6.2) hebt das für den eigenen Prozess auf. | Maven-Central-Metadaten, Projekt-README |
+| Einschränkung | Ein Automate-Nutzer berichtet 2021 trotz privilegiertem Dienst eine `SecurityException … BLUETOOTH_PRIVILEGED` bei connect. Das betrifft Automates Umsetzung; ob FlowPilots Weg auf jedem Gerät klappt, zeigt erst der Gerätetest ⚠. | [Google Groups Rrioke6bChg](https://groups.google.com/g/automate-user/c/Rrioke6bChg) |
+
+### 19.2 Shell-Blöcke (Original-Doku)
+| Block | Wichtig für FlowPilot |
+|---|---|
+| Shell command | Aktion, Kategorie Apps. Eingaben Command, Working directory (Standard: externer Speicher). Ausgaben Standard output text, Standard error text, Exit code. Der Befehl läuft **nicht in einer echten Shell**; für Pipes `sh -c`. |
+| Shell command privileged | Wie oben, aber als Nutzer des privilegierten Dienstes (ADB-Shell oder Root). Warnt davor, das Gerät damit herunterzufahren. |
+
+Quellen: [shell_command](https://llamalab.com/automate/doc/block/shell_command.html), [shell_command_privileged](https://llamalab.com/automate/doc/block/shell_command_privileged.html).
+
+### 19.3 Bluetooth robuster
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| ACL-Broadcasts | `ACTION_ACL_CONNECTED/DISCONNECTED` gehören zu den Ausnahmen: Apps dürfen sie im Manifest empfangen. Der Empfänger muss exported sein, weil der Bluetooth-Prozess sendet. | [Implicit broadcast exceptions](https://developer.android.com/guide/components/broadcast-exceptions) |
+| GATT-Fehler 133 | Häufig und meist vorübergehend. Abhilfe: `close()`, kurz warten, neu verbinden; 3–4 Versuche. Discovery vorher beenden. | [Nordic DevZone](https://devzone.nordicsemi.com/f/nordic-q-a/23939/android-direct-connection-takes-time-after-first-error-133), [RxAndroidBle FAQ](https://www.github.com/dariuszseweryn/RxAndroidBle/wiki/FAQ:-Cannot-connect), [issuetracker 242741838](https://issuetracker.google.com/issues/242741838), [DEV-Artikel](https://dev.to/ble_advertiser/demystifying-android-ble-gatt-status-133-common-causes-and-robust-solutions-for-connection-32la) |
+| Scan-Drosselung | Android ignoriert still den 6. LE-Scan-Start innerhalb von 30 s (keine Ergebnisse, kein Fehler). | [find-bluetooth-devices](https://developer.android.com/develop/connectivity/bluetooth/find-bluetooth-devices), Foren |
+| Standort | Ab Android 12 ist für den Scan mit `BLUETOOTH_SCAN` kein Standortdienst mehr nötig (ohne `neverForLocation` liefern Beacons aber Standortbezug). | [bt-permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) |
+| Koppeln | Laufende Discovery stört `createBond` und Verbindungsaufbau; vorher `cancelDiscovery()`. | Android-Doku `BluetoothAdapter.cancelDiscovery` |
+
+### 19.4 Entscheidungen und ⚠ Annahmen
+- **Privilegierter Dienst = Shizuku-UserService** (E26), kein eigenes Root-Protokoll. Zwei Aufrufe: Befehl ausführen (Ausgabe je Strom max. 1 MiB) und Bluetooth-Operation (connect, disconnect, aktives Gerät setzen/löschen, entkoppeln, Tethering lesen/setzen, an/aus).
+- Im Dienst-Prozess holt FlowPilot sich den System-Kontext über `ActivityThread.systemMain()` und startet einen Main-Looper, falls keiner läuft, damit die Profil-Proxys antworten ⚠ (auf dem Gerät ungeprüft).
+- Bluetooth-Blöcke nehmen **zuerst den Dienst**, wenn Shizuku bereit ist, sonst wie bisher Reflection. Scheitert der Dienst, folgt Reflection.
+- *Bluetooth device connected?* zählt zusätzlich Geräte, deren ACL-Verbindung der Manifest-Empfänger seit dem letzten Boot gesehen hat (Uhren, fremde LE-Geräte). Ein gekoppeltes Gerät, das selbst „nicht verbunden“ meldet, zählt nicht, auch wenn ein alter ACL-Eintrag besteht.
+- *Shell command*: Zerlegen der Befehlszeile wie eine Shell (Leerzeichen, '…', "…", \), aber ohne Shell ⚠ (Automate nennt die Regeln nicht).
+- Privileg „use the privileged service (Shizuku)“: Antippen führt zum Download, zum Start in der Shizuku-App oder zu Shizukus Erlaubnis-Dialog.
+
