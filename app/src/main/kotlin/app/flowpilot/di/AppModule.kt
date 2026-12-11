@@ -5,6 +5,7 @@ import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.AppHost
+import app.flowpilot.blocks.LocationHost
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.SensorHost
@@ -14,6 +15,7 @@ import app.flowpilot.blocks.SwitchHost
 import app.flowpilot.blocks.PowerHost
 import app.flowpilot.blocks.android.AndroidPowerHost
 import app.flowpilot.blocks.android.AndroidAppHost
+import app.flowpilot.blocks.android.AndroidLocationHost
 import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
@@ -149,6 +151,11 @@ object AppModule {
     @Singleton
     fun appHost(@ApplicationContext context: Context): AppHost = AndroidAppHost(context)
 
+    /** Location, geocoder and weather (RESEARCH §25). */
+    @Provides
+    @Singleton
+    fun locationHost(@ApplicationContext context: Context): LocationHost = AndroidLocationHost(context)
+
     @Provides
     @Singleton
     fun blockRegistry(
@@ -161,7 +168,8 @@ object AppModule {
         switches: SwitchHost,
         power: PowerHost,
         apps: AppHost,
-    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps)
+        location: LocationHost,
+    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location)
 
     @Provides
     @Singleton

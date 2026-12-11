@@ -121,6 +121,10 @@ fun DialogContent(
     bluetooth: BluetoothPickState? = null,
     /** Settings → First day of week; null = from the device language. */
     firstDayOfWeek: java.time.DayOfWeek? = null,
+    /** Map tiles of Location pick?; null = no map images. */
+    tiles: TileSource? = null,
+    /** Last known device location (latitude, longitude) for Location pick?. */
+    deviceLocation: Pair<Double, Double>? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -158,6 +162,7 @@ fun DialogContent(
                     is DialogRequest.DurationPick -> DurationDialog(request, onAnswer)
                     is DialogRequest.FlowPick -> FlowDialog(request, choices, onAnswer)
                     is DialogRequest.BluetoothPick -> BluetoothDialog(bluetooth, onAnswer)
+                    is DialogRequest.LocationPick -> LocationDialog(request, tiles, deviceLocation, onAnswer)
                     is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
                     // shown by system screens (SystemPicker)
                     is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
@@ -171,6 +176,7 @@ fun DialogContent(
 private fun defaultTitle(request: DialogRequest): String? = when (request) {
     is DialogRequest.FlowPick -> stringResource(if (request.beginnings) R.string.dialog_choose_beginning else R.string.dialog_choose_flow)
     is DialogRequest.FilePick -> stringResource(if (request.directory) R.string.dialog_choose_folder else R.string.dialog_choose_file)
+    is DialogRequest.LocationPick -> stringResource(R.string.dialog_choose_location)
     else -> null
 }
 

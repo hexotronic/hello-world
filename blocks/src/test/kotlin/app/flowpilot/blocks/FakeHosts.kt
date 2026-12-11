@@ -345,6 +345,62 @@ class Fakes {
     val switches = FakeSwitches(privileged)
     val power = FakePower()
     val apps = FakeApps()
+    val location = FakeLocation()
+}
+
+/** Location fed by the test: [fixes] emits updates, [known] is the last known fix. */
+class FakeLocation : LocationHost {
+    override var sdk = 34
+    var known: LocationFix? = null
+    var enabled = true
+    var geocoder = true
+    val fixes = MutableSharedFlow<LocationFix>(extraBufferCapacity = 100)
+    val switches = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val requests = mutableListOf<Triple<LocationProvider, Long, Float>>()
+    val mocked = mutableListOf<Triple<LocationProvider, Double, Double>>()
+    var addresses = mapOf<Pair<Double, Double>, GeoAddress>()
+    var places = mapOf<String, Pair<Double, Double>>()
+    var lastLanguage: String? = null
+    var response = ""
+    val urls = mutableListOf<String>()
+    var now = 1_796_846_400_000L
+
+    fun fix(lat: Double, lon: Double, ageMillis: Long = 0) =
+        LocationFix(lat, lon, altitude = 35.0, accuracy = 12.0, timeMillis = now - ageMillis, provider = "fused")
+
+    override fun lastKnown(provider: LocationProvider) = known
+
+    override fun updates(provider: LocationProvider, intervalMillis: Long, minDistance: Float): CoFlow<LocationFix> {
+        requests += Triple(provider, intervalMillis, minDistance)
+        return fixes
+    }
+
+    override fun isEnabled(provider: LocationProvider?) = enabled
+
+    override fun enabledChanges(): CoFlow<Unit> = switches
+
+    override suspend fun mock(provider: LocationProvider, latitude: Double, longitude: Double) {
+        mocked += Triple(provider, latitude, longitude)
+    }
+
+    override fun geocoderPresent() = geocoder
+
+    override suspend fun reverseGeocode(latitude: Double, longitude: Double, language: String?): GeoAddress? {
+        lastLanguage = language
+        return addresses[latitude to longitude]
+    }
+
+    override suspend fun geocode(name: String, language: String?): Pair<Double, Double>? {
+        lastLanguage = language
+        return places[name]
+    }
+
+    override suspend fun httpGet(url: String): String {
+        urls += url
+        return response
+    }
+
+    override fun nowMillis() = now
 }
 
 /** Apps fed by the test; started intents and broadcasts are recorded. */
@@ -731,7 +787,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

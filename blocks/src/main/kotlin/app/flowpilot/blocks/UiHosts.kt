@@ -182,6 +182,17 @@ sealed interface DialogRequest {
      */
     data class BluetoothPick(override val title: String?, val deviceType: String?, val paired: Boolean?) : DialogRequest
 
+    /**
+     * Location pick?: a map to tap a location on; [initial] (latitude, longitude) or null for the
+     * device location. Answer: [DialogResult.Location].
+     */
+    data class LocationPick(
+        override val title: String?,
+        val initial: Pair<Double, Double>?,
+        val radiusSelection: Boolean,
+        val radius: Double,
+    ) : DialogRequest
+
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest
 
@@ -229,6 +240,9 @@ sealed interface DialogResult {
 
     /** Result of [DialogRequest.ActivityStart]: Android's result code, the data URI and the extras. */
     data class ActivityResult(val code: Int, val uri: String?, val extras: Value?) : DialogResult
+
+    /** Answer of Location pick?: the coordinate and radius in meters. */
+    data class Location(val latitude: Double, val longitude: Double, val radius: Double) : DialogResult
 
     data class Flow(
         val flowId: String,

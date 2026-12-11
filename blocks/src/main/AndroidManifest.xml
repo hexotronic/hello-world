@@ -39,11 +39,15 @@
         android:name="android.permission.BODY_SENSORS"
         android:maxSdkVersion="35" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
-    <!-- Physical activity: speed from the location (optional) -->
+    <!-- Physical activity: speed from the location (optional); Location category (RESEARCH §25) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- Location mock: lists FlowPilot under Developer options → Select mock location app -->
+    <uses-permission
+        android:name="android.permission.ACCESS_MOCK_LOCATION"
+        tools:ignore="MockLocation,ProtectedPermissions" />
 
     <!-- package 6 "Bluetooth" (RESEARCH §18.2); no neverForLocation: scans report beacons -->
     <uses-permission

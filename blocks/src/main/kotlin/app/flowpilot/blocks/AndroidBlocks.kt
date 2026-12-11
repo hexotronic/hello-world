@@ -172,6 +172,20 @@ object AndroidBlocks {
         AppOpModeSetBlock(apps, shells.privileged),
     )
 
+    /** Location category (RESEARCH §25). */
+    fun location(ui: UiHosts, location: LocationHost, apps: AppHost, shells: ShellHosts): List<BlockDefinition> = listOf(
+        GeocodingBlock(location),
+        GeocodingReverseBlock(location),
+        LocationAtBlock(location),
+        LocationGetBlock(location),
+        LocationMockBlock(location),
+        LocationPickBlock(ui),
+        LocationProviderEnabledBlock(location),
+        LocationProviderSetStateBlock(location, shells.privileged),
+        LocationShowBlock(apps),
+        WeatherBlock(location),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -183,10 +197,11 @@ object AndroidBlocks {
         switches: SwitchHost,
         power: PowerHost,
         apps: AppHost,
+        location: LocationHost,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
-                apps(ui, apps, shells),
+                apps(ui, apps, shells) + location(ui, location, apps, shells),
         )
 }

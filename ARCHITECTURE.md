@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.17.0: Location)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/LocationHosts.kt` | `LocationProvider`, `LocationFix`, `GeoAddress`, `WeatherReport`, `LocationHost`, `LocationPermissions`, `Geo` (Haversine-Abstand, Bereichsprüfung), `OpenMeteo` (Zeitfenster, URL, JSON → Bericht), `LocationCommands` (Shell-Befehle je Android-Version). |
+| Blöcke | `blocks/…/LocationBlocks.kt` | 10 Blöcke. *Location get* merkt bei When changed den Bezugspunkt im Blockzustand (übersteht einen Neustart der App). *Location pick?* ist ein `DialogBlock` (`DialogRequest.LocationPick` → `DialogResult.Location`). `AndroidBlocks.location`, `registry(…, location)`. |
+| Android | `blocks/…/android/AndroidLocationHost.kt` | `LocationManagerCompat` (Updates, Hauptschalter), Provider-Auflösung (fused/network/gps), Test-Provider für Mock, `Geocoder` (ab Android 13 asynchron), HTTPS-Abruf mit eigenem User-Agent. |
+| App | `ui/dialog/LocationDialog.kt`, `ui/dialog/MapTiles.kt` | Karte in Compose (Web-Mercator, Kacheln eine Zoomstufe tiefer und skaliert, Pinch/Pan/Tippen, Radiuskreis); `OsmTiles` lädt nur sichtbare Kacheln, höchstens 2 parallel, Disk-Cache 7 Tage im App-Cache, 120 im Speicher. |
+
 ### Umsetzung (0.16.0: Apps)
 | Bereich | Datei | Inhalt |
 |---|---|---|

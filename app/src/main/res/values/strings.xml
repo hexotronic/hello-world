@@ -207,4 +207,11 @@
     <string name="settings_stop_all">Stop all flows</string>
     <string name="settings_stop_all_text">Stops every running flow and fiber.</string>
     <string name="settings_stop_all_confirm">Stop all</string>
+    <string name="dialog_choose_location">Choose location</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_my_location">My location</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_tap_hint">Tap the map to choose the location</string>
+    <string name="map_radius">Radius: %1$d m</string>
 </resources>

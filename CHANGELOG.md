@@ -2,6 +2,20 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.17.0] – 2026-12-11 – Location
+### Hinzugefügt
+- **10 Blöcke** (jetzt 180), die ganze Kategorie Location: *Location get*, *Location at?*, *Location mock*, *Location pick?*, *Location provider enabled?*, *Location provider set state*, *Location show*, *Geocoding?*, *Geocoding reverse?*, *Weather?*.
+- Ortung ohne Google Play services (Plattform-Provider `fused` ab Android 12); *Location at?* prüft selbst statt per Geofence.
+- **Kartendialog** für *Location pick?* mit OpenStreetMap-Kacheln (Cache 7 Tage, Attribution), Radius-Regler und „My location“.
+- *Weather?* über Open-Meteo (ohne API-Schlüssel).
+- „Current values“: bekannter Standort, Entfernung zum Ziel, Ortung an/aus.
+
+### Tests
+- `LocationBlocksTest` (20), Screenshots `dialog_location_pick`, `block_editor_location_at`. Insgesamt 430 Tests.
+
+### Doku
+- `RESEARCH.md` §25, `ARCHITECTURE.md` (Umsetzung 0.17.0), `MISSING.md`.
+
 ## [0.16.0] – 2026-12-11 – Apps
 ### Hinzugefügt
 - **20 Blöcke** (jetzt 170): *App start*, *App decision?*, *Service start*, *Broadcast send*, *Broadcast decision?*, *Broadcast receive*, *Resolve activity?*, *Resolve receiver?*, *Resolve service?*, *Preferred activity?*, *App installed?*, *App in foreground?*, *App kill*, *App kill background*, *App list*, *App pick?*, *App usage*, *App clear cache*, *AppOp mode?*, *AppOp mode set*. Die Kategorie Apps hat damit 22 von 43 Blöcken.

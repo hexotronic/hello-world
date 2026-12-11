@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.flowpilot.blocks.BluetoothHost
@@ -38,6 +39,7 @@ class DialogActivity : ComponentActivity() {
     @Inject lateinit var flows: FlowRepository
     @Inject lateinit var content: ContentHosts
     @Inject lateinit var bluetooth: BluetoothHost
+    @Inject lateinit var location: app.flowpilot.blocks.LocationHost
     @Inject lateinit var settings: app.flowpilot.settings.AppSettings
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,9 +74,17 @@ class DialogActivity : ComponentActivity() {
                     if (request is DialogRequest.SystemPick && fileRoot == null) {
                         SystemPicker(request, content.storage.root, ::answer)
                     } else {
+                        val isMap = request is DialogRequest.LocationPick
+                        val tiles = remember(isMap) { if (isMap) OsmTiles(applicationContext) else null }
+                        val here = remember(isMap) {
+                            if (isMap) location.lastKnown(app.flowpilot.blocks.LocationProvider.BALANCED)?.let { it.latitude to it.longitude }
+                            else null
+                        }
                         DialogContent(
                             dialog.origin.flowTitle, request, choices, ::answer, fileRoot, devices,
                             firstDayOfWeek = settings.state.value.firstDayOfWeek,
+                            tiles = tiles,
+                            deviceLocation = here,
                         )
                     }
                 }

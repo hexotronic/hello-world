@@ -172,6 +172,16 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.WifiTetheringOff
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.EditLocationAlt
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationDisabled
+import androidx.compose.material.icons.filled.LocationSearching
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Signpost
+import androidx.compose.material.icons.filled.WbCloudy
+import androidx.compose.material.icons.filled.WhereToVote
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.flowpilot.engine.BlockCategory
@@ -325,6 +335,16 @@ object BlockIcons {
         "apps.app_clear_cache" to Icons.Filled.CleaningServices,
         "apps.app_op_mode" to Icons.Filled.Policy,
         "apps.app_op_mode_set" to Icons.Filled.Gavel,
+        "location.geocoding" to Icons.Filled.Signpost,
+        "location.geocoding_reverse" to Icons.Filled.Home,
+        "location.location_at" to Icons.Filled.WhereToVote,
+        "location.location_get" to Icons.Filled.MyLocation,
+        "location.location_mock" to Icons.Filled.EditLocationAlt,
+        "location.location_pick" to Icons.Filled.AddLocationAlt,
+        "location.location_provider_enabled" to Icons.Filled.LocationSearching,
+        "location.location_provider_set_state" to Icons.Filled.LocationDisabled,
+        "location.location_show" to Icons.Filled.Map,
+        "location.weather" to Icons.Filled.WbCloudy,
         "connectivity.wifi_enabled" to Icons.Filled.Wifi,
         "connectivity.wifi_set_state" to Icons.Filled.WifiOff,
         "connectivity.airplane_mode_enabled" to Icons.Filled.AirplanemodeActive,

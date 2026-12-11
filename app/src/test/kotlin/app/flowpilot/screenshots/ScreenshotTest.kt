@@ -153,7 +153,23 @@ class ScreenshotTest {
         NoSwitches,
         NoPower,
         NoApps,
+        NoLocation,
     )
+
+    /** Location of a device without a fix, geocoder or network. */
+    private object NoLocation : app.flowpilot.blocks.LocationHost {
+        override val sdk = 34
+        override fun lastKnown(provider: app.flowpilot.blocks.LocationProvider): app.flowpilot.blocks.LocationFix? = null
+        override fun updates(provider: app.flowpilot.blocks.LocationProvider, intervalMillis: Long, minDistance: Float) =
+            emptyFlow<app.flowpilot.blocks.LocationFix>()
+        override fun isEnabled(provider: app.flowpilot.blocks.LocationProvider?) = true
+        override fun enabledChanges() = emptyFlow<Unit>()
+        override suspend fun mock(provider: app.flowpilot.blocks.LocationProvider, latitude: Double, longitude: Double) = Unit
+        override fun geocoderPresent() = false
+        override suspend fun reverseGeocode(latitude: Double, longitude: Double, language: String?): app.flowpilot.blocks.GeoAddress? = null
+        override suspend fun geocode(name: String, language: String?): Pair<Double, Double>? = null
+        override suspend fun httpGet(url: String): String = throw app.flowpilot.engine.BlockFailure("Offline")
+    }
 
     /** Apps of a device that has nothing installed and refuses every intent. */
     private object NoApps : app.flowpilot.blocks.AppHost {
@@ -603,6 +619,28 @@ class ScreenshotTest {
     @Test
     fun dialogTimePick() = shot("dialog_time_pick") {
         DialogContent("Daily backup", DialogRequest.TimePick("Backup time", "radial", 7.5 * 3600), null, {})
+    }
+
+    @Test
+    fun dialogLocationPick() = shot("dialog_location_pick") {
+        // no map tiles in tests: the tile grid stands in for the map
+        DialogContent(
+            "Arrive home", DialogRequest.LocationPick(null, 52.5163 to 13.3777, true, 250.0), null, {},
+            deviceLocation = 52.52 to 13.405,
+        )
+    }
+
+    @Test
+    fun locationAt() = shot("block_editor_location_at", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "location.location_at",
+            params = mapOf(
+                "latitude" to app.flowpilot.model.ParamValue.Fixed.number(52.5163),
+                "longitude" to app.flowpilot.model.ParamValue.Fixed.number(13.3777),
+            ),
+            proceed = "when_changed",
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }
 
     @Test

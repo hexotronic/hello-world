@@ -880,3 +880,38 @@ Gelesen: Automate-Blockseiten direkt mit `curl -A "research-client"` (die alte A
 - **Broadcast decision?**: Startwert des Ergebnisses 0 (cancelled) ⚠. **Broadcast receive** mit Boot completed: merkt die Boot-Nummer, nach dem Fortsetzen mit neuer Nummer geht es weiter (Android schickt den Broadcast, bevor Flows fortgesetzt werden).
 - **App kill background**: mit Shizuku `am kill`, sonst `killBackgroundProcesses`.
 - **Nicht umgesetzt:** Shell command superuser, ADB protocol set / ADB shell command, App start voice, die 6 App-notifications-Blöcke, App shortcut install/start/update, Plug-in action/decision?/event, Google Assistant action, Log await, Profile quiet mode enabled?/request.
+
+## 25. Recherche Location (2026-12-11, 0.17.0)
+
+Gelesen: Automate-Blockseiten mit `curl -A "research-client"`, die OSMF-Kachelrichtlinie, Open-Meteo-Doku und -Nutzungsbedingungen, AOSP-Quelltext von `LocationShellCommand` (googlesource). Ein Probeabruf bei Open-Meteo lieferte hier HTTP 429 („Daily API request limit exceeded“), weil sich viele Nutzer die IP dieser Umgebung teilen. Das Antwortformat stammt deshalb aus der Doku, nicht aus einem eigenen Abruf ⚠. Reddit bleibt gesperrt (HTTP 403).
+
+### 25.1 Automate (Kategorie mit 10 Blöcken; alle umgesetzt)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Location get | Aktion. Maybe immediately: bekannter Fix, wenn jünger als Maximum fix age, sonst Warten auf neuen Fix; When changed: Warten bis Bewegung ≥ Minimum distance (Standard 100 m). Location provider Standard Balanced. Ausgaben latitude, longitude, altitude, bearing, speed, accuracy, flags (0x01 mock), timestamp, provider. GPS/High accuracy innen evtl. ohne Fix. | [location_get](https://llamalab.com/automate/doc/block/location_get.html) |
+| Location at? | Entscheidung; Immediately oder When changed (Betreten/Verlassen); kann auch bei Immediately auf einen frischen Fix warten. Latitude, Longitude, Radius (Standard 250 m), Responsiveness (Standard 30 s, nur mit Play Services). | [location_at](https://llamalab.com/automate/doc/block/location_at.html) |
+| Location mock | Aktion; Provider (Standard GPS), Latitude, Longitude; nichts, wenn der Provider aus ist; App muss „Mock location app“ in den Entwickleroptionen sein. | [location_mock](https://llamalab.com/automate/doc/block/location_mock.html) |
+| Location pick? | Karte; Initial latitude/longitude, Radius selection, Default radius (250 m), Timeout, Notification channel, Show window; Ausgaben Picked latitude/longitude/radius. | [location_pick](https://llamalab.com/automate/doc/block/location_pick.html) |
+| Location provider enabled? / set state | Immediately/When changed bzw. State; Provider nur bis Android 8, ab 9 nur der Hauptschalter. Set state: privilegierter Dienst, nicht offiziell unterstützt. | [location_provider_enabled](https://llamalab.com/automate/doc/block/location_provider_enabled.html), [location_provider_set_state](https://llamalab.com/automate/doc/block/location_provider_set_state.html) |
+| Location show | Standard-Karten-App; Koordinate oder Location name, Zoom level, Marker label (nicht jede App kennt sie). | [location_show](https://llamalab.com/automate/doc/block/location_show.html) |
+| Geocoding? / Geocoding reverse? | Location name + Language → Decoded latitude/longitude bzw. Latitude, Longitude, Language → Location name, Address lines, Feature name, Thoroughfare, Sub-thoroughfare, Locality, Sub-locality, Administrative area, Sub-administrative area, Postal code, Country name, Country code (null wenn unbekannt). | [geocoding](https://llamalab.com/automate/doc/block/geocoding.html), [geocoding_reverse](https://llamalab.com/automate/doc/block/geocoding_reverse.html) |
+| Weather? | OpenWeatherMap; Forecast advance < 3 h oder leer = aktuelles Wetter, bis 16 Tage voraus, stündlich nur 5 Tage. Ausgaben Temperatur °C, Luftfeuchte %, Druck hPa, Bewölkung %, Wind m/s und Grad, Regen/Schnee mm/h, Forecast timestamp. | [weather](https://llamalab.com/automate/doc/block/weather.html) |
+
+### 25.2 Android und Dienste
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Ortung ohne Play Services | `LocationManager`; ab Android 12 gibt es den Plattform-Provider `fused`; `LocationManagerCompat`/`LocationRequestCompat` (androidx.core) mit Qualität High accuracy / Balanced / Low power. | [LocationManager](https://developer.android.com/reference/android/location/LocationManager), [LocationRequestCompat](https://developer.android.com/reference/androidx/core/location/LocationRequestCompat) |
+| Geocoder | `Geocoder.isPresent()`; ab Android 13 asynchron mit `GeocodeListener`. Ohne Google-Dienste fehlt oft das Backend. | [Geocoder](https://developer.android.com/reference/android/location/Geocoder) |
+| Ortung schalten | `cmd location set-location-enabled true|false` gibt es ab Android 11 (Datei fehlt im Zweig android10-release); davor `settings put secure location_mode` bzw. `location_providers_allowed +gps` ⚠. | [LocationShellCommand.java](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/location/LocationShellCommand.java) |
+| OSM-Kacheln | HTTPS-URL `tile.openstreetmap.org`, eigener User-Agent, sichtbare Attribution, Cache ≥ 7 Tage, kein Vorladen, keine Offline-Pakete. | [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) |
+| Wetter | Open-Meteo: ohne Schlüssel, nicht-kommerziell (private Heimautomatisierung ausdrücklich erlaubt), < 10 000 Abrufe/Tag, Daten CC BY 4.0; stündliche Werte bis 16 Tage; Schneefall in cm (7 cm ≈ 10 mm Wasser), Regen/Schauer als Summe der Vorstunde. | [Docs](https://open-meteo.com/en/docs), [Terms](https://open-meteo.com/en/terms) |
+
+### 25.3 Entscheidungen und ⚠ Annahmen
+- **Provider:** Balanced/High accuracy/Low power → `fused` mit passender Qualität (Android 12+), davor Network bzw. GPS. Die Auswahlliste (Balanced, High accuracy, Low power, Passive, GPS, Network) ist eine eigene Annahme; Automates genaue Liste steht nicht in der Doku ⚠.
+- **Location get „Immediately“:** bekannter Fix ohne Warten, ohne Fix null (die Doku beschreibt nur die beiden anderen Modi) ⚠.
+- **Location at?:** kein Geofence (wäre Play Services), sondern eigene Prüfung über Ortungs-Updates (Balanced, alle *Responsiveness* Sekunden, Mindestabstand ¼ Radius, höchstens 50 m). Bekannter Fix gilt bis 60 s als frisch ⚠. Keine Hysterese am Rand ⚠.
+- **Location pick?:** eigene Compose-Karte mit OSM-Kacheln (keine Bibliothek, kein Google Maps): ziehen, zoomen, tippen setzt den Punkt, Radius-Regler 10 m–50 km, Knopf „My location“. Braucht Internet.
+- **Weather?:** Open-Meteo statt OpenWeatherMap (kein API-Schlüssel nötig). Aktuelles Wetter = laufende Stunde; Vorhersage mittelt die Stunden der Forecast period (Standard 1 h), Windrichtung als Vektor-Mittel, Regen = rain + showers, Schnee als Wasseräquivalent ⚠. Alle Werte auch für Tage > 5 (Automate gibt dort nur Temperatur).
+- **Geocoding:** Androids Geocoder; Location name = Adresszeilen mit Komma verbunden ⚠. Ohne Backend Fehler „No geocoder on this device“.
+- **Location mock:** Test-Provider (`addTestProvider`), Berechtigung `ACCESS_MOCK_LOCATION` im Manifest, damit FlowPilot in der Liste der Entwickleroptionen erscheint. Der Test-Provider bleibt aktiv ⚠.
+
