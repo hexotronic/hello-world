@@ -25,6 +25,7 @@ import app.flowpilot.blocks.android.AndroidSystemHost
 import app.flowpilot.blocks.android.AndroidToastHost
 import app.flowpilot.data.FlowPilotDatabase
 import app.flowpilot.data.FlowRepository
+import app.flowpilot.data.FlowTransfer
 import app.flowpilot.data.LoadedFlow
 import app.flowpilot.data.LogRepository
 import app.flowpilot.data.RuntimeStateDao
@@ -69,6 +70,12 @@ object AppModule {
     @Provides
     @Singleton
     fun flowRepository(db: FlowPilotDatabase): FlowRepository = FlowRepository(db.flowDao())
+
+    /** Flow files, import, backup and restore (Phase 6). */
+    @Provides
+    @Singleton
+    fun flowTransfer(repository: FlowRepository): FlowTransfer =
+        FlowTransfer(repository, "FlowPilot ${app.flowpilot.BuildConfig.VERSION_NAME}")
 
     @Provides
     @Singleton

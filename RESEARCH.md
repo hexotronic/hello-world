@@ -722,3 +722,30 @@ Quellen: [shell_command](https://llamalab.com/automate/doc/block/shell_command.h
 - *Shell command*: Zerlegen der Befehlszeile wie eine Shell (Leerzeichen, '…', "…", \), aber ohne Shell ⚠ (Automate nennt die Regeln nicht).
 - Privileg „use the privileged service (Shizuku)“: Antippen führt zum Download, zum Start in der Shizuku-App oder zu Shizukus Erlaubnis-Dialog.
 
+## 20. Phase-6-Recherche: Import/Export, Backup, Akku, Wiederherstellung (2026-12-11, 0.12.0)
+
+Gelesen: Automate-Doku (FAQ, Flow, Device recovery, Security) direkt mit `curl -A "research-client"`, Automate-Forum (Google Groups) und Android-Doku über die Websuche. Reddit ist weiter gesperrt (HTTP 403); ein Spiegel tauchte nur als Suchtreffer auf und wurde nicht verwendet.
+
+### 20.1 Automate
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Flow teilen/importieren | Einzelne Flows sind `.flo`-Dateien (binär, nicht lesbar). Import über das Hauptmenü „Import“; Backups nur über Einstellungen → „Restore backup“. Ein lesbares Quellformat gibt es (Stand 2025) nicht. | [Google Groups vgreIaghFz4](https://groups.google.com/g/automate-user/c/vgreIaghFz4), [957BFNldc7w](https://groups.google.com/g/automate-user/c/957BFNldc7w), [98gIbRrD66M](https://groups.google.com/g/automate-user/c/98gIbRrD66M) |
+| Backup | Einstellungen → Backup / Restore backup. Öffnet man ein Backup aus einer anderen App, versucht Automate es als Flow zu importieren („corrupt flow“). Nach dem Wiederherstellen sind laufende Flows gestoppt. | [FAQ](https://llamalab.com/automate/doc/faq.html), Google Groups vgreIaghFz4 |
+| Akku / „App stoppt“ | FAQ: Polling vermeiden (When changed nutzen), Akku-Optimierung aus, herstellerspezifische Schritte (Xiaomi: Autostart, Akku „No restrictions“, in den letzten Apps sperren, „Display pop-up windows while running in the background“), Verweis auf dontkillmyapp.com. | [FAQ](https://llamalab.com/automate/doc/faq.html) |
+| Wiederherstellung | Link „stop all flows“ (öffnet Automate mit Rückfrage). Hilft das nicht: Neustart, bei „Run on system startup“ im abgesicherten Modus. | [Device recovery](https://llamalab.com/automate/doc/safe_mode.html) |
+| Laufende Benachrichtigung | Nötig für den Hintergrunddienst; ab Android 8 über den Kanal „Running“ ausblendbar. | [FAQ](https://llamalab.com/automate/doc/faq.html) |
+
+### 20.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Dateien wählen/speichern | `ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT` (Storage Access Framework), ohne Speicherrecht. Der Picker filtert nach MIME-Typ, nicht nach Endung. | [documents-files](https://developer.android.com/training/data-storage/shared/documents-files) |
+| Xiaomi-Bildschirme | Autostart: `com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity`; Name hat sich zwischen MIUI-Versionen und HyperOS geändert, daher mehrere Kandidaten und Rückfall auf die App-Info. | [Blog 2026](https://coldfusion-example.blogspot.com/2026/02/programmatically-requesting-autostart.html), [Gist](https://gist.github.com/GransonO/8fd3bfa0521c914597e46ebaf3ae39d3) |
+
+### 20.3 Entscheidungen und ⚠ Annahmen
+- **Dateiformat** (E27): lesbares JSON. Ein Flow = `FlowDocument` (Endung `.flow.json`), ein Backup = `flowpilot.backup` mit den Flow-Dokumenten. Automate-`.flo` lässt sich **nicht** importieren (binär, Format unbekannt); FlowPilot sagt das in der Fehlermeldung.
+- **Import** behält die Id eines Flows, solange sie frei ist (Flow start-Verweise bleiben gültig), sonst neue Id. Importierte Flows starten nicht.
+- **Restore** ersetzt Flows gleicher Id und behält alle anderen ⚠ (Automate ersetzt vermutlich alles). Laufende Flows werden **nicht** gestoppt, anders als bei Automate ⚠. Einstellungen sind nicht im Backup (Zugangsdaten sollen nicht in eine Datei).
+- **Teilen**-Symbol in der Werkzeugleiste der Flow-Details wie in V1/V7; „Export to file“ und „Import flow“ im ⋮-Menü ⚠ (Automate: Hauptmenü „Import“).
+- **Keep running**: Schritte je Hersteller (Xiaomi, Samsung, Huawei/Honor, OnePlus/Oppo/Realme, sonst Akku-Optimierung) plus Link zu dontkillmyapp.com.
+- **Wiederherstellung**: Link `flowpilot://stop_all_flows` und Knopf in den Einstellungen, beide mit Rückfrage.
+

@@ -547,6 +547,10 @@ class ScreenshotTest {
 
     @Test
     fun settings() = shot("settings") {
-        SettingsScreen(SettingsState(runOnStartup = true, logLevel = LogLevel.INFO), {}, {}, {}, {})
+        SettingsScreen(
+            SettingsState(runOnStartup = true, logLevel = LogLevel.INFO), {}, {}, {}, {},
+            showPrivileges = false,
+            keepRunningSteps = listOf("Autostart: allow FlowPilot", "Battery saver: No restrictions"),
+        )
     }
 }

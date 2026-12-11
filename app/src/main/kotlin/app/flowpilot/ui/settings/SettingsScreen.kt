@@ -56,6 +56,20 @@ import app.flowpilot.editor.style.NeonSectionTitle
 import app.flowpilot.editor.style.neonCanvas
 import app.flowpilot.editor.style.neonRadioColors
 import app.flowpilot.engine.LogLevel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import app.flowpilot.data.FlowTransfer
+import app.flowpilot.data.TransferResult
+import app.flowpilot.engine.FlowEngine
+import app.flowpilot.runtime.KeepRunning
+import app.flowpilot.ui.common.FileTransfers
+import app.flowpilot.ui.common.transferMessage
 import app.flowpilot.runtime.AccountsState
 import app.flowpilot.runtime.GoogleAccounts
 import app.flowpilot.runtime.Privilege
@@ -74,7 +88,18 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     private val settings: AppSettings,
     private val google: GoogleAccounts,
+    private val transfer: FlowTransfer,
+    private val engine: FlowEngine,
 ) : ViewModel() {
+    suspend fun backupText(): String = transfer.backupText()
+
+    /** Restores a backup; running flows keep running the version they started with. */
+    suspend fun restore(text: String): TransferResult = transfer.restore(text)
+
+    fun stopAll() {
+        viewModelScope.launch { engine.stopAll() }
+    }
+
     val state = settings.state
     val accounts = google.state
 
@@ -122,6 +147,33 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val accountStatus by viewModel.accountStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    fun report(block: suspend () -> String) {
+        scope.launch {
+            val message = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                context.getString(R.string.transfer_failed, e.message ?: e.toString())
+            }
+            snackbar.showSnackbar(message)
+        }
+    }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(FlowTransfer.MIME)) { uri ->
+        if (uri != null) report {
+            FileTransfers.writeText(context, uri, viewModel.backupText())
+            context.getString(R.string.settings_backup_done)
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) report {
+            transferMessage(context, viewModel.restore(FileTransfers.readText(context, uri)), restored = true)
+        }
+    }
+    val brand = remember { KeepRunning.brand() }
+    val steps = remember { KeepRunning.steps(context, brand) }
     SettingsScreen(
         state = state,
         onBack = onBack,
@@ -135,6 +187,19 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
         onSaveClient = viewModel::saveClient,
         onConnect = { viewModel.connect(context) },
         onRemoveAccount = viewModel::removeAccount,
+        snackbar = snackbar,
+        onBackup = { backupLauncher.launch(FlowTransfer.backupFileName(java.time.Instant.now())) },
+        onRestore = { restoreLauncher.launch(arrayOf("*/*")) },
+        keepRunningSteps = steps.map { it.label },
+        onKeepRunningStep = { i -> if (!KeepRunning.open(context, steps[i])) report { context.getString(R.string.settings_keep_running_missing) } },
+        onKeepRunningGuide = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KeepRunning.guideUrl(brand))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: android.content.ActivityNotFoundException) {
+                report { context.getString(R.string.settings_keep_running_missing) }
+            }
+        },
+        onStopAll = viewModel::stopAll,
     )
 }
 
@@ -155,8 +220,16 @@ fun SettingsScreen(
     onSaveClient: (String, String) -> Unit = { _, _ -> },
     onConnect: () -> Unit = {},
     onRemoveAccount: (String) -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    onBackup: () -> Unit = {},
+    onRestore: () -> Unit = {},
+    keepRunningSteps: List<String> = emptyList(),
+    onKeepRunningStep: (Int) -> Unit = {},
+    onKeepRunningGuide: () -> Unit = {},
+    onStopAll: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    var confirmStopAll by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.neonCanvas(),
         containerColor = Color.Transparent,
@@ -175,6 +248,7 @@ fun SettingsScreen(
                 NeonDivider()
             }
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(
             Modifier
@@ -207,6 +281,42 @@ fun SettingsScreen(
                 onRunOnStartup,
             )
 
+            NeonSectionTitle(stringResource(R.string.settings_keep_running))
+            Text(
+                stringResource(R.string.settings_keep_running_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            keepRunningSteps.forEachIndexed { i, label ->
+                ActionRow("${i + 1}. $label") { onKeepRunningStep(i) }
+            }
+            ActionRow(stringResource(R.string.settings_keep_running_guide)) { onKeepRunningGuide() }
+
+            NeonSectionTitle(stringResource(R.string.settings_backup_section))
+            Text(
+                stringResource(R.string.settings_backup_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(Modifier.padding(top = 8.dp)) {
+                OutlinedButton(onClick = onBackup) { Text(stringResource(R.string.settings_backup)) }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = onRestore) { Text(stringResource(R.string.settings_restore)) }
+            }
+
+            NeonSectionTitle(stringResource(R.string.settings_recovery))
+            Text(
+                stringResource(R.string.settings_recovery_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            OutlinedButton(onClick = { confirmStopAll = true }, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(R.string.settings_stop_all))
+            }
+
             NeonSectionTitle(stringResource(R.string.settings_logging))
             LogLevelRow(state.logLevel, onLogLevel)
             SwitchRow(
@@ -224,6 +334,29 @@ fun SettingsScreen(
             )
         }
     }
+    if (confirmStopAll) {
+        AlertDialog(
+            onDismissRequest = { confirmStopAll = false },
+            title = { Text(stringResource(R.string.settings_stop_all)) },
+            text = { Text(stringResource(R.string.settings_stop_all_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmStopAll = false; onStopAll() }) { Text(stringResource(R.string.settings_stop_all_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmStopAll = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ActionRow(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+    )
 }
 
 /** Settings → Accounts: the user's OAuth client and the connected Google accounts (decision E23). */

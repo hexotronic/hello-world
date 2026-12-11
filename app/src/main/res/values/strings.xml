@@ -162,4 +162,37 @@
     <string name="settings_connected">Connected %1$s</string>
     <string name="settings_remove_account">Remove %1$s</string>
     <string name="settings_no_accounts">No Google account connected.</string>
+    <string name="detail_share">Share</string>
+    <string name="detail_export">Export to file</string>
+    <string name="detail_exported">Flow exported</string>
+    <string name="list_more">More</string>
+    <string name="list_import">Import flow</string>
+    <string name="transfer_failed">Couldn\'t read the file: %1$s</string>
+    <string name="transfer_imported_one">Imported \u201c%1$s\u201d</string>
+    <plurals name="transfer_imported">
+        <item quantity="one">%d flow imported</item>
+        <item quantity="other">%d flows imported</item>
+    </plurals>
+    <plurals name="transfer_restored">
+        <item quantity="one">%d flow restored</item>
+        <item quantity="other">%d flows restored</item>
+    </plurals>
+    <plurals name="transfer_skipped">
+        <item quantity="one">%1$d skipped (%2$s)</item>
+        <item quantity="other">%1$d skipped, e.g. %2$s</item>
+    </plurals>
+    <string name="settings_keep_running">Keep running</string>
+    <string name="settings_keep_running_help">Some manufacturers stop apps in the background even with battery optimization off. Tap each step and allow FlowPilot there. Also lock FlowPilot in the recent apps.</string>
+    <string name="settings_keep_running_guide">Guide for this device (dontkillmyapp.com)</string>
+    <string name="settings_keep_running_missing">This screen doesn\'t exist on this device; look for the setting in the app info</string>
+    <string name="settings_backup_section">Backup</string>
+    <string name="settings_backup_help">Saves all flows in one file. Restoring replaces flows of the same origin and keeps the others; running flows aren\'t stopped.</string>
+    <string name="settings_backup">Back up flows</string>
+    <string name="settings_restore">Restore backup</string>
+    <string name="settings_backup_done">Backup saved</string>
+    <string name="settings_recovery">Recovery</string>
+    <string name="settings_recovery_help">If a flow makes the device hard to use, stop everything here or open the link flowpilot://stop_all_flows. If even that doesn\'t help, restart in safe mode with Run on system startup off.</string>
+    <string name="settings_stop_all">Stop all flows</string>
+    <string name="settings_stop_all_text">Stops every running flow and fiber.</string>
+    <string name="settings_stop_all_confirm">Stop all</string>
 </resources>

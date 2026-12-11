@@ -81,6 +81,17 @@ class FlowRepository(
 
     suspend fun delete(id: String) = dao.delete(id)
 
+    /** Every stored flow, readable or not, sorted by title. */
+    suspend fun all(): List<LoadedFlow> = dao.all().map(::decode)
+
+    /** The raw document of a flow that can't be read, so a backup keeps it as it is. */
+    suspend fun rawJson(id: String): String? = dao.get(id)?.json
+
+    suspend fun exists(id: String): Boolean = dao.get(id) != null
+
+    /** A fresh id, for imported flows whose id is taken. */
+    fun freshId(): String = newId()
+
     private fun decode(entity: FlowEntity): LoadedFlow = try {
         LoadedFlow.Ok(FlowJson.decode(entity.json).flow)
     } catch (e: FlowFormatException) {

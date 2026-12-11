@@ -3,6 +3,7 @@ package app.flowpilot.ui.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowpilot.data.FlowRepository
+import app.flowpilot.data.FlowTransfer
 import app.flowpilot.data.LoadedFlow
 import app.flowpilot.data.LogLine
 import app.flowpilot.data.LogRepository
@@ -64,6 +65,7 @@ class FlowDetailViewModel @AssistedInject constructor(
     private val engine: FlowEngine,
     private val logs: LogRepository,
     private val registry: BlockRegistry,
+    private val transfer: FlowTransfer,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -118,6 +120,12 @@ class FlowDetailViewModel @AssistedInject constructor(
     fun saveProperties(title: String, description: String) {
         val flow = (state.value.content as? DetailContent.Ready)?.flow ?: return
         viewModelScope.launch { repository.save(flow.copy(title = title.ifBlank { FlowRepository.UNTITLED }, description = description)) }
+    }
+
+    /** The flow as a file: name and text, for Share and Export to file; null while not loaded. */
+    fun exportFile(): Pair<String, String>? {
+        val flow = (state.value.content as? DetailContent.Ready)?.flow ?: return null
+        return FlowTransfer.fileName(flow.title) to transfer.exportText(flow)
     }
 
     fun duplicate() {

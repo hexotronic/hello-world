@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.FlowSummary
+import app.flowpilot.data.FlowTransfer
+import app.flowpilot.data.TransferResult
 import app.flowpilot.engine.FlowEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,6 +54,7 @@ class FlowListViewModel @Inject constructor(
     private val repository: FlowRepository,
     engine: FlowEngine,
     private val savedState: SavedStateHandle,
+    private val transfer: FlowTransfer,
 ) : ViewModel() {
     private val query = savedState.getStateFlow(KEY_QUERY, "")
     private val sort = savedState.getStateFlow(KEY_SORT, FlowSort.TITLE.name)
@@ -83,6 +86,9 @@ class FlowListViewModel @Inject constructor(
     fun create(onCreated: (String) -> Unit) {
         viewModelScope.launch { onCreated(repository.create().id) }
     }
+
+    /** Imports a flow file or the flows of a backup (Import flow in the ⋮ menu). */
+    suspend fun import(text: String): TransferResult = transfer.import(text)
 
     private companion object {
         const val KEY_QUERY = "query"

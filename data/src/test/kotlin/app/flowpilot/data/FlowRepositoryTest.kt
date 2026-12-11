@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 
 /** In-memory DAO with the same ordering as the SQL query. */
-private class FakeFlowDao : FlowDao {
+internal class FakeFlowDao : FlowDao {
     val rows = MutableStateFlow<Map<String, FlowEntity>>(emptyMap())
 
     override fun observeSummaries(): Flow<List<FlowSummaryRow>> = rows.map { map ->
@@ -25,6 +25,7 @@ private class FakeFlowDao : FlowDao {
     override suspend fun upsert(entity: FlowEntity) { rows.value = rows.value + (entity.id to entity) }
     override suspend fun delete(id: String) { rows.value = rows.value - id }
     override suspend fun count() = rows.value.size
+    override suspend fun all() = rows.value.values.sortedBy { it.title.lowercase() }
 }
 
 class FlowRepositoryTest {

@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,6 +53,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import app.flowpilot.data.FlowTransfer
+import app.flowpilot.ui.common.FileTransfers
+import kotlinx.coroutines.launch
 import app.flowpilot.R
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.sp
@@ -89,6 +97,19 @@ fun FlowDetailRoute(
             }
         }
     }
+    val scope = rememberCoroutineScope()
+    val shareTitle = stringResource(R.string.detail_share)
+    val exported = stringResource(R.string.detail_exported)
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(FlowTransfer.MIME)) { uri ->
+        val file = viewModel.exportFile() ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            scope.launch {
+                val message = runCatching { FileTransfers.writeText(context, uri, file.second) }
+                    .fold({ exported }, { it.message ?: it.toString() })
+                snackbar.showSnackbar(message)
+            }
+        }
+    }
     FlowDetailScreen(
         state = state,
         snackbar = snackbar,
@@ -101,6 +122,15 @@ fun FlowDetailRoute(
         onDuplicate = viewModel::duplicate,
         onDelete = { viewModel.delete(onBack) },
         onOpenRuntime = onOpenRuntime,
+        onShare = {
+            viewModel.exportFile()?.let { (name, text) ->
+                scope.launch {
+                    runCatching { FileTransfers.share(context, name, text, shareTitle) }
+                        .onFailure { snackbar.showSnackbar(it.message ?: it.toString()) }
+                }
+            }
+        },
+        onExport = { viewModel.exportFile()?.let { exportLauncher.launch(it.first) } },
     )
 }
 
@@ -119,6 +149,8 @@ fun FlowDetailScreen(
     onDelete: () -> Unit,
     onOpenRuntime: () -> Unit = {},
     showPrivileges: Boolean = true,
+    onShare: () -> Unit = {},
+    onExport: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editProperties by rememberSaveable { mutableStateOf(false) }
@@ -149,6 +181,10 @@ fun FlowDetailScreen(
                     },
                     actions = {
                         if (flow != null) {
+                            // as in Automate's flow details toolbar (V1, V7)
+                            IconButton(onClick = onShare) {
+                                Icon(Icons.Default.Share, contentDescription = stringResource(R.string.detail_share))
+                            }
                             IconButton(onClick = onOpenRuntime) {
                                 Icon(Icons.Outlined.BugReport, contentDescription = stringResource(R.string.detail_runtime))
                             }
@@ -166,6 +202,11 @@ fun FlowDetailScreen(
                                         text = { Text(stringResource(R.string.detail_duplicate)) },
                                         leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
                                         onClick = { menuOpen = false; onDuplicate() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.detail_export)) },
+                                        leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) },
+                                        onClick = { menuOpen = false; onExport() },
                                     )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.detail_clear_log)) },

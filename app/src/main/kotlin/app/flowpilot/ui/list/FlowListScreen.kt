@@ -25,6 +25,18 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import app.flowpilot.ui.common.FileTransfers
+import app.flowpilot.ui.common.transferMessage
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -73,6 +85,22 @@ fun FlowListRoute(
     viewModel: FlowListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val message = try {
+                    val result = viewModel.import(FileTransfers.readText(context, uri))
+                    transferMessage(context, result, restored = false)
+                } catch (e: Exception) {
+                    context.getString(app.flowpilot.R.string.transfer_failed, e.message ?: e.toString())
+                }
+                snackbar.showSnackbar(message)
+            }
+        }
+    }
     FlowListScreen(
         state = state,
         onQuery = viewModel::setQuery,
@@ -80,6 +108,8 @@ fun FlowListRoute(
         onOpenFlow = onOpenFlow,
         onCreate = { viewModel.create(onFlowCreated) },
         onOpenSettings = onOpenSettings,
+        onImport = { importLauncher.launch(arrayOf("*/*")) },
+        snackbar = snackbar,
     )
 }
 
@@ -92,7 +122,10 @@ fun FlowListScreen(
     onOpenFlow: (String) -> Unit,
     onCreate: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onImport: () -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(state.query.isNotEmpty()) }
     var sortOpen by rememberSaveable { mutableStateOf(false) }
     val neon = LocalNeon.current
@@ -156,11 +189,24 @@ fun FlowListScreen(
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_open))
                         }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.list_more))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.list_import)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FileOpen, null) },
+                                    onClick = { menuOpen = false; onImport() },
+                                )
+                            }
+                        }
                     },
                 )
                 NeonDivider()
             }
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             NeonFab(Icons.Default.Add, stringResource(R.string.list_new_flow), onClick = onCreate)
         },

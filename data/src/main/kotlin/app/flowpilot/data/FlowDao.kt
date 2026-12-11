@@ -22,6 +22,9 @@ interface FlowDao {
     @Query("DELETE FROM flows WHERE id = :id")
     suspend fun delete(id: String)
 
+    @Query("SELECT * FROM flows ORDER BY title COLLATE NOCASE")
+    suspend fun all(): List<FlowEntity>
+
     @Query("SELECT COUNT(*) FROM flows")
     suspend fun count(): Int
 }

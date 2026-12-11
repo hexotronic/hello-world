@@ -2,6 +2,24 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [Phase 6] – 2026-12-11 – Import/Export, Backup, Keep running (Version 0.12.0)
+### Hinzugefügt
+- **Flow teilen**: Symbol in der Werkzeugleiste der Flow-Details (wie Automate, V1/V7). Teilt den Flow als lesbare Datei `<Titel>.flow.json`.
+- **Export to file** (⋮ in den Flow-Details) und **Import flow** (⋮ in der Flow-Liste). Flow-Dateien lassen sich auch aus Dateimanagern und anderen Apps öffnen oder an FlowPilot teilen.
+- **Backup** aller Flows und **Restore backup** in den Einstellungen. Ein kaputter Flow im Backup hält die anderen nicht auf; die Meldung nennt ihn.
+- **Keep running** in den Einstellungen: Schritte für den eigenen Hersteller (Xiaomi/Redmi/POCO: Autostart, Akku „No restrictions“, Pop-up-Fenster; Samsung, Huawei/Honor, OnePlus/Oppo/Realme) mit direkten Knöpfen und Link zur passenden Seite von dontkillmyapp.com.
+- **Recovery**: „Stop all flows“ in den Einstellungen und der Link `flowpilot://stop_all_flows`, beide mit Rückfrage (wie Automates Wiederherstellungs-Link).
+
+### Grenzen
+- Automate-`.flo`-Dateien lassen sich nicht importieren (binäres, undokumentiertes Format); FlowPilot meldet das klar.
+- Einstellungen und Konten sind nicht im Backup.
+
+### Tests
+- `FlowTransferTest` (8): Teilen und Import, Id-Kollision, Backup/Restore, kaputter Flow im Backup, fremde Dateien, Dateinamen. `KeepRunningTest` (2).
+
+### Doku
+- `RESEARCH.md` §20, `ARCHITECTURE.md` (E27, Umsetzung Phase 6), `MISSING.md`.
+
 ## [0.11.0] – 2026-12-11 – Zuverlässiger: privilegierter Dienst (Shizuku), robusteres Bluetooth
 ### Hinzugefügt
 - **Privilegierter Dienst über Shizuku** (E26): FlowPilot startet einen eigenen kleinen Dienst mit Shell- oder Root-Rechten. Einrichten unter Einstellungen → Privileges → „use the privileged service (Shizuku)“ (Antippen führt zu Download, Start oder Erlaubnis).
