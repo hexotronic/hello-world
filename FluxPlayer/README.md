@@ -7,6 +7,12 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.3 – Grüne Streifen auf MediaTek-Displays (z. B. POCO C95 Pro)**
+- Ursache gefunden: Die Bildfläche bekam das 24-Bit-Format RGB_888 (ohne Füllbyte). Der Display-Chip zeigte
+  es schief an (grüne Streifen am Rand, verschobenes Bild), während Bildschirmaufnahmen normal aussahen.
+  Jetzt wird immer ein 32-Bit-Format (RGBX/RGBA_8888) gewählt – auch wenn dafür die Aufnahmefähigkeit für die
+  Spiegelung fehlt.
+
 **3.6.2 – Direktanzeige für schwache Grafikchips**
 - Neue Einstellung *Wiedergabe → Bildaufbereitung*: Automatisch / Volle Aufbereitung / Direktanzeige.
   Die Direktanzeige bringt das Decoder-Bild ohne Zwischenpuffer auf den Bildschirm (Zoom, Verschieben,

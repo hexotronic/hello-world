@@ -147,11 +147,28 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
     }
 
     /** RGB888, ES 3, bevorzugt mit EGL_RECORDABLE_ANDROID; sonst wie bisher. */
+    companion object {
+        private const val HAL_RGB_888 = 3
+
+        /**
+         * Rangfolge der EGL-Konfigurationen (kleiner = besser): erst ein Format, das jeder Display-Chip richtig zeigt
+         * (32 Bit je Pixel, kein gepacktes RGB_888, genau 8 Bit je Farbe), dann wenig Alpha/Tiefe/Schablone.
+         */
+        internal fun configScore(r: Int, g: Int, b: Int, a: Int, bufferSize: Int, visual: Int, depth: Int, stencil: Int): Int {
+            var score = 0
+            if (r != 8 || g != 8 || b != 8) score += 100_000
+            if (visual == HAL_RGB_888) score += 10_000
+            if (bufferSize != 32) score += 5_000
+            score += maxOf(0, a) + maxOf(0, depth) + maxOf(0, stencil)
+            return score
+        }
+    }
+
     private class RecordableConfigChooser : EGLConfigChooser {
         override fun chooseConfig(egl: javax.microedition.khronos.egl.EGL10, display: javax.microedition.khronos.egl.EGLDisplay): javax.microedition.khronos.egl.EGLConfig {
             val es3 = 0x40 // EGL_OPENGL_ES3_BIT_KHR
             val recordable = 0x3142 // EGL_RECORDABLE_ANDROID
-            fun choose(withRecordable: Boolean): javax.microedition.khronos.egl.EGLConfig? {
+            fun choose(withRecordable: Boolean): Pair<javax.microedition.khronos.egl.EGLConfig, Int>? {
                 val attrs = mutableListOf(
                     javax.microedition.khronos.egl.EGL10.EGL_RED_SIZE, 8,
                     javax.microedition.khronos.egl.EGL10.EGL_GREEN_SIZE, 8,
@@ -160,20 +177,29 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
                 )
                 if (withRecordable) { attrs += recordable; attrs += 1 }
                 attrs += javax.microedition.khronos.egl.EGL10.EGL_NONE
-                val configs = arrayOfNulls<javax.microedition.khronos.egl.EGLConfig>(16)
+                val configs = arrayOfNulls<javax.microedition.khronos.egl.EGLConfig>(64)
                 val n = IntArray(1)
                 if (!egl.eglChooseConfig(display, attrs.toIntArray(), configs, configs.size, n) || n[0] == 0) return null
-                // ohne Alpha/Tiefe bevorzugen (wie vorher 8,8,8,0,0,0)
+                // Pixelformat zählt am meisten: 24-Bit-gepacktes RGB_888 (ohne Füllbyte) zeigt der Display-Chip mancher
+                // MediaTek-Geräte (z. B. POCO C95 Pro) schief an – grüne Streifen, verschobenes Bild; die Bildschirm-
+                // aufnahme sieht dabei normal aus. Darum 32-Bit (RGBX/RGBA_8888) mit genau 8 Bit je Farbe.
                 val v = IntArray(1)
-                return configs.take(n[0]).filterNotNull().minByOrNull { c ->
-                    var score = 0
-                    if (egl.eglGetConfigAttrib(display, c, javax.microedition.khronos.egl.EGL10.EGL_ALPHA_SIZE, v)) score += v[0]
-                    if (egl.eglGetConfigAttrib(display, c, javax.microedition.khronos.egl.EGL10.EGL_DEPTH_SIZE, v)) score += v[0]
-                    if (egl.eglGetConfigAttrib(display, c, javax.microedition.khronos.egl.EGL10.EGL_STENCIL_SIZE, v)) score += v[0]
-                    score
-                }
+                fun attr(c: javax.microedition.khronos.egl.EGLConfig, a: Int): Int =
+                    if (egl.eglGetConfigAttrib(display, c, a, v)) v[0] else -1
+                return configs.take(n[0]).filterNotNull().map { c -> c to configScore(
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_RED_SIZE),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_GREEN_SIZE),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_BLUE_SIZE),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_ALPHA_SIZE),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_BUFFER_SIZE),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_NATIVE_VISUAL_ID),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_DEPTH_SIZE),
+                    attr(c, javax.microedition.khronos.egl.EGL10.EGL_STENCIL_SIZE)
+                ) + (if (withRecordable) 0 else 1_000) }.minByOrNull { it.second }
             }
-            return choose(true) ?: choose(false) ?: throw IllegalArgumentException("Keine passende EGL-Konfiguration")
+            // aufnahmefähig bevorzugt (Spiegelung), ein sauber angezeigtes Format ist aber wichtiger
+            return listOfNotNull(choose(true), choose(false)).minByOrNull { it.second }?.first
+                ?: throw IllegalArgumentException("Keine passende EGL-Konfiguration")
         }
     }
 
