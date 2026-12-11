@@ -47,35 +47,41 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** FlowPilot's own neon palette (dark "night city" and a toned-down day variant). */
+/**
+ * FlowPilot's own palette. Since 0.15.1 it is deliberately calm: neutral graphite surfaces, one
+ * muted teal accent and desaturated signal colours (the names are kept from the earlier neon look).
+ */
 object Neon {
-    val Cyan = Color(0xFF00E5FF)
-    val Magenta = Color(0xFFFF2E97)
-    val Violet = Color(0xFFB76BFF)
-    val Lime = Color(0xFFC6FF3D)
-    val Amber = Color(0xFFFFB300)
-    val Red = Color(0xFFFF3D6E)
-    val Green = Color(0xFF2BFF88)
-    val Blue = Color(0xFF29B6FF)
+    val Cyan = Color(0xFF7FC3CF)
+    val Magenta = Color(0xFFC495AE)
+    val Violet = Color(0xFFA79CCB)
+    val Lime = Color(0xFFA9C68C)
+    val Amber = Color(0xFFD5B271)
+    val Red = Color(0xFFDD7F88)
+    val Green = Color(0xFF85C29C)
+    val Blue = Color(0xFF86A9D2)
 
-    val Night = Color(0xFF07090F)
-    val NightSurface = Color(0xFF0D111A)
-    val NightPanel = Color(0xFF121826)
-    val NightPanelHigh = Color(0xFF182033)
-    val NightLine = Color(0xFF2A3550)
-    val Terminal = Color(0xFF05070B)
+    val Night = Color(0xFF0E1013)
+    val NightSurface = Color(0xFF131518)
+    val NightPanel = Color(0xFF191C20)
+    val NightPanelHigh = Color(0xFF20242A)
+    val NightLine = Color(0xFF353A42)
+    val Terminal = Color(0xFF0A0B0D)
 
-    /** Lighter slate "canvas" behind the flowchart and dialogs, so dark tiles and boxes stand out. */
-    val Canvas = Color(0xFF131A28)
-    val CanvasEdge = Color(0xFF0B0F18)
-    val CanvasLine = Color(0xFF243049)
+    /** Slightly lighter graphite "canvas" behind the flowchart and dialogs, so dark tiles and boxes stand out. */
+    val Canvas = Color(0xFF181B20)
+    val CanvasEdge = Color(0xFF111316)
+    val CanvasLine = Color(0xFF262A31)
 
     /** Dark fill of flowchart tiles and input boxes on the canvas. */
-    val Tile = Color(0xFF080B12)
-    val TileHigh = Color(0xFF0E1320)
+    val Tile = Color(0xFF0D0F12)
+    val TileHigh = Color(0xFF14171B)
 
     /** Border of unchecked checkboxes and radio buttons: bright enough to read on the canvas. */
-    val Unchecked = Color(0xFFC3D2EC)
+    val Unchecked = Color(0xFFC3C8D0)
+
+    /** Neutral grey the category and port colours are blended towards. */
+    val Mute = Color(0xFF9AA0A8)
 }
 
 /**
@@ -85,8 +91,9 @@ object Neon {
 @Immutable
 data class NeonStyle(val dark: Boolean, val glow: Float) {
     companion object {
-        val Night = NeonStyle(dark = true, glow = 1f)
-        val Day = NeonStyle(dark = false, glow = 0.35f)
+        // subtle: only a hint of bloom on emphasised elements (0.15.1, "less colourful")
+        val Night = NeonStyle(dark = true, glow = 0.2f)
+        val Day = NeonStyle(dark = false, glow = 0.1f)
     }
 }
 
@@ -210,9 +217,9 @@ fun neonLabelStyle(color: Color = MaterialTheme.colorScheme.primary): TextStyle 
     )
 }
 
-/** Section title: `// TITLE` with a fading accent line. */
+/** Section title: `// TITLE` in muted grey with a fading line. */
 @Composable
-fun NeonSectionTitle(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+fun NeonSectionTitle(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("// " + text.uppercase(), style = neonLabelStyle(color))
         Box(
@@ -220,48 +227,34 @@ fun NeonSectionTitle(text: String, modifier: Modifier = Modifier, color: Color =
                 .padding(start = 10.dp)
                 .weight(1f)
                 .height(1.dp)
-                .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), Color.Transparent))),
+                .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.35f), Color.Transparent))),
         )
     }
 }
 
-/** Hairline under top bars: cyan → magenta with bloom. */
+/** Hairline under top bars: a plain neutral line. */
 @Composable
 fun NeonDivider(modifier: Modifier = Modifier) {
-    val neon = LocalNeon.current
-    val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
     Box(
         modifier
             .fillMaxWidth()
             .height(1.dp)
-            .drawBehind {
-                if (neon.glow > 0f) {
-                    for ((h, a) in listOf(8f to 0.06f, 4f to 0.12f)) {
-                        drawRect(
-                            Brush.horizontalGradient(colors.map { it.copy(alpha = a * neon.glow) }),
-                            topLeft = Offset(0f, size.height / 2 - h * density / 2),
-                            size = size.copy(height = h * density),
-                        )
-                    }
-                }
-            }
-            .background(Brush.horizontalGradient(colors)),
+            .background(MaterialTheme.colorScheme.outline),
     )
 }
 
-/** Floating action button: cut corners, cyan → magenta gradient, bloom. */
+/** Floating action button: cut corners, solid accent colour, faint bloom. */
 @Composable
 fun NeonFab(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val neon = LocalNeon.current
     val shape = neonShape(14.dp)
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
     Box(
         modifier
             .size(60.dp)
             .neonGlow(primary, shape, neon.glow * 1.2f, 14.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(primary, secondary)))
+            .background(primary)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -288,8 +281,8 @@ fun NeonButton(
             .height(46.dp)
             .neonGlow(c, shape, if (glow && enabled) neon.glow else 0f, 8.dp)
             .clip(shape)
-            .background(c.copy(alpha = if (neon.dark) 0.14f else 0.10f))
-            .border(1.5.dp, c, shape)
+            .background(c.copy(alpha = if (neon.dark) 0.10f else 0.08f))
+            .border(1.dp, c, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,

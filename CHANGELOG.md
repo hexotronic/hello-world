@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.15.1] – 2026-12-11 – Ruhigere Farben
+### Geändert
+- **Weniger farbige Oberfläche:** neutrale Graphit-Flächen statt Blau-Schwarz, nur noch ein gedämpfter Petrol-Akzent, Zweit- und Drittfarbe grau.
+- Kategorie-, Anschluss- und Statusfarben sind entsättigt, aber weiter unterscheidbar.
+- Bloom stark reduziert (0.2 statt 1.0); keine Cyan→Magenta-Verläufe mehr in Trennlinie und FAB; Abschnittstitel grau.
+- Funktionen unverändert.
+
+### Tests
+- Alle 388 Tests grün, alle Screenshots neu erzeugt.
+
 ## [0.15.0] – 2026-12-11 – Battery & power
 ### Hinzugefügt
 - **12 Blöcke** (jetzt 150): *Battery charging?*, *Battery level?*, *Battery properties*, *Power source plugged?*, *Device interactive?*, *Device doze mode active?*, *Device doze mode set state*, *Device keep awake*, *Device reboot*, *Device restart*, *Device shutdown*, *Display power mode?*. Die Kategorie hat damit 14 von 17 Blöcken.

@@ -1,18 +1,20 @@
 package app.flowpilot.editor
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import app.flowpilot.editor.style.Neon
 import app.flowpilot.engine.BlockCategory
 import app.flowpilot.model.Port
 
 /**
- * Port and category colours of the flowchart (own palette). Night colours are bright neon for the
- * dark background; day colours are darker so lines stay readable on white.
+ * Port and category colours of the flowchart (own palette). Night colours are muted (blended towards
+ * grey, 0.15.1) so the dark UI stays calm but the hues still tell categories apart; day colours are
+ * darker so lines stay readable on white.
  */
 object EditorColors {
     fun inPort(dark: Boolean): Color = port(Port.OK, dark)
 
-    /** Runtime view: running fibers lime, waiting amber, paused by the debugger magenta. */
+    /** Runtime view: running fibers green, waiting amber, paused by the debugger rose (all muted). */
     fun activity(activity: FiberActivity): Color = when (activity) {
         FiberActivity.RUNNING -> Neon.Lime
         FiberActivity.WAITING -> Neon.Amber
@@ -24,7 +26,7 @@ object EditorColors {
             Port.OK, Port.GO -> Neon.Blue
             Port.YES -> Neon.Green
             Port.NO -> Neon.Red
-            Port.FAIL -> Color(0xFFFF7A2F)
+            Port.FAIL -> Color(0xFFD89A72)
             Port.NEW -> Neon.Violet
             Port.DO -> Neon.Amber
             Port.NA -> Color(0xFF9AA4B8)
@@ -42,6 +44,15 @@ object EditorColors {
     }
 
     fun category(category: BlockCategory, dark: Boolean = true): Color = if (dark) {
+        lerp(vivid(category), Neon.Mute, CATEGORY_MUTE)
+    } else {
+        day(category)
+    }
+
+    private const val CATEGORY_MUTE = 0.5f
+
+    /** Base hues per category; shown blended towards grey on the dark theme. */
+    private fun vivid(category: BlockCategory): Color =
         when (category) {
             BlockCategory.APPS -> Color(0xFF8C9BFF)
             BlockCategory.BATTERY_POWER -> Color(0xFF5CFF7A)
@@ -51,16 +62,17 @@ object EditorColors {
             BlockCategory.CONTENT -> Color(0xFF1DE9B6)
             BlockCategory.DATE_TIME -> Color(0xFFFF7043)
             BlockCategory.FILE_STORAGE -> Color(0xFFD7B8A8)
-            BlockCategory.FLOW -> Neon.Cyan
+            BlockCategory.FLOW -> Color(0xFF00E5FF)
             BlockCategory.GENERAL -> Color(0xFF9FB3FF)
             BlockCategory.INTERFACE -> Color(0xFFE040FB)
-            BlockCategory.LOCATION -> Neon.Lime
+            BlockCategory.LOCATION -> Color(0xFFC6FF3D)
             BlockCategory.MESSAGING -> Color(0xFF40C4FF)
             BlockCategory.SENSOR -> Color(0xFFFFAB40)
             BlockCategory.SETTINGS -> Color(0xFFCFD8DC)
             BlockCategory.TELEPHONY -> Color(0xFF18FFFF)
         }
-    } else {
+
+    private fun day(category: BlockCategory): Color =
         when (category) {
             BlockCategory.APPS -> Color(0xFF3F51B5)
             BlockCategory.BATTERY_POWER -> Color(0xFF2E7D32)
@@ -79,5 +91,4 @@ object EditorColors {
             BlockCategory.SETTINGS -> Color(0xFF616161)
             BlockCategory.TELEPHONY -> Color(0xFF00838F)
         }
-    }
 }
