@@ -22,8 +22,8 @@ class Package2BlocksTest {
 
     @Test
     fun `registry holds all blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells)
-        assertEquals(126, registry.all.size)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches)
+        assertEquals(138, registry.all.size)
         assertEquals(
             listOf("Date pick?", "Delay", "Duration pick?", "Time await", "Time pick?", "Time window?", "Time zone get"),
             registry.byCategory()[BlockCategory.DATE_TIME]!!.map { it.displayName },
@@ -31,7 +31,7 @@ class Package2BlocksTest {
         assertEquals(
             listOf(
                 "Clipboard get", "Clipboard set", "Dialog choice?", "Dialog confirm?", "Dialog input?", "Dialog message",
-                "Dialog number?", "Notification cancel", "Notification show", "Toast show",
+                "Dialog number?", "Night mode enabled?", "Night mode set state", "Notification cancel", "Notification show", "Toast show",
             ),
             registry.byCategory()[BlockCategory.INTERFACE]!!.map { it.displayName },
         )

@@ -341,9 +341,68 @@ class Fakes {
     val privileged = FakePrivileged()
     val shell = FakeShell()
     val shells = ShellHosts(privileged, shell)
+    val switches = FakeSwitches(privileged)
 }
 
 /** Shell that records the commands and answers with [result]. */
+/**
+ * System switches fed by the test. A command of the privileged service that the switch accepts
+ * flips the state, as on a device.
+ */
+class FakeSwitches(private val privileged: FakePrivileged) : SwitchHost {
+    override var sdk = 36
+    val state = HashMap<SystemSwitch, Boolean>()
+    val missing = mutableSetOf<SystemSwitch>()
+    var nightOn = false
+    var nightDirect = false
+    var direct = false
+    var defaultSub: Int? = 1
+    /** Commands (joined by blanks) that switch for real; others "run" but change nothing. */
+    val working = mutableSetOf<String>()
+    private val updates = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+
+    init {
+        privileged.onExec = { command ->
+            val line = command.joinToString(" ")
+            if (line in working) {
+                for (s in SystemSwitch.entries) {
+                    for (on in listOf(true, false)) {
+                        if (SwitchCommands.candidates(s, on, sdk).any { it == command }) set(s, on)
+                    }
+                }
+                if (command.take(3) == listOf("cmd", "uimode", "night")) setNight(command[3] == "yes")
+            }
+        }
+    }
+
+    fun set(switch: SystemSwitch, on: Boolean) {
+        state[switch] = on
+        updates.tryEmit(Unit)
+    }
+
+    fun setNight(on: Boolean) {
+        nightOn = on
+        updates.tryEmit(Unit)
+    }
+
+    override fun available(switch: SystemSwitch) = switch !in missing
+    override fun isEnabled(switch: SystemSwitch, subscriptionId: Int?) = state[switch] == true
+    override fun changes(switch: SystemSwitch): CoFlow<Unit> = updates
+    override fun defaultDataSubscription() = defaultSub
+    override suspend fun setDirect(switch: SystemSwitch, enabled: Boolean): Boolean {
+        if (!direct) return false
+        set(switch, enabled)
+        return true
+    }
+    override fun nightActive() = nightOn
+    override fun nightChanges(): CoFlow<Unit> = updates
+    override suspend fun setNightDirect(mode: NightMode): Boolean {
+        if (!nightDirect) return false
+        setNight(mode == NightMode.ON)
+        return true
+    }
+}
+
 class FakeShell : ShellHost {
     val commands = mutableListOf<Pair<List<String>, String?>>()
     var result = ShellResult(0, "", "")
@@ -364,8 +423,12 @@ class FakePrivileged : PrivilegedHost {
 
     override fun state() = state
 
+    var onExec: (List<String>) -> Unit = {}
+
     override suspend fun exec(command: List<String>, directory: String?): ShellResult {
+        if (state != PrivilegedState.READY) throw PrivilegedPermissions.unavailable(state)
         commands += command to directory
+        onExec(command)
         return result
     }
 
@@ -537,7 +600,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

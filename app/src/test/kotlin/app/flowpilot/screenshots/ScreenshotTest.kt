@@ -150,7 +150,21 @@ class ScreenshotTest {
         NoSensors,
         NoBluetooth,
         app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged),
+        NoSwitches,
     )
+
+    /** System switches of a device without Wi-Fi, NFC or a mobile radio. */
+    private object NoSwitches : app.flowpilot.blocks.SwitchHost {
+        override val sdk = 37
+        override fun available(switch: app.flowpilot.blocks.SystemSwitch) = false
+        override fun isEnabled(switch: app.flowpilot.blocks.SystemSwitch, subscriptionId: Int?) = false
+        override fun changes(switch: app.flowpilot.blocks.SystemSwitch) = emptyFlow<Unit>()
+        override fun defaultDataSubscription(): Int? = null
+        override suspend fun setDirect(switch: app.flowpilot.blocks.SystemSwitch, enabled: Boolean) = false
+        override fun nightActive() = true
+        override fun nightChanges() = emptyFlow<Unit>()
+        override suspend fun setNightDirect(mode: app.flowpilot.blocks.NightMode) = false
+    }
 
     /** Shell blocks without Shizuku. */
     private object NoPrivileged : app.flowpilot.blocks.PrivilegedHost, app.flowpilot.blocks.ShellHost {
@@ -325,6 +339,12 @@ class ScreenshotTest {
             ),
         )
         app.flowpilot.ui.detail.StartingPointsDialog(flow, app.flowpilot.engine.StartingPoints.of(flow), onPick = {}, onDismiss = {})
+    }
+
+    @Test
+    fun wifiSetState() = shot("block_editor_wifi_set_state", dialog = true) {
+        val block = app.flowpilot.model.Block(2, "connectivity.wifi_set_state", params = mapOf("enabled" to app.flowpilot.model.ParamValue.Fixed.bool(true)))
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }
 
     @Test

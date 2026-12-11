@@ -9,6 +9,8 @@ import app.flowpilot.blocks.PhoneHosts
 import app.flowpilot.blocks.SensorHost
 import app.flowpilot.blocks.BluetoothHost
 import app.flowpilot.blocks.ShellHosts
+import app.flowpilot.blocks.SwitchHost
+import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
 import app.flowpilot.blocks.android.AndroidContentHost
@@ -128,6 +130,11 @@ object AppModule {
     fun shellHosts(@ApplicationContext context: Context): ShellHosts =
         ShellHosts(privileged = ShizukuPrivilegedHost(context), shell = AndroidShellHost())
 
+    /** System switches: Wi-Fi, airplane mode, mobile data, NFC, power save, night mode (RESEARCH §22). */
+    @Provides
+    @Singleton
+    fun switchHost(@ApplicationContext context: Context): SwitchHost = AndroidSwitchHost(context)
+
     @Provides
     @Singleton
     fun blockRegistry(
@@ -137,7 +144,8 @@ object AppModule {
         sensors: SensorHost,
         bluetooth: BluetoothHost,
         shells: ShellHosts,
-    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells)
+        switches: SwitchHost,
+    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches)
 
     @Provides
     @Singleton

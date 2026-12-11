@@ -125,6 +125,13 @@ object AndroidBlocks {
         ShellCommandPrivilegedBlock(shells.privileged) { content.storage.root.path },
     )
 
+    /** Wi-Fi, airplane mode, mobile data, NFC, power save and night mode (RESEARCH §22). */
+    fun switches(host: SwitchHost, shells: ShellHosts): List<BlockDefinition> {
+        val control = SwitchControl(host, shells.privileged)
+        return SwitchInfo.ALL.flatMap { listOf(SwitchEnabledBlock(it, host), SwitchSetStateBlock(it, control)) } +
+            listOf(NightModeEnabledBlock(host), NightModeSetStateBlock(control))
+    }
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -133,9 +140,10 @@ object AndroidBlocks {
         sensors: SensorHost,
         bt: BluetoothHost,
         shells: ShellHosts,
+        switches: SwitchHost,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
-                package6(ui, bt) + shell(content, shells),
+                package6(ui, bt) + shell(content, shells) + switches(switches, shells),
         )
 }

@@ -2,6 +2,21 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.14.0] – 2026-12-11 – Systemschalter
+### Hinzugefügt
+- **12 Blöcke** (jetzt 138): *Wi-Fi enabled?* / *Wi-Fi set state*, *Airplane mode enabled?* / *Airplane mode set state*, *Mobile data enabled?* / *Mobile data set state*, *NFC enabled?* / *NFC set state* (Connectivity), *Power save mode enabled?* / *Power save mode set state* (Battery & power), *Night mode enabled?* / *Night mode set state* (Interface).
+- Die „enabled?“-Blöcke kennen Immediately und When changed und zeigen den Zustand live unter „Current values“.
+- Die „set state“-Blöcke schalten über den privilegierten Dienst (Shizuku) und prüfen das Ergebnis; ohne Shizuku sagt die Meldung, was zu tun ist.
+
+### Korrigiert
+- MISSING.md nannte einen Block „Time zone set“; den gibt es in Automate nicht.
+
+### Tests
+- `SwitchBlocksTest` (13), Screenshot `block_editor_wifi_set_state`.
+
+### Doku
+- `RESEARCH.md` §22, `ARCHITECTURE.md` (E28, Umsetzung 0.14.0), `MISSING.md`.
+
 ## [Phase 6] – 2026-12-11 – Feinschliff (Version 0.13.0)
 ### Hinzugefügt
 - **Einstellungen → Interface** (wie V2): *First day of week* (Device default, Monday, Sunday, Saturday; gilt für Datumsdialoge), *Always edit flowchart* (Antippen eines Flows öffnet den Flowchart), *Lock flowchart by default*, *Notification channels* (öffnet die Benachrichtigungs-Einstellungen der App).

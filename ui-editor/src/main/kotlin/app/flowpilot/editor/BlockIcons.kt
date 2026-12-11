@@ -3,6 +3,16 @@ package app.flowpilot.editor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.ModeNight
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.EnergySavingsLeaf
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.MobiledataOff
+import androidx.compose.material.icons.filled.NetworkCell
+import androidx.compose.material.icons.filled.AirplanemodeInactive
+import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -271,6 +281,18 @@ object BlockIcons {
         "bluetooth.sco_set_state" to Icons.Filled.HeadsetMic,
         "apps.shell_command" to Icons.Filled.Terminal,
         "apps.shell_command_privileged" to Icons.Filled.AdminPanelSettings,
+        "connectivity.wifi_enabled" to Icons.Filled.Wifi,
+        "connectivity.wifi_set_state" to Icons.Filled.WifiOff,
+        "connectivity.airplane_mode_enabled" to Icons.Filled.AirplanemodeActive,
+        "connectivity.airplane_mode_set_state" to Icons.Filled.AirplanemodeInactive,
+        "connectivity.mobile_data_enabled" to Icons.Filled.NetworkCell,
+        "connectivity.mobile_data_set_state" to Icons.Filled.MobiledataOff,
+        "connectivity.nfc_enabled" to Icons.Filled.Nfc,
+        "connectivity.nfc_set_state" to Icons.Filled.Nfc,
+        "battery.power_save_mode_enabled" to Icons.Filled.BatterySaver,
+        "battery.power_save_mode_set_state" to Icons.Filled.EnergySavingsLeaf,
+        "interface.night_mode_enabled" to Icons.Filled.DarkMode,
+        "interface.night_mode_set_state" to Icons.Filled.ModeNight,
     )
 
     fun of(typeId: String, category: BlockCategory?): ImageVector =

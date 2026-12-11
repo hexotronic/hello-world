@@ -775,3 +775,36 @@ Gelesen: Automate-Doku direkt mit `curl -A "research-client"` (Seite *Flow begin
 - **Startpunkte**: Start zeigt die Liste, wenn mehr als ein sichtbarer Flow beginning da ist. Ein Startpunkt ohne Title zeigt den Flow-Titel. „Hidden“ als Ausdruck lässt sich vorher nicht auswerten, solche Startpunkte werden gezeigt ⚠. Sind alle versteckt, startet Start den mit der kleinsten Nummer ⚠.
 - **Hilfe pro Block**: Kategorie und Art, Hinweis (notice), Ausgänge, Berechtigungen, Proceed-Optionen, Ein- und Ausgaben. Automates Hilfe-Seiten mit Links (V5) werden nicht kopiert; der Text ist FlowPilots eigener.
 
+## 22. Recherche Systemschalter: Wi-Fi, Airplane mode, Mobile data, NFC, Power save, Night mode (2026-12-11, 0.14.0)
+
+Gelesen: Automate-Block-Index und 14 Block-Seiten direkt mit `curl -A "research-client"`, AOSP-Quelltext-Historie und Erfahrungsberichte über die Websuche. Reddit bleibt gesperrt (HTTP 403).
+
+### 22.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Wi-Fi enabled / set state | Prüfen mit Immediately/When changed. Setzen: seit Android 10 nicht offiziell; Automate braucht dafür seine „legacy extension“ oder einen Workaround; Alternative laut Doku: `svc wifi <enable/disable>` mit *Shell command privileged*. Wi-Fi lässt sich bei aktivem Flugmodus nicht allein einschalten. | [wifi_enabled](https://llamalab.com/automate/doc/block/wifi_enabled.html), [wifi_set_state](https://llamalab.com/automate/doc/block/wifi_set_state.html) |
+| Airplane mode enabled / set state | Setzen braucht bei Automate die Rolle „Standard-Assistent“ oder einen Workaround; Alternative `cmd connectivity airplane-mode <enable/disable>`. Standard „off“. | [airplane_mode_enabled](https://llamalab.com/automate/doc/block/airplane_mode_enabled.html), [airplane_mode_set_state](https://llamalab.com/automate/doc/block/airplane_mode_set_state.html) |
+| Mobile data enabled / set state | Argument „Subscription id“ (Standard: Standard-Daten-SIM). Setzen braucht seit Android 5 den privilegierten Dienst; Alternative `svc data <enable/disable>`. | [mobile_data_enabled](https://llamalab.com/automate/doc/block/mobile_data_enabled.html), [mobile_data_set_state](https://llamalab.com/automate/doc/block/mobile_data_set_state.html) |
+| NFC enabled / set state | Setzen braucht den privilegierten Dienst; Alternative `svc nfc <enable/disable>`. | [nfc_enabled](https://llamalab.com/automate/doc/block/nfc_enabled.html), [nfc_set_state](https://llamalab.com/automate/doc/block/nfc_set_state.html) |
+| Power save mode enabled / set state | Android beendet den Modus beim Laden; Einschalten am Ladegerät ist evtl. nicht möglich. Setzen über Assistent-Rolle oder Workaround. Standard „disable“. | [power_save_mode_enabled](https://llamalab.com/automate/doc/block/power_save_mode_enabled.html), [power_save_mode_set_state](https://llamalab.com/automate/doc/block/power_save_mode_set_state.html) |
+| Night mode enabled / set state | Off/On/Auto, Standard Auto. Über die App-API nur im Auto- oder Dock-Modus; Alternative `cmd uimode night <yes/no/auto>`. | [night_mode_enabled](https://llamalab.com/automate/doc/block/night_mode_enabled.html), [night_mode_set_state](https://llamalab.com/automate/doc/block/night_mode_set_state.html) |
+| Location provider enabled / set state | Ab Android 9 nur noch ein Schalter für alle Anbieter. **Nicht umgesetzt**, kommt mit der Kategorie Location. | [location_provider_set_state](https://llamalab.com/automate/doc/block/location_provider_set_state.html) |
+| „Time zone set“ | **Gibt es in Automate nicht**; der Block-Index kennt nur *Time zone get*. Der Vorschlag nach 0.13.0 war falsch. | [Block-Index](https://llamalab.com/automate/doc/block/index.html) |
+
+### 22.2 Android und Shell-Befehle
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Wi-Fi | `svc wifi` leitet auf `cmd wifi set-wifi-enabled enabled/disabled` um; `enable/disable` ergibt dort „Invalid args“. Bis Android 9 darf eine App `WifiManager.setWifiEnabled` nutzen. | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/9e365a6d5e37edad307b2f7d8e75517f48342e84), [Tasker-Forum](https://groups.google.com/g/tasker/c/zYSZQ6Ui7Os) |
+| Flugmodus | `cmd connectivity airplane-mode enable/disable` (AOSP; ab welcher Version, ist offen ⚠). Ältere Geräte: Einstellung `airplane_mode_on` schreiben und `AIRPLANE_MODE` senden. | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/386886ff02a6e431c4d06edf49b2a496dc9d8a2e), [Speakerdeck](https://speakerdeck.com/shakalaca/ni-ke-neng-bu-zhi-dao-zhi-ling-ke-yi-zuo-de-shi-at-android-11-meetups) |
+| NFC | `svc nfc enable/disable`; neuere Versionen leiten an den Shell-Befehl des NFC-Dienstes weiter. | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/12058cb9d93b62b7ac3e6c77ed5927c6db49dd03) |
+| Energiesparmodus | `cmd power set-mode <MODE>` (AOSP, Werte nicht dokumentiert ⚠); Google dokumentiert `settings put global low_power 1`. Am Ladegerät wirkt es evtl. nicht. | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/f2c38c130f113600a5363d124723302da9fccade), [Android: Test power](https://developer.android.com/topic/performance/power/test-power), [Automate-Forum](https://groups.google.com/g/automate-User/c/IbGrL0ayvq4) |
+| Zustand lesen | Wi-Fi `WifiManager.isWifiEnabled` + `WIFI_STATE_CHANGED_ACTION`; Flugmodus `Settings.Global.AIRPLANE_MODE_ON` + `ACTION_AIRPLANE_MODE_CHANGED`; NFC `NfcAdapter.isEnabled` + `ACTION_ADAPTER_STATE_CHANGED`; Energiesparen `PowerManager.isPowerSaveMode` + `ACTION_POWER_SAVE_MODE_CHANGED`; Mobile Daten `TelephonyManager.isDataEnabled`; Night mode über `Configuration.uiMode`. | Android-Referenz ([NfcAdapter](https://developer.android.com/reference/android/nfc/NfcAdapter)) |
+
+### 22.3 Entscheidungen und ⚠ Annahmen
+- **E28:** Ein Paket „Systemschalter“ mit gemeinsamer Logik (`SwitchControl`): privilegierter Dienst zuerst, mehrere Befehle der Reihe nach, jeder wird durch **Zurücklesen des Zustands** (bis 5 s) bestätigt; ohne Dienst der eigene Weg der App, wo Android ihn erlaubt (Wi-Fi bis Android 9, Night mode im Auto-/Dock-Modus); sonst eine Meldung, wie man Shizuku einrichtet.
+- Automates Wege über die Assistent-Rolle und die „Workarounds“-Einstellungen werden nicht nachgebaut ⚠.
+- `cmd power set-mode 1/0` ist aus dem Quelltext gedeutet ⚠; wenn es nichts ändert, folgt `settings put global low_power`.
+- *Mobile data set state* schaltet nur die Standard-Daten-SIM (für andere SIMs ist kein verlässlicher Befehl bekannt) ⚠. *Mobile data enabled?* braucht das Privileg „read phone status and identity“ und erkennt Änderungen über die globalen Einstellungen ⚠.
+- Standardwerte der Ein/Aus-Argumente: aus (bei Airplane mode und Power save mode laut Doku, bei den anderen angenommen ⚠).
+- Location provider wird mit der Kategorie Location umgesetzt.
+
