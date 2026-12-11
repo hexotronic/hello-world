@@ -970,3 +970,53 @@ Gelesen: die Automate-Blockseiten der Kategorie (`curl -A "research-client"`) un
 - **Speakerphone:** ab Android 12 `setCommunicationDevice` (gilt nur, solange FlowPilot läuft) ⚠, davor `setSpeakerphoneOn`.
 - **Camera available? beim ersten Abfragen:** FlowPilot wartet 300 ms auf die ersten Rückrufe, dann gilt der Stand ⚠.
 - **Kamera-Argument:** Kamera-ID als Text, die vorhandenen IDs stehen unter „Current values“ (kein eigener Auswahlknopf).
+
+## 27. Recherche Connectivity (2026-12-11, 0.19.0)
+
+Gelesen: 31 Automate-Blockseiten der Kategorie (`curl -A "research-client"`), die Android-Referenz zu `ConnectivityManager`, `NetworkCapabilities`, `WifiManager`, `NsdManager`, `NetworkStatsManager`, `TrafficStats`, `UsbManager` und `ConsumerIrManager` sowie den AOSP-Quelltext von `NetworkPolicyManagerShellCommand`, `UsbManager` und `UsbDeviceManager`. Reddit bleibt gesperrt (HTTP 403). Laut Block-Index hat die Kategorie **51 Blöcke**. Bluetooth (12) und die Schalter Wi-Fi, Airplane mode, Mobile data und NFC (8) gab es schon, **20** kommen jetzt dazu. Damit sind es 40 von 51.
+
+### 27.1 Automate (umgesetzte Blöcke)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Data network default? | Entscheidung, Immediately/When changed (Fähigkeiten gewonnen, verloren oder anderes Netz); Network interfaces, Network capabilities; Ausgaben Adressen, Interface-Name, Down-/Up-Speed. | [data_network_default](https://llamalab.com/automate/doc/block/data_network_default.html) |
+| Network connected? / Network type? | In Automate durchgestrichen (veraltet), Ersatz ist Data network default. | [network_connected](https://llamalab.com/automate/doc/block/network_connected.html), [network_type](https://llamalab.com/automate/doc/block/network_type.html) |
+| Mobile data network type? | Network types, Subscription id; Ausgabe Typ als Zahl. | [mobile_data_network_type](https://llamalab.com/automate/doc/block/mobile_data_network_type.html) |
+| Wi-Fi network connected? | Name (SSID), Adresse (BSSID); Ausgaben Name, Adresse, Link speed, Frequenz, Security, IP. Braucht Standort. | [wifi_network_connected](https://llamalab.com/automate/doc/block/wifi_network_connected.html) |
+| Wi-Fi signal strength? | Minimum/Maximum in %, Immediately/When changed. | [wifi_signal_level](https://llamalab.com/automate/doc/block/wifi_signal_level.html) |
+| Wi-Fi network scan | Immediately (letzter Scan) oder When complete (neuer Scan); Namen-Array kann null enthalten (versteckte Netze); Android-Drosselung ab 8/9 (4 Scans in 2 Minuten im Vordergrund). | [wifi_network_scan](https://llamalab.com/automate/doc/block/wifi_network_scan.html) |
+| Wi-Fi network pick? | Auswahl eines Netzes aus dem Scan. | [wifi_network_pick](https://llamalab.com/automate/doc/block/wifi_network_pick.html) |
+| HTTP request | Die Fiber wartet bis zum Ende; Methode Standard GET, mit Body POST; Body Text/Array/Dictionary; Body und Content path dürfen Arrays sein, abwechselnd zusammengesetzt, Rest angehängt, null ignoriert; großer Inhalt in Variablen bremst. | [http_request](https://llamalab.com/automate/doc/block/http_request.html) |
+| HTTP accept / HTTP response | Fiber wartet auf eine vollständige Anfrage; Antwort per HTTP response innerhalb von 5 s; Server stoppt einige Sekunden nach dem letzten Block; nur für einfache Austausche; mTLS über Keychain alias. | [http_accept](https://llamalab.com/automate/doc/block/http_accept_tcp.html), [http_response](https://llamalab.com/automate/doc/block/http_response.html) |
+| Ping? | Fiber wartet bis Antwort oder Timeout (Standard 3 s); Protocol (IPv4), Network interface, Maximum hops (systemabhängig); manche Geräte blockieren ICMP. | [ping](https://llamalab.com/automate/doc/block/ping.html) |
+| Wake-on-LAN send | Ohne Pause; Host Standard Broadcast, Port 9, nur im lokalen Netz. | [wake_on_lan_send](https://llamalab.com/automate/doc/block/wake_on_lan_send.html) |
+| Network service discover | Nur DNS-SD; wartet bis Maximum results oder Maximum duration (3 s); Name als Glob; Ausgaben Arrays Namen, Hosts, Ports, Attribute. | [nsd_discover](https://llamalab.com/automate/doc/block/nsd_discover.html) |
+| Network throughput? | Data direction (Both), Minimum/Maximum, When changed; Network interface ab Android 12; Package nur bis Android 6. | [network_throughput](https://llamalab.com/automate/doc/block/network_throughput.html) |
+| Data usage | Von Android aufgezeichnete Nutzung; Interface (Mobile), Min./Max. Unix-Timestamp, Package, Subscription id (bis Android 9). | [data_usage](https://llamalab.com/automate/doc/block/data_usage.html) |
+| Wi-Fi hotspot enabled? | Immediately/When changed, „nicht offiziell unterstützt“. | [wifi_ap_enabled](https://llamalab.com/automate/doc/block/wifi_ap_enabled.html) |
+| USB device attached? | Filter Produkt-/Hersteller-ID und -Name, Klasse, Unterklasse; When changed. | [usb_device_attached](https://llamalab.com/automate/doc/block/usb_device_attached.html) |
+| USB configured? | Configurations (Standard jede), When changed, „nicht offiziell unterstützt“. | [usb_configured](https://llamalab.com/automate/doc/block/usb_configured.html) |
+| Restrict background data enabled? / set state | Data Saver; set state „nicht offiziell unterstützt“. | [restrict_background_data_enabled](https://llamalab.com/automate/doc/block/restrict_background_data_enabled.html), [restrict_background_data_set_state](https://llamalab.com/automate/doc/block/restrict_background_data_set_state.html) |
+| Infrared transmit | Fiber wartet bis gesendet; Carrier frequency 38 000 Hz; Pattern als Array von µs, zusammen höchstens 2 s. | [infrared_transmit](https://llamalab.com/automate/doc/block/infrared_transmit.html) |
+
+### 27.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Standardnetz | `activeNetwork`, `getNetworkCapabilities` (`TRANSPORT_*`, `NET_CAPABILITY_*`, Bandbreite in kbit/s), `getLinkProperties`, `registerDefaultNetworkCallback`; `restrictBackgroundStatus` für Data Saver. | [ConnectivityManager](https://developer.android.com/reference/android/net/ConnectivityManager), [NetworkCapabilities](https://developer.android.com/reference/android/net/NetworkCapabilities) |
+| Wi-Fi | `connectionInfo` (SSID/BSSID ohne Standort geschwärzt), `scanResults`, `startScan` (gedrosselt), `SCAN_RESULTS_AVAILABLE_ACTION`, `RSSI_CHANGED_ACTION`; `WifiInfo.currentSecurityType` ab Android 12. | [WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager) |
+| DNS-SD | `discoverServices`, `resolveService` (vor Android 14 nur eine Auflösung gleichzeitig). | [NsdManager](https://developer.android.com/reference/android/net/nsd/NsdManager) |
+| Datennutzung | `querySummaryForDevice`, `queryDetailsForUid` mit Nutzungszugriff; Subscriber-ID `null` = alle SIMs. | [NetworkStatsManager](https://developer.android.com/reference/android/app/usage/NetworkStatsManager), [TrafficStats](https://developer.android.com/reference/android/net/TrafficStats) |
+| USB | `deviceList`, `ACTION_USB_DEVICE_ATTACHED/DETACHED`; versteckter Sticky-Broadcast `android.hardware.usb.action.USB_STATE` mit `connected`, `configured` und je Funktion einem Boolean-Extra; Bits `FUNCTION_*` (ADB 1, Accessory 2, MTP 4, MIDI 8, PTP 16, RNDIS 32, Audio source 64, UVC 128, NCM 1024). | [UsbManager](https://developer.android.com/reference/android/hardware/usb/UsbManager), AOSP `UsbManager.java`, `UsbDeviceManager.java` |
+| Data Saver schalten | `cmd netpolicy set restrict-background true|false` (Shell-Rechte). | AOSP `NetworkPolicyManagerShellCommand.java` |
+| Infrarot | `hasIrEmitter`, `transmit(frequency, pattern)`, Berechtigung `TRANSMIT_IR`. | [ConsumerIrManager](https://developer.android.com/reference/android/hardware/ConsumerIrManager) |
+
+### 27.3 Entscheidungen und ⚠ Annahmen
+- **Dictionary als Body:** form-URL-encoded, als JSON nur wenn der Content type „json“ enthält. Eine Automate-Quelle dazu habe ich nicht gefunden ⚠.
+- **HTTP request:** keine Basic-Auth-Konten und keine Client-Zertifikate (Keychain alias); Hinweis im Block, Ersatz ist ein eigener `Authorization`-Header. Standardpfad für Save to file: `Download/<Dateiname aus der URL>` ⚠.
+- **HTTP accept:** eigener kleiner HTTP/1.1-Server (eine `ServerSocket` je Port, Loopback oder alle Interfaces), 404 bei unbekannter URI, 405 bei falscher Methode, 500 ohne Antwort nach 5 s, 503 wenn die Fiber gerade gestoppt wurde ⚠. Kein HTTPS/mTLS.
+- **Ping?:** ruft `/system/bin/ping -c 1 -W <s> [-t hops]` auf (IPv6: `ping6` bzw. `-6`); Exit-Code 0 = YES, 1 = NO, sonst Fehler. Network interface fehlt ⚠.
+- **Wake-on-LAN:** Broadcast an die Broadcast-Adresse des Standardnetzes, sonst 255.255.255.255; SecureOn-Passwort als 6 Hex-Bytes ⚠.
+- **Network throughput?:** misst über 1 s mit `TrafficStats` aller Interfaces ⚠; Interface- und Package-Auswahl fehlen.
+- **Wi-Fi signal strength?:** Prozent linear zwischen −100 und −55 dBm (wie Androids altes `calculateSignalLevel`) ⚠.
+- **Wi-Fi hotspot enabled?:** versteckte Methode `isWifiApEnabled` über HiddenApiBypass, sonst der Sticky-Broadcast `WIFI_AP_STATE_CHANGED` (Zustand 13 = an) ⚠; unbekannt → Fehler.
+- **USB device attached? When changed:** neues Gerät → YES mit dessen Daten, entferntes → NO ⚠.
+- **Security-Bits:** WPA 1, WPA2/WPA3 2, WEP 4, offen 0 ⚠ (Automates Werte stehen nicht in der Doku).

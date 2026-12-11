@@ -84,7 +84,7 @@ object HttpBodies {
     fun charset(contentType: String?): java.nio.charset.Charset {
         val name = contentType?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("charset=", ignoreCase = true) }
             ?.substringAfter('=')?.trim('"')
-        return runCatching { name?.let { charset(it) } }.getOrNull() ?: Charsets.UTF_8
+        return runCatching { name?.let { java.nio.charset.Charset.forName(it) } }.getOrNull() ?: Charsets.UTF_8
     }
 
     fun write(parts: List<BodyPart>, out: OutputStream) {

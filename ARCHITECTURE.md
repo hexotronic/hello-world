@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.19.0: Connectivity)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/NetHosts.kt` | `NetTransport`, `NetCapability`, `DefaultNetwork`, `MobileNetworkTypes`, `WifiSecurity`, `WifiConnection`/`WifiNetwork`/`WifiSignal`, `UsbDeviceInfo`/`UsbFunctions`/`UsbStatus`, `NsdService`, `DataInterface`, `ByteCounts`, `NetHost`, `WakeOnLan`, `HttpSpec`/`HttpResult`/`BodyPart`. |
+| HTTP | `blocks/…/Http.kt` | `HttpBodies` (Dictionary → Formular oder JSON, Teile abwechselnd), `JvmHttp` (`HttpURLConnection`, optional ohne Zertifikatsprüfung, Streaming, Speichern in Datei), `HttpServerHub` (ein `ServerSocket` je Port, Warteliste der *HTTP accept*-Blöcke, offene Verbindung unter der Fiber-URI bis *HTTP response*, Leerlauf-Abschaltung). Der Hub ist ein App-Singleton. |
+| Blöcke | `blocks/…/NetBlocks.kt` | 20 Blöcke, Typ-IDs `connectivity.*`. *Wi-Fi network pick?* ist ein `DialogBlock` (`DialogRequest.Choice`); *Restrict background data set state* nutzt den privilegierten Dienst. `AndroidBlocks.connectivity`, `registry(…, net, server)`. |
+| Android | `blocks/…/android/AndroidNetHost.kt` | `ConnectivityManager` (Standardnetz-Callback, `restrictBackgroundStatus`), `TelephonyManager.dataNetworkType` mit `TelephonyCallback`, `WifiManager` (Verbindung, Scans, Broadcasts), Hotspot per HiddenApiBypass oder Sticky-Broadcast, `UsbManager` + `USB_STATE`, `TrafficStats`, `NetworkStatsManager`, `NsdManager`, `ping` als Prozess, UDP-Broadcast, `ConsumerIrManager`. |
+
 ### Umsetzung (0.18.0: Camera & sound)
 | Bereich | Datei | Inhalt |
 |---|---|---|

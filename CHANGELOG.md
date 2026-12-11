@@ -2,6 +2,22 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.19.0] – 2026-12-11 – Connectivity
+### Hinzugefügt
+- **20 Blöcke** (jetzt 224): *Data network default?*, *Mobile data network type?*, *Wi-Fi network connected?*, *Wi-Fi signal strength?*, *Wi-Fi network scan*, *Wi-Fi network pick?*, *HTTP request*, *HTTP accept*, *HTTP response*, *Ping?*, *Wake-on-LAN send*, *Network service discover*, *Network throughput?*, *Data usage*, *Wi-Fi hotspot enabled?*, *USB device attached?*, *USB configured?*, *Restrict background data enabled?*, *Restrict background data set state*, *Infrared transmit*. Die Kategorie hat damit 40 von 51 Blöcken.
+- Eigener kleiner HTTP-Server für *HTTP accept*/*HTTP response* (Loopback oder alle Interfaces).
+- „Current values“: Standardnetz, Mobilfunktyp, verbundenes WLAN, Signalstärke, Hotspot, USB-Geräte und -Funktionen, Data Saver.
+- Berechtigung `TRANSMIT_IR`; Infrarot, USB-Host und WLAN als optionale Hardware.
+
+### Behoben
+- `HttpServerHub`: Eine Anfrage, die genau beim Stoppen der Fiber ankommt, bekommt sofort 503, statt bis zum Timeout zu hängen.
+
+### Tests
+- `NetBlocksTest` (28) mit echten Loopback-Tests für Server und Client, Screenshot `block_editor_http_request`.
+
+### Doku
+- `RESEARCH.md` §27, `ARCHITECTURE.md` (Umsetzung 0.19.0), `MISSING.md`.
+
 ## [0.18.0] – 2026-12-11 – Camera & sound
 ### Hinzugefügt
 - **24 Blöcke** (jetzt 204): *Audio volume?*, *Audio volume set*, *Audio stream muted?*, *Audio stream set mute*, *Microphone muted?*, *Microphone set mute*, *Speakerphone on?*, *Speakerphone set state*, *Audio device connected?*, *Audio player control*, *Media playing?*, *Sound play*, *Sound stop*, *Tone play*, *Tone stop*, *Ringtone pick?*, *Speak*, *Speak stop*, *Speak to file*, *Vibrate*, *Vibrate stop*, *Flashlight enabled?*, *Flashlight set state*, *Camera available?*. Die Kategorie hat damit 26 von 52 Blöcken.
