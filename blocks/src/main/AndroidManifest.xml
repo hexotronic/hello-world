@@ -81,6 +81,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
+    <!-- Connectivity (RESEARCH §27): Infrared transmit; USB host mode and IR are optional hardware -->
+    <uses-permission android:name="android.permission.TRANSMIT_IR" />
+    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
     <!-- privileged service (Shizuku, RESEARCH §19): see whether the Shizuku app is installed -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

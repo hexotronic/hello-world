@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -199,6 +200,20 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Signpost
 import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material.icons.filled.WhereToVote
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.SignalWifi4Bar
+import androidx.compose.material.icons.filled.WifiFind
+import androidx.compose.material.icons.filled.WifiPassword
+import androidx.compose.material.icons.filled.Http
+import androidx.compose.material.icons.filled.NetworkPing
+import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.DataSaverOn
+import androidx.compose.material.icons.filled.DataSaverOff
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.flowpilot.engine.BlockCategory
@@ -394,6 +409,26 @@ object BlockIcons {
         "connectivity.mobile_data_set_state" to Icons.Filled.MobiledataOff,
         "connectivity.nfc_enabled" to Icons.Filled.Nfc,
         "connectivity.nfc_set_state" to Icons.Filled.Nfc,
+        "connectivity.data_network_default" to Icons.Filled.Public,
+        "connectivity.mobile_data_network_type" to Icons.Filled.SignalCellularAlt,
+        "connectivity.wifi_network_connected" to Icons.Filled.NetworkCheck,
+        "connectivity.wifi_signal_strength" to Icons.Filled.SignalWifi4Bar,
+        "connectivity.wifi_network_scan" to Icons.Filled.WifiFind,
+        "connectivity.wifi_network_pick" to Icons.Filled.WifiPassword,
+        "connectivity.http_request" to Icons.Filled.Http,
+        "connectivity.http_accept" to Icons.AutoMirrored.Filled.CallReceived,
+        "connectivity.http_response" to Icons.AutoMirrored.Filled.Reply,
+        "connectivity.ping" to Icons.Filled.NetworkPing,
+        "connectivity.wake_on_lan_send" to Icons.Filled.Lan,
+        "connectivity.network_service_discover" to Icons.Filled.TravelExplore,
+        "connectivity.network_throughput" to Icons.Filled.Speed,
+        "connectivity.data_usage" to Icons.Filled.DataUsage,
+        "connectivity.wifi_hotspot_enabled" to Icons.Filled.WifiTethering,
+        "connectivity.usb_device_attached" to Icons.Filled.Usb,
+        "connectivity.usb_configured" to Icons.Filled.Cable,
+        "connectivity.restrict_background_data_enabled" to Icons.Filled.DataSaverOn,
+        "connectivity.restrict_background_data_set_state" to Icons.Filled.DataSaverOff,
+        "connectivity.infrared_transmit" to Icons.Filled.SettingsRemote,
         "battery.power_save_mode_enabled" to Icons.Filled.BatterySaver,
         "battery.power_save_mode_set_state" to Icons.Filled.EnergySavingsLeaf,
         "interface.night_mode_enabled" to Icons.Filled.DarkMode,

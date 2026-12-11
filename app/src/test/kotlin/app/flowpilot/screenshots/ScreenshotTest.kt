@@ -155,7 +155,43 @@ class ScreenshotTest {
         NoApps,
         NoLocation,
         NoAudio,
+        NoNet,
     )
+
+    /** A device on Wi-Fi without USB devices, hotspot or infrared; requests never complete. */
+    private object NoNet : app.flowpilot.blocks.NetHost {
+        override fun defaultNetwork(): app.flowpilot.blocks.DefaultNetwork? = null
+        override fun networkChanges() = emptyFlow<Unit>()
+        override fun mobileNetworkType(subscriptionId: Int?) = 13
+        override fun mobileNetworkTypeChanges(subscriptionId: Int?) = emptyFlow<Unit>()
+        override fun wifiConnection(): app.flowpilot.blocks.WifiConnection? = null
+        override fun wifiChanges() = emptyFlow<Unit>()
+        override fun wifiScanResults() = emptyList<app.flowpilot.blocks.WifiNetwork>()
+        override fun startWifiScan() = false
+        override fun wifiScanUpdates() = emptyFlow<Unit>()
+        override fun hotspotEnabled(): Boolean? = false
+        override fun hotspotChanges() = emptyFlow<Unit>()
+        override fun usbDevices() = emptyList<app.flowpilot.blocks.UsbDeviceInfo>()
+        override fun usbDeviceChanges() = emptyFlow<Unit>()
+        override fun usbStatus() = app.flowpilot.blocks.UsbStatus(connected = false, configured = false, functions = 0L)
+        override fun usbStatusChanges() = emptyFlow<Unit>()
+        override fun dataSaver() = false
+        override fun totalBytes() = app.flowpilot.blocks.ByteCounts(0, 0)
+        override suspend fun dataUsage(
+            iface: app.flowpilot.blocks.DataInterface,
+            startMillis: Long,
+            endMillis: Long,
+            packageName: String?,
+        ) = app.flowpilot.blocks.ByteCounts(0, 0)
+        override suspend fun discoverServices(type: String, maxResults: Int?, maxMillis: Long) =
+            emptyList<app.flowpilot.blocks.NsdService>()
+        override suspend fun ping(host: String, ipv6: Boolean, maxHops: Int?, timeoutSeconds: Double) = false
+        override suspend fun sendUdp(host: String?, port: Int, payload: ByteArray) = Unit
+        override fun hasInfrared() = false
+        override suspend fun transmitInfrared(frequency: Int, pattern: IntArray) = Unit
+        override suspend fun http(spec: app.flowpilot.blocks.HttpSpec): app.flowpilot.blocks.HttpResult = awaitCancellation()
+        override fun nowMillis() = 0L
+    }
 
     /** Audio of a quiet device: half volume, one back camera with a flash, nothing playing. */
     private object NoAudio : app.flowpilot.blocks.AudioHost {
@@ -703,6 +739,20 @@ class ScreenshotTest {
                 "repeat" to app.flowpilot.model.ParamValue.Fixed.bool(true),
             ),
             proceed = "when_complete",
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun httpRequest() = shot("block_editor_http_request", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "connectivity.http_request",
+            params = mapOf(
+                "url" to app.flowpilot.model.ParamValue.Fixed.text("https://example.com/api/items"),
+                "method" to app.flowpilot.model.ParamValue.Fixed.text("POST"),
+                "contentType" to app.flowpilot.model.ParamValue.Fixed.text("application/json"),
+                "save" to app.flowpilot.model.ParamValue.Fixed.text("variable"),
+            ),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }

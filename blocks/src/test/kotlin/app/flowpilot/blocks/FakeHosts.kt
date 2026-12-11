@@ -347,6 +347,101 @@ class Fakes {
     val apps = FakeApps()
     val location = FakeLocation()
     val audio = FakeAudio()
+    val net = FakeNet()
+    val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
+}
+
+/** Network state set by the test; [changes] emits after every [changed] call. */
+class FakeNet : NetHost {
+    var network: DefaultNetwork? = DefaultNetwork(
+        transports = setOf(NetTransport.WIFI),
+        capabilities = setOf(NetCapability.INTERNET, NetCapability.VALIDATED, NetCapability.NOT_METERED),
+        addresses = listOf("192.168.1.20"),
+        interfaceName = "wlan0",
+        downBps = 100_000_000,
+        upBps = 50_000_000,
+    )
+    var mobileType = 13
+    var wifi: WifiConnection? = WifiConnection("Home", "aa:bb:cc:dd:ee:ff", 433_000_000, 5_180_000_000, WifiSecurity.WPA2, "192.168.1.20", -60)
+    var scan = listOf<WifiNetwork>()
+    var scanAllowed = true
+    var hotspot: Boolean? = false
+    var usb = listOf<UsbDeviceInfo>()
+    var usbState = UsbStatus(connected = false, configured = false, functions = 0L)
+    var saver = false
+    var bytes = ByteCounts(0, 0)
+    var usage = ByteCounts(0, 0)
+    val usageQueries = mutableListOf<String>()
+    var services = listOf<NsdService>()
+    var reachable = setOf<String>()
+    var pingFailure: String? = null
+    val pings = mutableListOf<String>()
+    val datagrams = mutableListOf<Triple<String?, Int, ByteArray>>()
+    var infrared = true
+    val transmissions = mutableListOf<Pair<Int, List<Int>>>()
+    val requests = mutableListOf<HttpSpec>()
+    var response: (HttpSpec) -> HttpResult = { HttpResult(200, mapOf("Content-Type" to "text/plain"), "ok".toByteArray(), null) }
+    var now = 1_796_846_400_000L
+    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val scanned = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+
+    fun changed() {
+        changes.tryEmit(Unit)
+    }
+
+    override fun defaultNetwork() = network
+    override fun networkChanges(): CoFlow<Unit> = changes
+    override fun mobileNetworkType(subscriptionId: Int?) = mobileType
+    override fun mobileNetworkTypeChanges(subscriptionId: Int?): CoFlow<Unit> = changes
+    override fun wifiConnection() = wifi
+    override fun wifiChanges(): CoFlow<Unit> = changes
+    override fun wifiScanResults() = scan
+
+    override fun startWifiScan(): Boolean {
+        if (scanAllowed) scanned.tryEmit(Unit)
+        return scanAllowed
+    }
+
+    override fun wifiScanUpdates(): CoFlow<Unit> = scanned
+    override fun hotspotEnabled() = hotspot
+    override fun hotspotChanges(): CoFlow<Unit> = changes
+    override fun usbDevices() = usb
+    override fun usbDeviceChanges(): CoFlow<Unit> = changes
+    override fun usbStatus() = usbState
+    override fun usbStatusChanges(): CoFlow<Unit> = changes
+    override fun dataSaver() = saver
+    override fun totalBytes() = bytes
+
+    override suspend fun dataUsage(iface: DataInterface, startMillis: Long, endMillis: Long, packageName: String?): ByteCounts {
+        usageQueries += "${iface.id} $startMillis $endMillis ${packageName ?: "-"}"
+        return usage
+    }
+
+    override suspend fun discoverServices(type: String, maxResults: Int?, maxMillis: Long) =
+        if (maxResults != null) services.take(maxResults) else services
+
+    override suspend fun ping(host: String, ipv6: Boolean, maxHops: Int?, timeoutSeconds: Double): Boolean {
+        pings += "$host ipv6=$ipv6 hops=$maxHops timeout=$timeoutSeconds"
+        pingFailure?.let { throw BlockFailure(it) }
+        return host in reachable
+    }
+
+    override suspend fun sendUdp(host: String?, port: Int, payload: ByteArray) {
+        datagrams += Triple(host, port, payload)
+    }
+
+    override fun hasInfrared() = infrared
+
+    override suspend fun transmitInfrared(frequency: Int, pattern: IntArray) {
+        transmissions += frequency to pattern.toList()
+    }
+
+    override suspend fun http(spec: HttpSpec): HttpResult {
+        requests += spec
+        return response(spec)
+    }
+
+    override fun nowMillis() = now
 }
 
 /** Audio state set by the test; [changes] emits after every set call and on demand. */
@@ -937,7 +1032,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

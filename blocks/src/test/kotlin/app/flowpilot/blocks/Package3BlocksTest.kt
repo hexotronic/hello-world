@@ -34,7 +34,7 @@ class Package3BlocksTest {
 
     @Test
     fun `registry has the telephony and messaging blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net)
         assertEquals(
             listOf(
                 "Call answer", "Call end", "Call incoming", "Call number", "Call outgoing", "Call state", "Dial number",

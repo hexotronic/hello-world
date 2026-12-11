@@ -6,6 +6,8 @@ import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.AppHost
 import app.flowpilot.blocks.AudioHost
+import app.flowpilot.blocks.HttpServerHub
+import app.flowpilot.blocks.NetHost
 import app.flowpilot.blocks.LocationHost
 import app.flowpilot.blocks.ContentHosts
 import app.flowpilot.blocks.PhoneHosts
@@ -17,6 +19,7 @@ import app.flowpilot.blocks.PowerHost
 import app.flowpilot.blocks.android.AndroidPowerHost
 import app.flowpilot.blocks.android.AndroidAppHost
 import app.flowpilot.blocks.android.AndroidAudioHost
+import app.flowpilot.blocks.android.AndroidNetHost
 import app.flowpilot.blocks.android.AndroidLocationHost
 import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
@@ -165,6 +168,16 @@ object AppModule {
     @Singleton
     fun audioHost(@ApplicationContext context: Context): AudioHost = AndroidAudioHost(context)
 
+    /** Network state, HTTP, ping, USB and infrared (RESEARCH §27). */
+    @Provides
+    @Singleton
+    fun netHost(@ApplicationContext context: Context): NetHost = AndroidNetHost(context)
+
+    /** The local HTTP server of HTTP accept / HTTP response, shared by all flows. */
+    @Provides
+    @Singleton
+    fun httpServerHub(): HttpServerHub = HttpServerHub()
+
     /** Settings → Weather: service and OpenWeatherMap key of Weather?. */
     @Provides
     @Singleton
@@ -184,8 +197,10 @@ object AppModule {
         apps: AppHost,
         location: LocationHost,
         audio: AudioHost,
+        net: NetHost,
+        server: HttpServerHub,
     ): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio)
+        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, server)
 
     @Provides
     @Singleton

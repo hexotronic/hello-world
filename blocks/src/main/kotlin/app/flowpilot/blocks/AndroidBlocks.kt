@@ -214,6 +214,30 @@ object AndroidBlocks {
         VibrateStopBlock(audio),
     )
 
+    /** Connectivity category (RESEARCH §27): network state, Wi-Fi, HTTP, USB and more; 20 blocks. */
+    fun connectivity(ui: UiHosts, net: NetHost, content: ContentHosts, shells: ShellHosts, server: HttpServerHub): List<BlockDefinition> = listOf(
+        DataNetworkDefaultBlock(net),
+        DataUsageBlock(net),
+        HttpAcceptBlock(server, content.storage),
+        HttpRequestBlock(net, content.storage),
+        HttpResponseBlock(server, content.storage),
+        InfraredTransmitBlock(net),
+        MobileDataNetworkTypeBlock(net),
+        NetworkServiceDiscoverBlock(net),
+        NetworkThroughputBlock(net),
+        PingBlock(net),
+        RestrictBackgroundDataEnabledBlock(net),
+        RestrictBackgroundDataSetStateBlock(net, shells.privileged),
+        UsbConfiguredBlock(net),
+        UsbDeviceAttachedBlock(net),
+        WakeOnLanSendBlock(net),
+        WifiHotspotEnabledBlock(net),
+        WifiNetworkConnectedBlock(net),
+        WifiNetworkPickBlock(ui, net),
+        WifiNetworkScanBlock(net),
+        WifiSignalStrengthBlock(net),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -227,11 +251,13 @@ object AndroidBlocks {
         apps: AppHost,
         location: LocationHost,
         audio: AudioHost,
+        net: NetHost,
+        server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
-                sound(ui, audio, content),
+                sound(ui, audio, content) + connectivity(ui, net, content, shells, server),
         )
 }
