@@ -3,6 +3,16 @@ package app.flowpilot.editor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Battery5Bar
+import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.BatteryUnknown
+import androidx.compose.material.icons.filled.BedtimeOff
+import androidx.compose.material.icons.filled.ElectricalServices
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ModeNight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
@@ -293,6 +303,18 @@ object BlockIcons {
         "battery.power_save_mode_set_state" to Icons.Filled.EnergySavingsLeaf,
         "interface.night_mode_enabled" to Icons.Filled.DarkMode,
         "interface.night_mode_set_state" to Icons.Filled.ModeNight,
+        "battery.charging" to Icons.Filled.BatteryChargingFull,
+        "battery.level" to Icons.Filled.Battery5Bar,
+        "battery.properties" to Icons.Filled.BatteryUnknown,
+        "battery.power_source_plugged" to Icons.Filled.ElectricalServices,
+        "battery.device_interactive" to Icons.Filled.TouchApp,
+        "battery.device_doze_mode_active" to Icons.Filled.Bedtime,
+        "battery.device_doze_mode_set_state" to Icons.Filled.BedtimeOff,
+        "battery.device_keep_awake" to Icons.Filled.Coffee,
+        "battery.device_reboot" to Icons.Filled.RestartAlt,
+        "battery.device_restart" to Icons.Filled.Autorenew,
+        "battery.device_shutdown" to Icons.Filled.PowerSettingsNew,
+        "battery.display_power_mode" to Icons.Filled.Monitor,
     )
 
     fun of(typeId: String, category: BlockCategory?): ImageVector =

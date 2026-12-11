@@ -808,3 +808,37 @@ Gelesen: Automate-Block-Index und 14 Block-Seiten direkt mit `curl -A "research-
 - Standardwerte der Ein/Aus-Argumente: aus (bei Airplane mode und Power save mode laut Doku, bei den anderen angenommen ⚠).
 - Location provider wird mit der Kategorie Location umgesetzt.
 
+## 23. Recherche Battery & power (2026-12-11, 0.15.0)
+
+Gelesen: Automate-Block-Index und 15 Block-Seiten direkt mit `curl -A "research-client"`, AOSP-Doku und -Quelltext über die Websuche. Reddit bleibt gesperrt (HTTP 403).
+
+### 23.1 Automate (Kategorie mit 17 Blöcken)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Battery charging | Immediately/When changed; Ausgabe „Time until fully charged“ in Sekunden (Android 9+), null beim Entladen. „Charging“ kann auf manchen Geräten verspätet oder falsch sein. | [battery_charging](https://llamalab.com/automate/doc/block/battery_charging.html) |
+| Battery level | Minimum/Maximum; nur eins gesetzt = ≥ bzw. ≤; keins = nur zuweisen. When changed: bis der Wert in den Bereich kommt oder ihn verlässt. | [battery_level](https://llamalab.com/automate/doc/block/battery_level.html) |
+| Battery properties | Entscheidungsblock, 9 Ausgaben: Capacity (mAh), Remaining percent, Remaining charge (mAh), Remaining energy (mWh), Usage current (+ average, mA, positiv beim Laden), Voltage, Temperature (°C), Technology. Werte können je Gerät falsch sein. | [battery_properties](https://llamalab.com/automate/doc/block/battery_properties.html) |
+| Power source plugged | „Power source“ (Standard: alle), Ausgabe „Current power source“. | [power_source_plugged](https://llamalab.com/automate/doc/block/power_source_plugged.html) |
+| Device interactive | „Interactive“ = wach und bereit; Display meist an. | [device_interactive](https://llamalab.com/automate/doc/block/device_interactive.html) |
+| Device doze mode active / set state | Setzen nur mit privilegiertem Dienst; Alternative laut Doku `dumpsys deviceidle <enable/force-idle>` bzw. `dumpsys battery reset`. Standard „deactivate“. | [device_idle_mode_active](https://llamalab.com/automate/doc/block/device_idle_mode_active.html), [device_idle_mode_set_state](https://llamalab.com/automate/doc/block/device_idle_mode_set_state.html) |
+| Device keep awake | Sperre pro Fiber; Processor (Standard Allow sleep, optional Bildschirm und Tastatur), Wi-Fi hardware (Modus), Illumination (Standard an). | [device_keep_awake](https://llamalab.com/automate/doc/block/device_keep_awake.html) |
+| Device reboot / restart / shutdown | Privilegierter Dienst; die Fiber geht nach dem Hochfahren weiter. Warnung vor Endlos-Neustarts, „Run on system startup“ beim Testen aus. Reboot hat das Argument „Mode“. | [device_reboot](https://llamalab.com/automate/doc/block/device_reboot.html), [device_restart](https://llamalab.com/automate/doc/block/device_restart.html), [device_shutdown](https://llamalab.com/automate/doc/block/device_shutdown.html) |
+| Display power mode? / set | Modi (Standard: alle), Display id; Setzen braucht privilegierten Dienst und ist riskant. | [display_power_mode](https://llamalab.com/automate/doc/block/display_power_mode.html), [display_power_mode_set](https://llamalab.com/automate/doc/block/display_power_mode_set.html) |
+| CPU speed get / set | Governor und Frequenzen; privilegierter Dienst. **Nicht umgesetzt.** | [cpu_speed_get](https://llamalab.com/automate/doc/block/cpu_speed_get.html), [cpu_speed_set](https://llamalab.com/automate/doc/block/cpu_speed_set.html) |
+
+### 23.2 Android und Shell-Befehle
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Neustart/Ausschalten | `svc power reboot [Grund]` und `svc power shutdown` sind Teil des Frameworks; `reboot -p` braucht Root. Ob es ohne Root auf jedem Gerät geht, ist offen ⚠. | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/62aad7f66fcd673831029eb96dd49c95f76b17bd), [Medium](https://medium.com/@eugeneprokopenko/how-i-tried-to-shut-down-android-from-code-c6c57b455adb), [Gist](https://gist.github.com/Ricky-Wilson/46c97858ba0c425cff9e906ff2f3c10f) |
+| Soft-Neustart | `svc power reboot userspace` (Android 11–14, Gerät muss es unterstützen, sonst Ablehnung bzw. normaler Neustart; ab Android 15 veraltet). | [Soft restarts](https://source.android.com/docs/core/runtime/soft-restart) |
+| Akku-Kapazität | `PowerProfile.getBatteryCapacity()` (versteckt, `power_profile.xml` des Herstellers, Beispielwert 1000 mAh). | [AOSP-Commit](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/c7dacb7374e04c003b0764e7c348765b629c18cb), [Power profile](https://source.android.com/docs/core/power/values) |
+| Zustände | `BatteryManager` (Eigenschaften in µAh/µA/nWh, `isCharging`, `computeChargeTimeRemaining` ab 28), Sticky-Broadcast `ACTION_BATTERY_CHANGED` (Spannung mV, Temperatur in Zehntel °C, Plugged-Bits AC 1, USB 2, Wireless 4, Dock 8), `PowerManager.isInteractive`/`isDeviceIdleMode`, `Display.getState`. | Android-Referenz |
+
+### 23.3 Entscheidungen und ⚠ Annahmen
+- **Neustart-Blöcke:** Vor dem Befehl merkt sich der Block die Boot-Nummer in seinem Zustand und wartet 2 s, damit die Fiber gespeichert ist. Läuft die Fiber nach dem Start mit anderer Boot-Nummer weiter, geht es über OK weiter („Device started up again“). Gleiche Boot-Nummer = Fehler „The device didn't go down“. Beim Soft-Neustart zählt jedes Fortsetzen ⚠.
+- **Ausgaben:** Voltage in mV (Android-Einheit; Automate nennt keine) ⚠; Current power source und Current power mode als Androids Zahlenwerte ⚠; Capacity aus dem Hersteller-Profil, ohne Profil geschätzt aus Ladung ÷ Prozent ⚠.
+- **Battery properties:** YES, wenn ein Akku vorhanden ist ⚠ (Automate nennt die Bedingung nicht).
+- **Device keep awake:** Optionen „Allow sleep“, „Keep CPU awake“, „… dim/bright screen …“, „… screen and keyboard …“ und für Wi-Fi „high performance“/„low latency“ sind eigene Bezeichnungen ⚠; Sperren enden mit der Fiber.
+- **Doze:** Aktivieren = `dumpsys deviceidle enable` + `force-idle`, Beenden = `unforce` + `dumpsys battery reset`; Ergebnis wird zurückgelesen. Am Ladegerät verweigert Android Doze meist ⚠.
+- Nicht umgesetzt: Display power mode set, CPU speed get/set.
+

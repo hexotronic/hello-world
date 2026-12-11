@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.15.0] – 2026-12-11 – Battery & power
+### Hinzugefügt
+- **12 Blöcke** (jetzt 150): *Battery charging?*, *Battery level?*, *Battery properties*, *Power source plugged?*, *Device interactive?*, *Device doze mode active?*, *Device doze mode set state*, *Device keep awake*, *Device reboot*, *Device restart*, *Device shutdown*, *Display power mode?*. Die Kategorie hat damit 14 von 17 Blöcken.
+- Die Prüf-Blöcke kennen When changed und zeigen ihre Werte live unter „Current values“.
+- *Device reboot/restart/shutdown* gehen nach dem Hochfahren weiter (mit „Run on system startup“) und starten nicht erneut.
+
+### Tests
+- `PowerBlocksTest` (14), Screenshot `block_editor_battery_level`.
+
+### Doku
+- `RESEARCH.md` §23, `ARCHITECTURE.md` (Umsetzung 0.15.0), `MISSING.md`.
+
 ## [0.14.0] – 2026-12-11 – Systemschalter
 ### Hinzugefügt
 - **12 Blöcke** (jetzt 138): *Wi-Fi enabled?* / *Wi-Fi set state*, *Airplane mode enabled?* / *Airplane mode set state*, *Mobile data enabled?* / *Mobile data set state*, *NFC enabled?* / *NFC set state* (Connectivity), *Power save mode enabled?* / *Power save mode set state* (Battery & power), *Night mode enabled?* / *Night mode set state* (Interface).

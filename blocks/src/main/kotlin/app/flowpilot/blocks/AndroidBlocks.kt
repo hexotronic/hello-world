@@ -132,6 +132,22 @@ object AndroidBlocks {
             listOf(NightModeEnabledBlock(host), NightModeSetStateBlock(control))
     }
 
+    /** Battery & power category (RESEARCH §23). */
+    fun power(power: PowerHost, shells: ShellHosts): List<BlockDefinition> = listOf(
+        BatteryChargingBlock(power),
+        BatteryLevelBlock(power),
+        BatteryPropertiesBlock(power),
+        PowerSourcePluggedBlock(power),
+        DeviceInteractiveBlock(power),
+        DeviceDozeActiveBlock(power),
+        DeviceDozeSetStateBlock(power, shells.privileged),
+        DeviceKeepAwakeBlock(power),
+        DevicePowerOffBlock.reboot(power, shells.privileged),
+        DevicePowerOffBlock.restart(power, shells.privileged),
+        DevicePowerOffBlock.shutdown(power, shells.privileged),
+        DisplayPowerModeBlock(power),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -141,9 +157,10 @@ object AndroidBlocks {
         bt: BluetoothHost,
         shells: ShellHosts,
         switches: SwitchHost,
+        power: PowerHost,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
-                package6(ui, bt) + shell(content, shells) + switches(switches, shells),
+                package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells),
         )
 }

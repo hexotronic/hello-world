@@ -151,7 +151,23 @@ class ScreenshotTest {
         NoBluetooth,
         app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged),
         NoSwitches,
+        NoPower,
     )
+
+    /** Battery & power of a device at 80 % on battery. */
+    private object NoPower : app.flowpilot.blocks.PowerHost {
+        override fun battery() = app.flowpilot.blocks.BatteryState(level = 80, technology = "Li-ion")
+        override fun batteryChanges() = emptyFlow<Unit>()
+        override fun properties() = app.flowpilot.blocks.BatteryProperties()
+        override fun interactive() = true
+        override fun interactiveChanges() = emptyFlow<Unit>()
+        override fun dozing() = false
+        override fun dozeChanges() = emptyFlow<Unit>()
+        override fun displayState(displayId: Int?) = 2
+        override fun displayChanges() = emptyFlow<Unit>()
+        override fun bootCount() = 1
+        override fun keepAwake(key: String, cpu: app.flowpilot.blocks.CpuAwake, wifi: app.flowpilot.blocks.WifiAwake, illuminate: Boolean) = Unit
+    }
 
     /** System switches of a device without Wi-Fi, NFC or a mobile radio. */
     private object NoSwitches : app.flowpilot.blocks.SwitchHost {
@@ -345,6 +361,12 @@ class ScreenshotTest {
     fun wifiSetState() = shot("block_editor_wifi_set_state", dialog = true) {
         val block = app.flowpilot.model.Block(2, "connectivity.wifi_set_state", params = mapOf("enabled" to app.flowpilot.model.ParamValue.Fixed.bool(true)))
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun batteryLevel() = shot("block_editor_battery_level", dialog = true) {
+        val block = app.flowpilot.model.Block(2, "battery.level", params = mapOf("min" to app.flowpilot.model.ParamValue.Fixed.number(20)), proceed = "when_changed")
+        BlockEditorDialog(block, registry[block.type], listOf("level"), emptyList(), false, {}, {})
     }
 
     @Test

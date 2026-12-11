@@ -10,6 +10,8 @@ import app.flowpilot.blocks.SensorHost
 import app.flowpilot.blocks.BluetoothHost
 import app.flowpilot.blocks.ShellHosts
 import app.flowpilot.blocks.SwitchHost
+import app.flowpilot.blocks.PowerHost
+import app.flowpilot.blocks.android.AndroidPowerHost
 import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
@@ -135,6 +137,11 @@ object AppModule {
     @Singleton
     fun switchHost(@ApplicationContext context: Context): SwitchHost = AndroidSwitchHost(context)
 
+    /** Battery, power and display state, wake locks (RESEARCH §23). */
+    @Provides
+    @Singleton
+    fun powerHost(@ApplicationContext context: Context): PowerHost = AndroidPowerHost(context)
+
     @Provides
     @Singleton
     fun blockRegistry(
@@ -145,7 +152,8 @@ object AppModule {
         bluetooth: BluetoothHost,
         shells: ShellHosts,
         switches: SwitchHost,
-    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches)
+        power: PowerHost,
+    ): BlockRegistry = AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power)
 
     @Provides
     @Singleton

@@ -342,6 +342,7 @@ class Fakes {
     val shell = FakeShell()
     val shells = ShellHosts(privileged, shell)
     val switches = FakeSwitches(privileged)
+    val power = FakePower()
 }
 
 /** Shell that records the commands and answers with [result]. */
@@ -400,6 +401,37 @@ class FakeSwitches(private val privileged: FakePrivileged) : SwitchHost {
         if (!nightDirect) return false
         setNight(mode == NightMode.ON)
         return true
+    }
+}
+
+/** Battery, power and display state fed by the test; records wake locks. */
+class FakePower : PowerHost {
+    var battery = BatteryState(level = 50)
+    var properties = BatteryProperties()
+    var interactive = true
+    var dozing = false
+    var display: Int? = 2
+    var boots = 7
+    val locks = HashMap<String, String>()
+    private val updates = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+
+    fun update(change: FakePower.() -> Unit) {
+        change()
+        updates.tryEmit(Unit)
+    }
+
+    override fun battery() = battery
+    override fun batteryChanges(): CoFlow<Unit> = updates
+    override fun properties() = properties
+    override fun interactive() = interactive
+    override fun interactiveChanges(): CoFlow<Unit> = updates
+    override fun dozing() = dozing
+    override fun dozeChanges(): CoFlow<Unit> = updates
+    override fun displayState(displayId: Int?) = if (displayId == null || displayId == 0) display else null
+    override fun displayChanges(): CoFlow<Unit> = updates
+    override fun bootCount() = boots
+    override fun keepAwake(key: String, cpu: CpuAwake, wifi: WifiAwake, illuminate: Boolean) {
+        if (cpu == CpuAwake.ALLOW_SLEEP && wifi == WifiAwake.ALLOW_SLEEP) locks.remove(key) else locks[key] = "${cpu.id} ${wifi.id} $illuminate"
     }
 }
 
@@ -600,7 +632,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
