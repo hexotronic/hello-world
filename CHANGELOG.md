@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.32.0] – 2026-12-12 – NFC-Tags
+### Hinzugefügt
+- **2 Blöcke** (jetzt 343; Connectivity 49 von 51, die übrigen 2 sind in Automate veraltet): *NFC tag scanned* und *NFC tag write?*.
+- Eigene NFC-Tags: der Wert als FlowPilot-Datensatz (`app.flowpilot:value`) plus Android Application Record, oder Text bzw. URI. Der Schreib-Dialog beschreibt jeden Tag, den man ans Gerät hält.
+- Gescannte FlowPilot-Tags kommen immer an. Andere Tags kommen nur an, solange eine Fiber auf „Any“ wartet; nur in dieser Zeit ist der Empfänger in Android eingeschaltet.
+
+### Tests
+- `NfcBlocksTest` (6 Fälle: NDEF-Kodierung, Text-/URI-Datensätze, Inhalt lesen, Warten auf FlowPilot- bzw. beliebige Tags, Schreib-Dialog, Registry), `NfcMessageTest` (Robolectric: gleiche Bytes wie Androids `NdefRecord`), Screenshot `dialog_nfc_write`.
+
+### Doku
+- `RESEARCH.md` §40, `ARCHITECTURE.md` (Umsetzung 0.32.0), `MISSING.md`.
+
 ## [0.31.0] – 2026-12-12 – Connectivity: WLAN verbinden, Hotspot, Tethering, USB
 ### Hinzugefügt
 - **7 Blöcke** (jetzt 341; Connectivity 47 von 51): *Wi-Fi network connect?*, *Wi-Fi hotspot set state*, *Wi-Fi hotspot clients connected*, *USB tethering enabled?*, *USB tethering set state*, *Ethernet tethering set state*, *USB configuration set*.

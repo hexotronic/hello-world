@@ -989,6 +989,11 @@ class ScreenshotTest {
     }
 
     @Test
+    fun dialogNfcWrite() = shot("dialog_nfc_write") {
+        DialogContent("Tags", DialogRequest.NfcWrite(null, listOf(app.flowpilot.blocks.NdefCodec.text("Hello")), appRecord = false), null, {})
+    }
+
+    @Test
     fun dialogNumber() = shot("dialog_number") {
         DialogContent("Volume", DialogRequest.Number("Volume", "wheel", 0.0, 15.0, 7.0), null, {})
     }

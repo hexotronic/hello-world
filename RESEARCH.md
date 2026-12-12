@@ -1404,6 +1404,31 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 40. Recherche NFC-Tags (2026-12-12, 0.32.0)
+
+Gelesen: die Automate-Seiten nfc_tag_scanned und nfc_tag_write sowie Androids „NFC basics“ (Tag-Dispatch, TNF/RTD-Zuordnung, AAR) und die Referenzen `NdefRecord` und `NfcAdapter`.
+
+### 40.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| NFC tag scanned | Aktion; wartet, bis ein Tag gescannt wurde. Tag type (Standard Automate). Ausgaben Scanned tag ID und Scanned tag content. Andere Apps können Tags mit AAR für Automate schreiben. Ungeschriebene Tags haben teils zufällige oder keine IDs. Tags ohne Typ können die App-Auswahl öffnen (Option „Detect all kind of NFC tags“). Gesperrtes Gerät: Scannen geht evtl. nicht. Ein Knopf „Write tag“ im Block-Editor. | [nfc_tag_scanned](https://llamalab.com/automate/doc/block/nfc_tag_scanned.html) |
+| NFC tag write | Entscheidung; Dialog, bis ein oder mehrere Tags beschrieben, abgebrochen oder Timeout. Content, NDEF type (Automate, Text, URI; Text/URI wandeln in Text), Timeout, Notification channel, Show window; Ausgabe Written tag ID. | [nfc_tag_write](https://llamalab.com/automate/doc/block/nfc_tag_write.html) |
+
+### 40.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Dispatch | NDEF_DISCOVERED (erster Datensatz bestimmt Typ bzw. URI), dann TECH_DISCOVERED, dann TAG_DISCOVERED. Externer Typ → `vnd.android.nfc://ext/<domain>:<type>`. Ab Android 16 lösen http(s)-Tags ACTION_VIEW aus. | [NFC basics](https://developer.android.com/develop/connectivity/nfc/nfc) |
+| AAR | `NdefRecord.createApplicationRecord`, externer Typ `android.com:pkg`; Android startet die App, auch wenn kein Filter passt. | [NFC basics](https://developer.android.com/develop/connectivity/nfc/nfc) |
+| Lesen/Schreiben | `NfcAdapter.enableReaderMode` (nur im Vordergrund), `Ndef.writeNdefMessage`, `NdefFormatable.format`. | [NfcAdapter](https://developer.android.com/reference/android/nfc/NfcAdapter), [NdefRecord](https://developer.android.com/reference/android/nfc/NdefRecord) |
+
+### 40.3 Entscheidungen und ⚠ Annahmen
+- **Eigenes Format:** externer Typ `app.flowpilot:value`, Inhalt als FlowPilot-JSON (`ValueCodec`), danach das AAR des eigenen Pakets ⚠. Das Format ist bewusst nicht kompatibel mit Automate-Tags.
+- **Tag type** von *NFC tag scanned*: „FlowPilot“ und „Any“ ⚠ (weitere Werte der Automate-Liste sind nicht dokumentiert). „Any“ schaltet einen zweiten Empfänger (TECH/TAG_DISCOVERED) nur ein, solange eine Fiber wartet ⚠. Tags, die eine andere App (oder Android ab 16 bei http(s)) übernimmt, kommen nicht an ⚠.
+- **Inhalt:** bei FlowPilot-Tags der Wert, sonst der erste Text- oder URI-Datensatz, sonst null ⚠. ID als Hex-Text in Kleinbuchstaben ⚠.
+- **Kein „Write tag“-Knopf im Block-Editor** ⚠; geschrieben wird mit *NFC tag write?*.
+- **Schreib-Dialog:** jeder gehaltene Tag wird beschrieben; „Done“ (ab dem ersten Tag) → YES, „Cancel“ oder Timeout → NO ⚠. Sprache von Text-Datensätzen „en“ ⚠.
+- **Sicherheit:** Der Tag-Empfänger ist exportiert (Android ruft ihn auf). Eine andere App könnte ihm einen erfundenen Tag schicken; die Inhalte sind nur Daten für den Flow ⚠.
+
 ## 39. Recherche Connectivity: WLAN verbinden, Hotspot, Tethering, USB (2026-12-12, 0.31.0)
 
 Gelesen: die Automate-Seiten wifi_network_connect, wifi_ap_set_state, wifi_ap_clients_connected, usb_tether_enabled, usb_tether_set_state, ethernet_tether_set_state und usb_function_set. Dazu AOSP `WifiShellCommand.java` (Befehle `connect-network`, `add-network`, `list-networks`, `set-wifi-enabled` laufen ohne Root; `start-softap` braucht Root) und die Android-Referenz zu `TetheringManager` (System-API, `TETHERING_WIFI` 0, `TETHERING_USB` 1, `TETHERING_BLUETOOTH` 2, `TETHERING_ETHERNET` 5, `TetheringRequest.Builder`, `StartTetheringCallback`) und `WifiManager`.

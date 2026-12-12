@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Contactless
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
@@ -267,6 +268,7 @@ import androidx.compose.material.icons.filled.SyncLock
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.TapAndPlay
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Textsms
@@ -629,6 +631,8 @@ object BlockIcons {
         "connectivity.restrict_background_data_enabled" to Icons.Filled.DataSaverOn,
         "connectivity.restrict_background_data_set_state" to Icons.Filled.DataSaverOff,
         "connectivity.infrared_transmit" to Icons.Filled.SettingsRemote,
+        "connectivity.nfc_tag_scanned" to Icons.Filled.Contactless,
+        "connectivity.nfc_tag_write" to Icons.Filled.TapAndPlay,
         "connectivity.wifi_network_connect" to Icons.Filled.NetworkWifi,
         "connectivity.wifi_hotspot_set_state" to Icons.Filled.PortableWifiOff,
         "connectivity.wifi_hotspot_clients_connected" to Icons.Filled.Devices,

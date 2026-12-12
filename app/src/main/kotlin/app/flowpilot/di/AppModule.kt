@@ -261,6 +261,8 @@ object AppModule {
     ): BlockRegistry {
         // custom interfaces (widgets) are shown through Android's RemoteViews
         AndroidInterfaceRenderer.install(context)
+        // NFC tag scanned: FlowPilot tags always, any tag while a fiber waits for one
+        app.flowpilot.blocks.android.AndroidNfc.install(context)
         return AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, extras, server)
     }
 

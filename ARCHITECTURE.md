@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.32.0: NFC-Tags)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/NfcHosts.kt` | `NdefRecordData`, `NdefCodec` (NDEF-Bytes, Text-/URI-RTD mit Präfixtabelle, externe Typen, AAR), `NdefContentType`, `NfcTagFilter`, `NfcContent` (Wert ↔ Datensätze), `NfcTag`, `NfcHub` (wartende Fibers, `anyWaiting`; `NfcHub.shared`). |
+| Blöcke | `blocks/…/NfcBlocks.kt`, `UiHosts.kt` | *NFC tag scanned*, *NFC tag write?* (`DialogRequest.NfcWrite`); `registry(…, nfc = NfcHub.shared)`. |
+| Android | `blocks/…/android/AndroidNfc.kt`, Manifest, `res/xml/flowpilot_nfc_tech.xml` | `NfcTagActivity` (NDEF_DISCOVERED für `app.flowpilot:value`), Alias `NfcAnyTagActivity` (TECH/TAG_DISCOVERED, nur bei wartenden „Any“-Fibers eingeschaltet), `AndroidNfc.install`. |
+| App | `ui/dialog/NfcDialog.kt`, `di/AppModule.kt` | Schreib-Dialog im Reader-Modus (nur im Zustand RESUMED), Fehlertexte; AAR mit dem eigenen Paketnamen. |
+
 ### Umsetzung (0.31.0: Connectivity – WLAN verbinden, Hotspot, Tethering, USB)
 | Bereich | Datei | Inhalt |
 |---|---|---|

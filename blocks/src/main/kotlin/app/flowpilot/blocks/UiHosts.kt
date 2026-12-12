@@ -225,6 +225,13 @@ sealed interface DialogRequest {
      */
     data class IconPick(override val title: String?, val initial: String?) : DialogRequest
 
+    /**
+     * Lets the user hold NFC tags to the device and writes [records] to each; with [appRecord]
+     * the app adds its Android Application Record. Answered with [DialogResult.Text] (id of the
+     * last written tag, hex) once at least one tag was written.
+     */
+    data class NfcWrite(override val title: String?, val records: List<NdefRecordData>, val appRecord: Boolean) : DialogRequest
+
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest
 

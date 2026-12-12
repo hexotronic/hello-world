@@ -167,6 +167,7 @@ fun DialogContent(
                     is DialogRequest.ColorPick -> ColorDialog(request, onAnswer)
                     is DialogRequest.Web -> WebDialog(request, onAnswer)
                     is DialogRequest.IconPick -> IconDialog(request, onAnswer)
+                    is DialogRequest.NfcWrite -> NfcWriteDialog(request, onAnswer)
                     // shown by system screens (SystemPicker)
                     is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
                 }
@@ -182,6 +183,7 @@ private fun defaultTitle(request: DialogRequest): String? = when (request) {
     is DialogRequest.LocationPick -> stringResource(R.string.dialog_choose_location)
     is DialogRequest.ColorPick -> stringResource(R.string.dialog_choose_color)
     is DialogRequest.IconPick -> stringResource(R.string.dialog_choose_icon)
+    is DialogRequest.NfcWrite -> stringResource(R.string.dialog_nfc_title)
     else -> null
 }
 

@@ -226,6 +226,17 @@
     <string name="settings_stop_all_confirm">Stop all</string>
     <string name="dialog_choose_color">Choose color</string>
     <string name="dialog_choose_icon">Choose icon</string>
+    <string name="dialog_nfc_title">Write NFC tag</string>
+    <string name="dialog_nfc_hold">Hold an NFC tag to the back of the device.</string>
+    <string name="dialog_nfc_missing">This device has no NFC.</string>
+    <string name="dialog_nfc_off">NFC is off.</string>
+    <string name="dialog_nfc_settings">Open NFC settings</string>
+    <string name="dialog_nfc_written">Written tags: %1$d</string>
+    <string name="dialog_nfc_done">Done</string>
+    <string name="dialog_nfc_error_not_ndef">This tag can\'t store NDEF content.</string>
+    <string name="dialog_nfc_error_read_only">This tag is read-only.</string>
+    <string name="dialog_nfc_error_too_small">The content doesn\'t fit on this tag.</string>
+    <string name="dialog_nfc_error_lost">The tag was removed too early; hold it again.</string>
     <string name="dialog_icon_search">Search icons</string>
     <string name="dialog_icon_none">No matching icons</string>
     <string name="dialog_color_hue">Hue</string>
