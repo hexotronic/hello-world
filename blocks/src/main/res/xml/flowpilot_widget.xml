@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The FlowPilot home screen widget; a flow's Widget configure block provides its content (RESEARCH §37). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="app.flowpilot.blocks.android.WidgetConfigureActivity"
+    android:description="@string/flowpilot_widget_description"
+    android:initialKeyguardLayout="@layout/fp_ui_widget_initial"
+    android:initialLayout="@layout/fp_ui_widget_initial"
+    android:minWidth="40dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard|searchbox"
+    android:widgetFeatures="reconfigurable" />

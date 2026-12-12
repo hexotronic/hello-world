@@ -23,7 +23,7 @@ class Package2BlocksTest {
     @Test
     fun `registry holds all blocks with Automate names`() {
         val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras)
-        assertEquals(324, registry.all.size)
+        assertEquals(330, registry.all.size)
         assertEquals(
             listOf("Date pick?", "Delay", "Duration pick?", "Time await", "Time pick?", "Time window?", "Time zone get"),
             registry.byCategory()[BlockCategory.DATE_TIME]!!.map { it.displayName },
@@ -35,13 +35,14 @@ class Package2BlocksTest {
                 "Dialog choice?", "Dialog confirm?", "Dialog input?", "Dialog message", "Dialog number?", "Dialog web?",
                 "Display metrics get?", "Display on?", "Display query", "Feature usage", "Fingerprint gesture",
                 "Floating button show", "Fullscreen", "Hardware keyboard visible?", "Icon pick?", "Inspect layout",
-                "Inspect text edit", "Interact", "Interact touch", "Key pressed", "Key send", "Key send characters",
+                "Inspect text edit", "Interact", "Interact touch", "Interface adapter update?", "Interface clicked?",
+                "Interface item request?", "Interface layout update?", "Interface request?", "Key pressed", "Key send", "Key send characters",
                 "Login failed?", "Media button", "Night mode enabled?", "Night mode set state", "Notification action",
                 "Notification cancel", "Notification channel pick?", "Notification interact", "Notification posted?",
                 "Notification show", "Notification snooze", "Process text selection", "Process text set",
                 "Quick Settings tile show?", "Screen lock set state",
                 "Screen orientation set", "Screen orientation?", "Software keyboard visible?",
-                "Split-screen mode enabled?", "Toast posted", "Toast show", "Wired headset plugged?",
+                "Split-screen mode enabled?", "Toast posted", "Toast show", "Widget configure", "Wired headset plugged?",
             ),
             registry.byCategory()[BlockCategory.INTERFACE]!!.map { it.displayName },
         )

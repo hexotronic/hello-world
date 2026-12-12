@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the single view of each custom interface element resource (fp_ui_*) -->
+    <item name="fp_ui_node" type="id" />
+</resources>

@@ -1371,3 +1371,35 @@ Gelesen: Automate-Seite icon_pick (§34). Android-Referenz zu `ContentProvider.o
 - **Icon ID** (veraltet) entfällt ⚠.
 - **Initial icon** erwartet eine URI dieses Providers. Andere URIs zeigen den Dialog ohne Vorauswahl ⚠.
 - **Dialog:** Suchfeld (alle Wörter müssen im Namen vorkommen) und ein Raster, das zum vorausgewählten Icon scrollt. OK ist erst nach einer Auswahl aktiv.
+
+## 37. Recherche eigene Oberflächen: Widgets (2026-12-12, 0.29.0)
+
+Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_layout_update, interface_clicked, interface_item_request, interface_adapter_update, dream_setup, dream_created, wallpaper_setup und wallpaper_created. Dazu „Custom interface layout“ (layout/index) mit den 20 Elementseiten und „Attribute value types“. Android-Referenz zu `AppWidgetProvider`, `AppWidgetManager` (Optionen, Host-Kategorie), `RemoteViews` (`addView`, `setRemoteAdapter` mit `RemoteCollectionItems`, `setOnCheckedChangeResponse`, `setViewLayoutWidth/Height/Margin`, `EXTRA_CHECKED`) und `PendingIntent`.
+
+### 37.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Widget configure | Aktion; wartet, bis der Block als Home-Widget gewählt wurde. Danach muss in derselben Fiber *Interface request* folgen, das die Einrichtung abschließt. Für weitere Widgets: Fork NEW zurück auf den Block. Title, Host categories; Ausgaben Interface URI, Host category. Experimentell. | [appwidget_configure](https://llamalab.com/automate/doc/block/appwidget_configure.html) |
+| Interface request | Entscheidung; wartet auf eine Update-Anforderung: beim Erstellen, nach dem Neustart, bei Größenänderung. NO = Oberfläche entfernt. Ausgaben Minimum/Maximum width/height (dip), Display id. | [interface_request](https://llamalab.com/automate/doc/block/interface_request.html) |
+| Interface layout update | Entscheidung; setzt das Layout (XML) der Oberfläche oder, mit Adapter-ID und Position, eines Adapter-Eintrags. | [interface_layout_update](https://llamalab.com/automate/doc/block/interface_layout_update.html) |
+| Interface clicked | Entscheidung; wartet auf einen Klick. Ein Element muss klickbar sein und eine android:id haben. Ausgaben UI element id, Item position, Checked (Android 12+). Mit Fork NEW verbinden. | [interface_clicked](https://llamalab.com/automate/doc/block/interface_clicked.html) |
+| Interface item request | Entscheidung; wartet, bis ein Adapter-Element einen Eintrag braucht. Ausgabe Item position. | [interface_item_request](https://llamalab.com/automate/doc/block/interface_item_request.html) |
+| Interface adapter update | Entscheidung; setzt die Zahl der Einträge und/oder invalidiert sie. Leer und ohne Invalidate liest es die Zahl. Die Zahl bleibt nicht über eine Neuerstellung erhalten; Widgets ab Android 15 halten alle Einträge im Speicher. | [interface_adapter_update](https://llamalab.com/automate/doc/block/interface_adapter_update.html) |
+| Layout | XML mit einem Wurzel-Element; Attribute im android-Namespace (Präfix beliebig). Es gibt 20 Elemente: AdapterViewFlipper, AnalogClock, Button, CheckBox, Chronometer, FrameLayout, GridLayout, GridView, ImageButton, ImageView, LinearLayout, ListView, ProgressBar, RadioButton, RadioGroup, StackView, Switch, TextClock, TextView, ViewFlipper. Wertetypen: boolean, color (#RGB/#ARGB/#RRGGBB/#AARRGGBB), dimension (dp, sp, pt, px, mm, in), drawable (URI, data:), enum, flags, float, id, integer, string, dazu jeweils Ressourcen- und Theme-Verweise. | [layout](https://llamalab.com/automate/doc/layout/index.html), [attribute_value_types](https://llamalab.com/automate/doc/layout/attribute_value_types.html) |
+
+### 37.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Fremdprozess-Oberflächen | Widgets zeigen `RemoteViews`, die nur aus Layout-Ressourcen der App entstehen. Die 20 Automate-Elemente sind genau die Views, die RemoteViews erlauben; CheckBox, RadioButton, RadioGroup und Switch erst ab Android 12. Kinder werden mit `addView` ergänzt, Attribute mit Settern (`setTextViewText`, `setTextColor`, `setTextViewTextSize`, `setViewPadding`, `setInt(…, "setGravity")` …). Größen und Ränder gehen erst ab Android 12 (`setViewLayoutWidth/Height/Margin`). | [RemoteViews](https://developer.android.com/reference/android/widget/RemoteViews) |
+| Listen | `setRemoteAdapter(id, RemoteCollectionItems)` (Android 12+) übergibt alle Einträge auf einmal; Klicks über `setPendingIntentTemplate` und `setOnClickFillInIntent`. | [RemoteCollectionItems](https://developer.android.com/reference/android/widget/RemoteViews.RemoteCollectionItems) |
+| Widget | `AppWidgetProvider` (`onUpdate`, `onAppWidgetOptionsChanged`, `onDeleted`), Konfigurations-Activity über `android:configure` (Ergebnis RESULT_OK mit der Widget-ID), Größen über `OPTION_APPWIDGET_MIN/MAX_WIDTH/HEIGHT`, Host über `OPTION_APPWIDGET_HOST_CATEGORY`. | [AppWidgetProvider](https://developer.android.com/reference/android/appwidget/AppWidgetProvider), [AppWidgetManager](https://developer.android.com/reference/android/appwidget/AppWidgetManager) |
+
+### 37.3 Entscheidungen und ⚠ Annahmen
+- **Umsetzung über RemoteViews:** eine Layout-Ressource pro Element (`fp_ui_*`), zur Laufzeit verschachtelt. Unterstützte Attribute siehe ARCHITECTURE (Umsetzung 0.29.0). Andere Attribute werden still ignoriert ⚠. Ressourcen- und Theme-Verweise (`@string/…`, `?attr/…`) gehen nicht; nur vier Systemfarben ⚠. Ein Bild als Hintergrund geht nicht, nur Farben ⚠. SVG-Bilder gehen nicht ⚠.
+- **Ausrichtung:** LinearLayout ist ohne Angabe horizontal (wie Android), RadioGroup vertikal. ProgressBar ist waagrecht, wenn `style` „Horizontal“ enthält ⚠.
+- **Listen** (ListView, GridView, StackView, AdapterViewFlipper) erst ab Android 12. Fehlende Einträge bleiben leer. Bei jeder Änderung wird das ganze Widget neu gesetzt ⚠.
+- **Klicks:** Ein Element meldet Klicks, wenn es eine android:id hat und ein Knopf (Button, ImageButton, CheckBox, RadioButton, Switch) ist oder `android:clickable="true"` hat ⚠. Klicks, auf die gerade kein Block wartet, gehen verloren ⚠. Update-Anforderungen bleiben dagegen bis zum nächsten *Interface request?* stehen.
+- **Element-ID:** `@+id/name`, `@id/name` und `@android:id/name` ergeben alle „name“ ⚠.
+- **URI-Format:** `flowpilot://interface/widget/<Widget-ID>` ⚠. Display id ist immer null ⚠.
+- **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
+- *Notification show* mit eigenem Layout fehlt noch ⚠.

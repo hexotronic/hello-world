@@ -168,6 +168,15 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.29.0: Eigene Oberflächen – Widgets)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/CustomLayout.kt` | `LayoutElement` (20 Elemente; Container, Adapter, klickbar, ankreuzbar, Mindest-API), `LayoutNode`, `CustomLayout.parse` (DOM, android-Namespace, ohne DOCTYPE), `LayoutValues` (Farben, Maße, Gravity, IDs). |
+| Rein (testbar) | `blocks/…/InterfaceHosts.kt` | `InterfaceKind`, `InterfaceUris`, `InterfaceBounds`, `InterfaceClick`, `InterfaceContent`/`AdapterContent`, `InterfaceRenderer`, `InterfaceHub` (wartende Einrichtung, Update-Anforderungen, Klicks, Eintrags-Anforderungen, Inhalt; bei Fehlern beim Darstellen bleibt der alte Inhalt; `InterfaceHub.shared`). |
+| Blöcke | `blocks/…/CustomInterfaceBlocks.kt` | 6 Blöcke, Typ-IDs `interface.*`. `AndroidBlocks.customInterfaces`, `registry(…, entries, interfaces = InterfaceHub.shared)`. |
+| Android | `blocks/…/android/AndroidInterfaces.kt`, `res/layout/fp_ui_*.xml`, `res/xml/flowpilot_widget.xml` | `RemoteViewsBuilder`: eine Ressource pro Element, `addView` für Kinder. Attribute: id, visibility, padding*, background (Farbe), contentDescription, enabled, layout_width/height und layout_margin* (ab 12); Text: text, textColor, textSize, textStyle (Spans), gravity, maxLines, hint; src und tint bei Bildern; progress, max, indeterminate; format und countDown beim Chronometer; format12Hour, format24Hour und timeZone bei TextClock; orientation und gravity bei Layouts; flipInterval, numColumns, checked. Dazu `AndroidInterfaceRenderer`, `FlowPilotWidget`, `InterfaceClickReceiver` und `WidgetConfigureActivity`. |
+| App/Editor | `di/AppModule.kt`, `BlockIcons.kt` | Renderer beim Erstellen der Registry anmelden; 6 Icons. |
+
 ### Umsetzung (0.28.0: Icon pick)
 | Bereich | Datei | Inhalt |
 |---|---|---|

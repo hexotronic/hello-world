@@ -7,6 +7,7 @@ import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.SystemSettingsHosts
 import app.flowpilot.blocks.ExtraUiHosts
 import app.flowpilot.blocks.android.AndroidExtraUiHost
+import app.flowpilot.blocks.android.AndroidInterfaceRenderer
 import app.flowpilot.blocks.android.AndroidSystemSettingsHosts
 import app.flowpilot.blocks.AppHost
 import app.flowpilot.blocks.AudioHost
@@ -236,6 +237,7 @@ object AppModule {
     @Provides
     @Singleton
     fun blockRegistry(
+        @ApplicationContext context: Context,
         hosts: UiHosts,
         phone: PhoneHosts,
         content: ContentHosts,
@@ -256,8 +258,11 @@ object AppModule {
         sys: SystemSettingsHosts,
         extras: ExtraUiHosts,
         server: HttpServerHub,
-    ): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, extras, server)
+    ): BlockRegistry {
+        // custom interfaces (widgets) are shown through Android's RemoteViews
+        AndroidInterfaceRenderer.install(context)
+        return AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, extras, server)
+    }
 
     @Provides
     @Singleton

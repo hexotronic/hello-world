@@ -370,6 +370,16 @@ object AndroidBlocks {
         ProcessTextSetBlock(hub),
     )
 
+    /** Custom interfaces of 0.29.0: home screen widgets with layouts from flows (RESEARCH §37). */
+    fun customInterfaces(hub: InterfaceHub): List<BlockDefinition> = listOf(
+        InterfaceAdapterUpdateBlock(hub),
+        InterfaceClickedBlock(hub),
+        InterfaceItemRequestBlock(hub),
+        InterfaceLayoutUpdateBlock(hub),
+        InterfaceRequestBlock(hub),
+        WidgetConfigureBlock(hub),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -393,6 +403,7 @@ object AndroidBlocks {
         extras: ExtraUiHosts,
         server: HttpServerHub = HttpServerHub(),
         entries: EntryHub = EntryHub.shared,
+        interfaces: InterfaceHub = InterfaceHub.shared,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -400,6 +411,7 @@ object AndroidBlocks {
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
-                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries),
+                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries) +
+                customInterfaces(interfaces),
         )
 }

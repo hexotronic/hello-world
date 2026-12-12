@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One element of a custom interface layout (RESEARCH §37); attributes are applied at runtime. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/fp_ui_node"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content" />

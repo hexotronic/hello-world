@@ -21,4 +21,7 @@
     <string name="flowpilot_tile_9">FlowPilot 9</string>
     <string name="flowpilot_process_text">FlowPilot</string>
     <string name="flowpilot_assist">FlowPilot</string>
+    <string name="flowpilot_widget">FlowPilot</string>
+    <string name="flowpilot_widget_description">Shows a layout from a flow with Widget configure</string>
+    <string name="flowpilot_widget_waiting">Waiting for the flow…</string>
 </resources>

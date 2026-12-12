@@ -85,6 +85,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.DataSaverOff
 import androidx.compose.material.icons.filled.DataSaverOn
@@ -109,8 +110,8 @@ import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EditNotifications
 import androidx.compose.material.icons.filled.ElectricalServices
-import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
@@ -159,6 +160,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.LocationDisabled
 import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.LockOpen
@@ -273,6 +275,8 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideoCameraBack
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material.icons.filled.VolumeMute
@@ -373,6 +377,12 @@ object BlockIcons {
         "interface.assist_request" to Icons.Filled.Assistant,
         "interface.process_text_selection" to Icons.Filled.TextFields,
         "interface.process_text_set" to Icons.Filled.EditNote,
+        "interface.widget_configure" to Icons.Filled.Widgets,
+        "interface.interface_request" to Icons.Filled.DashboardCustomize,
+        "interface.interface_layout_update" to Icons.Filled.ViewQuilt,
+        "interface.interface_clicked" to Icons.Filled.TouchApp,
+        "interface.interface_item_request" to Icons.Filled.ListAlt,
+        "interface.interface_adapter_update" to Icons.Filled.ViewList,
         "interface.dialog_web" to Icons.Filled.Web,
         "interface.icon_pick" to Icons.Filled.EmojiEmotions,
         "interface.feature_usage" to Icons.Filled.Insights,

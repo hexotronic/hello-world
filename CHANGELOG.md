@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.29.0] – 2026-12-12 – Eigene Oberflächen: Widgets
+### Hinzugefügt
+- **6 Blöcke** (jetzt 330; Interface 62 von 66): *Widget configure*, *Interface request?*, *Interface layout update?*, *Interface clicked?*, *Interface item request?*, *Interface adapter update?*.
+- Home-Widget „FlowPilot“: Ein Flow liefert das Layout als XML mit den 20 Elementen, die Automate auch kennt. Es reagiert auf Klicks, Schalter und Listen.
+
+### Tests
+- `CustomLayoutTest` (6), `CustomInterfaceBlocksTest` (6), `RemoteViewsBuilderTest` (4, mit echtem `RemoteViews.apply` unter Robolectric).
+
+### Doku
+- `RESEARCH.md` §37, `ARCHITECTURE.md` (Umsetzung 0.29.0), `MISSING.md`.
+
 ## [0.28.0] – 2026-12-12 – Icon pick
 ### Hinzugefügt
 - **Block *Icon pick?*** (jetzt 324; Interface 56 von 66).
