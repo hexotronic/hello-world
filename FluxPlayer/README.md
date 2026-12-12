@@ -7,6 +7,12 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.6 – Hinweis bei vom System begrenzter Bildwiederholrate**
+- Hält das System den Player trotz Anfrage bei 60 Hz (HyperOS bei Video-Apps), erklärt ein einmaliger Hinweis den
+  Ausweg (Spiele-Turbo). Statistik nennt den Grund, wenn statt Bewegung nur überblendet wird.
+- Xiaomi/POCO: 120 Hz für den Player über *Spiele-Turbo → App hinzufügen → Bildwiederholrate* oder per ADB
+  `adb shell settings put system min_refresh_rate 120.0` (zurück: `adb shell settings delete system min_refresh_rate`).
+
 **3.6.5 – 120 Hz: weitere Anforderungswege, Diagnose**
 - Der Player stimmt das Display nicht mehr auf die Video-fps herunter (ExoPlayer-Bildratenwunsch aus).
 - Android 15+: hohe Bildrate zusätzlich über die View angefordert.

@@ -129,6 +129,8 @@ class PlayerActivity : ComponentActivity(),
     companion object {
         /** Hinweis auf die automatische Direktanzeige nur einmal je App-Start */
         @Volatile private var directNoticeShown = false
+        /** Hinweis „System begrenzt die Bildwiederholrate“ nur einmal je App-Start */
+        @Volatile private var refreshNoticeShown = false
         private const val EXTRA_URL = "flux.url"
         private const val EXTRA_HEADER_KEYS = "flux.hk"
         private const val EXTRA_HEADER_VALUES = "flux.hv"
@@ -661,6 +663,22 @@ class PlayerActivity : ComponentActivity(),
         if (hz > 1f) {
             ui.displayHz = hz
             glView.renderer.nominalVsyncNs = (1e9 / hz).toLong()
+        }
+        // System ignoriert die Anfrage (z. B. HyperOS hält Video-Apps bei 60 Hz): einmal erklären
+        val want = ui.displayWantHz
+        if (want > hz + 5f && !refreshNoticeShown) {
+            mainHandler.postDelayed({
+                val now = currentDisplay()?.refreshRate ?: 60f
+                if (ui.displayWantHz > now + 5f && !refreshNoticeShown && !isFinishing) {
+                    refreshNoticeShown = true
+                    Toast.makeText(
+                        this,
+                        String.format(Locale.GERMANY, "Das System hält den Player bei %.0f Hz (angefordert %.0f Hz). ", now, ui.displayWantHz) +
+                            "Bei Xiaomi/POCO: FluxPlayer im Spiele-Turbo hinzufügen und dort die Bildwiederholrate einstellen.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }, 3000)
         }
     }
 

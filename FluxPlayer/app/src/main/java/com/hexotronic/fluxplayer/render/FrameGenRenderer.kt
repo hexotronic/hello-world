@@ -2008,7 +2008,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
                 dual -> "Bewegung (bidirektional)"
                 motion && mode == FrameGenMode.MOTION_PRO -> "Bewegung Pro"
                 motion -> "Bewegung"
-                else -> "Überblendung"
+                !mode.usesMotion -> "Überblendung"
+                !motionSupported -> "Überblendung (Bewegung von GPU nicht unterstützt)"
+                !b.linked -> "Überblendung (Bildpaar ohne Bezug)"
+                else -> "Überblendung (Bewegungsfeld nicht fertig)"
             }
         }
         drawQuad()
