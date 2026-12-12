@@ -134,6 +134,36 @@ class VideoSurfaceView(context: Context) : GLSurfaceView(context) {
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
+    /**
+     * Gewünschte Bildwiederholrate dieser Fläche (0 = System entscheidet). Zusätzlich zum Display-Modus des
+     * Fensters: Manche Systeme (z. B. HyperOS/MediaTek) folgen nur der Stimme der Fläche selbst.
+     */
+    var desiredFrameRate: Float = 0f
+        set(v) {
+            field = v
+            post { applyFrameRate() }
+        }
+
+    private fun applyFrameRate() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
+        val s = holder.surface ?: return
+        if (!s.isValid) return
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                s.setFrameRate(desiredFrameRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
+            } else {
+                s.setFrameRate(desiredFrameRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, w: Int, h: Int) {
+        super.surfaceChanged(holder, format, w, h)
+        applyFrameRate()
+    }
+
     private fun edgeZones(): IntArray {
         val density = resources.displayMetrics.density
         val gesture = try {

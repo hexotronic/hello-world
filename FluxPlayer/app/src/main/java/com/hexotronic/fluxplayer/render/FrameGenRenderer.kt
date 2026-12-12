@@ -205,6 +205,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     private var weakGpu = false
     private var directHasFrame = false
     private var directNew = false
+    private var directLastTs = 0L
     private var directSnapTex = 0
     private var directSnapFbo = 0
     private var directSnapW = 0
@@ -596,8 +597,10 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
     }
 
     private fun effectiveQuality(): FrameGenQuality {
-        val q = quality
-        if (!slowMoBoost || !mode.usesMotion) return q
+        // schwacher Grafikchip (z. B. Mali-G52 MC2): sparsamste Stufe, sonst schafft er keine 60/120 Bilder
+        val weakAuto = weakGpu && renderPath == com.hexotronic.fluxplayer.data.RenderPath.AUTO && quality != FrameGenQuality.CUSTOM
+        val q = if (weakAuto) FrameGenQuality.PERFORMANCE else quality
+        if (!slowMoBoost || !mode.usesMotion || weakAuto) return q
         val sp = playbackSpeed
         return when {
             sp <= 0.3f -> FrameGenQuality.ULTRA
@@ -1722,7 +1725,7 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
         return when (renderPath) {
             com.hexotronic.fluxplayer.data.RenderPath.DIRECT -> true
             com.hexotronic.fluxplayer.data.RenderPath.FULL -> false
-            com.hexotronic.fluxplayer.data.RenderPath.AUTO -> weakGpu
+            com.hexotronic.fluxplayer.data.RenderPath.AUTO -> false
         }
     }
 
@@ -1755,6 +1758,12 @@ class FrameGenRenderer : GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailable
             }
         }
         if (got) {
+            val ts = st.timestamp
+            if (directLastTs != 0L && ts > directLastTs && ts - directLastTs < 500_000_000L) {
+                val dt = (ts - directLastTs).toDouble()
+                intervalEmaNs = if (intervalEmaNs == 0.0) dt else intervalEmaNs * 0.8 + dt * 0.2
+            }
+            directLastTs = ts
             st.getTransformMatrix(texMatrix)
             directHasFrame = true
             directNew = true

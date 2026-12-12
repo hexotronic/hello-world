@@ -7,6 +7,14 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.4 – 120 Hz und Frame-Generierung auf schwachen Grafikchips**
+- 120 Hz werden zusätzlich über die Bildfläche selbst angefordert (Surface.setFrameRate) und mit
+  preferredRefreshRate – HyperOS/MediaTek ließ den Player sonst bei 60 Hz. Begrenzt das System trotzdem,
+  zeigt die Statistik „Display: 60 Hz (max. 120 Hz)“.
+- *Bildaufbereitung: Automatisch* nutzt wieder überall die volle Aufbereitung (die Streifen kamen vom
+  Bildformat, siehe 3.6.3); schwache Chips (z. B. Mali-G52) rechnen dabei mit der Stufe „Leistung“.
+- Direktanzeige: Statistik zeigt die Quell-Bildrate.
+
 **3.6.3 – Grüne Streifen auf MediaTek-Displays (z. B. POCO C95 Pro)**
 - Ursache gefunden: Die Bildfläche bekam das 24-Bit-Format RGB_888 (ohne Füllbyte). Der Display-Chip zeigte
   es schief an (grüne Streifen am Rand, verschobenes Bild), während Bildschirmaufnahmen normal aussahen.

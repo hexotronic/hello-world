@@ -636,7 +636,12 @@ class PlayerActivity : ComponentActivity(),
                 (multiples.minByOrNull { it.refreshRate } ?: modes.maxByOrNull { it.refreshRate })?.modeId ?: 0
             }
         }
-        window.attributes = window.attributes.apply { preferredDisplayModeId = modeId }
+        val wantHz = modes.firstOrNull { it.modeId == modeId }?.refreshRate ?: 0f
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = modeId
+            preferredRefreshRate = wantHz
+        }
+        glView.desiredFrameRate = wantHz
         glView.renderer.targetFps = if (setting > 0) setting else 0
         mainHandler.postDelayed({ updateDisplayRate() }, 600)
         updateDisplayRate()

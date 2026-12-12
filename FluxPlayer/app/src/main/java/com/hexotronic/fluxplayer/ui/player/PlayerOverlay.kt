@@ -653,7 +653,8 @@ private fun StatsPanel(ui: PlayerUiState, modifier: Modifier) {
             val lines = buildList {
                 add("Quelle: " + if (s != null && s.sourceFps > 0) String.format(Locale.GERMANY, "%.2f fps", s.sourceFps) else "–")
                 add("Ausgabe: " + if (s != null) String.format(Locale.GERMANY, "%.1f fps", s.outputFps) else "–")
-                add("Display: " + String.format(Locale.GERMANY, "%.0f Hz", ui.displayHz))
+                add("Display: " + String.format(Locale.GERMANY, "%.0f Hz", ui.displayHz) +
+                    if (ui.displayMaxHz > ui.displayHz + 5f) String.format(Locale.GERMANY, " (max. %.0f Hz)", ui.displayMaxHz) else "")
                 add("Frame-Gen: " + (s?.activeMode ?: "–") + (s?.let { " · ${it.generatedPercent} % generiert" } ?: ""))
                 if (s != null) add("Qualität: " + s.qualityLabel + (if (s.boosted) " (Zeitlupen-Boost)" else "") +
                     (if (s.bidirectional) " · bidirektional" else ""))
