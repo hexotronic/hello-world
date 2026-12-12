@@ -2,6 +2,20 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.22.0] – 2026-12-12 – Kalender, Kontakte, Content-Provider, Datenbanken, Wecker, Sync
+### Hinzugefügt
+- **18 Blöcke** (jetzt 264): *Calendar event add*, *Calendar event get*, *Calendar event query?*, *Calendar pick?*, *Contact query?*, *Contact pick?*, *Content insert*, *Content update*, *Content delete*, *Content provider call*, *Database query*, *Database modify*, *Alarm?*, *Alarm add*, *Timer add*, *Account sync request*, *Account sync enabled?*, *Account sync set state*. Content hat damit 25 von 30 Blöcken.
+- *Calendar event query?* wartet mit „When transition“ auf Beginn oder Ende passender Termine, mit Offsets und Glob-Filtern. Neue Termine bemerkt der Block über die Änderungsmeldung des Kalenders.
+- *Alarm?* meldet den nächsten Wecker. Mit „When changed“ wartet er auf Änderungen, mit „When triggered“ auf Klingeln oder Löschen.
+- SQLite-Dateien mit typisierten Parametern; „Bigint“ liefert exakte 64-Bit-Zahlen als Text.
+- Neue Privilegien **read and add calendar events** und **read contacts**. Neue Manifest-Berechtigungen `SET_ALARM`, `READ_SYNC_SETTINGS` und `WRITE_SYNC_SETTINGS`.
+
+### Tests
+- `PersonalBlocksTest` (21), Screenshot `block_editor_calendar_event_add`. Insgesamt 544 Tests.
+
+### Doku
+- `RESEARCH.md` §30, `ARCHITECTURE.md` (Umsetzung 0.22.0), `MISSING.md`. Dort wurde auch korrigiert, dass die Wecker-Blöcke in Automates Index unter Content stehen.
+
 ## [0.21.0] – 2026-12-12 – Take picture, Video record, Screenshot
 ### Hinzugefügt
 - **4 Blöcke** (jetzt 246): *Take picture*, *Video record*, *Video record stop*, *Screenshot*. Camera & sound hat damit 48 von 52 Blöcken.

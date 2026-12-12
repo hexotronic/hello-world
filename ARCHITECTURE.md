@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.22.0: Kalender, Kontakte, Content-Provider, Datenbanken, Wecker, Sync)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/PersonalHosts.kt` | `PersonalPermissions`, `CalendarInfo`, `NewCalendarEvent`, `CalendarEvent`, `EventInstance`, `CalendarHost`, `CalendarConstants` (Availability/Privacy/Reminder, Ganztags-Umrechnung), `ContactValueType` (mit Ableitung), `ContactDetails`, `ContactHost`, `ProviderHost`, `DatabaseHost`, `AlarmSpec`, `ClockHost`, `SyncTarget`, `SyncHost`, Bündel `PersonalHosts`. |
+| Blöcke | `blocks/…/PersonalBlocks.kt` | 18 Blöcke, Typ-IDs `content.*`. `EventFilter` (Bedingungen, Offsets, laufende Termine, nächster Übergang). `sleepOrChange` wartet auf eine Zeit oder eine Änderungsmeldung (für *Calendar event query?* und *Alarm?*). *Calendar pick?* nutzt `DialogRequest.Choice`, *Contact pick?* `DialogRequest.ActivityStart` mit `ACTION_PICK`. `AndroidBlocks.personal`, `registry(…, camera, personal, server)`. |
+| Android | `blocks/…/android/AndroidPersonalHosts.kt` | `CalendarContract` (Events, Instances, Attendees, Reminders; Ganztags-Vorkommen in lokale Mitternacht), `ContactsContract` (PhoneLookup, Data, Groups, Lookup-URI), `ContentResolver` insert/update/delete/call, SQLite mit typisierten Parametern (`CursorFactory` + `SQLiteProgram.bind*`), `AlarmClock`-Intents + `ACTION_NEXT_ALARM_CLOCK_CHANGED`, Sync über `ContentResolver` und `AccountManager`. |
+| App | `runtime/Privileges.kt`, `di/AppModule.kt` | Privilegien `CALENDAR` und `CONTACTS`; Provider `personalHosts`. |
+
 ### Umsetzung (0.21.0: Take picture, Video record, Screenshot)
 | Bereich | Datei | Inhalt |
 |---|---|---|
