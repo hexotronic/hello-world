@@ -348,7 +348,82 @@ class Fakes {
     val location = FakeLocation()
     val audio = FakeAudio()
     val net = FakeNet()
+    val media = FakeMedia()
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
+}
+
+/** Media set by the test: recordings write a few bytes and wait for a stop or their maximum duration. */
+class FakeMedia : MediaHost {
+    val recorded = mutableListOf<RecordSpec>()
+    private val running = mutableMapOf<String, CompletableDeferred<File>>()
+    val levels = MutableSharedFlow<Double>(replay = 1)
+    var speech: List<SpeechAlternative> = emptyList()
+    var speechFailure: BlockFailure? = null
+    val speechSpecs = mutableListOf<SpeechRecognitionSpec>()
+    var active: List<RecordingInfo> = emptyList()
+    private val activeChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    val images = mutableMapOf<String, Raster>()
+    val written = mutableMapOf<String, Triple<Raster, String, Int>>()
+    val scanned = mutableListOf<File>()
+    val tags = mutableMapOf<String, MediaTags>()
+
+    val recording get() = running.keys.toSet()
+
+    fun recordingsChanged(list: List<RecordingInfo>) {
+        active = list
+        activeChanges.tryEmit(Unit)
+    }
+
+    override suspend fun record(key: String, spec: RecordSpec, wait: Boolean): File {
+        stopRecording(key)
+        recorded += spec
+        spec.file.parentFile?.mkdirs()
+        spec.file.writeBytes(byteArrayOf(1, 2, 3))
+        val done = CompletableDeferred<File>()
+        running[key] = done
+        if (!wait) return spec.file
+        return try {
+            val max = spec.maxMillis
+            if (max != null) kotlinx.coroutines.withTimeoutOrNull(max) { done.await() } else done.await()
+            spec.file
+        } finally {
+            running.remove(key, done)
+        }
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        val done = running.remove(key) ?: return false
+        done.complete(File(""))
+        return true
+    }
+
+    override fun soundLevels(source: AudioSource, deviceId: Int?): CoFlow<Double> = levels
+
+    override suspend fun recognizeSpeech(spec: SpeechRecognitionSpec): List<SpeechAlternative> {
+        speechSpecs += spec
+        speechFailure?.let { throw it }
+        return speech
+    }
+
+    override fun recordings() = active
+
+    override fun recordingChanges(): CoFlow<Unit> = activeChanges
+
+    override suspend fun loadImage(uri: String): Raster =
+        images[uri] ?: throw BlockFailure("No content at $uri", "FileNotFoundException")
+
+    override suspend fun writeImage(raster: Raster, mimeType: String, quality: Int, file: File) {
+        file.parentFile?.mkdirs()
+        file.writeText("$mimeType ${raster.width}x${raster.height}")
+        written[file.path] = Triple(raster, mimeType, quality)
+    }
+
+    override suspend fun scanMedia(files: List<File>) {
+        scanned += files
+    }
+
+    override suspend fun mediaTags(uri: String): MediaTags =
+        tags[uri] ?: throw BlockFailure("No media tags can be read from $uri")
 }
 
 /** Network state set by the test; [changes] emits after every [changed] call. */
@@ -1032,7 +1107,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

@@ -84,6 +84,8 @@
     <string name="privilege_background_location_help">The speed also while FlowPilot is in the background (optional). Choose \"Allow all the time\" in the app\'s location settings.</string>
     <string name="privilege_bt_connect">connect to paired Bluetooth devices</string>
     <string name="privilege_bt_connect_help">Bluetooth blocks: paired devices, connections, pairing and Bluetooth on/off. Not needed before Android 12.</string>
+    <string name="privilege_record_audio">record audio</string>
+    <string name="privilege_record_audio_help">Audio record, Sound level and Speech recognition use the microphone. Android 11+ allows background recording only while the flow was started with FlowPilot open or with "appear on top" granted.</string>
     <string name="privilege_bt_scan">scan for nearby Bluetooth devices</string>
     <string name="privilege_bt_scan_help">Bluetooth device scan and the device list of Bluetooth device pick?. Before Android 12 this is the location permission.</string>
     <string name="privilege_privileged">use the privileged service (Shizuku)</string>

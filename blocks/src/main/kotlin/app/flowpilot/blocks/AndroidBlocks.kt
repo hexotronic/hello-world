@@ -214,6 +214,28 @@ object AndroidBlocks {
         VibrateStopBlock(audio),
     )
 
+    /** Second Camera & sound package (RESEARCH §28): recording, speech, images, QR codes, media store; 18 blocks. */
+    fun media(ui: UiHosts, media: MediaHost, content: ContentHosts, images: ImageStore = ImageStore()): List<BlockDefinition> = listOf(
+        AudioDeviceRecordingBlock(media),
+        AudioRecordBlock(media, content.storage),
+        AudioRecordStopBlock(media),
+        CaptureImageBlock(ui, content.storage),
+        CaptureVideoBlock(ui, content.storage),
+        ImageCropBlock(images),
+        ImageFlipBlock(images),
+        ImageLoadBlock(media, images, content.storage),
+        ImageRescaleBlock(images),
+        ImageRotateBlock(images),
+        ImageSampleColorBlock(images),
+        ImageUnloadBlock(images),
+        ImageWriteBlock(media, images, content.storage),
+        MediaStoreAddBlock(media, content.storage),
+        MediaTagsReadBlock(media, content.storage),
+        QrCodeGenerateBlock(media, content.storage),
+        SoundLevelBlock(media),
+        SpeechRecognitionBlock(media),
+    )
+
     /** Connectivity category (RESEARCH §27): network state, Wi-Fi, HTTP, USB and more; 20 blocks. */
     fun connectivity(ui: UiHosts, net: NetHost, content: ContentHosts, shells: ShellHosts, server: HttpServerHub): List<BlockDefinition> = listOf(
         DataNetworkDefaultBlock(net),
@@ -252,12 +274,14 @@ object AndroidBlocks {
         location: LocationHost,
         audio: AudioHost,
         net: NetHost,
+        media: MediaHost,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
-                sound(ui, audio, content) + connectivity(ui, net, content, shells, server),
+                sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
+                media(ui, media, content),
         )
 }

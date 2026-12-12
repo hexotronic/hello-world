@@ -22,6 +22,7 @@ import app.flowpilot.R
 import app.flowpilot.blocks.AppPermissions
 import app.flowpilot.blocks.BluetoothPermissions
 import app.flowpilot.blocks.ContentPermissions
+import app.flowpilot.blocks.MediaPermissions
 import app.flowpilot.blocks.PhonePermissions
 import app.flowpilot.blocks.PrivilegedPermissions
 import app.flowpilot.blocks.PrivilegedState
@@ -66,6 +67,7 @@ enum class Privilege(
     ACTIVITY(R.string.privilege_activity, R.string.privilege_activity_help, listOf(SensorPermissions.ACTIVITY_RECOGNITION)),
     HEART_RATE(R.string.privilege_heart_rate, R.string.privilege_heart_rate_help, listOf(SensorPermissions.READ_HEART_RATE)),
     LOCATION(R.string.privilege_location, R.string.privilege_location_help, listOf(SensorPermissions.FINE_LOCATION)),
+    RECORD_AUDIO(R.string.privilege_record_audio, R.string.privilege_record_audio_help, listOf(MediaPermissions.RECORD_AUDIO)),
     BACKGROUND_LOCATION(
         R.string.privilege_background_location, R.string.privilege_background_location_help,
         listOf(SensorPermissions.BACKGROUND_LOCATION),
@@ -105,7 +107,7 @@ object Privileges {
         Privilege.OVERLAY -> Settings.canDrawOverlays(context)
         Privilege.USAGE -> usageAccess(context)
         Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS,
-        Privilege.SECURE_SETTINGS ->
+        Privilege.SECURE_SETTINGS, Privilege.RECORD_AUDIO ->
             privilege.permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
         Privilege.FILES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()

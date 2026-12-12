@@ -87,9 +87,17 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
-    <!-- privileged service (Shizuku, RESEARCH §19): see whether the Shizuku app is installed -->
+    <!-- audio record, sound level, speech recognition (RESEARCH §28) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- privileged service (Shizuku, RESEARCH §19): see whether the Shizuku app is installed;
+         speech recognition: see the installed recognition services (Android 11+ package visibility) -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <application>

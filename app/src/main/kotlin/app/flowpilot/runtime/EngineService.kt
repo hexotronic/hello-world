@@ -1,5 +1,6 @@
 package app.flowpilot.runtime
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -72,12 +74,24 @@ class EngineService : Service() {
 
     private fun goForeground(flows: Int) {
         createChannel(this)
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(flows), type)
+        // Android 11+ gives a background service the microphone only with the microphone type; Android 14+
+        // refuses that type when started from the background (while-in-use rule), then specialUse alone remains.
+        val microphone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (microphone) {
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(flows), base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                return
+            } catch (e: SecurityException) {
+                Log.i(TAG, "Foreground service without the microphone type: ${e.message}")
+            }
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(flows), base)
     }
 
     private fun notify(flows: Int) {

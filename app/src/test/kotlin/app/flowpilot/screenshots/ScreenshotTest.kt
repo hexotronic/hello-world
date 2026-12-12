@@ -156,7 +156,23 @@ class ScreenshotTest {
         NoLocation,
         NoAudio,
         NoNet,
+        NoMedia,
     )
+
+    /** Media of a silent device: nothing recording, recordings and recognition never complete. */
+    private object NoMedia : app.flowpilot.blocks.MediaHost {
+        override suspend fun record(key: String, spec: app.flowpilot.blocks.RecordSpec, wait: Boolean): java.io.File = awaitCancellation()
+        override fun stopRecording(key: String) = false
+        override fun soundLevels(source: app.flowpilot.blocks.AudioSource, deviceId: Int?) = emptyFlow<Double>()
+        override suspend fun recognizeSpeech(spec: app.flowpilot.blocks.SpeechRecognitionSpec): List<app.flowpilot.blocks.SpeechAlternative> =
+            awaitCancellation()
+        override fun recordings() = emptyList<app.flowpilot.blocks.RecordingInfo>()
+        override fun recordingChanges() = emptyFlow<Unit>()
+        override suspend fun loadImage(uri: String): app.flowpilot.blocks.Raster = awaitCancellation()
+        override suspend fun writeImage(raster: app.flowpilot.blocks.Raster, mimeType: String, quality: Int, file: java.io.File) = Unit
+        override suspend fun scanMedia(files: List<java.io.File>) = Unit
+        override suspend fun mediaTags(uri: String) = app.flowpilot.blocks.MediaTags()
+    }
 
     /** A device on Wi-Fi without USB devices, hotspot or infrared; requests never complete. */
     private object NoNet : app.flowpilot.blocks.NetHost {
@@ -752,6 +768,18 @@ class ScreenshotTest {
                 "method" to app.flowpilot.model.ParamValue.Fixed.text("POST"),
                 "contentType" to app.flowpilot.model.ParamValue.Fixed.text("application/json"),
                 "save" to app.flowpilot.model.ParamValue.Fixed.text("variable"),
+            ),
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun qrCodeGenerate() = shot("block_editor_qr_code_generate", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "media.qr_code_generate",
+            params = mapOf(
+                "content" to app.flowpilot.model.ParamValue.Fixed.text("WIFI:T:WPA;S:Home;P:secret;;"),
+                "ecc" to app.flowpilot.model.ParamValue.Fixed.text("quartile"),
             ),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})

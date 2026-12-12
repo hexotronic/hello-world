@@ -188,37 +188,12 @@ class AndroidAudioHost(context: Context) : AudioHost {
     override fun devices(): List<AudioDevice> = audio.getDevices(AudioManager.GET_DEVICES_ALL).map { d ->
         AudioDevice(
             id = d.id,
-            type = deviceType(d.type),
+            type = audioDeviceType(d.type),
             input = d.isSource,
             output = d.isSink,
             productName = d.productName?.toString()?.takeIf { it.isNotBlank() },
             address = if (Build.VERSION.SDK_INT >= 28) d.address.takeIf { it.isNotBlank() } else null,
         )
-    }
-
-    private fun deviceType(type: Int): AudioDeviceType = when (type) {
-        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AudioDeviceType.BUILTIN_EARPIECE
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioDeviceType.BUILTIN_SPEAKER
-        AudioDeviceInfo.TYPE_BUILTIN_MIC -> AudioDeviceType.BUILTIN_MIC
-        AudioDeviceInfo.TYPE_WIRED_HEADSET -> AudioDeviceType.WIRED_HEADSET
-        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> AudioDeviceType.WIRED_HEADPHONES
-        AudioDeviceInfo.TYPE_LINE_ANALOG -> AudioDeviceType.LINE_ANALOG
-        AudioDeviceInfo.TYPE_LINE_DIGITAL -> AudioDeviceType.LINE_DIGITAL
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> AudioDeviceType.BLUETOOTH_SCO
-        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> AudioDeviceType.BLUETOOTH_A2DP
-        AudioDeviceInfo.TYPE_HDMI -> AudioDeviceType.HDMI
-        AudioDeviceInfo.TYPE_HDMI_ARC -> AudioDeviceType.HDMI_ARC
-        AudioDeviceInfo.TYPE_USB_DEVICE -> AudioDeviceType.USB_DEVICE
-        AudioDeviceInfo.TYPE_USB_ACCESSORY -> AudioDeviceType.USB_ACCESSORY
-        AudioDeviceInfo.TYPE_USB_HEADSET -> AudioDeviceType.USB_HEADSET
-        AudioDeviceInfo.TYPE_DOCK -> AudioDeviceType.DOCK
-        AudioDeviceInfo.TYPE_TELEPHONY -> AudioDeviceType.TELEPHONY
-        AudioDeviceInfo.TYPE_FM_TUNER -> AudioDeviceType.FM_TUNER
-        AudioDeviceInfo.TYPE_TV_TUNER -> AudioDeviceType.TV_TUNER
-        AudioDeviceInfo.TYPE_HEARING_AID -> AudioDeviceType.HEARING_AID
-        AudioDeviceInfo.TYPE_BLE_HEADSET -> AudioDeviceType.BLE_HEADSET
-        AudioDeviceInfo.TYPE_BLE_SPEAKER -> AudioDeviceType.BLE_SPEAKER
-        else -> AudioDeviceType.UNKNOWN
     }
 
     override fun deviceChanges(): Flow<Unit> = callbackFlow {
@@ -809,4 +784,30 @@ class AndroidAudioHost(context: Context) : AudioHost {
 
         const val INITIAL_CALLBACK_MILLIS = 300L
     }
+}
+
+/** Android's AudioDeviceInfo.TYPE_* as the block's device type. */
+internal fun audioDeviceType(type: Int): AudioDeviceType = when (type) {
+    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AudioDeviceType.BUILTIN_EARPIECE
+    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioDeviceType.BUILTIN_SPEAKER
+    AudioDeviceInfo.TYPE_BUILTIN_MIC -> AudioDeviceType.BUILTIN_MIC
+    AudioDeviceInfo.TYPE_WIRED_HEADSET -> AudioDeviceType.WIRED_HEADSET
+    AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> AudioDeviceType.WIRED_HEADPHONES
+    AudioDeviceInfo.TYPE_LINE_ANALOG -> AudioDeviceType.LINE_ANALOG
+    AudioDeviceInfo.TYPE_LINE_DIGITAL -> AudioDeviceType.LINE_DIGITAL
+    AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> AudioDeviceType.BLUETOOTH_SCO
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> AudioDeviceType.BLUETOOTH_A2DP
+    AudioDeviceInfo.TYPE_HDMI -> AudioDeviceType.HDMI
+    AudioDeviceInfo.TYPE_HDMI_ARC -> AudioDeviceType.HDMI_ARC
+    AudioDeviceInfo.TYPE_USB_DEVICE -> AudioDeviceType.USB_DEVICE
+    AudioDeviceInfo.TYPE_USB_ACCESSORY -> AudioDeviceType.USB_ACCESSORY
+    AudioDeviceInfo.TYPE_USB_HEADSET -> AudioDeviceType.USB_HEADSET
+    AudioDeviceInfo.TYPE_DOCK -> AudioDeviceType.DOCK
+    AudioDeviceInfo.TYPE_TELEPHONY -> AudioDeviceType.TELEPHONY
+    AudioDeviceInfo.TYPE_FM_TUNER -> AudioDeviceType.FM_TUNER
+    AudioDeviceInfo.TYPE_TV_TUNER -> AudioDeviceType.TV_TUNER
+    AudioDeviceInfo.TYPE_HEARING_AID -> AudioDeviceType.HEARING_AID
+    AudioDeviceInfo.TYPE_BLE_HEADSET -> AudioDeviceType.BLE_HEADSET
+    AudioDeviceInfo.TYPE_BLE_SPEAKER -> AudioDeviceType.BLE_SPEAKER
+    else -> AudioDeviceType.UNKNOWN
 }

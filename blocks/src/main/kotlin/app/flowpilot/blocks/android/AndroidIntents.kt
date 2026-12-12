@@ -89,6 +89,10 @@ object AndroidIntents {
             Uri.parse(text)
         }
 
+    /** A Uri extra: a file path becomes a FileProvider URI (the file may not exist yet, e.g. a camera's output). */
+    private fun extraUri(context: Context, text: String): Uri =
+        if (text.startsWith("/")) FileProvider.getUriForFile(context, "${context.packageName}.files", File(text)) else Uri.parse(text)
+
     /** A bundle of typed extras. */
     fun bundle(context: Context, extras: Map<String, Extra>): Bundle = Bundle().apply {
         for ((key, extra) in extras) put(context, this, key, extra)
@@ -115,7 +119,7 @@ object AndroidIntents {
             ExtraType.DOUBLE -> b.putDouble(key, v as Double)
             ExtraType.STRING -> b.putString(key, v as String)
             ExtraType.CHAR_SEQUENCE -> b.putCharSequence(key, v as String)
-            ExtraType.URI -> b.putParcelable(key, Uri.parse(v as String))
+            ExtraType.URI -> b.putParcelable(key, extraUri(context, v as String))
             ExtraType.UUID -> b.putParcelable(key, ParcelUuid.fromString(v as String))
             ExtraType.COMPONENT_NAME -> (v as Pair<String, String>).let { b.putParcelable(key, ComponentName(it.first, it.second)) }
             ExtraType.RECT -> (v as IntArray).let { b.putParcelable(key, Rect(it[0], it[1], it[2], it[3])) }
