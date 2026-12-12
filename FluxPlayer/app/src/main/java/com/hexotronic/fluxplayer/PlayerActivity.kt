@@ -654,8 +654,54 @@ class PlayerActivity : ComponentActivity(),
             }
         }
         glView.renderer.targetFps = if (setting > 0) setting else 0
+        requestXiaomiRate()
         mainHandler.postDelayed({ updateDisplayRate() }, 600)
         updateDisplayRate()
+    }
+
+    /**
+     * HyperOS/MIUI: PowerKeeper legt die Bildwiederholrate pro App fest und hält Video-Apps bei 60 Hz,
+     * egal was das Fenster anfordert. Über dieselbe Nachricht, die der Spiele-Dienst nutzt, kann eine App
+     * für sich selbst eine höhere Rate anmelden. Auf anderen Geräten ist das wirkungslos.
+     * PowerKeeper vergisst die Anmeldung bei einem Neustart, daher regelmäßig erneuern.
+     */
+    private fun requestXiaomiRate() {
+        mainHandler.removeCallbacks(xiaomiRateTick)
+        val want = Math.round(ui.displayWantHz)
+        if (want <= 0 || !isXiaomiRom) return
+        try {
+            sendBroadcast(
+                Intent("com.xiaomi.joyose.OVERRIDE_GAME_FRESHRATE")
+                    .setPackage("com.miui.powerkeeper")
+                    .putExtra("override_pkg_name", packageName)
+                    .putExtra("override_freshrate", want)
+            )
+        } catch (_: Throwable) {
+        }
+        if (want > 60 && !isFinishing) mainHandler.postDelayed(xiaomiRateTick, 15_000)
+    }
+
+    private val xiaomiRateTick = Runnable { if (hasWindowFocus() || isResumedNow) requestXiaomiRate() }
+    private var isResumedNow = false
+
+    private val isXiaomiRom: Boolean by lazy {
+        try {
+            packageManager.getPackageInfo("com.miui.powerkeeper", 0); true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isResumedNow = true
+        requestXiaomiRate()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isResumedNow = false
+        mainHandler.removeCallbacks(xiaomiRateTick)
     }
 
     private fun updateDisplayRate() {
@@ -674,7 +720,7 @@ class PlayerActivity : ComponentActivity(),
                     Toast.makeText(
                         this,
                         String.format(Locale.GERMANY, "Das System hält den Player bei %.0f Hz (angefordert %.0f Hz). ", now, ui.displayWantHz) +
-                            "Bei Xiaomi/POCO: FluxPlayer im Spiele-Turbo hinzufügen und dort die Bildwiederholrate einstellen.",
+                            "Bei Xiaomi/POCO: Einstellungen → Display → Bildwiederholrate auf 120 Hz (nicht „Dynamisch“), dann den Player neu öffnen.",
                         Toast.LENGTH_LONG
                     ).show()
                 }

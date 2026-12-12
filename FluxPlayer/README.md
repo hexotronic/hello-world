@@ -7,6 +7,12 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.7 – 120 Hz auf HyperOS/MIUI ohne Root**
+- HyperOS (PowerKeeper) hält Video-Apps bei 60 Hz und ignoriert die Fenster-Anfrage. Der Player meldet seine
+  Wunschrate jetzt zusätzlich direkt bei PowerKeeper an (dieselbe interne Nachricht wie der Spiele-Dienst,
+  `com.xiaomi.joyose.OVERRIDE_GAME_FRESHRATE`), beim Öffnen und alle 15 s. Voraussetzung: Bildwiederholrate
+  im System auf 120 Hz. Undokumentiert, kann sich mit HyperOS-Updates ändern; auf anderen Geräten wirkungslos.
+
 **3.6.6 – Hinweis bei vom System begrenzter Bildwiederholrate**
 - Hält das System den Player trotz Anfrage bei 60 Hz (HyperOS bei Video-Apps), erklärt ein einmaliger Hinweis den
   Ausweg (Spiele-Turbo). Statistik nennt den Grund, wenn statt Bewegung nur überblendet wird.
