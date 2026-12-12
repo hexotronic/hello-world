@@ -160,6 +160,17 @@ Bildschirmaufnahme (ca. 30 s): Block-Picker der Sensoren und die Block-Editoren 
 
 **Umsetzung in FlowPilot:** Live-Werte, Einheiten, Stromhinweis, When changed als Standard und „When …“-Texte. Den Azimut korrigiert FlowPilot auf −180…180°; vorher galt die Annahme 0…360° (RESEARCH §17.3). Live-Werte gibt es zusätzlich bei Pedometer, Time zone get, Ringer mode?, Screen brightness?, Screen off timeout? und System setting get. Unterschiede: Das leere Feld zeigt nur den Namen, die Einheit erst mit einem Wert (Material-3-Feld). Die Beschreibungen im Picker sind FlowPilots eigene, längere Texte. **„Preset“ fehlt**, weil seine Werte unbekannt sind (MISSING §5).
 
+## V12 – Block-Editor „Media playing?“ (0.23.0)
+Bildschirmaufnahme (ca. 38 s) im Automate-Editor: ein Flow mit Flow beginning und einem *Media playing?*-Block. Beobachtet:
+- Auf der Fläche steht der Block bei „Proceed: When changed“ als **„When media playing“**. Nach dem Speichern zeigt er das Paket in Anführungszeichen: **„When media playing "com.spotify.music"“**.
+- Block-Editor: Titelleiste „× Media playing? (?) SAVE“. Darunter eine **einzeilige, graue, zentrierte Kurzbeschreibung**. Dann der gelbe Hinweis, die Abschnitte „Options“ (Proceed), „Input arguments“ und „Output variables“.
+- Die Felder haben **keinen Hilfetext** darunter. Ausgabe-Variablen zeigen ihre Namen in **Festbreitenschrift**.
+- Das Feld „Media player package (Android 5+)“ hat **im Feld einen Pfeil nach unten** und rechts daneben den fx-Schalter. Der Pfeil öffnet einen Dialog „Media player package…“ mit **Suchsymbol**. Er zeigt kurz einen leeren Ladezustand, dann **alle installierten Apps alphabetisch** mit Icon, Name und Paketname, unten CANCEL. Antippen setzt den Paketnamen ins Feld.
+- Das Proceed-Menü zeigt zu jeder Option eine Erklärzeile.
+- Nach SAVE: Snackbar „Edited "Media playing?" block · UNDO“.
+
+**Umsetzung in FlowPilot:** App-Auswahl im Feld für alle Paket-Argumente (10 Blöcke; der frühere „Pick app“-Knopf entfällt), Kurzbeschreibung = erster Satz der Beschreibung (der ganze Text steht unter „?“), Feld-Hilfetexte nur noch in der Hilfe, „When …“-Text für wartende Entscheidungen. **Beibehalten** (deine Vorgabe): der Abschnitt „Current values“. Unterschiede: FlowPilots Abschnittstitel, Farben und das Σ-Symbol für fx bleiben im eigenen Stil. Die Snackbar gab es schon. Den Zusatz „(Android 5+)“ in Feldnamen übernimmt FlowPilot nicht, weil minSdk 26 ist.
+
 ## Abgeleitete UI-Anforderungen (nach Phase)
 **Phase 3 (Liste/Editor):** Flow-Liste mit Suche/Sortierung; Flow-Detailseite (Start/Stop, Privilegien-Checkliste, Log, Teilen, Duplizieren, Löschen); Flowchart mit Raster, Blocknummern, farbigen Anschlüssen, rechtwinkligen Kanten, Undo/Redo, Lock, „Go to“ (Block per Nummer anspringen), Variablen umbenennen; Block-Picker mit Kategorien + Suche; Block-Editor mit Abschnitten Options/Input arguments/Output variables/Conditions, fx-Schalter pro Feld, Variablen-Autovervollständigung, Dropdowns mit Erklärtext, Mehrfachauswahl-Dialog, Dauer-Picker, dreistufige Checkboxen, Privilegien-Banner, `?`-Hilfe pro Block.
 **Phase 4 (Laufzeit):** Log im Format `Zeit Level Fiber@Block: Text`, Fehler rot, „Stopped by failure“.

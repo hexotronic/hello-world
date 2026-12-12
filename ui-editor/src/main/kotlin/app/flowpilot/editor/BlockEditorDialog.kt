@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Functions
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -167,7 +169,14 @@ fun BlockEditorDialog(
                         Text(stringResource(R.string.block_unknown, block.type), color = MaterialTheme.colorScheme.error)
                         return@Column
                     }
-                    Text(definition.description, style = MaterialTheme.typography.bodyMedium)
+                    // one-line subtitle as in Automate (video V12); the full text is on the help page
+                    Text(
+                        shortDescription(definition.description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     definition.notice?.let { NoticeBanner(it) }
                     if (power != null) PowerNotice(power)
                     if (issues.isNotEmpty()) {
@@ -269,7 +278,6 @@ private fun ProceedField(definition: BlockDefinition, proceed: String?, enabled:
             readOnly = true,
             enabled = enabled,
             label = { Text(stringResource(R.string.block_proceed)) },
-            supportingText = { Text(current.help) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -321,7 +329,7 @@ private fun ParamField(
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             if (isExpr) {
-                ExpressionField(spec.label, (value as ParamValue.Expr).source, spec.help, variables, enabled) {
+                ExpressionField(spec.label, (value as ParamValue.Expr).source, variables, enabled) {
                     onChange(ParamValue.Expr(it))
                 }
             } else {
@@ -352,7 +360,6 @@ private fun ParamField(
 private fun ExpressionField(
     label: String,
     source: String,
-    help: String,
     variables: List<String>,
     enabled: Boolean,
     onChange: (String) -> Unit,
@@ -365,7 +372,7 @@ private fun ExpressionField(
         label = { Text(label) },
         prefix = { Text("=") },
         isError = error != null,
-        supportingText = (error ?: help.takeIf { it.isNotEmpty() })?.let { { Text(it) } },
+        supportingText = error?.let { { Text(it) } },
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),
@@ -393,7 +400,15 @@ private fun FixedField(
     val placeholder: @Composable (() -> Unit)? = defaultText?.let { { Text(stringResource(R.string.field_default, it)) } }
     when (spec.type) {
         ParamType.TEXT, ParamType.ANY -> {
+            var picking by remember { mutableStateOf(false) }
             val text = value?.let(ParamValues::fixedText).orEmpty()
+            val picker = spec.picker
+            if (picking && picker != null) {
+                ParamPickerDialog(spec.label, picker, onPick = {
+                    onChange(ParamValue.Fixed.text(it))
+                    picking = false
+                }, onDismiss = { picking = false })
+            }
             val error = if (spec.type == ParamType.TEXT) ParamValues.templateError(text) else null
             OutlinedTextField(
                 value = text,
@@ -402,7 +417,14 @@ private fun FixedField(
                 label = { Text(spec.label) },
                 placeholder = placeholder,
                 isError = error != null,
-                supportingText = (error ?: spec.help.takeIf { it.isNotEmpty() })?.let { { Text(it) } },
+                supportingText = error?.let { { Text(it) } },
+                trailingIcon = spec.picker?.let { picker ->
+                    {
+                        IconButton(onClick = { picking = true }, enabled = enabled) {
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.picker_field_open, spec.label))
+                        }
+                    }
+                },
                 singleLine = !spec.multiline,
                 minLines = if (spec.multiline) 3 else 1,
                 modifier = Modifier.fillMaxWidth(),
@@ -437,7 +459,6 @@ private fun VariablesField(
     val names = ParamValues.variableList(value)
     fun update(list: List<String>) = onChange(ParamValues.variableListValue(list))
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
         names.forEachIndexed { i, name ->
             val invalid = name.isNotEmpty() && !ParamValues.isValidVariable(name)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -482,7 +503,6 @@ private fun BlockRefField(
     val selected = ParamValues.numberOf(value)?.toInt()
     Column {
         Text(spec.label, style = MaterialTheme.typography.labelLarge)
-        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
         if (options.isEmpty()) {
             Text(stringResource(R.string.field_no_blocks), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error)
@@ -566,7 +586,7 @@ private fun NumberField(
         placeholder = placeholder,
         prefix = spec.unit.takeIf { it.isNotEmpty() }?.let { { Text("$it ") } },
         isError = invalid,
-        supportingText = (if (invalid) stringResource(R.string.field_invalid_number) else spec.help.takeIf { it.isNotEmpty() })
+        supportingText = (if (invalid) stringResource(R.string.field_invalid_number) else null)
             ?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
@@ -603,7 +623,6 @@ private fun DurationField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Bo
                 )
             }
         }
-        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -640,8 +659,7 @@ private fun BooleanField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boo
         }
         Column {
             Text(spec.label)
-            if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
-        }
+            }
     }
 }
 
@@ -675,7 +693,6 @@ private fun ChoicesField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boo
     val selected = ParamValues.choiceList(value)
     Column {
         Text(spec.label, style = MaterialTheme.typography.labelLarge)
-        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
         for (choice in spec.choices) {
             val checked = choice.id in selected
             Row(
@@ -705,7 +722,7 @@ private fun OutputField(spec: OutputSpec, name: String, variables: List<String>,
         label = { Text(spec.label) },
         placeholder = { Text(stringResource(R.string.field_variable_hint)) },
         isError = invalid,
-        supportingText = (if (invalid) stringResource(R.string.field_invalid_variable) else spec.help.takeIf { it.isNotEmpty() })
+        supportingText = (if (invalid) stringResource(R.string.field_invalid_variable) else null)
             ?.let { { Text(it) } },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
@@ -791,3 +808,9 @@ internal fun portLabel(port: Port): String = when (port) {
 /** Short name of a permission for the help page; Shizuku's API permission reads as "Shizuku". */
 internal fun permissionLabel(permission: String): String =
     if (permission.startsWith("moe.shizuku.")) "Shizuku" else permission.substringAfterLast('.')
+
+/** First sentence of a block description, the editor's subtitle; abbreviations like "e.g." don't end it. */
+internal fun shortDescription(description: String): String {
+    val end = Regex("""(?<![.]\w)[.!?](?=\s+[A-Z(])""").find(description) ?: return description.trim()
+    return description.substring(0, end.range.last + 1).trim()
+}

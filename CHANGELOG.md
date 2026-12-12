@@ -2,6 +2,23 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.23.0] – 2026-12-12 – Interface: Gerätezustand, Displays, Benachrichtigungen; Block-Editor nach V12
+### Hinzugefügt
+- **17 Blöcke** (jetzt 281): *Car mode enabled?*, *Car mode set state*, *Device docked?*, *Device secure?*, *Device unlocked?*, *Display on?*, *Display metrics get?*, *Display query*, *Hardware keyboard visible?*, *Screen orientation?*, *Screen orientation set*, *Wired headset plugged?*, *Color pick?*, *Notification posted?*, *Notification action*, *Notification interact*, *Notification snooze*.
+- Benachrichtigungen anderer Apps über FlowPilots Benachrichtigungs-Listener (derselbe wie für Media playing?). Der Privileg-Text sagt das jetzt.
+- Farbwahl-Dialog mit Farbton, Sättigung, Helligkeit, Deckkraft und Hex-Feld.
+- „Current values“ der Zustandsblöcke (Automodus, Sperre, Display, Tastatur, Headset).
+
+### Geändert (Video V12)
+- **Block-Editor:** Paket-Felder haben eine App-Auswahl im Feld (Pfeil) mit Suche, Icons und Paketnamen; der „Pick app“-Knopf entfällt. Unter dem Titel steht nur noch der erste Satz der Beschreibung, der ganze Text und die Feld-Hilfen stehen unter „?“. „Current values“ bleibt.
+- **Flowchart:** Wartende Entscheidungen heißen „When …“, z. B. „When media playing "org.example.player"“.
+
+### Tests
+- `DeviceUiBlocksTest` (15), `BlockLabelTest` (2), Screenshots `block_editor_media_playing`, `block_editor_notification_posted`, `dialog_color_pick`. Insgesamt 564 Tests.
+
+### Doku
+- `RESEARCH.md` §31, `docs/VIDEO_ANALYSIS.md` V12, `ARCHITECTURE.md` (Umsetzung 0.23.0), `MISSING.md`.
+
 ## [0.22.0] – 2026-12-12 – Kalender, Kontakte, Content-Provider, Datenbanken, Wecker, Sync
 ### Hinzugefügt
 - **18 Blöcke** (jetzt 264): *Calendar event add*, *Calendar event get*, *Calendar event query?*, *Calendar pick?*, *Contact query?*, *Contact pick?*, *Content insert*, *Content update*, *Content delete*, *Content provider call*, *Database query*, *Database modify*, *Alarm?*, *Alarm add*, *Timer add*, *Account sync request*, *Account sync enabled?*, *Account sync set state*. Content hat damit 25 von 30 Blöcken.

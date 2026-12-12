@@ -77,10 +77,90 @@ class FakeNotifications : NotificationHost {
 
     fun respond(id: Int, clicked: Boolean) = responses.remove(id)?.complete(clicked)
 
+    val actionLabels = HashMap<Int, List<String>>()
+    val actions = HashMap<Int, CompletableDeferred<Int?>>()
+
+    override suspend fun awaitAction(id: Int, labels: List<String>): Int? {
+        actionLabels[id] = labels
+        val wait = actions.getOrPut(id) { CompletableDeferred() }
+        try {
+            return wait.await()
+        } finally {
+            actions.remove(id, wait)
+        }
+    }
+
+    fun clickAction(id: Int, index: Int?) = actions.remove(id)?.complete(index)
+
     override fun cancel(id: Int) {
         shown.remove(id)
         responses.remove(id)?.complete(false)
+        actions.remove(id)?.complete(null)
     }
+}
+
+/** Device state set by the test; [change] signals a change of one kind. */
+class FakeDeviceUi : DeviceUiHost {
+    var car = false
+    val carCalls = mutableListOf<Pair<Boolean, Boolean>>()
+    var dock = 0
+    var secureLock = false
+    var simLocked = false
+    var unlockedState = true
+    var displayList = listOf(DisplayInfo(0, "Built-in screen", 0, true, listOf(0, 0, 1080, 2400), 2.625, 0, 60.0))
+    var keyboard = false
+    var portraitState = true
+    var headsetList = emptyList<HeadsetInfo>()
+    val forced = linkedMapOf<String, Int>()
+    private val flows = UiStateKind.entries.associateWith { MutableSharedFlow<Unit>(extraBufferCapacity = 8) }
+
+    suspend fun change(kind: UiStateKind) = flows.getValue(kind).emit(Unit)
+
+    override fun carMode() = car
+    override fun setCarMode(enabled: Boolean, goHome: Boolean) {
+        carCalls += enabled to goHome
+        car = enabled
+    }
+    override fun dockState() = dock
+    override fun secure(ignoreSim: Boolean) = secureLock || (!ignoreSim && simLocked)
+    override fun unlocked() = unlockedState
+    override fun displays() = displayList
+    override fun hardKeyboardVisible() = keyboard
+    override fun portrait() = portraitState
+    override fun headsets() = headsetList
+    override fun changes(kind: UiStateKind): CoFlow<Unit> = flows.getValue(kind)
+    override fun forceOrientation(key: String, orientation: Int?) {
+        if (orientation == null) forced.remove(key) else forced[key] = orientation
+    }
+}
+
+/** Notifications of other apps set by the test; [emit] reports a posted or removed one. */
+class FakeListener : NotificationListenerHost {
+    var access = true
+    val activeList = mutableListOf<PostedNotification>()
+    private val flow = MutableSharedFlow<NotificationEvent>(extraBufferCapacity = 8)
+    val interactions = mutableListOf<Triple<String, NotificationInteraction, String?>>()
+    val snoozed = mutableListOf<Pair<String, Long>>()
+    val own = HashMap<Int, String>()
+
+    suspend fun emit(event: NotificationEvent) = flow.emit(event)
+
+    override fun checkAccess() {
+        if (!access) throw BlockFailure("Notification access isn't granted to FlowPilot", "SecurityException")
+    }
+    override fun active(): List<PostedNotification> = activeList
+    override fun events(): CoFlow<NotificationEvent> = flow
+    override fun savePicture(key: String, file: File): Boolean {
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        return true
+    }
+    override fun interact(key: String, interaction: NotificationInteraction, text: String?) {
+        interactions += Triple(key, interaction, text)
+    }
+    override fun snooze(key: String, millis: Long) {
+        snoozed += key to millis
+    }
+    override fun ownKey(id: Int): String? = own[id]
 }
 
 class FakeToasts : ToastHost {
@@ -357,6 +437,9 @@ class Fakes {
     val clock = FakeClock()
     val sync = FakeSync()
     val personal = PersonalHosts(calendar, contacts, provider, database, clock, sync)
+    val device = FakeDeviceUi()
+    val listener = FakeListener()
+    val deviceUi = DeviceUiHosts(device, listener)
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
 }
 
@@ -1170,7 +1253,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

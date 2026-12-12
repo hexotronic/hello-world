@@ -38,6 +38,13 @@ interface NotificationHost {
     suspend fun awaitResponse(id: Int): Boolean
 
     fun cancel(id: Int)
+
+    /**
+     * Adds action buttons with [labels] to the shown notification [id] and suspends until one is
+     * clicked (its index) or the notification is cancelled (null); the buttons are removed after a
+     * click. Fails with a BlockFailure if notification [id] isn't shown.
+     */
+    suspend fun awaitAction(id: Int, labels: List<String>): Int?
 }
 
 /** How long a toast stays on screen and what Toast show waits for. */
@@ -192,6 +199,9 @@ sealed interface DialogRequest {
         val radiusSelection: Boolean,
         val radius: Double,
     ) : DialogRequest
+
+    /** Color pick?: ARGB [initial] color; [opacity] shows the alpha slider. Answer: [DialogResult.Number] with the ARGB value. */
+    data class ColorPick(override val title: String?, val initial: Int, val opacity: Boolean) : DialogRequest
 
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest

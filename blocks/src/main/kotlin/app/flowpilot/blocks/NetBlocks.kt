@@ -9,6 +9,7 @@ import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -701,7 +702,7 @@ class DataUsageBlock(private val net: NetHost) : BlockDefinition {
             help = "Network interface; default is Mobile."),
         ParamSpec("minTimestamp", "Minimum timestamp", ParamType.NUMBER, help = "Unix timestamp of the earliest usage; default is the first recorded."),
         ParamSpec("maxTimestamp", "Maximum timestamp", ParamType.NUMBER, help = "Unix timestamp of the latest usage; default is now."),
-        ParamSpec("package", "Package", ParamType.TEXT, help = "Package name of an app; default is all apps."),
+        ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of an app; default is all apps."),
     )
     override val outputs = listOf(
         OutputSpec("total", "Bytes transferred", "Sum of downloaded and uploaded bytes."),

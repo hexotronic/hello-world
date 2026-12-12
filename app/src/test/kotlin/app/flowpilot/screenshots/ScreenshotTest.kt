@@ -86,6 +86,7 @@ class ScreenshotTest {
         override fun idFor(fiberUri: String) = 1
         override fun post(id: Int, origin: UiOrigin, spec: NotificationSpec) = Unit
         override suspend fun awaitResponse(id: Int) = false
+        override suspend fun awaitAction(id: Int, labels: List<String>): Int? = null
         override fun cancel(id: Int) = Unit
         override suspend fun show(message: String, long: Boolean, wait: ToastWait) = Unit
         override suspend fun read(): String? = null
@@ -159,7 +160,31 @@ class ScreenshotTest {
         NoMedia,
         NoCamera,
         app.flowpilot.blocks.PersonalHosts(NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal),
+        app.flowpilot.blocks.DeviceUiHosts(NoDeviceUi, NoDeviceUi),
     )
+
+    /** A phone in portrait, unlocked, without dock, headset or notifications. */
+    private object NoDeviceUi : app.flowpilot.blocks.DeviceUiHost, app.flowpilot.blocks.NotificationListenerHost {
+        override fun carMode() = false
+        override fun setCarMode(enabled: Boolean, goHome: Boolean) = Unit
+        override fun dockState() = 0
+        override fun secure(ignoreSim: Boolean) = true
+        override fun unlocked() = true
+        override fun displays() =
+            listOf(app.flowpilot.blocks.DisplayInfo(0, "Built-in screen", 0, true, listOf(0, 0, 1080, 2400), 2.625, 0, 60.0))
+        override fun hardKeyboardVisible() = false
+        override fun portrait() = true
+        override fun headsets() = emptyList<app.flowpilot.blocks.HeadsetInfo>()
+        override fun changes(kind: app.flowpilot.blocks.UiStateKind) = emptyFlow<Unit>()
+        override fun forceOrientation(key: String, orientation: Int?) = Unit
+        override fun checkAccess() = Unit
+        override fun active() = emptyList<app.flowpilot.blocks.PostedNotification>()
+        override fun events() = emptyFlow<app.flowpilot.blocks.NotificationEvent>()
+        override fun savePicture(key: String, file: java.io.File) = false
+        override fun interact(key: String, interaction: app.flowpilot.blocks.NotificationInteraction, text: String?) = Unit
+        override fun snooze(key: String, millis: Long) = Unit
+        override fun ownKey(id: Int): String? = null
+    }
 
     /** No calendars, contacts, databases, alarms or accounts; providers accept nothing. */
     private object NoPersonal :
@@ -852,6 +877,34 @@ class ScreenshotTest {
             ),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun mediaPlaying() = shot("block_editor_media_playing", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "sound.media_playing",
+            params = mapOf("package" to app.flowpilot.model.ParamValue.Fixed.text("org.example.player")),
+            proceed = "when_changed",
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun notificationPosted() = shot("block_editor_notification_posted", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "interface.notification_posted",
+            params = mapOf(
+                "package" to app.flowpilot.model.ParamValue.Fixed.text("org.example.chat"),
+            ),
+            outputs = mapOf("title" to "title", "message" to "message"),
+            proceed = "when_transition",
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun dialogColorPick() = shot("dialog_color_pick") {
+        DialogContent("Theme", DialogRequest.ColorPick(null, 0xCC26A69A.toInt(), true), null, {})
     }
 
     @Test

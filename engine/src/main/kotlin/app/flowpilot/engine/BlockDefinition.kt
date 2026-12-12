@@ -103,10 +103,15 @@ data class ParamSpec(
     val blockType: String? = null,
     val suggestions: List<String> = emptyList(),
     val unit: String = "",
+    /** A list to pick the value from, opened from the field (video V12). */
+    val picker: ParamPicker? = null,
 ) {
     /** VARIABLES and BLOCK arguments have no expression form. */
     val fixedOnly: Boolean get() = type == ParamType.VARIABLES || type == ParamType.BLOCK || type == ParamType.GESTURE
 }
+
+/** Lists the block editor offers inside a text field, e.g. the installed apps for a package (video V12). */
+enum class ParamPicker { PACKAGE }
 
 /**
  * Where the block editor shows a variable: [OUTPUT] under "Output variables" (only assigned),

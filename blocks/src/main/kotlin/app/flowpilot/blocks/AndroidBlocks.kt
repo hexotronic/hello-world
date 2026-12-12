@@ -290,6 +290,27 @@ object AndroidBlocks {
         TimerAddBlock(personal),
     )
 
+    /** Interface 0.23.0: device state, displays, Color pick? and notifications of other apps (RESEARCH §31). */
+    fun deviceUi(ui: UiHosts, deviceUi: DeviceUiHosts, content: ContentHosts): List<BlockDefinition> = listOf(
+        CarModeEnabledBlock(deviceUi.device),
+        CarModeSetStateBlock(deviceUi.device),
+        ColorPickBlock(ui),
+        DeviceDockedBlock(deviceUi.device),
+        DeviceSecureBlock(deviceUi.device),
+        DeviceUnlockedBlock(deviceUi.device),
+        DisplayMetricsGetBlock(deviceUi.device),
+        DisplayOnBlock(deviceUi.device),
+        DisplayQueryBlock(deviceUi.device),
+        HardwareKeyboardVisibleBlock(deviceUi.device),
+        NotificationActionBlock(ui),
+        NotificationInteractBlock(deviceUi),
+        NotificationPostedBlock(deviceUi, content),
+        NotificationSnoozeBlock(ui, deviceUi),
+        ScreenOrientationBlock(deviceUi.device),
+        ScreenOrientationSetBlock(deviceUi.device),
+        WiredHeadsetPluggedBlock(deviceUi.device),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -307,6 +328,7 @@ object AndroidBlocks {
         media: MediaHost,
         camera: CameraHost,
         personal: PersonalHosts,
+        deviceUi: DeviceUiHosts,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
@@ -314,6 +336,7 @@ object AndroidBlocks {
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
-                media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content),
+                media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
+                deviceUi(ui, deviceUi, content),
         )
 }

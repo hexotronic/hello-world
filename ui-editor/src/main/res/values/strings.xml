@@ -132,4 +132,8 @@
     <string name="dialog_cancel">Cancel</string>
     <string name="picker_loading">Loading…</string>
     <string name="picker_cancel">Cancel</string>
+    <string name="picker_field_title">%1$s…</string>
+    <string name="picker_field_open">Choose %1$s</string>
+    <string name="picker_field_search">Search</string>
+    <string name="picker_field_none">Nothing found</string>
 </resources>

@@ -164,6 +164,7 @@ fun DialogContent(
                     is DialogRequest.BluetoothPick -> BluetoothDialog(bluetooth, onAnswer)
                     is DialogRequest.LocationPick -> LocationDialog(request, tiles, deviceLocation, onAnswer)
                     is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
+                    is DialogRequest.ColorPick -> ColorDialog(request, onAnswer)
                     // shown by system screens (SystemPicker)
                     is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
                 }
@@ -177,6 +178,7 @@ private fun defaultTitle(request: DialogRequest): String? = when (request) {
     is DialogRequest.FlowPick -> stringResource(if (request.beginnings) R.string.dialog_choose_beginning else R.string.dialog_choose_flow)
     is DialogRequest.FilePick -> stringResource(if (request.directory) R.string.dialog_choose_folder else R.string.dialog_choose_file)
     is DialogRequest.LocationPick -> stringResource(R.string.dialog_choose_location)
+    is DialogRequest.ColorPick -> stringResource(R.string.dialog_choose_color)
     else -> null
 }
 

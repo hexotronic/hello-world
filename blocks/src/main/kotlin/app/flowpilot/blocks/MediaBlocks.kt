@@ -8,6 +8,7 @@ import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -670,7 +671,7 @@ abstract class CaptureBlock(ui: UiHosts, private val storage: StorageHost) : Dia
 
     protected val tail = listOf(
         ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the result; default is a file in the DCIM directory."),
-        ParamSpec("package", "Package", ParamType.TEXT, help = "Package of the camera app to use; default is the system's preferred camera app."),
+        ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package of the camera app to use; default is the system's preferred camera app."),
     ) + DIALOG_TAIL
 
     protected open fun extras(ctx: BlockContext, extras: Value.Dict) = Unit

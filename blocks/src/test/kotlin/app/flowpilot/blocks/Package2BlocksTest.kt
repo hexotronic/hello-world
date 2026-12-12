@@ -22,16 +22,20 @@ class Package2BlocksTest {
 
     @Test
     fun `registry holds all blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal)
-        assertEquals(264, registry.all.size)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi)
+        assertEquals(281, registry.all.size)
         assertEquals(
             listOf("Date pick?", "Delay", "Duration pick?", "Time await", "Time pick?", "Time window?", "Time zone get"),
             registry.byCategory()[BlockCategory.DATE_TIME]!!.map { it.displayName },
         )
         assertEquals(
             listOf(
-                "Clipboard get", "Clipboard set", "Dialog choice?", "Dialog confirm?", "Dialog input?", "Dialog message",
-                "Dialog number?", "Night mode enabled?", "Night mode set state", "Notification cancel", "Notification show", "Toast show",
+                "Car mode enabled?", "Car mode set state", "Clipboard get", "Clipboard set", "Color pick?", "Device docked?",
+                "Device secure?", "Device unlocked?", "Dialog choice?", "Dialog confirm?", "Dialog input?", "Dialog message",
+                "Dialog number?", "Display metrics get?", "Display on?", "Display query", "Hardware keyboard visible?",
+                "Night mode enabled?", "Night mode set state", "Notification action", "Notification cancel",
+                "Notification interact", "Notification posted?", "Notification show", "Notification snooze",
+                "Screen orientation set", "Screen orientation?", "Toast show", "Wired headset plugged?",
             ),
             registry.byCategory()[BlockCategory.INTERFACE]!!.map { it.displayName },
         )

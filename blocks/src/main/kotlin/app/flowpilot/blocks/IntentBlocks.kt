@@ -8,6 +8,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.PickOption
@@ -55,11 +56,11 @@ internal val BROADCAST_ACTIONS = listOf(
 
 private val BOOT_ACTIONS = setOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.LOCKED_BOOT_COMPLETED")
 
-internal val APP_PACKAGE = ParamSpec("package", "Package", ParamType.TEXT, help = "Package name of the app, e.g. com.example.app.")
+internal val APP_PACKAGE = ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the app, e.g. com.example.app.")
 
 /** Parameters describing an intent: package, class, action, data URI, MIME type, category, extras, flags. */
 private fun intentParams(classLabel: String, actions: List<String>, flags: List<Choice>, flagHelp: String) = listOf(
-    ParamSpec("package", "Package", ParamType.TEXT, help = "Package name of the component."),
+    ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the component."),
     ParamSpec("class", classLabel, ParamType.TEXT,
         help = "Class name of the component; a name starting with \".\" is relative to the package."),
     ParamSpec("action", "Action", ParamType.TEXT, suggestions = actions, help = "Action to perform."),

@@ -97,6 +97,5 @@ internal fun GestureField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Bo
                 color = if (recording) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (spec.help.isNotEmpty()) Text(spec.help, style = MaterialTheme.typography.bodySmall)
     }
 }

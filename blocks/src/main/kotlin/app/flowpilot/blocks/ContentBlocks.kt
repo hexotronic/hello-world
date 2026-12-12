@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -379,7 +380,7 @@ class ContentViewBlock(private val hosts: ContentHosts) : BlockDefinition {
     override val params = listOf(
         ParamSpec("uri", "URI", ParamType.TEXT, help = "URI or file path to view."),
         ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "MIME type of the content; default is guessed from the URI."),
-        ParamSpec("package", "Package", ParamType.TEXT, help = "Package name of the app to use; default is the system's choice."),
+        ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the app to use; default is the system's choice."),
         ParamSpec("chooser", "Chooser", ParamType.BOOLEAN, Value.FALSE, help = "Let the user choose the app; ignored if Package is set."),
     )
 

@@ -1152,3 +1152,43 @@ Gelesen: 23 Automate-Seiten der Content-Kategorie (`curl -A "research-client"`) 
 - **Alarm add / Timer add:** über `EXTRA_SKIP_UI` ohne Oberfläche der Uhr-App. Aus dem Hintergrund braucht der Aktivitätsstart „appear on top“ ⚠. Timer: 1 s bis 24 h ⚠.
 - **Account sync:** Ziele sind alle freigegebenen Konten passenden Namens und Typs mit ihren sichtbaren Sync-Adaptern. *Enabled?* ist YES, wenn alle passenden Paare an sind ⚠. *Request* ohne Argumente synchronisiert alle freigegebenen Konten.
 - **Privilegien:** neu „read and add calendar events“ und „read contacts“. *Contact pick?* braucht keine Berechtigung.
+
+## 31. Recherche Interface: Gerätezustand, Displays, Farbe, Benachrichtigungen (2026-12-12, 0.23.0)
+
+Gelesen: 27 Automate-Seiten der Interface-Kategorie (`curl -A "research-client"`). Dazu die Android-Referenz zu `UiModeManager`, `KeyguardManager`, `DisplayManager`, `Display`, `NotificationListenerService`, `Intent` (Dock-Ereignisse), `Notification` und `RemoteInput`. Die Seite *login_failed* lieferte nur 199 Bytes. Reddit bleibt gesperrt (HTTP 403).
+
+### 31.1 Automate (umgesetzte Blöcke)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Car mode enabled? / Car mode set state | Nur Androids offizieller Automodus. Set state: an/aus, optional zum (Auto-)Startbildschirm wechseln. | [car_mode_enabled](https://llamalab.com/automate/doc/block/car_mode_enabled.html), [car_mode_set_state](https://llamalab.com/automate/doc/block/car_mode_set_state.html) |
+| Device docked? | Immediately/When changed; Dock-Art (Schreibtisch, Auto, analog, digital). | [device_docked](https://llamalab.com/automate/doc/block/device_docked.html) |
+| Device secure? / Device unlocked? | Secure: PIN, Muster oder Passwort (oder gesperrte SIM). Unlocked: Sperrbildschirm sichtbar oder nicht, mit When changed. | [device_secure](https://llamalab.com/automate/doc/block/device_secure.html), [device_unlocked](https://llamalab.com/automate/doc/block/device_unlocked.html) |
+| Display on? / Display metrics get? / Display query | Display-ID (0 = Hauptdisplay). Metrics: Grenzen, Dichte, Drehung, Bildwiederholrate. Query: Name als Glob, Flags, Ausgaben IDs und Namen. | [display_on](https://llamalab.com/automate/doc/block/display_on.html), [display_metrics_get](https://llamalab.com/automate/doc/block/display_metrics_get.html), [display_query](https://llamalab.com/automate/doc/block/display_query.html) |
+| Hardware keyboard visible? / Screen orientation? / Screen orientation set | Physische Tastatur; Hoch-/Querformat; erzwungene Ausrichtung, solange die Fiber läuft. Apps können in nicht unterstützten Ausrichtungen abstürzen. | [hardware_keyboard_visible](https://llamalab.com/automate/doc/block/hardware_keyboard_visible.html), [screen_orientation](https://llamalab.com/automate/doc/block/screen_orientation.html), [screen_orientation_set](https://llamalab.com/automate/doc/block/screen_orientation_set.html) |
+| Wired headset plugged? | Kabel-Headset, optional nur mit Mikrofon; Ausgabe Name. | [wired_headset](https://llamalab.com/automate/doc/block/wired_headset.html) |
+| Color pick? | Farbwahl-Dialog, Deckkraft abschaltbar, Ausgabe ARGB-Zahl. | [color_pick](https://llamalab.com/automate/doc/block/color_pick.html) |
+| Notification posted? | Immediately oder When transition (gepostet/entfernt). Filter Paket, Kanal, Titel, Flags, Sichtbarkeit; Bild speichern. Ausgaben u. a. Titel, Text, Personen, Kategorie, Extras, Aktionen, Benachrichtigungs-ID, Entfernungsgrund. | [notification_posted](https://llamalab.com/automate/doc/block/notification_posted.html) |
+| Notification action / interact / snooze | Action: Knöpfe an der eigenen Benachrichtigung, wartet auf einen Klick. Interact: Klick, Wegwischen oder Aktion (mit Antworttext). Snooze: Dauer, Standard die eigene Benachrichtigung. | [notification_action](https://llamalab.com/automate/doc/block/notification_action.html), [notification_interact](https://llamalab.com/automate/doc/block/notification_interact.html), [notification_snooze](https://llamalab.com/automate/doc/block/notification_snooze.html) |
+
+### 31.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Automodus | `UiModeManager.enableCarMode(ENABLE_CAR_MODE_GO_CAR_HOME)`, `disableCarMode(DISABLE_CAR_MODE_GO_HOME)`, `ACTION_ENTER/EXIT_CAR_MODE`. | [UiModeManager](https://developer.android.com/reference/android/app/UiModeManager) |
+| Dock | Sticky-Broadcast `ACTION_DOCK_EVENT`, `EXTRA_DOCK_STATE` (1 Schreibtisch, 2 Auto, 3 analog, 4 digital). | [Intent](https://developer.android.com/reference/android/content/Intent) |
+| Sperre | `isKeyguardSecure` (zählt die SIM-Sperre mit), `isDeviceSecure`, `isKeyguardLocked`. | [KeyguardManager](https://developer.android.com/reference/android/app/KeyguardManager) |
+| Displays | `DisplayManager.getDisplays`, `DisplayListener`; `Display.FLAG_*` (secure 2, protected buffers 1, private 4, presentation 8, round 16), `getState`, `getRotation`, `getRefreshRate`. | [DisplayManager](https://developer.android.com/reference/android/hardware/display/DisplayManager), [Display](https://developer.android.com/reference/android/view/Display) |
+| Benachrichtigungen | `NotificationListenerService`: `onNotificationPosted/Removed(…, reason)`, `getActiveNotifications`, `cancelNotification`, `snoozeNotification`. `REASON_*`, z. B. 2 = vom Nutzer weggewischt, 8 = von der App entfernt, 18 = zurückgestellt. Antworten über `RemoteInput.addResultsToIntent`. | [NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService), [RemoteInput](https://developer.android.com/reference/android/app/RemoteInput) |
+
+### 31.3 Entscheidungen und ⚠ Annahmen
+- **Typ-IDs** `interface.*`; *Wired headset plugged?* heißt so, weil Automates Seite `wired_headset` heißt, der Blockname aber „Wired headset plugged?“ ist ⚠.
+- *Display query* und *Notification action* sind Entscheidungen, heißen in Automates Index aber ohne „?“ – FlowPilot übernimmt die Namen unverändert ⚠.
+- **Entfernungsgrund** als Bit `1 << (Grund − 1)` wie in Automates Beschreibung ⚠ (z. B. 0x2 weggewischt, 0x80 von der App).
+- **Notification posted? – Bild:** gespeichert als JPEG (Qualität 90) aus `EXTRA_PICTURE` bzw. `EXTRA_PICTURE_ICON` ⚠; nur solange die Benachrichtigung noch angezeigt wird.
+- **Screen orientation set:** ein unsichtbares Overlay-Fenster mit `screenOrientation`; braucht „appear on top“. Mehrere Fibers: die zuletzt gesetzte Ausrichtung gilt ⚠.
+- **Color pick?:** eigener Dialog mit Farbton, Sättigung, Helligkeit, Deckkraft und Hex-Feld ⚠ (Automates Dialog ist nicht dokumentiert).
+- **Notification action:** bis drei Knöpfe; ein leeres Label lässt den Knopf weg, die Indizes der anderen bleiben ⚠.
+- **Benachrichtigungszugriff:** derselbe Listener wie für Media playing? (Klasse bleibt `MediaListenerService`, damit erteilte Freigaben gültig bleiben). Er liest jetzt auch Benachrichtigungen; der Privileg-Text sagt das.
+- **Nicht umgesetzt** (später, Bedienungshilfen-Paket): Interact, Inspect layout, Key send/pressed, Software keyboard visible?, Split-screen, Fullscreen, Toast posted, Device lock, Screen lock set state; außerdem Icon pick, Notification channel pick, Dialog web, Media button, Attention light. Siehe MISSING.md §1.
+
+### 31.4 Video V12 (Block-Editor „Media playing?“)
+Siehe `docs/VIDEO_ANALYSIS.md` V12. Übernommen: App-Auswahl im Paketfeld, einzeilige Unterzeile, Felder ohne Hilfetext, „When …“-Text auf der Fläche.

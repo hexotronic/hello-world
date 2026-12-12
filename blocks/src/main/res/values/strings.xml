@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- shown in the system's notification access list -->
-    <string name="flowpilot_media_listener">FlowPilot media sessions</string>
+    <string name="flowpilot_media_listener">FlowPilot notifications &amp; media</string>
 </resources>

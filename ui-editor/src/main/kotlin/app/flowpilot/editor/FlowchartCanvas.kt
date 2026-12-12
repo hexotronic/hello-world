@@ -72,6 +72,8 @@ import app.flowpilot.editor.style.drawNeonPath
 import app.flowpilot.editor.style.neonGlow
 import app.flowpilot.editor.style.neonShape
 import app.flowpilot.editor.style.neonTextShadow
+import app.flowpilot.engine.BlockDefinition
+import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
@@ -691,7 +693,7 @@ private fun BlockNode(
                     modifier = Modifier.size(22.dp),
                 )
                 Text(
-                    text = definition?.summary(block) ?: block.type,
+                    text = blockLabel(definition, block),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 13.sp),
                     color = colors.onSurface,
                     textAlign = TextAlign.Center,
@@ -808,4 +810,21 @@ private fun PortDot(
             .then(modifier)
             .drawBehind { drawPort(labels, center, label, color, filled, neon, hole) },
     )
+}
+
+/**
+ * Text of a block in the flowchart: its summary; a decision that waits (proceed other than the
+ * first mode) reads "When media playing …" instead of "Media playing? …" (video V12).
+ */
+internal fun blockLabel(definition: BlockDefinition?, block: Block): String {
+    val summary = definition?.summary(block) ?: return block.type
+    val name = definition.displayName
+    val waits = definition.kind == BlockKind.DECISION && definition.proceedModes.size > 1 &&
+        block.proceed != null && block.proceed != definition.proceedModes.first().id
+    if (!waits || !summary.startsWith(name)) return summary
+    val plain = name.removeSuffix("?")
+    // lower-case the first word unless it is an abbreviation such as "NFC" or "Wi-Fi"
+    val firstWord = plain.substringBefore(' ')
+    val lowered = if (firstWord.drop(1).none { it.isUpperCase() }) plain.replaceFirstChar { it.lowercaseChar() } else plain
+    return "When $lowered" + summary.substring(name.length)
 }

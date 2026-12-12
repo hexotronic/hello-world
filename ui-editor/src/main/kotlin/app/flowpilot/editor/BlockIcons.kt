@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Autorenew
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CarRental
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
@@ -89,6 +91,8 @@ import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.DevicesFold
 import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFolderUpload
@@ -128,6 +132,7 @@ import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardAlt
 import androidx.compose.material.icons.filled.KeyboardVoice
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Launch
@@ -137,6 +142,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationDisabled
 import androidx.compose.material.icons.filled.LocationSearching
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MarkChatRead
@@ -158,7 +164,9 @@ import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PersonSearch
@@ -186,8 +194,10 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenLockPortrait
+import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Screenshot
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SensorOccupied
@@ -204,11 +214,14 @@ import androidx.compose.material.icons.filled.Signpost
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.SimCardDownload
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SmartButton
 import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SpeakerPhone
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StayCurrentPortrait
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Storage
@@ -302,6 +315,23 @@ object BlockIcons {
         "interface.dialog_number" to Icons.Filled.Pin,
         "interface.clipboard_get" to Icons.Filled.ContentPaste,
         "interface.clipboard_set" to Icons.Filled.ContentCopy,
+        "interface.car_mode_enabled" to Icons.Filled.DirectionsCar,
+        "interface.car_mode_set_state" to Icons.Filled.CarRental,
+        "interface.color_pick" to Icons.Filled.Palette,
+        "interface.device_docked" to Icons.Filled.Dock,
+        "interface.device_secure" to Icons.Filled.Security,
+        "interface.device_unlocked" to Icons.Filled.LockOpen,
+        "interface.display_metrics_get" to Icons.Filled.AspectRatio,
+        "interface.display_on" to Icons.Filled.StayCurrentPortrait,
+        "interface.display_query" to Icons.Filled.Monitor,
+        "interface.hardware_keyboard_visible" to Icons.Filled.KeyboardAlt,
+        "interface.notification_action" to Icons.Filled.SmartButton,
+        "interface.notification_interact" to Icons.Filled.TouchApp,
+        "interface.notification_posted" to Icons.Filled.NotificationsActive,
+        "interface.notification_snooze" to Icons.Filled.Snooze,
+        "interface.screen_orientation" to Icons.Filled.ScreenRotation,
+        "interface.screen_orientation_set" to Icons.Filled.ScreenLockRotation,
+        "interface.wired_headset_plugged" to Icons.Filled.HeadsetMic,
         "telephony.call_incoming" to Icons.AutoMirrored.Filled.CallReceived,
         "telephony.call_outgoing" to Icons.AutoMirrored.Filled.CallMade,
         "telephony.call_state" to Icons.Filled.PhoneInTalk,

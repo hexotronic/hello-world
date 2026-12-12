@@ -8,6 +8,7 @@ import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -404,7 +405,7 @@ class AudioPlayerControlBlock(private val audio: AudioHost) : BlockDefinition {
             help = "Position to seek to, only for Seek to; default is the beginning."),
         ParamSpec("method", "Method", ParamType.CHOICE, Value.Text(PlayerMethod.BROADCAST.id),
             choices = PlayerMethod.entries.map { Choice(it.id, it.label) }, help = "How the command is sent; default is Broadcast."),
-        ParamSpec("package", "Package", ParamType.TEXT, help = "Package name of the player to control; default is any."),
+        ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the player to control; default is any."),
         ParamSpec("receiverClass", "Receiver class", ParamType.TEXT,
             help = "Class name of the player's media button receiver; ignored by Transport controls."),
     )
@@ -450,7 +451,7 @@ class MediaPlayingBlock(private val audio: AudioHost) : BlockDefinition {
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, WHEN_CHANGED)
     override val permissions = listOf(SoundPermissions.notificationAccess)
     override val params = listOf(
-        ParamSpec("package", "Media player package", ParamType.TEXT, help = "Package name of the player to check; default is any."),
+        ParamSpec("package", "Media player package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the player to check; default is any."),
     )
     override val outputs = listOf(
         OutputSpec("title", "Media title", "Title, if available."),
@@ -464,7 +465,7 @@ class MediaPlayingBlock(private val audio: AudioHost) : BlockDefinition {
     override val notice = "Needs notification access (Settings → Privileges); FlowPilot reads only the media sessions, " +
         "not the notifications."
 
-    override fun summary(block: Block) = block.paramText("package")?.let { "$it playing?" } ?: displayName
+    override fun summary(block: Block) = block.paramText("package")?.let { "$displayName \"$it\"" } ?: displayName
 
     override fun liveValues(block: Block) = live(audio.mediaChanges()) {
         if (!audio.mediaAccess()) return@live listOf(CurrentValue("Playing", null), CurrentValue("Title", "no notification access"))

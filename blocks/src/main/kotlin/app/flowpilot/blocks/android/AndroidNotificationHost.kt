@@ -27,15 +27,29 @@ class AndroidNotificationHost(
 ) : NotificationHost {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val responses = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
+    private val actionWaits = ConcurrentHashMap<Int, CompletableDeferred<Int?>>()
+    private val shown = ConcurrentHashMap<Int, Pair<UiOrigin, NotificationSpec>>()
 
     init {
         ensureFlowChannel(context)
-        NotificationEventReceiver.listener = { id, clicked -> responses.remove(id)?.complete(clicked) }
+        NotificationEventReceiver.listener = { id, clicked ->
+            responses.remove(id)?.complete(clicked)
+            if (!clicked) {
+                shown.remove(id)
+                actionWaits.remove(id)?.complete(null)
+            }
+        }
+        NotificationEventReceiver.actionListener = { id, index -> actionWaits.remove(id)?.complete(index) }
     }
 
     override fun idFor(fiberUri: String): Int = ID_BASE or (fiberUri.hashCode() and 0x3FFFFFFF)
 
     override fun post(id: Int, origin: UiOrigin, spec: NotificationSpec) {
+        shown[id] = origin to spec
+        notify(id, origin, spec, emptyList())
+    }
+
+    private fun notify(id: Int, origin: UiOrigin, spec: NotificationSpec, actions: List<String>) {
         if (!manager.areNotificationsEnabled()) {
             throw BlockFailure("Notifications are disabled for FlowPilot", "NotificationsDisabled")
         }
@@ -63,6 +77,7 @@ class AndroidNotificationHost(
         spec.whenMillis?.let { builder.setWhen(it).setShowWhen(true) } ?: builder.setShowWhen(false)
         spec.progress?.let { p -> if (p < 0) builder.setProgress(0, 0, true) else builder.setProgress(100, p, false) }
         spec.color?.let(builder::setColor)
+        actions.forEachIndexed { i, label -> builder.addAction(0, label, action(id, i)) }
         val notification = builder.build()
         if (!spec.cancellable && !spec.ongoing) notification.flags = notification.flags or Notification.FLAG_NO_CLEAR
         manager.notify(id, notification)
@@ -79,7 +94,38 @@ class AndroidNotificationHost(
 
     override fun cancel(id: Int) {
         manager.cancel(id)
+        shown.remove(id)
         responses.remove(id)?.complete(false)
+        actionWaits.remove(id)?.complete(null)
+    }
+
+    override suspend fun awaitAction(id: Int, labels: List<String>): Int? {
+        val (origin, spec) = shown[id] ?: throw BlockFailure("No notification shown by this fiber", "IllegalStateException")
+        if (manager.activeNotifications.none { it.id == id }) {
+            shown.remove(id)
+            return null
+        }
+        val wait = CompletableDeferred<Int?>()
+        actionWaits.put(id, wait)?.complete(null)
+        try {
+            notify(id, origin, spec, labels)
+            val index = wait.await()
+            // the notification stays, without buttons
+            if (index != null) notify(id, origin, spec, emptyList())
+            return index
+        } finally {
+            actionWaits.remove(id, wait)
+        }
+    }
+
+    private fun action(id: Int, index: Int): PendingIntent {
+        val intent = Intent(context, NotificationEventReceiver::class.java)
+            .setAction(NotificationEventReceiver.ACTION_BUTTON)
+            .putExtra(NotificationEventReceiver.EXTRA_ID, id)
+            .putExtra(NotificationEventReceiver.EXTRA_INDEX, index)
+        return PendingIntent.getBroadcast(
+            context, id * 8 + index + 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun event(id: Int, clicked: Boolean): PendingIntent {
@@ -116,16 +162,23 @@ class NotificationEventReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_CLICKED -> listener?.invoke(id, true)
             ACTION_DISMISSED -> listener?.invoke(id, false)
+            ACTION_BUTTON -> actionListener?.invoke(id, intent.getIntExtra(EXTRA_INDEX, 0))
         }
     }
 
     companion object {
         const val ACTION_CLICKED = "app.flowpilot.blocks.NOTIFICATION_CLICKED"
         const val ACTION_DISMISSED = "app.flowpilot.blocks.NOTIFICATION_DISMISSED"
+        const val ACTION_BUTTON = "app.flowpilot.blocks.NOTIFICATION_BUTTON"
         const val EXTRA_ID = "id"
+        const val EXTRA_INDEX = "index"
 
         /** Set by [AndroidNotificationHost]; events before it exists are dropped. */
         @Volatile
         internal var listener: ((Int, Boolean) -> Unit)? = null
+
+        /** Clicks of action buttons (Notification action): notification id, button index. */
+        @Volatile
+        internal var actionListener: ((Int, Int) -> Unit)? = null
     }
 }

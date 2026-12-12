@@ -6,6 +6,7 @@ import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -140,7 +141,7 @@ class SmsSentBlock(hosts: PhoneHosts) : SmsAwaitBlock(hosts) {
     override fun messages() = hosts.messaging.sent()
 }
 
-private val PACKAGE = ParamSpec("package", "Package", ParamType.TEXT)
+private val PACKAGE = ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE)
 
 /** Compose SMS: opens the messaging app with an SMS; the user sends it. */
 class ComposeSmsBlock(private val hosts: PhoneHosts) : BlockDefinition {

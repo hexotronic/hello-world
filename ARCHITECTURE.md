@@ -168,6 +168,16 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.23.0: Interface – Gerätezustand, Displays, Benachrichtigungen; Block-Editor nach V12)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/DeviceUiHosts.kt` | `DockKind`, `DisplayInfo`, `DisplayFlags`, `HeadsetInfo`, `UiStateKind`, `ScreenOrientation`, `DeviceUiHost`; `PostedNotification`, `NotificationEvent`, `NotificationFlags` (mit Entfernungs-Bit), `NotificationInteraction`, `NotificationListenerHost`, Bündel `DeviceUiHosts`. `UiHosts.kt`: `NotificationHost.awaitAction`, `DialogRequest.ColorPick`. |
+| Blöcke | `blocks/…/DeviceUiBlocks.kt` | 17 Blöcke, Typ-IDs `interface.*`. `DeviceStateBlock` (Immediately/When changed + Live-Wert). *Screen orientation set* hängt an der Fiber (`onFiberStop`). `AndroidBlocks.deviceUi`, `registry(…, personal, deviceUi, server)`. |
+| Android | `blocks/…/android/AndroidDeviceUiHosts.kt`, `MediaListenerService.kt`, `AndroidNotificationHost.kt` | `UiModeManager`, Dock-Sticky-Broadcast, `KeyguardManager`, `DisplayManager` + `DisplayListener`, `ComponentCallbacks`, `AudioDeviceCallback`, unsichtbares Overlay mit `screenOrientation`. Der Listener-Dienst meldet sich als `instance` und gibt Ereignisse über einen `SharedFlow` weiter; Klick/Aktion/Antwort über `PendingIntent` (+ `RemoteInput`), `cancelNotification`, `snoozeNotification`. Eigene Benachrichtigungen bekommen Aktionsknöpfe (`awaitAction`). |
+| Engine | `engine/…/BlockDefinition.kt` | `ParamSpec.picker` (`ParamPicker.PACKAGE`) für Auswahllisten im Feld. |
+| Editor | `ui-editor/…/ParamPickerDialog.kt`, `BlockEditorDialog.kt`, `FlowchartCanvas.kt` | App-Auswahl (PackageManager, Suche, Icons). Kurzbeschreibung `shortDescription`, Felder ohne Hilfetext, `blockLabel` („When …“). |
+| App | `ui/dialog/ColorDialog.kt`, `di/AppModule.kt` | Farbdialog (HSV + Deckkraft + Hex); Provider `deviceUiHosts`. |
+
 ### Umsetzung (0.22.0: Kalender, Kontakte, Content-Provider, Datenbanken, Wecker, Sync)
 | Bereich | Datei | Inhalt |
 |---|---|---|

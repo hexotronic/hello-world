@@ -10,9 +10,9 @@ import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
-import app.flowpilot.engine.PickOption
 import app.flowpilot.engine.ProceedMode
 import app.flowpilot.engine.blocks.invalidArgument
 import app.flowpilot.engine.blocks.paramText
@@ -31,17 +31,6 @@ private fun texts(items: List<String>) = Value.Arr(items.mapTo(ArrayList()) { Va
 private fun BlockContext.packageName(): String? = text("package")?.trim()?.ifEmpty { null }
 
 private fun BlockContext.requiredPackage(): String = packageName() ?: invalidArgument("Package", "must be set")
-
-/** "Pick app": fills the package from the installed apps. */
-private class AppPicker(private val apps: AppHost) : ArgumentPicker {
-    override val label = "Pick app"
-
-    override fun options(): List<PickOption> {
-        val installed = apps.apps().filter { AppFlag.DATA_ONLY !in it.flags }.sortedBy { it.label.lowercase() }
-        if (installed.isEmpty()) throw BlockFailure("No apps found")
-        return installed.map { PickOption(it.label, it.packageName, mapOf("package" to Value.Text(it.packageName))) }
-    }
-}
 
 private suspend fun BlockContext.privileged(privileged: PrivilegedHost, command: List<String>): ShellResult {
     val state = privileged.state()
@@ -72,7 +61,6 @@ class AppInstalledBlock(private val apps: AppHost) : BlockDefinition {
         OutputSpec("codeSize", "Code size", "Bytes of the app's APKs."),
         OutputSpec("apkPaths", "APK paths", "Array of the APK paths: the base APK, then split APKs."),
     )
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("package")?.let { "Installed $it?" } ?: displayName
 
@@ -173,7 +161,6 @@ class AppKillBlock(private val apps: AppHost, private val privileged: Privileged
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(APP_PACKAGE)
     override val notice = PRIVILEGED_NOTICE
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("package")?.let { "Kill $it" } ?: displayName
 
@@ -193,7 +180,6 @@ class AppKillBackgroundBlock(private val apps: AppHost, private val privileged: 
     override val category = BlockCategory.APPS
     override val kind = BlockKind.ACTION
     override val params = listOf(APP_PACKAGE)
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("package")?.let { "Kill background $it" } ?: displayName
 
@@ -294,7 +280,7 @@ class AppUsageBlock(private val apps: AppHost) : BlockDefinition {
             help = "Unix time (seconds) of the latest statistics; default is now."),
         ParamSpec("interval", "Interval", ParamType.CHOICE, Value.Text(UsageInterval.BEST.id),
             choices = UsageInterval.entries.map { Choice(it.id, it.label) }, help = "Aggregation interval; default is Best fit."),
-        ParamSpec("package", "Package", ParamType.TEXT, help = "Package name of the app; default is all apps."),
+        ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the app; default is all apps."),
         ParamSpec("statistic", "Statistic", ParamType.CHOICE, Value.Text(UsageStatistic.FOREGROUND.id),
             choices = UsageStatistic.entries.map { Choice(it.id, it.label) },
             help = "Which time to output; Visible and Foreground service need Android 10+."),
@@ -305,7 +291,6 @@ class AppUsageBlock(private val apps: AppHost) : BlockDefinition {
         OutputSpec("statsStart", "Stats start", "Unix time of the first reported statistic."),
         OutputSpec("statsEnd", "Stats end", "Unix time of the last reported statistic."),
     )
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("package")?.let { "Usage of $it" } ?: displayName
 
@@ -337,7 +322,6 @@ class AppClearCacheBlock(private val apps: AppHost, private val privileged: Priv
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(APP_PACKAGE)
     override val notice = "$PRIVILEGED_NOTICE May not work on all devices."
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("package")?.let { "Clear cache $it" } ?: displayName
 
@@ -415,7 +399,6 @@ class AppOpModeBlock(private val apps: AppHost, private val privileged: Privileg
         ParamSpec("modes", "Mode", ParamType.CHOICES, choices = AppOpMode.CHOICES, help = "Modes to check for; default is Allowed."),
     )
     override val notice = PRIVILEGED_NOTICE
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("operation")?.let { "AppOp $it?" } ?: displayName
 
@@ -442,7 +425,6 @@ class AppOpModeSetBlock(private val apps: AppHost, private val privileged: Privi
             section = ParamSection.INPUT, help = "Mode to set; default is Default."),
     )
     override val notice = PRIVILEGED_NOTICE
-    override val argumentPicker: ArgumentPicker = AppPicker(apps)
 
     override fun summary(block: Block) = block.paramText("operation")?.let { "AppOp $it set" } ?: displayName
 
