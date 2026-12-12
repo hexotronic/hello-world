@@ -166,6 +166,7 @@ fun DialogContent(
                     is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
                     is DialogRequest.ColorPick -> ColorDialog(request, onAnswer)
                     is DialogRequest.Web -> WebDialog(request, onAnswer)
+                    is DialogRequest.IconPick -> IconDialog(request, onAnswer)
                     // shown by system screens (SystemPicker)
                     is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
                 }
@@ -180,6 +181,7 @@ private fun defaultTitle(request: DialogRequest): String? = when (request) {
     is DialogRequest.FilePick -> stringResource(if (request.directory) R.string.dialog_choose_folder else R.string.dialog_choose_file)
     is DialogRequest.LocationPick -> stringResource(R.string.dialog_choose_location)
     is DialogRequest.ColorPick -> stringResource(R.string.dialog_choose_color)
+    is DialogRequest.IconPick -> stringResource(R.string.dialog_choose_icon)
     else -> null
 }
 

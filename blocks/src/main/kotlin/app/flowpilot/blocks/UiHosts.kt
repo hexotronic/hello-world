@@ -219,6 +219,12 @@ sealed interface DialogRequest {
         val allowed: Set<String>,
     ) : DialogRequest
 
+    /**
+     * Icon pick?: a searchable grid of FlowPilot's own icon set (RESEARCH §36); [initial] is the URI of the
+     * icon selected at first. Answer: [DialogResult.Text] with the content URI of the chosen icon.
+     */
+    data class IconPick(override val title: String?, val initial: String?) : DialogRequest
+
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest
 

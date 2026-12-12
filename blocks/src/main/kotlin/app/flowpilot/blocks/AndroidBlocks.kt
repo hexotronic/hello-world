@@ -350,12 +350,13 @@ object AndroidBlocks {
         WallpaperLiveSetBlock(sys),
     )
 
-    /** Interface blocks of 0.26.0: statistics, logins, channels, media buttons, LED, floating button, tiles, web dialog (RESEARCH §34). */
+    /** Interface blocks of 0.26.0: statistics, logins, channels, media buttons, LED, floating button, tiles, web dialog (RESEARCH §34), icon pick (§36). */
     fun extraUi(ui: UiHosts, extras: ExtraUiHosts): List<BlockDefinition> = listOf(
         AttentionLightBlock(extras),
         DialogWebBlock(ui),
         FeatureUsageBlock(extras),
         FloatingButtonShowBlock(extras),
+        IconPickBlock(ui),
         LoginFailedBlock(extras),
         MediaButtonBlock(extras),
         NotificationChannelPickBlock(ui, extras),

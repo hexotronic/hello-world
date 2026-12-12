@@ -46,18 +46,18 @@ class ExtraUiBlocksTest {
     )
 
     @Test
-    fun `registry has the 8 blocks with Automate names`() {
+    fun `registry has the 9 blocks with Automate names`() {
         val blocks = AndroidBlocks.extraUi(fakes.hosts, fakes.extras)
         assertEquals(
             listOf(
-                "Attention light", "Dialog web?", "Feature usage", "Floating button show", "Login failed?", "Media button",
-                "Notification channel pick?", "Quick Settings tile show?",
+                "Attention light", "Dialog web?", "Feature usage", "Floating button show", "Icon pick?", "Login failed?",
+                "Media button", "Notification channel pick?", "Quick Settings tile show?",
             ),
             blocks.map { it.displayName },
         )
         assertTrue(blocks.all { it.category == BlockCategory.INTERFACE })
         assertEquals(
-            setOf("Dialog web?", "Login failed?", "Notification channel pick?", "Quick Settings tile show?"),
+            setOf("Dialog web?", "Icon pick?", "Login failed?", "Notification channel pick?", "Quick Settings tile show?"),
             blocks.filter { it.kind == BlockKind.DECISION }.map { it.displayName }.toSet(),
         )
     }
@@ -187,6 +187,23 @@ class ExtraUiBlocksTest {
         assertEquals(setOf("javascript", "dom_storage"), (fakes.dialogs.requests.last() as DialogRequest.Web).allowed)
         val bad = run(decision("interface.dialog_web", mapOf("url" to fixed("ftp://x"))))
         assertTrue(failures(bad).single().contains("Page URL"))
+    }
+
+    @Test
+    fun `icon pick passes the initial icon and outputs the chosen URI`() = runTest {
+        fakes.dialogs.answers += DialogResult.Text("content://app.flowpilot.icons/star.png")
+        val engine = run(
+            decision(
+                "interface.icon_pick",
+                mapOf("initial" to fixed(" content://app.flowpilot.icons/home.png ")),
+                outputs = mapOf("uri" to "u"), yes = "yes {u}",
+            ),
+        )
+        assertEquals(listOf("yes content://app.flowpilot.icons/star.png"), engine.appended())
+        assertEquals("content://app.flowpilot.icons/home.png", (fakes.dialogs.requests.single() as DialogRequest.IconPick).initial)
+        fakes.dialogs.answers += DialogResult.Cancelled
+        assertEquals(listOf("no"), run(decision("interface.icon_pick", emptyMap())).appended())
+        assertNull((fakes.dialogs.requests.last() as DialogRequest.IconPick).initial)
     }
 
     @Test

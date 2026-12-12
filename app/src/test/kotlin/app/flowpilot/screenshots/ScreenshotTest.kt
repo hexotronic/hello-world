@@ -984,6 +984,11 @@ class ScreenshotTest {
     }
 
     @Test
+    fun dialogIconPick() = shot("dialog_icon_pick") {
+        DialogContent("Tiles", DialogRequest.IconPick(null, "content://app.flowpilot.icons/lightbulb.png"), null, {})
+    }
+
+    @Test
     fun dialogNumber() = shot("dialog_number") {
         DialogContent("Volume", DialogRequest.Number("Volume", "wheel", 0.0, 15.0, 7.0), null, {})
     }

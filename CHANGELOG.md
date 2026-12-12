@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.28.0] – 2026-12-12 – Icon pick
+### Hinzugefügt
+- **Block *Icon pick?*** (jetzt 324; Interface 56 von 66).
+- Eigene Icon-Sammlung mit rund 200 Symbolen, durchsuchbar im Dialog.
+- Die Icons haben URIs (`content://app.flowpilot.icons/<name>.png`), die *Quick Settings tile show?* und *Floating button show* direkt verwenden; der Provider ist nur lesbar und exportiert, damit auch andere Apps (z. B. über *App start* mit Extras) sie öffnen können.
+
+### Tests
+- `IconProviderTest` (5, u. a. „keine zwei Icons sehen gleich aus“), Block-Test in `ExtraUiBlocksTest`, Screenshot `dialog_icon_pick`.
+
+### Doku
+- `RESEARCH.md` §36, `ARCHITECTURE.md` (Umsetzung 0.28.0), `MISSING.md`.
+
 ## [0.27.0] – 2026-12-12 – Textauswahl und Assistent
 ### Hinzugefügt
 - **3 Blöcke** (jetzt 323; Interface 55 von 66): *Process text selection*, *Process text set*, *Assist request*.

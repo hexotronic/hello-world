@@ -298,3 +298,28 @@ class DialogWebBlock(ui: UiHosts) : DialogBlock(ui) {
         val WEB_SCHEMES = Regex("^(https?|file|content):", RegexOption.IGNORE_CASE)
     }
 }
+
+/**
+ * Icon pick? (RESEARCH §36): the user chooses an icon of FlowPilot's own set; the URI is a content URI
+ * that Floating button show, Quick Settings tile show and notifications can draw.
+ */
+class IconPickBlock(ui: UiHosts) : DialogBlock(ui) {
+    override val typeId = "interface.icon_pick"
+    override val displayName = "Icon pick?"
+    override val description = "Lets the user choose an icon. The fiber pauses until an icon was chosen (YES), or the " +
+        "dialog was cancelled or the timeout expired (NO)."
+    override val params = listOf(
+        ParamSpec("initial", "Initial icon", ParamType.TEXT, help = "URI of the icon selected at first; default is none."),
+    ) + DIALOG_TAIL
+    override val outputs = listOf(OutputSpec("uri", "Icon URI", "Content URI of the chosen icon, a text."))
+
+    override fun summary(block: Block) = displayName
+
+    override fun request(ctx: BlockContext): DialogRequest = DialogRequest.IconPick(null, ctx.argText("initial"))
+
+    override fun answer(ctx: BlockContext, result: DialogResult): Port {
+        val uri = (result as? DialogResult.Text)?.text ?: return Port.NO
+        ctx.setOutput("uri", Value.of(uri))
+        return Port.YES
+    }
+}

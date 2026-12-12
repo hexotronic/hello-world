@@ -109,6 +109,7 @@ import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EditNotifications
 import androidx.compose.material.icons.filled.ElectricalServices
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
 import androidx.compose.material.icons.filled.Event
@@ -373,6 +374,7 @@ object BlockIcons {
         "interface.process_text_selection" to Icons.Filled.TextFields,
         "interface.process_text_set" to Icons.Filled.EditNote,
         "interface.dialog_web" to Icons.Filled.Web,
+        "interface.icon_pick" to Icons.Filled.EmojiEmotions,
         "interface.feature_usage" to Icons.Filled.Insights,
         "interface.floating_button_show" to Icons.Filled.SmartButton,
         "interface.login_failed" to Icons.Filled.Password,

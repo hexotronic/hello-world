@@ -225,6 +225,9 @@
     <string name="settings_stop_all_text">Stops every running flow and fiber.</string>
     <string name="settings_stop_all_confirm">Stop all</string>
     <string name="dialog_choose_color">Choose color</string>
+    <string name="dialog_choose_icon">Choose icon</string>
+    <string name="dialog_icon_search">Search icons</string>
+    <string name="dialog_icon_none">No matching icons</string>
     <string name="dialog_color_hue">Hue</string>
     <string name="dialog_color_saturation">Saturation</string>
     <string name="dialog_color_brightness">Brightness</string>

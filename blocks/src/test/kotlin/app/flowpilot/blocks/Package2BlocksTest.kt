@@ -23,7 +23,7 @@ class Package2BlocksTest {
     @Test
     fun `registry holds all blocks with Automate names`() {
         val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras)
-        assertEquals(323, registry.all.size)
+        assertEquals(324, registry.all.size)
         assertEquals(
             listOf("Date pick?", "Delay", "Duration pick?", "Time await", "Time pick?", "Time window?", "Time zone get"),
             registry.byCategory()[BlockCategory.DATE_TIME]!!.map { it.displayName },
@@ -34,7 +34,7 @@ class Package2BlocksTest {
                 "Clipboard set", "Color pick?", "Device docked?", "Device lock", "Device secure?", "Device unlocked?",
                 "Dialog choice?", "Dialog confirm?", "Dialog input?", "Dialog message", "Dialog number?", "Dialog web?",
                 "Display metrics get?", "Display on?", "Display query", "Feature usage", "Fingerprint gesture",
-                "Floating button show", "Fullscreen", "Hardware keyboard visible?", "Inspect layout",
+                "Floating button show", "Fullscreen", "Hardware keyboard visible?", "Icon pick?", "Inspect layout",
                 "Inspect text edit", "Interact", "Interact touch", "Key pressed", "Key send", "Key send characters",
                 "Login failed?", "Media button", "Night mode enabled?", "Night mode set state", "Notification action",
                 "Notification cancel", "Notification channel pick?", "Notification interact", "Notification posted?",

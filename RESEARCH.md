@@ -1348,3 +1348,26 @@ Gelesen: Automate-Seiten process_text, process_text_result und assist_request (�
 - **Visibility:** „Public“ bietet den Block auch auf dem Sperrbildschirm an, „Private“ nicht ⚠.
 - **Assistent:** FlowPilot muss als „Standard-App für digitalen Assistenten“ gewählt sein. Die Sitzung hat keine eigene Oberfläche und schließt sich sofort ⚠.
 - Der Menüeintrag und der Assistent heißen „FlowPilot“.
+
+## 36. Recherche Icon pick (2026-12-12, 0.28.0)
+
+Gelesen: Automate-Seite icon_pick (§34). Android-Referenz zu `ContentProvider.openFile`, `ParcelFileDescriptor` und `Icon.createWithContentUri`. Compose-Referenz zu `ImageVector`, `VectorGroup`, `VectorPath` und `PathNode.toPath`. Lizenz der Material Icons: Apache 2.0.
+
+### 36.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Icon pick | Entscheidung; Dialog, in dem der Nutzer ein Icon wählt. Initial icon (vorausgewählt). Dazu wie bei allen Dialogen Timeout, Notification channel, Show window. Ausgaben Icon URI (Text) und Icon ID (veraltet, Zahl). | [icon_pick](https://llamalab.com/automate/doc/block/icon_pick.html) |
+
+### 36.2 Android/Compose
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Bilder als URI | Ein `ContentProvider` liefert Dateien über `openFile` als `ParcelFileDescriptor`. Kacheln und Benachrichtigungen laden Bilder mit `Icon.createWithContentUri`; die System-UI liest sie mit ihren eigenen Rechten, deshalb muss der Provider exportiert sein. | [ContentProvider](https://developer.android.com/reference/android/content/ContentProvider), [Icon](https://developer.android.com/reference/android/graphics/drawable/Icon) |
+| Vektoren zeichnen | `ImageVector.root` ist ein Baum aus `VectorGroup` (Verschiebung, Drehung, Skalierung) und `VectorPath` (`pathData` als Liste von `PathNode`). `List<PathNode>.toPath()` erzeugt einen Compose-Pfad, `asAndroidPath()` daraus einen `android.graphics.Path`. | [ImageVector](https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/vector/ImageVector) |
+| Icon-Grafiken | Die Material Icons stehen unter Apache 2.0 und dürfen mitgeliefert werden. FlowPilot nutzt sie über die Compose-Bibliothek, es gibt also keine kopierten Automate-Grafiken. | [Material Icons](https://github.com/google/material-design-icons) |
+
+### 36.3 Entscheidungen und ⚠ Annahmen
+- **Eigene Icon-Sammlung:** rund 200 Material-Symbole (Compose, gefüllt). Gleich aussehende Varianten sind entfernt, ein Test prüft das. Automate hat eine eigene Sammlung; welche Symbole sie enthält, ist nicht dokumentiert ⚠.
+- **URI-Format:** `content://app.flowpilot.icons/<name>.png`, im Debug-Build `app.flowpilot.debug.icons`. Optional `?size=` von 24 bis 512 Pixeln, Standard 96. Das Icon ist weiß auf transparentem Grund und wird im Cache gespeichert ⚠.
+- **Icon ID** (veraltet) entfällt ⚠.
+- **Initial icon** erwartet eine URI dieses Providers. Andere URIs zeigen den Dialog ohne Vorauswahl ⚠.
+- **Dialog:** Suchfeld (alle Wörter müssen im Namen vorkommen) und ein Raster, das zum vorausgewählten Icon scrollt. OK ist erst nach einer Auswahl aktiv.

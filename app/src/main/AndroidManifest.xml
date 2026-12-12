@@ -102,5 +102,11 @@
         <receiver
             android:name=".runtime.DialogDismissReceiver"
             android:exported="false" />
+
+        <!-- read-only PNGs of FlowPilot's own icon set (Icon pick?); exported so notifications and tiles can load them -->
+        <provider
+            android:name=".icons.IconProvider"
+            android:authorities="${applicationId}.icons"
+            android:exported="true" />
     </application>
 </manifest>
