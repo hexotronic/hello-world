@@ -654,7 +654,8 @@ private fun StatsPanel(ui: PlayerUiState, modifier: Modifier) {
                 add("Quelle: " + if (s != null && s.sourceFps > 0) String.format(Locale.GERMANY, "%.2f fps", s.sourceFps) else "–")
                 add("Ausgabe: " + if (s != null) String.format(Locale.GERMANY, "%.1f fps", s.outputFps) else "–")
                 add("Display: " + String.format(Locale.GERMANY, "%.0f Hz", ui.displayHz) +
-                    if (ui.displayMaxHz > ui.displayHz + 5f) String.format(Locale.GERMANY, " (max. %.0f Hz)", ui.displayMaxHz) else "")
+                    (if (ui.displayWantHz > 0f) String.format(Locale.GERMANY, " · angefordert %.0f", ui.displayWantHz) else " · System") +
+                    (if (ui.displayRates.isNotEmpty()) " · möglich ${ui.displayRates}" else ""))
                 add("Frame-Gen: " + (s?.activeMode ?: "–") + (s?.let { " · ${it.generatedPercent} % generiert" } ?: ""))
                 if (s != null) add("Qualität: " + s.qualityLabel + (if (s.boosted) " (Zeitlupen-Boost)" else "") +
                     (if (s.bidirectional) " · bidirektional" else ""))

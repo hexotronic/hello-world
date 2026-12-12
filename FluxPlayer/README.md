@@ -7,6 +7,11 @@ dieselben GPU-Shader; beide Apps verbinden sich über **FluxLink** im lokalen Ne
 
 ## Funktionen
 
+**3.6.5 – 120 Hz: weitere Anforderungswege, Diagnose**
+- Der Player stimmt das Display nicht mehr auf die Video-fps herunter (ExoPlayer-Bildratenwunsch aus).
+- Android 15+: hohe Bildrate zusätzlich über die View angefordert.
+- Statistik: „Display: 60 Hz · angefordert 120 · möglich 60/90/120“ – zeigt, ob das System die Anfrage ignoriert.
+
 **3.6.4 – 120 Hz und Frame-Generierung auf schwachen Grafikchips**
 - 120 Hz werden zusätzlich über die Bildfläche selbst angefordert (Surface.setFrameRate) und mit
   preferredRefreshRate – HyperOS/MediaTek ließ den Player sonst bei 60 Hz. Begrenzt das System trotzdem,

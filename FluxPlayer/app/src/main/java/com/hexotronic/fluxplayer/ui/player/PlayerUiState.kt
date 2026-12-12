@@ -97,6 +97,10 @@ class PlayerUiState {
     var slowMoMuted by mutableStateOf(false)
     var displayHz by mutableFloatStateOf(60f)
     var displayMaxHz by mutableFloatStateOf(60f)
+    /** vom Player angeforderte Bildwiederholrate (0 = System entscheidet) */
+    var displayWantHz by mutableFloatStateOf(0f)
+    /** alle Raten, die das System dieser App anbietet (für die Statistik) */
+    var displayRates by mutableStateOf("")
     /** -1 = System, 0 = Display-Maximum, sonst fps. */
     var frameGenFps by mutableIntStateOf(0)
     var stats by mutableStateOf<RenderStats?>(null)

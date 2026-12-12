@@ -150,6 +150,9 @@ object PlayerHolder {
             .setSeekBackIncrementMs(prefs.seekStepSeconds * 1000L)
             .setSeekForwardIncrementMs(prefs.seekStepSeconds * 1000L)
             .build()
+        // Die Bildrate bestimmt der Renderer (Frame-Generierung bis 120 Hz); der Player soll das Display nicht auf die
+        // Video-fps (z. B. 30/60) herunterstimmen – MediaTek-Systeme folgen sonst dieser Stimme
+        p.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         dm.attach(p)
         player = p
         return p

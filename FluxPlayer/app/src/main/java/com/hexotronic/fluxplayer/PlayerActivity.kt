@@ -637,11 +637,20 @@ class PlayerActivity : ComponentActivity(),
             }
         }
         val wantHz = modes.firstOrNull { it.modeId == modeId }?.refreshRate ?: 0f
+        ui.displayWantHz = wantHz
+        ui.displayRates = d?.supportedModes?.map { Math.round(it.refreshRate) }?.distinct()?.sorted()?.joinToString("/") ?: ""
         window.attributes = window.attributes.apply {
             preferredDisplayModeId = modeId
             preferredRefreshRate = wantHz
         }
         glView.desiredFrameRate = wantHz
+        // Android 15+: hohe Bildrate auch über die View-Stimme anfordern (System-VRR)
+        if (Build.VERSION.SDK_INT >= 35) {
+            try {
+                glView.requestedFrameRate = if (wantHz > 0f) wantHz else android.view.View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+            } catch (_: Throwable) {
+            }
+        }
         glView.renderer.targetFps = if (setting > 0) setting else 0
         mainHandler.postDelayed({ updateDisplayRate() }, 600)
         updateDisplayRate()
