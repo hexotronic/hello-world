@@ -47,6 +47,12 @@ enum class PrivilegedSysOp(val code: Int) {
 
     /** Arg: ARGB color as decimal text; flag: 1 on, 0 off. Attention light (RESEARCH §34). */
     ATTENTION_LIGHT(3),
+
+    /** Arg: tethering type ([TetherTypes]) as text; flag: 1 start, 0 stop. Android 11+ (RESEARCH §39). */
+    TETHERING(4),
+
+    /** Arg: [WifiConnectRequest.encode]; flag: [WifiConnectRequest] bits. Connects to a Wi-Fi network (RESEARCH §39). */
+    WIFI_CONNECT(5),
     ;
 
     companion object {

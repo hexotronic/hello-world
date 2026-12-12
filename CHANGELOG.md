@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.31.0] – 2026-12-12 – Connectivity: WLAN verbinden, Hotspot, Tethering, USB
+### Hinzugefügt
+- **7 Blöcke** (jetzt 341; Connectivity 47 von 51): *Wi-Fi network connect?*, *Wi-Fi hotspot set state*, *Wi-Fi hotspot clients connected*, *USB tethering enabled?*, *USB tethering set state*, *Ethernet tethering set state*, *USB configuration set*.
+- Privilegierter Dienst (Protokoll 4): Tethering starten/stoppen über `TetheringManager` und WLAN verbinden über `WifiManager.connect` (wie `cmd wifi connect-network`). Vor Android 10 verbindet die App selbst.
+
+### Tests
+- `TetherBlocksTest` (10 Fälle: Nachbartabelle, Schnittstellennamen, Übergabe an den Dienst, Verbinden mit Warten und Zeitlimit, Tethering, Hotspot-Clients mit Änderungen, USB-Konfiguration); Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §39, `ARCHITECTURE.md` (Umsetzung 0.31.0), `MISSING.md`.
+
 ## [0.30.0] – 2026-12-12 – Bildschirmschoner und Live-Hintergrund
 ### Hinzugefügt
 - **4 Blöcke** (jetzt 334; **Interface vollständig, 66 von 66**): *Screensaver setup*, *Screensaver created?*, *Wallpaper setup*, *Wallpaper created?*.

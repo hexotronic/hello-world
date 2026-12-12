@@ -66,7 +66,7 @@ class NetBlocksTest {
     @Test
     fun `registry has the Connectivity blocks with Automate names`() {
         val blocks = AndroidBlocks.connectivity(fakes.hosts, net, fakes.contentHosts, fakes.shells, fakes.server)
-        assertEquals(20, blocks.size)
+        assertEquals(27, blocks.size)
         assertTrue(blocks.all { it.category == BlockCategory.CONNECTIVITY })
         assertEquals(blocks.size, blocks.map { it.typeId }.toSet().size)
         assertEquals(
@@ -75,7 +75,9 @@ class NetBlocksTest {
                 "Wi-Fi network scan", "Wi-Fi network pick?", "HTTP request", "HTTP accept", "HTTP response", "Ping?",
                 "Wake-on-LAN send", "Network service discover", "Network throughput?", "Data usage", "Wi-Fi hotspot enabled?",
                 "USB device attached?", "USB configured?", "Restrict background data enabled?",
-                "Restrict background data set state", "Infrared transmit",
+                "Restrict background data set state", "Infrared transmit", "Wi-Fi network connect?",
+                "Wi-Fi hotspot set state", "Wi-Fi hotspot clients connected", "USB tethering enabled?",
+                "USB tethering set state", "Ethernet tethering set state", "USB configuration set",
             ).sorted(),
             blocks.map { it.displayName }.sorted(),
         )

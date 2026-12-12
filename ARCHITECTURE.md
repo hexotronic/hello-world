@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.31.0: Connectivity – WLAN verbinden, Hotspot, Tethering, USB)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/TetherHosts.kt` | `TetherTypes`, `TetherInterfaces` (Namen), `HotspotClients.parse` (Nachbartabelle), `UsbFunction`, `WifiConnectRequest` (Übergabe an den Dienst). |
+| Hosts | `NetHosts.kt`, `android/AndroidNetHost.kt` | `tetheredInterfaces()`, `tetherChanges()`, `connectWifiLegacy()` (vor Android 10). |
+| Privilegiert | `PrivilegedHosts.kt`, `android/PrivilegedService.kt` | `PrivilegedSysOp.TETHERING` und `WIFI_CONNECT`, Protokoll 4; Rückrufe als `java.lang.reflect.Proxy`, 15 s Wartezeit. |
+| Blöcke | `blocks/…/TetherBlocks.kt` | 7 Blöcke, `tetherBlocks()` in `AndroidBlocks.connectivity` (27). |
+
 ### Umsetzung (0.30.0: Bildschirmschoner und Live-Hintergrund)
 | Bereich | Datei | Inhalt |
 |---|---|---|

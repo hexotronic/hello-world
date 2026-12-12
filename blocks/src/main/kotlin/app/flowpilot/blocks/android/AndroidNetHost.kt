@@ -40,6 +40,7 @@ import app.flowpilot.blocks.PhonePermissions
 import app.flowpilot.blocks.UsbDeviceInfo
 import app.flowpilot.blocks.UsbFunctions
 import app.flowpilot.blocks.UsbStatus
+import app.flowpilot.blocks.WifiConnectRequest
 import app.flowpilot.blocks.WifiConnection
 import app.flowpilot.blocks.WifiNetwork
 import app.flowpilot.blocks.WifiSecurity
@@ -278,6 +279,56 @@ class AndroidNetHost(context: Context) : NetHost {
     }
 
     override fun hotspotChanges(): Flow<Unit> = broadcasts(WIFI_AP_STATE_CHANGED)
+
+    // ---- tethering ----
+
+    override fun tetheredInterfaces(): List<String>? {
+        // sticky TetheringManager.ACTION_TETHER_STATE_CHANGED with EXTRA_ACTIVE_TETHER ⚠
+        val sticky = try {
+            ContextCompat.registerReceiver(context, null, IntentFilter(TETHER_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return sticky.getStringArrayListExtra(EXTRA_ACTIVE_TETHER)?.toList()
+    }
+
+    override fun tetherChanges(): Flow<Unit> = broadcasts(TETHER_STATE_CHANGED)
+
+    @Suppress("DEPRECATION")
+    override fun connectWifiLegacy(request: WifiConnectRequest): Boolean? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return null
+        val manager = wifi ?: return false
+        if (!manager.isWifiEnabled) manager.isWifiEnabled = true
+        if (request.ssid == null && request.bssid == null) return manager.reconnect()
+        val saved = try {
+            manager.configuredNetworks.orEmpty()
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        val match = saved.firstOrNull { config ->
+            (request.ssid == null || WifiConnectRequest.unquote(config.SSID) == request.ssid) &&
+                (request.bssid == null || config.BSSID == null || config.BSSID.equals(request.bssid, ignoreCase = true))
+        }
+        val id = if (match != null && request.password == null) {
+            match.networkId
+        } else {
+            if (match == null && !request.add && request.password == null) return false
+            val ssid = request.ssid ?: return false
+            val config = android.net.wifi.WifiConfiguration().apply {
+                SSID = "\"$ssid\""
+                request.bssid?.let { BSSID = it }
+                if (request.password != null) {
+                    preSharedKey = "\"${request.password}\""
+                    allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.WPA_PSK)
+                } else {
+                    allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.NONE)
+                }
+            }
+            manager.addNetwork(config).takeIf { it >= 0 } ?: return false
+        }
+        val enabled = manager.enableNetwork(id, request.exclusive)
+        return enabled && manager.reconnect()
+    }
 
     // ---- USB ----
 
@@ -523,6 +574,8 @@ class AndroidNetHost(context: Context) : NetHost {
 
         // hidden WifiManager / UsbManager constants (AOSP)
         const val WIFI_AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        const val TETHER_STATE_CHANGED = "android.net.conn.TETHER_STATE_CHANGED"
+        const val EXTRA_ACTIVE_TETHER = "tetherArray"
         const val EXTRA_WIFI_AP_STATE = "wifi_state"
         const val WIFI_AP_STATE_ENABLED = 13
         const val USB_STATE = "android.hardware.usb.action.USB_STATE"

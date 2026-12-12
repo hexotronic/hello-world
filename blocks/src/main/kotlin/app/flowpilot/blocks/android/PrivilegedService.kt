@@ -36,7 +36,7 @@ internal object PrivilegedProtocol {
     const val DESTROY = 16777115
 
     /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
@@ -109,6 +109,9 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
                         PrivilegedSysOp.SET_LOCALES -> PrivilegedSystem.setLocales(arg)
                         PrivilegedSysOp.SET_LIVE_WALLPAPER -> PrivilegedSystem.setLiveWallpaper(context, arg, flag)
                         PrivilegedSysOp.ATTENTION_LIGHT -> PrivilegedSystem.attentionLight(flag == 1, arg.toLong().toInt())
+                        PrivilegedSysOp.TETHERING -> PrivilegedSystem.tethering(context, arg.toInt(), flag == 1)
+                        PrivilegedSysOp.WIFI_CONNECT ->
+                            PrivilegedSystem.wifiConnect(context, app.flowpilot.blocks.WifiConnectRequest.decode(arg, flag))
                         null -> error("Unknown call")
                     }
                     reply?.writeInt(1)
@@ -216,6 +219,104 @@ internal class PrivilegedBluetooth(private val context: Context?) {
     }
 
     /** The system context of this process (no app context exists in a Shizuku process). */
+    /** TetheringManager.startTethering/stopTethering (system API; the shell user holds TETHER_PRIVILEGED) ⚠. */
+    fun tethering(context: Context?, type: Int, enable: Boolean) {
+        check(android.os.Build.VERSION.SDK_INT >= 30) { "Tethering needs Android 11" }
+        val manager = (context ?: systemContext()).getSystemService("tethering") ?: error("No tethering service")
+        val managerClass = manager.javaClass
+        if (!enable) {
+            managerClass.getMethod("stopTethering", Int::class.javaPrimitiveType).invoke(manager, type)
+            return
+        }
+        val builderClass = Class.forName("android.net.TetheringManager\$TetheringRequest\$Builder")
+        val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(type)
+        runCatching { builderClass.getMethod("setExemptFromEntitlementCheck", Boolean::class.javaPrimitiveType).invoke(builder, true) }
+        runCatching { builderClass.getMethod("setShouldShowEntitlementUi", Boolean::class.javaPrimitiveType).invoke(builder, false) }
+        val request = builderClass.getMethod("build").invoke(builder)!!
+        val callbackClass = Class.forName("android.net.TetheringManager\$StartTetheringCallback")
+        val result = java.util.concurrent.CompletableFuture<Int>()
+        val callback = proxy(callbackClass) { name, args ->
+            when (name) {
+                "onTetheringStarted" -> result.complete(0)
+                "onTetheringFailed" -> result.complete(args?.firstOrNull() as? Int ?: -1)
+            }
+        }
+        val start = managerClass.methods.first { it.name == "startTethering" && it.parameterTypes.size == 3 && it.parameterTypes[0] == request.javaClass }
+        start.invoke(manager, request, java.util.concurrent.Executor { it.run() }, callback)
+        val code = result.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        check(code == 0) { "Android refused tethering (error $code)" }
+    }
+
+    /**
+     * Connects like `cmd wifi connect-network` does (WifiManager.connect, system API): a saved network
+     * by SSID/BSSID, or a new one when a password is given or adding is allowed ⚠.
+     */
+    @Suppress("DEPRECATION")
+    fun wifiConnect(context: Context?, request: app.flowpilot.blocks.WifiConnectRequest) {
+        val wifi = (context ?: systemContext()).getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        val managerClass = wifi.javaClass
+        if (request.ssid == null && request.bssid == null) {
+            // any network: Wi-Fi on, Android picks the strongest saved one
+            wifi.javaClass.getMethod("setWifiEnabled", Boolean::class.javaPrimitiveType).invoke(wifi, true)
+            runCatching { managerClass.getMethod("reconnect").invoke(wifi) }
+            return
+        }
+        @Suppress("UNCHECKED_CAST")
+        val saved = (runCatching { managerClass.getMethod("getPrivilegedConfiguredNetworks").invoke(wifi) }.getOrNull()
+            ?: wifi.configuredNetworks) as List<android.net.wifi.WifiConfiguration>
+        val match = saved.firstOrNull { config ->
+            (request.ssid == null || app.flowpilot.blocks.WifiConnectRequest.unquote(config.SSID) == request.ssid) &&
+                (request.bssid == null || config.BSSID == null || config.BSSID.equals(request.bssid, ignoreCase = true))
+        }
+        val listenerClass = Class.forName("android.net.wifi.WifiManager\$ActionListener")
+        val result = java.util.concurrent.CompletableFuture<Int>()
+        val listener = proxy(listenerClass) { name, args ->
+            when (name) {
+                "onSuccess" -> result.complete(0)
+                "onFailure" -> result.complete(args?.firstOrNull() as? Int ?: -1)
+            }
+        }
+        if (match != null && request.password == null) {
+            managerClass.getMethod("connect", Int::class.javaPrimitiveType, listenerClass).invoke(wifi, match.networkId, listener)
+        } else {
+            check(match != null || request.add || request.password != null) { "The network isn't saved" }
+            val ssid = request.ssid ?: error("The network name is needed to add a network")
+            val config = android.net.wifi.WifiConfiguration().apply {
+                SSID = "\"$ssid\""
+                request.bssid?.let { BSSID = it }
+                if (request.password != null) {
+                    preSharedKey = "\"${request.password}\""
+                    allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.WPA_PSK)
+                } else {
+                    allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.NONE)
+                }
+            }
+            managerClass.getMethod("connect", android.net.wifi.WifiConfiguration::class.java, listenerClass).invoke(wifi, config, listener)
+        }
+        val code = result.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        check(code == 0) { "Android refused to connect (error $code)" }
+        if (request.exclusive) {
+            val connected = WifiConnectedId.find(wifi, request.ssid)
+            for (config in saved) {
+                if (config.networkId != connected) runCatching { wifi.disableNetwork(config.networkId) }
+            }
+        }
+    }
+
+    /** An implementation of the callback interface [type]; [handle] gets method name and arguments. */
+    private fun proxy(type: Class<*>, handle: (String, Array<Any?>?) -> Unit): Any =
+        java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            when (method.name) {
+                "hashCode" -> System.identityHashCode(self)
+                "equals" -> self === args?.firstOrNull()
+                "toString" -> "FlowPilotCallback"
+                else -> {
+                    handle(method.name, args)
+                    null
+                }
+            }
+        }
+
     private fun systemContext(): Context {
         val activityThread = Class.forName("android.app.ActivityThread")
         val thread = activityThread.getMethod("systemMain").invoke(null)
@@ -286,9 +387,115 @@ internal object PrivilegedSystem {
         method.invoke(power, on, color)
     }
 
+    /** TetheringManager.startTethering/stopTethering (system API; the shell user holds TETHER_PRIVILEGED) ⚠. */
+    fun tethering(context: Context?, type: Int, enable: Boolean) {
+        check(android.os.Build.VERSION.SDK_INT >= 30) { "Tethering needs Android 11" }
+        val manager = (context ?: systemContext()).getSystemService("tethering") ?: error("No tethering service")
+        val managerClass = manager.javaClass
+        if (!enable) {
+            managerClass.getMethod("stopTethering", Int::class.javaPrimitiveType).invoke(manager, type)
+            return
+        }
+        val builderClass = Class.forName("android.net.TetheringManager\$TetheringRequest\$Builder")
+        val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(type)
+        runCatching { builderClass.getMethod("setExemptFromEntitlementCheck", Boolean::class.javaPrimitiveType).invoke(builder, true) }
+        runCatching { builderClass.getMethod("setShouldShowEntitlementUi", Boolean::class.javaPrimitiveType).invoke(builder, false) }
+        val request = builderClass.getMethod("build").invoke(builder)!!
+        val callbackClass = Class.forName("android.net.TetheringManager\$StartTetheringCallback")
+        val result = java.util.concurrent.CompletableFuture<Int>()
+        val callback = proxy(callbackClass) { name, args ->
+            when (name) {
+                "onTetheringStarted" -> result.complete(0)
+                "onTetheringFailed" -> result.complete(args?.firstOrNull() as? Int ?: -1)
+            }
+        }
+        val start = managerClass.methods.first { it.name == "startTethering" && it.parameterTypes.size == 3 && it.parameterTypes[0] == request.javaClass }
+        start.invoke(manager, request, java.util.concurrent.Executor { it.run() }, callback)
+        val code = result.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        check(code == 0) { "Android refused tethering (error $code)" }
+    }
+
+    /**
+     * Connects like `cmd wifi connect-network` does (WifiManager.connect, system API): a saved network
+     * by SSID/BSSID, or a new one when a password is given or adding is allowed ⚠.
+     */
+    @Suppress("DEPRECATION")
+    fun wifiConnect(context: Context?, request: app.flowpilot.blocks.WifiConnectRequest) {
+        val wifi = (context ?: systemContext()).getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        val managerClass = wifi.javaClass
+        if (request.ssid == null && request.bssid == null) {
+            // any network: Wi-Fi on, Android picks the strongest saved one
+            wifi.javaClass.getMethod("setWifiEnabled", Boolean::class.javaPrimitiveType).invoke(wifi, true)
+            runCatching { managerClass.getMethod("reconnect").invoke(wifi) }
+            return
+        }
+        @Suppress("UNCHECKED_CAST")
+        val saved = (runCatching { managerClass.getMethod("getPrivilegedConfiguredNetworks").invoke(wifi) }.getOrNull()
+            ?: wifi.configuredNetworks) as List<android.net.wifi.WifiConfiguration>
+        val match = saved.firstOrNull { config ->
+            (request.ssid == null || app.flowpilot.blocks.WifiConnectRequest.unquote(config.SSID) == request.ssid) &&
+                (request.bssid == null || config.BSSID == null || config.BSSID.equals(request.bssid, ignoreCase = true))
+        }
+        val listenerClass = Class.forName("android.net.wifi.WifiManager\$ActionListener")
+        val result = java.util.concurrent.CompletableFuture<Int>()
+        val listener = proxy(listenerClass) { name, args ->
+            when (name) {
+                "onSuccess" -> result.complete(0)
+                "onFailure" -> result.complete(args?.firstOrNull() as? Int ?: -1)
+            }
+        }
+        if (match != null && request.password == null) {
+            managerClass.getMethod("connect", Int::class.javaPrimitiveType, listenerClass).invoke(wifi, match.networkId, listener)
+        } else {
+            check(match != null || request.add || request.password != null) { "The network isn't saved" }
+            val ssid = request.ssid ?: error("The network name is needed to add a network")
+            val config = android.net.wifi.WifiConfiguration().apply {
+                SSID = "\"$ssid\""
+                request.bssid?.let { BSSID = it }
+                if (request.password != null) {
+                    preSharedKey = "\"${request.password}\""
+                    allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.WPA_PSK)
+                } else {
+                    allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.NONE)
+                }
+            }
+            managerClass.getMethod("connect", android.net.wifi.WifiConfiguration::class.java, listenerClass).invoke(wifi, config, listener)
+        }
+        val code = result.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        check(code == 0) { "Android refused to connect (error $code)" }
+        if (request.exclusive) {
+            val connected = WifiConnectedId.find(wifi, request.ssid)
+            for (config in saved) {
+                if (config.networkId != connected) runCatching { wifi.disableNetwork(config.networkId) }
+            }
+        }
+    }
+
+    /** An implementation of the callback interface [type]; [handle] gets method name and arguments. */
+    private fun proxy(type: Class<*>, handle: (String, Array<Any?>?) -> Unit): Any =
+        java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            when (method.name) {
+                "hashCode" -> System.identityHashCode(self)
+                "equals" -> self === args?.firstOrNull()
+                "toString" -> "FlowPilotCallback"
+                else -> {
+                    handle(method.name, args)
+                    null
+                }
+            }
+        }
+
     private fun systemContext(): Context {
         val activityThread = Class.forName("android.app.ActivityThread")
         val thread = activityThread.getMethod("systemMain").invoke(null)
         return activityThread.getMethod("getSystemContext").invoke(thread) as Context
     }
+}
+
+/** The network id of a saved network by SSID, for Exclusive. */
+private object WifiConnectedId {
+    @Suppress("DEPRECATION")
+    fun find(wifi: android.net.wifi.WifiManager, ssid: String?): Int? = runCatching {
+        wifi.configuredNetworks.firstOrNull { app.flowpilot.blocks.WifiConnectRequest.unquote(it.SSID) == ssid }?.networkId
+    }.getOrNull()
 }

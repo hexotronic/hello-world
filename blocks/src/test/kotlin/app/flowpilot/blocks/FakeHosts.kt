@@ -722,6 +722,15 @@ class FakeNet : NetHost {
     override fun wifiScanUpdates(): CoFlow<Unit> = scanned
     override fun hotspotEnabled() = hotspot
     override fun hotspotChanges(): CoFlow<Unit> = changes
+    var tethered: List<String>? = emptyList()
+    var legacyConnect: Boolean? = null
+    val legacyRequests = mutableListOf<WifiConnectRequest>()
+    override fun tetheredInterfaces() = tethered
+    override fun tetherChanges(): CoFlow<Unit> = changes
+    override fun connectWifiLegacy(request: WifiConnectRequest): Boolean? {
+        legacyRequests += request
+        return legacyConnect
+    }
     override fun usbDevices() = usb
     override fun usbDeviceChanges(): CoFlow<Unit> = changes
     override fun usbStatus() = usbState

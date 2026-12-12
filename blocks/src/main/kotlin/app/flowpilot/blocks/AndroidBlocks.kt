@@ -244,7 +244,7 @@ object AndroidBlocks {
         ScreenshotBlock(camera, content.storage, shells.privileged),
     )
 
-    /** Connectivity category (RESEARCH §27): network state, Wi-Fi, HTTP, USB and more; 20 blocks. */
+    /** Connectivity category (RESEARCH §27, §39): network state, Wi-Fi, HTTP, USB, tethering and more; 27 blocks. */
     fun connectivity(ui: UiHosts, net: NetHost, content: ContentHosts, shells: ShellHosts, server: HttpServerHub): List<BlockDefinition> = listOf(
         DataNetworkDefaultBlock(net),
         DataUsageBlock(net),
@@ -266,7 +266,7 @@ object AndroidBlocks {
         WifiNetworkPickBlock(ui, net),
         WifiNetworkScanBlock(net),
         WifiSignalStrengthBlock(net),
-    )
+    ) + tetherBlocks(net, shells.privileged)
 
     /** Calendar, contacts, content providers, databases, Clock app and account sync (RESEARCH §30); 18 blocks. */
     fun personal(ui: UiHosts, personal: PersonalHosts, content: ContentHosts): List<BlockDefinition> = listOf(

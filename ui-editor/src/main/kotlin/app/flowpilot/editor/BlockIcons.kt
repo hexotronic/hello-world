@@ -95,6 +95,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeviceThermostat
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DevicesFold
 import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Dialpad
@@ -187,6 +188,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NetworkCell
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.NetworkPing
+import androidx.compose.material.icons.filled.NetworkWifi
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Notifications
@@ -211,6 +213,7 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.PortableWifiOff
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
@@ -232,7 +235,10 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SensorOccupied
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.SettingsInputComponent
+import androidx.compose.material.icons.filled.SettingsInputHdmi
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SettingsVoice
@@ -272,6 +278,7 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.UsbOff
 import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideoCameraBack
@@ -622,6 +629,13 @@ object BlockIcons {
         "connectivity.restrict_background_data_enabled" to Icons.Filled.DataSaverOn,
         "connectivity.restrict_background_data_set_state" to Icons.Filled.DataSaverOff,
         "connectivity.infrared_transmit" to Icons.Filled.SettingsRemote,
+        "connectivity.wifi_network_connect" to Icons.Filled.NetworkWifi,
+        "connectivity.wifi_hotspot_set_state" to Icons.Filled.PortableWifiOff,
+        "connectivity.wifi_hotspot_clients_connected" to Icons.Filled.Devices,
+        "connectivity.usb_tethering_enabled" to Icons.Filled.SettingsInputHdmi,
+        "connectivity.usb_tethering_set_state" to Icons.Filled.UsbOff,
+        "connectivity.ethernet_tethering_set_state" to Icons.Filled.SettingsEthernet,
+        "connectivity.usb_configuration_set" to Icons.Filled.SettingsInputComponent,
         "battery.power_save_mode_enabled" to Icons.Filled.BatterySaver,
         "battery.power_save_mode_set_state" to Icons.Filled.EnergySavingsLeaf,
         "interface.night_mode_enabled" to Icons.Filled.DarkMode,

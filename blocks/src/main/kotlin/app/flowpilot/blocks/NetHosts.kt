@@ -218,6 +218,18 @@ interface NetHost {
 
     fun hotspotChanges(): Flow<Unit>
 
+    /** Names of the network interfaces tethering currently uses; null if unknown on this device ⚠. */
+    fun tetheredInterfaces(): List<String>? = null
+
+    /** Emits when tethering started or stopped on an interface. */
+    fun tetherChanges(): Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
+
+    /**
+     * Connects to a Wi-Fi network without the privileged service, where Android still allows apps
+     * to (before Android 10); null if this device needs the privileged service. True if connecting started.
+     */
+    fun connectWifiLegacy(request: WifiConnectRequest): Boolean? = null
+
     fun usbDevices(): List<UsbDeviceInfo>
 
     fun usbDeviceChanges(): Flow<Unit>

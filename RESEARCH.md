@@ -1404,6 +1404,28 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 39. Recherche Connectivity: WLAN verbinden, Hotspot, Tethering, USB (2026-12-12, 0.31.0)
+
+Gelesen: die Automate-Seiten wifi_network_connect, wifi_ap_set_state, wifi_ap_clients_connected, usb_tether_enabled, usb_tether_set_state, ethernet_tether_set_state und usb_function_set. Dazu AOSP `WifiShellCommand.java` (Befehle `connect-network`, `add-network`, `list-networks`, `set-wifi-enabled` laufen ohne Root; `start-softap` braucht Root) und die Android-Referenz zu `TetheringManager` (System-API, `TETHERING_WIFI` 0, `TETHERING_USB` 1, `TETHERING_BLUETOOTH` 2, `TETHERING_ETHERNET` 5, `TetheringRequest.Builder`, `StartTetheringCallback`) und `WifiManager`.
+
+### 39.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Wi-Fi network connect | Entscheidung; Proceed Immediately oder When connected (wartet auf Verbindung oder Fehler). NO bei Fehler beim Einrichten oder Verbinden. Name (SSID), Adresse (BSSID), Passkey account (Konto mit dem Passwort), Add network, Exclusive (alle anderen gespeicherten Netze abschalten). Beides leer: irgendein Netz neu verbinden. Ab Android 10 „nicht offiziell unterstützt“. | [wifi_network_connect](https://llamalab.com/automate/doc/block/wifi_network_connect.html) |
+| Wi-Fi hotspot set state | Aktion; Hotspot an/aus, läuft sofort weiter. Eventuell muss WLAN vorher aus sein. SecurityException, wenn Hersteller oder Netzbetreiber Tethering sperren; Workarounds in den Einstellungen. | [wifi_ap_set_state](https://llamalab.com/automate/doc/block/wifi_ap_set_state.html) |
+| Wi-Fi hotspot clients connected | Aktion; Proceed Immediately/When changed. Ausgaben Client count und Clients MAC addresses (Android 11+). Android 9+. | [wifi_ap_clients_connected](https://llamalab.com/automate/doc/block/wifi_ap_clients_connected.html) |
+| USB tethering enabled | Entscheidung; sofort. | [usb_tether_enabled](https://llamalab.com/automate/doc/block/usb_tether_enabled.html) |
+| USB tethering set state | Aktion; braucht den privilegierten Dienst. | [usb_tether_set_state](https://llamalab.com/automate/doc/block/usb_tether_set_state.html) |
+| Ethernet tethering set state | Aktion; Android 11+. | [ethernet_tether_set_state](https://llamalab.com/automate/doc/block/ethernet_tether_set_state.html) |
+| USB configuration set | Aktion; Configuration (Standard „No data transfer“). Alternative laut Seite: `svc usb setFunctions <midi\|mtp\|ptp\|rndis>` als privilegierter Shell-Befehl. | [usb_function_set](https://llamalab.com/automate/doc/block/usb_function_set.html) |
+
+### 39.2 Entscheidungen und ⚠ Annahmen
+- **Tethering** (Hotspot, USB, Ethernet) läuft im privilegierten Dienst (Shell-Benutzer mit `TETHER_PRIVILEGED`) über `TetheringManager.startTethering`/`stopTethering` per Reflection, ohne Berechtigungsprüfung beim Netzbetreiber ⚠. Deshalb **Android 11+ für alle drei** (Automate: nur Ethernet) ⚠, und auch der Hotspot braucht Shizuku ⚠.
+- **Getetherte Schnittstellen** kommen aus dem Sticky-Broadcast `android.net.conn.TETHER_STATE_CHANGED` (Extra `tetherArray`, nicht öffentlich) ⚠. USB erkennt FlowPilot an den Namen `rndis*`, `usb*`, `ncm*`, WLAN an `wlan*`, `swlan*`, `ap*`, `softap*` ⚠.
+- **Hotspot-Clients** liest FlowPilot aus der Nachbartabelle (`ip neigh show`) der getetherten WLAN-Schnittstellen, über den privilegierten Dienst ⚠. Ein abgemeldeter Client zählt noch einige Minuten (Zustand STALE) ⚠. When changed prüft alle 5 s und bei jeder Tethering-Änderung ⚠.
+- **WLAN verbinden:** ab Android 10 im privilegierten Dienst wie `cmd wifi connect-network` (`WifiManager.connect` mit gespeichertem Netz oder neuer `WifiConfiguration`, WPA-PSK oder offen); davor mit `addNetwork`/`enableNetwork` in der App. **Passwort direkt als Text** statt Passkey account ⚠ (es gibt noch keinen Zugangsdaten-Speicher). Ohne Name und Adresse: WLAN an und `reconnect`. When connected wartet höchstens 30 s, danach NO ⚠. Ein verborgener Name (ohne Standort) gilt beim Warten als Treffer ⚠.
+- **USB configuration set** ruft `svc usb setFunctions` mit `mtp`, `ptp`, `midi`, `rndis` oder ohne Wert („No data transfer“) auf.
+
 ## 38. Recherche Bildschirmschoner und Live-Hintergrund (2026-12-12, 0.30.0)
 
 Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wallpaper_created (§37). Android-Referenz zu `DreamService` (Manifest, Meta-Data `android.service.dream`, `<dream android:settingsActivity android:showClockAndComplications>`, `setInteractive`, `setFullscreen`), `WallpaperService.Engine` (`isPreview`, `getWallpaperFlags`, `setTouchEventsEnabled`, `onSurfaceChanged`, `onVisibilityChanged`) und `WallpaperManager` (`getWallpaperInfo`, `addOnColorsChangedListener`, `ACTION_CHANGE_LIVE_WALLPAPER`, `EXTRA_LIVE_WALLPAPER_COMPONENT`, `FLAG_SYSTEM` 1, `FLAG_LOCK` 2).
