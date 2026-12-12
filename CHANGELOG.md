@@ -11,7 +11,7 @@ Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Fe
 - „Current values“ von *Take picture*: unterstützte Bildgrößen.
 
 ### Tests
-- `CameraBlocksTest` (11), Screenshot `block_editor_take_picture`.
+- `CameraBlocksTest` (11), Screenshot `block_editor_take_picture`. Insgesamt 522 Tests.
 
 ### Doku
 - `RESEARCH.md` §29, `ARCHITECTURE.md` (Umsetzung 0.21.0), `MISSING.md`.
