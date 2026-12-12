@@ -350,6 +350,13 @@ class Fakes {
     val net = FakeNet()
     val media = FakeMedia()
     val camera = FakeCamera()
+    val calendar = FakeCalendar()
+    val contacts = FakeContacts()
+    val provider = FakeProvider()
+    val database = FakeDatabase()
+    val clock = FakeClock()
+    val sync = FakeSync()
+    val personal = PersonalHosts(calendar, contacts, provider, database, clock, sync)
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
 }
 
@@ -1163,7 +1170,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
@@ -1198,3 +1205,138 @@ fun testFlow(vararg blocks: Block) = Flow(id = "flow-1", title = "Test", blocks 
 fun FlowEngine.appended(flowId: String = "flow-1"): List<String> =
     log.entries(flowId).filter { !it.entered && !it.message.startsWith("Fiber ") && !it.message.startsWith("Stopped") }
         .map { it.message }
+
+/** Calendars and event occurrences set by the test; added events are recorded. */
+class FakeCalendar : CalendarHost {
+    val calendarList = mutableListOf<CalendarInfo>()
+    val added = mutableListOf<NewCalendarEvent>()
+    val events = mutableMapOf<String, CalendarEvent>()
+    var instanceList = listOf<EventInstance>()
+    val ranges = mutableListOf<Triple<String?, Long, Long>>()
+    val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+    override fun calendars() = calendarList.toList()
+
+    override fun addEvent(event: NewCalendarEvent): String {
+        added += event
+        return "content://com.android.calendar/events/${added.size}"
+    }
+
+    override fun event(uri: String) = events[uri]
+
+    override fun instances(calendarUri: String?, fromMillis: Long, toMillis: Long): List<EventInstance> {
+        ranges += Triple(calendarUri, fromMillis, toMillis)
+        return instanceList.filter { it.beginMillis <= toMillis && it.endMillis >= fromMillis }
+    }
+
+    override fun changes(): CoFlow<Unit> = changed
+}
+
+/** Contacts as a list; [find] matches like the Android host (globs for names). */
+class FakeContacts : ContactHost {
+    val list = mutableListOf<ContactDetails>()
+    val lookups = mutableListOf<Pair<String, ContactValueType>>()
+
+    override fun find(value: String, type: ContactValueType): ContactDetails? {
+        lookups += value to type
+        return list.firstOrNull { c ->
+            when (type) {
+                ContactValueType.PHONE -> c.phone?.filter(Char::isDigit) == value.filter(Char::isDigit)
+                ContactValueType.EMAIL -> c.email.equals(value, ignoreCase = true)
+                ContactValueType.NAME -> globMatches(value, c.displayName)
+                ContactValueType.NICKNAME -> globMatches(value, c.nickname)
+                ContactValueType.URI -> c.uri == value
+            }
+        }
+    }
+}
+
+/** Provider writes recorded; [callResult] answers calls. */
+class FakeProvider : ProviderHost {
+    val inserted = mutableListOf<Pair<String, Map<String, Any?>>>()
+    val updated = mutableListOf<List<Any?>>()
+    val deleted = mutableListOf<List<Any?>>()
+    val calls = mutableListOf<List<Any?>>()
+    var count = 3
+    var callResult: Value = Value.Dict()
+
+    override fun insert(uri: String, values: Map<String, Any?>): String? {
+        inserted += uri to values
+        return "$uri/${inserted.size}"
+    }
+
+    override fun update(uri: String, values: Map<String, Any?>, where: String?, whereArgs: List<String>): Int {
+        updated += listOf(uri, values, where, whereArgs)
+        return count
+    }
+
+    override fun delete(uri: String, where: String?, whereArgs: List<String>): Int {
+        deleted += listOf(uri, where, whereArgs)
+        if (uri.startsWith("content://sms")) throw BlockFailure("Only the default messaging app may change SMS", "SecurityException")
+        return count
+    }
+
+    override fun call(authority: String, method: String, arg: String?, extras: Value.Dict?): Value {
+        calls += listOf(authority, method, arg, extras)
+        return callResult
+    }
+}
+
+/** Database answers set by the test; statements recorded. */
+class FakeDatabase : DatabaseHost {
+    var result = QueryResult(emptyList(), emptyList())
+    val statements = mutableListOf<Triple<File, String?, List<Any?>>>()
+    var modified = 2L
+
+    override fun query(file: File, statement: String?, args: List<Any?>, maxRows: Int): QueryResult {
+        statements += Triple(file, statement, args)
+        return result.copy(rows = result.rows.take(maxRows))
+    }
+
+    override fun modify(file: File, statement: String?, args: List<Any?>, lastInsertId: Boolean): Long {
+        statements += Triple(file, statement, args)
+        if (!file.exists()) file.writeBytes(ByteArray(0))
+        return if (lastInsertId) 42 else modified
+    }
+}
+
+/** Next alarm clock set by the test with [changeNext]; alarms and timers recorded. */
+class FakeClock : ClockHost {
+    var next: Long? = null
+    private val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    val alarms = mutableListOf<AlarmSpec>()
+    val timers = mutableListOf<Pair<Int, String?>>()
+
+    fun changeNext(millis: Long?) {
+        next = millis
+        changed.tryEmit(Unit)
+    }
+
+    override fun nextAlarmMillis() = next
+    override fun nextAlarmChanges(): CoFlow<Unit> = changed
+    override fun addAlarm(alarm: AlarmSpec) {
+        alarms += alarm
+    }
+    override fun addTimer(seconds: Int, label: String?) {
+        timers += seconds to label
+    }
+}
+
+/** Sync settings by target; the master switch is the all-null target. */
+class FakeSync : SyncHost {
+    val states = mutableMapOf<SyncTarget, Boolean>()
+    val requests = mutableListOf<SyncTarget>()
+    private val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+    fun set(target: SyncTarget, enabled: Boolean) {
+        states[target] = enabled
+        changed.tryEmit(Unit)
+    }
+
+    override fun request(target: SyncTarget) {
+        requests += target
+    }
+    override fun enabled(target: SyncTarget) = states[target] ?: false
+    override fun setEnabled(target: SyncTarget, enabled: Boolean) = set(target, enabled)
+    override fun changes(): CoFlow<Unit> = changed
+}

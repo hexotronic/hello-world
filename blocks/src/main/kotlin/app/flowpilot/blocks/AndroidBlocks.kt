@@ -268,6 +268,28 @@ object AndroidBlocks {
         WifiSignalStrengthBlock(net),
     )
 
+    /** Calendar, contacts, content providers, databases, Clock app and account sync (RESEARCH §30); 18 blocks. */
+    fun personal(ui: UiHosts, personal: PersonalHosts, content: ContentHosts): List<BlockDefinition> = listOf(
+        AccountSyncEnabledBlock(personal),
+        AccountSyncRequestBlock(personal),
+        AccountSyncSetStateBlock(personal),
+        AlarmBlock(personal),
+        AlarmAddBlock(personal),
+        CalendarEventAddBlock(personal, content),
+        CalendarEventGetBlock(personal, content),
+        CalendarEventQueryBlock(personal, content),
+        CalendarPickBlock(ui, personal),
+        ContactPickBlock(ui),
+        ContactQueryBlock(personal, content),
+        ContentDeleteBlock(personal, content),
+        ContentInsertBlock(personal, content),
+        ContentProviderCallBlock(personal, content),
+        ContentUpdateBlock(personal, content),
+        DatabaseModifyBlock(personal, content),
+        DatabaseQueryBlock(personal, content),
+        TimerAddBlock(personal),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -284,6 +306,7 @@ object AndroidBlocks {
         net: NetHost,
         media: MediaHost,
         camera: CameraHost,
+        personal: PersonalHosts,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
@@ -291,6 +314,6 @@ object AndroidBlocks {
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
-                media(ui, media, content) + camera(camera, content, shells),
+                media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content),
         )
 }

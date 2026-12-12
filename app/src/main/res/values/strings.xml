@@ -88,6 +88,10 @@
     <string name="privilege_record_audio_help">Audio record, Sound level and Speech recognition use the microphone. Android 11+ allows background recording only while the flow was started with FlowPilot open or with "appear on top" granted.</string>
     <string name="privilege_camera">take pictures and record video</string>
     <string name="privilege_camera_help">Take picture and Video record use the camera without asking. Android 11+ allows the camera in the background only while the flow was started with FlowPilot open or with "appear on top" granted.</string>
+    <string name="privilege_calendar">read and add calendar events</string>
+    <string name="privilege_calendar_help">Calendar event add, Calendar event get, Calendar event query? and Calendar pick? use the calendars on this device.</string>
+    <string name="privilege_contacts">read contacts</string>
+    <string name="privilege_contacts_help">Contact query? finds contacts and reads their details. Contact pick? needs no privilege, the Contacts app grants access to the chosen contact.</string>
     <string name="privilege_bt_scan">scan for nearby Bluetooth devices</string>
     <string name="privilege_bt_scan_help">Bluetooth device scan and the device list of Bluetooth device pick?. Before Android 12 this is the location permission.</string>
     <string name="privilege_privileged">use the privileged service (Shizuku)</string>

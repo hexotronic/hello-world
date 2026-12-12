@@ -158,7 +158,39 @@ class ScreenshotTest {
         NoNet,
         NoMedia,
         NoCamera,
+        app.flowpilot.blocks.PersonalHosts(NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal),
     )
+
+    /** No calendars, contacts, databases, alarms or accounts; providers accept nothing. */
+    private object NoPersonal :
+        app.flowpilot.blocks.CalendarHost,
+        app.flowpilot.blocks.ContactHost,
+        app.flowpilot.blocks.ProviderHost,
+        app.flowpilot.blocks.DatabaseHost,
+        app.flowpilot.blocks.ClockHost,
+        app.flowpilot.blocks.SyncHost {
+        override fun calendars() = emptyList<app.flowpilot.blocks.CalendarInfo>()
+        override fun addEvent(event: app.flowpilot.blocks.NewCalendarEvent) = ""
+        override fun event(uri: String): app.flowpilot.blocks.CalendarEvent? = null
+        override fun instances(calendarUri: String?, fromMillis: Long, toMillis: Long) = emptyList<app.flowpilot.blocks.EventInstance>()
+        override fun changes() = emptyFlow<Unit>()
+        override fun find(value: String, type: app.flowpilot.blocks.ContactValueType): app.flowpilot.blocks.ContactDetails? = null
+        override fun insert(uri: String, values: Map<String, Any?>): String? = null
+        override fun update(uri: String, values: Map<String, Any?>, where: String?, whereArgs: List<String>) = 0
+        override fun delete(uri: String, where: String?, whereArgs: List<String>) = 0
+        override fun call(authority: String, method: String, arg: String?, extras: app.flowpilot.expression.Value.Dict?) =
+            app.flowpilot.expression.Value.Null
+        override fun query(file: java.io.File, statement: String?, args: List<Any?>, maxRows: Int) =
+            app.flowpilot.blocks.QueryResult(emptyList(), emptyList())
+        override fun modify(file: java.io.File, statement: String?, args: List<Any?>, lastInsertId: Boolean) = 0L
+        override fun nextAlarmMillis(): Long? = null
+        override fun nextAlarmChanges() = emptyFlow<Unit>()
+        override fun addAlarm(alarm: app.flowpilot.blocks.AlarmSpec) = Unit
+        override fun addTimer(seconds: Int, label: String?) = Unit
+        override fun request(target: app.flowpilot.blocks.SyncTarget) = Unit
+        override fun enabled(target: app.flowpilot.blocks.SyncTarget) = false
+        override fun setEnabled(target: app.flowpilot.blocks.SyncTarget, enabled: Boolean) = Unit
+    }
 
     /** A camera that never finishes; sizes of a typical 12 MP sensor. */
     private object NoCamera : app.flowpilot.blocks.CameraHost {
@@ -803,6 +835,20 @@ class ScreenshotTest {
             params = mapOf(
                 "size" to app.flowpilot.model.ParamValue.Fixed.text("1920x1080"),
                 "flash" to app.flowpilot.model.ParamValue.Fixed.text("auto"),
+            ),
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun calendarEventAdd() = shot("block_editor_calendar_event_add", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "content.calendar_event_add",
+            params = mapOf(
+                "calendar" to app.flowpilot.model.ParamValue.Fixed.text("content://com.android.calendar/calendars/1"),
+                "title" to app.flowpilot.model.ParamValue.Fixed.text("Team lunch"),
+                "reminderMethod" to app.flowpilot.model.ParamValue.Fixed.text("1"),
+                "reminderPeriod" to app.flowpilot.model.ParamValue.Fixed.number(900),
             ),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})

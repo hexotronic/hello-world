@@ -26,8 +26,11 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AirplanemodeActive
 import androidx.compose.material.icons.filled.AirplanemodeInactive
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AlarmAdd
+import androidx.compose.material.icons.filled.AlarmOn
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Announcement
+import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
@@ -47,6 +50,7 @@ import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CallSplit
@@ -67,6 +71,7 @@ import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -79,6 +84,7 @@ import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.DevicesFold
 import androidx.compose.material.icons.filled.DevicesOther
@@ -87,11 +93,13 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FileCopy
@@ -153,6 +161,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PermMedia
+import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -166,6 +175,7 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
@@ -204,6 +214,10 @@ import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SyncDisabled
+import androidx.compose.material.icons.filled.SyncLock
+import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Textsms
@@ -322,6 +336,24 @@ object BlockIcons {
         "content.write" to Icons.Filled.FileUpload,
         "content.query" to Icons.AutoMirrored.Filled.ManageSearch,
         "content.view" to Icons.Filled.Visibility,
+        "content.account_sync_enabled" to Icons.Filled.SyncLock,
+        "content.account_sync_request" to Icons.Filled.Sync,
+        "content.account_sync_set_state" to Icons.Filled.SyncDisabled,
+        "content.alarm" to Icons.Filled.AlarmOn,
+        "content.alarm_add" to Icons.Filled.AlarmAdd,
+        "content.calendar_event_add" to Icons.Filled.EditCalendar,
+        "content.calendar_event_get" to Icons.Filled.Event,
+        "content.calendar_event_query" to Icons.Filled.CalendarMonth,
+        "content.calendar_pick" to Icons.Filled.CalendarToday,
+        "content.contact_pick" to Icons.Filled.Contacts,
+        "content.contact_query" to Icons.Filled.PersonSearch,
+        "content.delete" to Icons.Filled.DeleteSweep,
+        "content.insert" to Icons.Filled.PostAdd,
+        "content.provider_call" to Icons.Filled.Api,
+        "content.update" to Icons.Filled.EditNote,
+        "content.database_modify" to Icons.Filled.TableRows,
+        "content.database_query" to Icons.Filled.TableView,
+        "content.timer_add" to Icons.Filled.HourglassTop,
         "settings.system_setting_get" to Icons.Filled.Tune,
         "settings.system_setting_set" to Icons.Filled.SettingsSuggest,
         "settings.ringer_mode" to Icons.Filled.VolumeUp,
