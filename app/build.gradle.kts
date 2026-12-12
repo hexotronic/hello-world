@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "app.flowpilot"
         versionCode = 1
-        versionName = "0.19.0"
+        versionName = "0.20.0"
     }
 
     buildTypes {

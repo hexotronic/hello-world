@@ -2,6 +2,20 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.20.0] – 2026-12-12 – Camera & sound, Teil 2
+### Hinzugefügt
+- **18 Blöcke** (jetzt 242): *Audio record*, *Audio record stop*, *Sound level?*, *Speech recognition*, *Audio device recording?*, *Image load*, *Image unload*, *Image write*, *Image crop*, *Image flip*, *Image rescale*, *Image rotate*, *Image sample color*, *Media store add*, *Media tags read*, *QR code generate*, *Capture image?*, *Capture video?*. Die Kategorie hat damit 44 von 52 Blöcken.
+- Eigener QR-Encoder (alle Versionen und Fehlerkorrektur-Stufen), PNG/JPEG/WebP/SVG.
+- Neues Privileg **record audio**; der Vordergrund-Dienst bekommt zusätzlich den Typ `microphone`, wenn die Berechtigung da ist und Android es erlaubt.
+- Datei-Pfade in Intent-Extras vom Typ Uri werden über den FileProvider freigegeben (für `EXTRA_OUTPUT`).
+- „Current values“: Sound level, laufende Aufnahmen.
+
+### Tests
+- `MediaBlocksTest` (24) mit QR-Referenzmatrizen, Screenshot `block_editor_qr_code_generate`. Insgesamt 510 Tests.
+
+### Doku
+- `RESEARCH.md` §28, `ARCHITECTURE.md` (Umsetzung 0.20.0), `MISSING.md`.
+
 ## [0.19.0] – 2026-12-11 – Connectivity
 ### Hinzugefügt
 - **20 Blöcke** (jetzt 224): *Data network default?*, *Mobile data network type?*, *Wi-Fi network connected?*, *Wi-Fi signal strength?*, *Wi-Fi network scan*, *Wi-Fi network pick?*, *HTTP request*, *HTTP accept*, *HTTP response*, *Ping?*, *Wake-on-LAN send*, *Network service discover*, *Network throughput?*, *Data usage*, *Wi-Fi hotspot enabled?*, *USB device attached?*, *USB configured?*, *Restrict background data enabled?*, *Restrict background data set state*, *Infrared transmit*. Die Kategorie hat damit 40 von 51 Blöcken.

@@ -178,7 +178,7 @@ object Privileges {
             Privilege.DO_NOT_DISTURB -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             // Android 11+ grants "allow all the time" only on the app's location settings
             Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION,
-            Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN -> appDetails(pkg)
+            Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN, Privilege.RECORD_AUDIO -> appDetails(pkg)
             // download page, the Shizuku app to start the service, or Shizuku's permission dialog
             Privilege.PRIVILEGED -> ShizukuAccess.request(context)
             // the app's own switch needs Android 11; before, the list of all listeners

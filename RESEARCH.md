@@ -1020,3 +1020,52 @@ Gelesen: 31 Automate-Blockseiten der Kategorie (`curl -A "research-client"`), di
 - **Wi-Fi hotspot enabled?:** versteckte Methode `isWifiApEnabled` über HiddenApiBypass, sonst der Sticky-Broadcast `WIFI_AP_STATE_CHANGED` (Zustand 13 = an) ⚠; unbekannt → Fehler.
 - **USB device attached? When changed:** neues Gerät → YES mit dessen Daten, entferntes → NO ⚠.
 - **Security-Bits:** WPA 1, WPA2/WPA3 2, WEP 4, offen 0 ⚠ (Automates Werte stehen nicht in der Doku).
+
+## 28. Recherche Camera & sound, Teil 2 (2026-12-12, 0.20.0)
+
+Gelesen: 26 Automate-Blockseiten (`curl -A "research-client"`) und die Android-Referenz zu `RecognizerIntent`, `SpeechRecognizer`, `AudioRecordingConfiguration`, `MediaRecorder`, `MediaMetadataRetriever`, `ExifInterface` und `MediaStore` sowie die Seiten zu den FGS-Typen und zum Start aus dem Hintergrund. Reddit bleibt gesperrt (HTTP 403). Der QR-Encoder ist gegen die Python-Bibliothek `qrcode` geprüft (240 von 240 Matrizen gleich, alle Fehlerkorrektur-Stufen, Versionen 1–40, alle Masken). Zusätzlich hat OpenCV die automatisch maskierten Codes gelesen. **18** Blöcke kommen dazu, damit hat die Kategorie 44 von 52.
+
+### 28.1 Automate (umgesetzte Blöcke)
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Audio record | Immediately oder When complete; Maximum duration; Stoppen per *Audio record stop* oder über die Benachrichtigung; Pfad = Datei oder Verzeichnis mit automatischem Namen; Audio source, Audio device (Android 9+), Audio encoding (Standard AAC), Quality, Audio focus, Notification channel. Android 14+: Nach Start beim Booten fehlt das Mikrofon, bis die App einmal geöffnet war, außer mit „appear on top“. | [audio_record_start](https://llamalab.com/automate/doc/block/audio_record_start.html) |
+| Audio record stop | Stoppt die Aufnahme der Fiber. | [audio_record_stop](https://llamalab.com/automate/doc/block/audio_record_stop.html) |
+| Sound level? | Entscheidung; When changed = in den Bereich hinein oder heraus; ohne Min./Max. nur Ausgabe; dB relativ, Mikrofon unkalibriert; „kann viel Strom brauchen“. | [sound_level](https://llamalab.com/automate/doc/block/sound_level.html) |
+| Speech recognition | Fiber wartet, bis der Nutzer aufhört; zwei gleich lange Arrays Texte/Scores, Score −1 = nicht verfügbar; Language, Model (Free form/Web search), Formatting, Maximum silence, Offline. | [speech_recognition](https://llamalab.com/automate/doc/block/speech_recognition.html) |
+| Audio device recording? | Ab Android 7; Device type, Device brand (Glob), Audio source; Ausgaben Typ, Marke, Stream. | [audio_device_recording](https://llamalab.com/automate/doc/block/audio_device_recording.html) |
+| Image load / unload / write | Bild im Speicher der Fiber; Write: Pfad, MIME type, Quality. | [image_load](https://llamalab.com/automate/doc/block/image_load.html), [image_unload](https://llamalab.com/automate/doc/block/image_unload.html), [image_write](https://llamalab.com/automate/doc/block/image_write.html) |
+| Image crop / flip / rescale / rotate | Ändern das Bild der Fiber; Rescale ohne Angabe = keine Änderung; Ausgaben Breite/Höhe; Rotate auf 90° gerundet. | [image_crop](https://llamalab.com/automate/doc/block/image_crop.html), [image_flip](https://llamalab.com/automate/doc/block/image_flip.html), [image_rescale](https://llamalab.com/automate/doc/block/image_rescale.html), [image_rotate](https://llamalab.com/automate/doc/block/image_rotate.html) |
+| Image sample color | Fläche um X/Y, Größe; Ausgaben Farbmodell, Komponenten, Alpha. | [image_sample_color](https://llamalab.com/automate/doc/block/image_sample_color.html) |
+| Media store add | Datei oder Verzeichnis rekursiv in den Media Store. | [media_store_add](https://llamalab.com/automate/doc/block/media_store_add.html) |
+| Media tags read | Titel, Album, Künstler, Genre, Dauer (s), Track, Datum (Unix), Breite/Länge, Orientierung (EXIF-Werte 1–8); fehlende Tags = null. | [media_tags_read](https://llamalab.com/automate/doc/block/media_tags_read.html) |
+| QR code generate | Fiber wartet bis geschrieben; Fehlerkorrektur Standard Medium, Padding 1 px, MIME Standard PNG, Ziel Standard „DCIM“; Tipp: als SVG speichern oder mit Image rescale vergrößern. | [qrcode_generate](https://llamalab.com/automate/doc/block/qrcode_generate.html) |
+| Capture image? / Capture video? | Kamera-App des Nutzers; YES nach Aufnahme, NO bei Abbruch. | [capture_image](https://llamalab.com/automate/doc/block/capture_image.html), [capture_video](https://llamalab.com/automate/doc/block/capture_video.html) |
+
+### 28.2 Nicht umgesetzt
+| Block | Grund | Quelle |
+|---|---|---|
+| Barcode scan, Text recognition | Brauchen laut Doku Google Play services (ML Kit). FlowPilot verzichtet darauf (Entscheidung). | [barcode_scan](https://llamalab.com/automate/doc/block/barcode_scan.html), [text_recognition](https://llamalab.com/automate/doc/block/text_recognition.html) |
+| Hotword detected | Laut Doku ist die API inzwischen unzugänglich. | [hotword_detected](https://llamalab.com/automate/doc/block/hotword_detected.html) |
+| Media store remove | Ab Android 10 löscht das Entfernen aus dem Media Store auch die Datei. | [media_store_remove](https://llamalab.com/automate/doc/block/media_store_remove.html), [MediaStore](https://developer.android.com/reference/android/provider/MediaStore) |
+| Take picture, Video record, Video record stop, Screenshot | Kamera-FGS ohne Vorschau bzw. MediaProjection. Folgen im nächsten Paket. | [take_picture](https://llamalab.com/automate/doc/block/take_picture.html), [video_record_start](https://llamalab.com/automate/doc/block/video_record_start.html), [video_record_stop](https://llamalab.com/automate/doc/block/video_record_stop.html), [screenshot](https://llamalab.com/automate/doc/block/screenshot.html) |
+
+### 28.3 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Aufnahme | `MediaRecorder`: Quelle, Format (MPEG-4/AMR/OGG), Encoder (AAC, HE-AAC, AAC-ELD, AMR, Opus ab 10), `setMaxDuration` + `MEDIA_RECORDER_INFO_MAX_DURATION_REACHED`, `setPreferredDevice` ab 9. | [MediaRecorder](https://developer.android.com/reference/android/media/MediaRecorder) |
+| Mikrofon im Hintergrund | Ab Android 11 nur mit FGS-Typ `microphone` (`FOREGROUND_SERVICE_MICROPHONE` + `RECORD_AUDIO`); der Typ unterliegt der While-in-use-Regel (kein Start aus dem Hintergrund/BOOT_COMPLETED, Ausnahme mit `SYSTEM_ALERT_WINDOW` und sichtbarem Overlay). | [FGS-Typen](https://developer.android.com/develop/background-work/services/fgs/service-types), [Start aus dem Hintergrund](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start) |
+| Spracherkennung | `SpeechRecognizer` (ab 12 auch `createOnDeviceSpeechRecognizer`), `RESULTS_RECOGNITION`, `CONFIDENCE_SCORES` (−1 = nicht verfügbar), Fehlercodes; Extras `EXTRA_LANGUAGE`, `EXTRA_LANGUAGE_MODEL`, `EXTRA_PREFER_OFFLINE`, `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS`, `EXTRA_ENABLE_FORMATTING` (ab 13). | [SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer), [RecognizerIntent](https://developer.android.com/reference/android/speech/RecognizerIntent) |
+| Laufende Aufnahmen | `AudioManager.activeRecordingConfigurations`, `AudioRecordingCallback`, `getAudioDevice`, `getClientAudioSource` (ab 10). | [AudioRecordingConfiguration](https://developer.android.com/reference/android/media/AudioRecordingConfiguration) |
+| Medien-Tags | `MediaMetadataRetriever` (Datum `yyyyMMddTHHmmss`, Ort ISO 6709, Rotation) und `ExifInterface` (Datum ohne Zeitzone, GPS, Orientierung). | [MediaMetadataRetriever](https://developer.android.com/reference/android/media/MediaMetadataRetriever), [ExifInterface](https://developer.android.com/reference/android/media/ExifInterface) |
+| Kamera-App | `MediaStore.ACTION_IMAGE_CAPTURE`/`ACTION_VIDEO_CAPTURE` mit `EXTRA_OUTPUT` (URI mit Schreibrecht), `EXTRA_VIDEO_QUALITY`, `EXTRA_DURATION_LIMIT`, `EXTRA_SIZE_LIMIT`. | [MediaStore](https://developer.android.com/reference/android/provider/MediaStore) |
+
+### 28.4 Entscheidungen und ⚠ Annahmen
+- **Sound level:** dB = 20·log10(RMS) der 16-Bit-Samples, also relativ zu einem Sample-Schritt (0 bis etwa 90 dB), Messung alle 250 ms; Output mix über einen `Visualizer` auf der Ausgabe ⚠.
+- **Audio record:** keine eigene Benachrichtigung, Notification channel wird ignoriert; die Aufnahme endet spätestens mit ihrer Fiber ⚠. Standardpfad `Notifications/recording_<Datum>.<Endung>`, Qualität = Bitrate zwischen Min. und Max. des Encoders ⚠.
+- **Speech recognition:** Kein Ergebnis (nichts gesagt oder nichts erkannt) ergibt leere Arrays statt eines Fehlers ⚠.
+- **Image sample color:** Farbmodell immer RGB, Komponenten 0…1, Fläche am Rand abgeschnitten ⚠.
+- **Image rescale:** ganzzahlige Vergrößerung ohne Glättung (scharfe QR-Codes), Verkleinern als Mittelwert, sonst bilinear ⚠. Höchstens 40 Megapixel.
+- **Image write:** ohne MIME type der geladene Typ, wenn schreibbar, sonst PNG; Standardpfad `DCIM/IMG_<Datum>.<Endung>` ⚠.
+- **QR code generate:** ein Pixel pro Modul, Byte-Modus UTF-8 ohne ECI, kleinste passende Version, Maske nach den Strafregeln ⚠.
+- **Media tags read:** EXIF-Datum als Ortszeit des Geräts ⚠; MP4-Datum 1904 (= unbekannt) wird null.
+- **Capture image?/video?:** Zieldatei über den FileProvider von FlowPilot; eine leere Datei nach Abbruch wird gelöscht.

@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.20.0: Camera & sound, Teil 2)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/MediaHosts.kt`, `Raster.kt`, `QrCode.kt` | `AudioSource`, `AudioEncoding`, `RecordSpec`, `SpeechRecognitionSpec`, `RecordingInfo`, `MediaTags`, `MediaHost`, `SoundLevel`, `MediaTagParsers`, `ImageStore` (Bild je Fiber-URI); `Raster` (ARGB-Pixel, Crop, Flip, Rotate, Rescale, Sample) und `ImageTypes`; `QrCode` (Modi Ziffern/alphanumerisch/Byte, Reed-Solomon über GF(256), Masken mit Strafpunkten, SVG und Raster). |
+| Blöcke | `blocks/…/MediaBlocks.kt` | 18 Blöcke, Typ-IDs `sound.*` und `media.*`. Aufnahme und Bild hängen an der Fiber und werden mit `ctx.onFiberStop` freigegeben. *Capture image?/video?* sind `DialogBlock`s mit `DialogRequest.ActivityStart`. `AndroidBlocks.media`, `registry(…, media, server)`. |
+| Android | `blocks/…/android/AndroidMediaHost.kt` | `MediaRecorder` auf dem Main-Thread, `AudioRecord` (44,1 kHz, Blöcke zu 250 ms), `Visualizer` für Output mix, `SpeechRecognizer`, `AudioRecordingCallback`, `BitmapFactory`/`Bitmap.compress`, `MediaScannerConnection`, `MediaMetadataRetriever` + `ExifInterface`. `AndroidIntents` macht aus Pfaden in Uri-Extras FileProvider-URIs. |
+| App | `runtime/Privileges.kt`, `runtime/EngineService.kt`, `di/AppModule.kt` | Privileg `RECORD_AUDIO`; `EngineService` versucht `specialUse|microphone` und fällt bei `SecurityException` auf `specialUse` zurück. |
+
 ### Umsetzung (0.19.0: Connectivity)
 | Bereich | Datei | Inhalt |
 |---|---|---|
