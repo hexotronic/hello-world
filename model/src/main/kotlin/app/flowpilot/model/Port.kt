@@ -34,7 +34,10 @@ enum class Port(val id: String) {
     @SerialName("na") NA("na"),
 
     /** Key pressed: path taken when the key was released. */
-    @SerialName("up") UP("up");
+    @SerialName("up") UP("up"),
+
+    /** Process text selection: the selected text can be replaced (Process text set). */
+    @SerialName("set") SET("set");
 
     companion object {
         fun fromId(id: String): Port? = entries.firstOrNull { it.id == id }

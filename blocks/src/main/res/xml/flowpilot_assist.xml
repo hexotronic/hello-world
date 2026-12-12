@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FlowPilot as digital assistant app, for Assist request -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="app.flowpilot.blocks.android.FlowPilotRecognitionService"
+    android:sessionService="app.flowpilot.blocks.android.FlowPilotAssistSessionService"
+    android:supportsAssist="true" />

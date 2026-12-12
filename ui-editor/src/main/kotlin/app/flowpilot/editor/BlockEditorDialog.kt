@@ -847,6 +847,7 @@ internal fun portLabel(port: Port): String = when (port) {
     Port.GO -> "Go"
     Port.NA -> "N/A"
     Port.UP -> "Up"
+    Port.SET -> "Set"
 }
 
 /** Short name of a permission for the help page; Shizuku's API permission reads as "Shizuku". */

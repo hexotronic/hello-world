@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.27.0] – 2026-12-12 – Textauswahl und Assistent
+### Hinzugefügt
+- **3 Blöcke** (jetzt 323; Interface 55 von 66): *Process text selection*, *Process text set*, *Assist request*.
+- Neuer Ausgang **SET** (rechts, orange).
+- Menüeintrag „FlowPilot“ bei markiertem Text in anderen Apps; FlowPilot kann als Assistenten-App gewählt werden.
+- Damit hat der Flow „App start inspect“ aus Video V2 alle Blöcke.
+
+### Tests
+- `EntryBlocksTest` (6), Registry-Test. Insgesamt 631 Tests.
+
+### Doku
+- `RESEARCH.md` §35, `ARCHITECTURE.md` (Umsetzung 0.27.0), `MISSING.md`, Flow-Schema (`"set"`).
+
 ## [0.26.0] – 2026-12-12 – Interface: Statistik, Anmeldung, Kanäle, Medientasten, LED, schwebende Knöpfe, Kacheln, Web-Dialog
 ### Hinzugefügt
 - **8 Blöcke** (jetzt 320; Interface 52 von 66): *Feature usage*, *Login failed?*, *Notification channel pick?*, *Media button*, *Attention light*, *Floating button show*, *Quick Settings tile show?*, *Dialog web?*.

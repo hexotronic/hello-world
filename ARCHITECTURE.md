@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.27.0: Textauswahl und Assistent)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Modell/Editor | `model/…/Port.kt`, `FlowLayout.kt`, `EditorColors.kt`, `BlockEditorDialog.kt`, Flow-Schema | `Port.SET` (rechts, orange, „Set“). |
+| Rein (testbar) | `blocks/…/EntryHosts.kt` | `EntryKind`, `EntryOffer`, `ProcessTextRequest` (Antwort als `CompletableDeferred`), `AssistContext`, `EntryHub` (wartende Fibers, Zustellung, Antworten je Fiber; `EntryHub.shared`). |
+| Blöcke | `blocks/…/EntryBlocks.kt` | *Process text selection* (SPECIAL, OK/SET), *Process text set*, *Assist request*. `AndroidBlocks.entries`, `registry(…, server, entries = EntryHub.shared)`. |
+| Android | `blocks/…/android/AndroidEntryPoints.kt`, `res/xml/flowpilot_assist.xml` | `ProcessTextActivity` (Textmenü, Auswahl, Ergebnis), `FlowPilotAssistService` + `…SessionService` + `FlowPilotAssistSession` (`onHandleAssist`), `FlowPilotRecognitionService` (Pflicht-Attrappe), `EntryChooser`. |
+
 ### Umsetzung (0.26.0: Interface – Statistik, Anmeldung, Kanäle, Medientasten, LED, schwebende Knöpfe, Kacheln, Web-Dialog)
 | Bereich | Datei | Inhalt |
 |---|---|---|

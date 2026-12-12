@@ -1322,3 +1322,29 @@ Gelesen: Automates Blockindex (Interface: 66 Blöcke, FlowPilot hatte 44) und 13
 - **Quick Settings tile show?:** 9 Kacheln „FlowPilot 1…9“. Eingabe-Flags: nur „Unlock first“ ⚠ (Automates Werte stehen nicht im Text).
 - **Dialog web?:** Liste „Allowed“ ist eigen: JavaScript, DOM storage, File access, Content access, Mixed content, Zoom; Standard JavaScript + DOM storage ⚠. Die Skript-Schnittstelle heißt `flowpilot.setOkButtonEnabled(true)` und das Ereignis `flowpilot.ok` (eigene Namen) ⚠. Basic-Auth-Konto und Keychain alias fehlen (siehe MISSING.md).
 - **Show input method picker:** aus dem Bedienungshilfen-Dienst aufgerufen ⚠; geht laut Automate ab Android 12 evtl. nicht.
+
+## 35. Recherche Textauswahl und Assistent (2026-12-12, 0.27.0)
+
+Gelesen: Automate-Seiten process_text, process_text_result und assist_request (§34). Android-Referenz zu `Intent` (ACTION_PROCESS_TEXT, EXTRA_PROCESS_TEXT, EXTRA_PROCESS_TEXT_READONLY, EXTRA_ASSIST_PACKAGE), `VoiceInteractionService`, `VoiceInteractionSession`, `AssistContent`, `AssistStructure` und `RecognitionService`.
+
+### 35.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Process text selection | Spezialblock; wartet, bis ein Flow für ausgewählten Text gewählt wurde (Menü „Ausschneiden, Kopieren, Einfügen“). Ersetzbarer Text → SET (dort *Process text set* in derselben Fiber), sonst oder bei offenem SET → OK. Title; Ausgabe Selected text. Android 6+. | [process_text](https://llamalab.com/automate/doc/block/process_text.html) |
+| Process text set | Aktion; ersetzt den Text und schließt den Vorgang ab; Replacement text, Standard: Text bleibt. | [process_text_result](https://llamalab.com/automate/doc/block/process_text_result.html) |
+| Assist request | Aktion; wartet auf die Assistenten-Geste. Title, Visibility (Lock screen, Standard Private). Ausgaben Context package/activity class/action/data URI/MIME type/categories/extras/web URL; ab Android 6 nur mit „Text auf dem Bildschirm verwenden“. | [assist_request](https://llamalab.com/automate/doc/block/assist_request.html) |
+
+### 35.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Textauswahl | Activity mit `ACTION_PROCESS_TEXT` (`text/plain`); Text in `EXTRA_PROCESS_TEXT`, `EXTRA_PROCESS_TEXT_READONLY`; Ergebnis als `EXTRA_PROCESS_TEXT` im Result-Intent. | [Intent](https://developer.android.com/reference/android/content/Intent) |
+| Assistent | `VoiceInteractionService` (Intent `android.service.voice.VoiceInteractionService`, Permission `BIND_VOICE_INTERACTION`, Meta-Data `android.voice_interaction` mit `<voice-interaction-service>`), Sitzung über `VoiceInteractionSessionService`; `onHandleAssist(Bundle, AssistStructure, AssistContent)`; `AssistContent.getIntent/getWebUri`, `AssistStructure.getActivityComponent`. | [VoiceInteractionService](https://developer.android.com/reference/android/service/voice/VoiceInteractionService), [VoiceInteractionSession](https://developer.android.com/reference/android/service/voice/VoiceInteractionSession), [AssistContent](https://developer.android.com/reference/android/app/assist/AssistContent), [AssistStructure](https://developer.android.com/reference/android/app/assist/AssistStructure) |
+| Spracherkennung | Für einen Assistenten verlangt Android einen `RecognitionService`; FlowPilots Dienst meldet nur einen Fehler. | [RecognitionService](https://developer.android.com/reference/android/speech/RecognitionService) |
+
+### 35.3 Entscheidungen und ⚠ Annahmen
+- **Neuer Ausgang SET** (rechts, orange) für *Process text selection*.
+- **Auswahl:** Warten mehrere Fibers, zeigt FlowPilot eine Liste „Titel — Flow“; bei einer geht es direkt weiter ⚠.
+- **Process text set** ohne vorherige Auswahl in derselben Fiber scheitert mit einer Fehlermeldung ⚠. Stoppt die Fiber vorher, bleibt der Text unverändert.
+- **Visibility:** „Public“ bietet den Block auch auf dem Sperrbildschirm an, „Private“ nicht ⚠.
+- **Assistent:** FlowPilot muss als „Standard-App für digitalen Assistenten“ gewählt sein. Die Sitzung hat keine eigene Oberfläche und schließt sich sofort ⚠.
+- Der Menüeintrag und der Assistent heißen „FlowPilot“.

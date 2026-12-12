@@ -19,4 +19,6 @@
     <string name="flowpilot_tile_7">FlowPilot 7</string>
     <string name="flowpilot_tile_8">FlowPilot 8</string>
     <string name="flowpilot_tile_9">FlowPilot 9</string>
+    <string name="flowpilot_process_text">FlowPilot</string>
+    <string name="flowpilot_assist">FlowPilot</string>
 </resources>

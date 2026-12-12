@@ -362,6 +362,13 @@ object AndroidBlocks {
         QuickSettingsTileShowBlock(extras),
     )
 
+    /** Process text selection/set and Assist request: fibers the user picks from another app (RESEARCH §35). */
+    fun entries(hub: EntryHub): List<BlockDefinition> = listOf(
+        AssistRequestBlock(hub),
+        ProcessTextSelectionBlock(hub),
+        ProcessTextSetBlock(hub),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -384,6 +391,7 @@ object AndroidBlocks {
         sys: SystemSettingsHosts,
         extras: ExtraUiHosts,
         server: HttpServerHub = HttpServerHub(),
+        entries: EntryHub = EntryHub.shared,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -391,6 +399,6 @@ object AndroidBlocks {
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
-                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras),
+                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries),
         )
 }

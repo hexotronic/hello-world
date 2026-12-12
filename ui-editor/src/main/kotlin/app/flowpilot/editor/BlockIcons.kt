@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Assistant
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Autorenew
@@ -256,6 +257,7 @@ import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Textsms
 import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Timer
@@ -367,6 +369,9 @@ object BlockIcons {
         "interface.inspect_text_edit" to Icons.Filled.EditNote,
         "interface.interact" to Icons.Filled.AdsClick,
         "interface.attention_light" to Icons.Filled.Lightbulb,
+        "interface.assist_request" to Icons.Filled.Assistant,
+        "interface.process_text_selection" to Icons.Filled.TextFields,
+        "interface.process_text_set" to Icons.Filled.EditNote,
         "interface.dialog_web" to Icons.Filled.Web,
         "interface.feature_usage" to Icons.Filled.Insights,
         "interface.floating_button_show" to Icons.Filled.SmartButton,
