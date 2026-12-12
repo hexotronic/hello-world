@@ -55,7 +55,7 @@ class Package4BlocksTest {
 
     @Test
     fun `registry has the content, file and settings blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys)
         val groups = registry.byCategory()
         assertEquals(
             listOf(
@@ -75,12 +75,14 @@ class Package4BlocksTest {
             ),
             groups[BlockCategory.FILE_STORAGE]!!.map { it.displayName },
         )
-        assertEquals(
-            listOf(
-                "Ringer mode set", "Ringer mode?", "Screen brightness set", "Screen brightness?", "Screen off timeout set",
-                "Screen off timeout?", "System setting get", "System setting set",
+        // The other 16 Settings blocks came in 0.25.0 (Package2BlocksTest lists all 24).
+        assertTrue(
+            groups[BlockCategory.SETTINGS]!!.map { it.displayName }.containsAll(
+                listOf(
+                    "Ringer mode set", "Ringer mode?", "Screen brightness set", "Screen brightness?", "Screen off timeout set",
+                    "Screen off timeout?", "System setting get", "System setting set",
+                ),
             ),
-            groups[BlockCategory.SETTINGS]!!.map { it.displayName },
         )
     }
 

@@ -330,6 +330,26 @@ object AndroidBlocks {
         ToastPostedBlock(a11y),
     )
 
+    /** Settings blocks of 0.25.0: Do Not Disturb, ringtones, input methods, language, wallpaper, profiles (RESEARCH §33). */
+    fun systemSettings(ui: UiHosts, sys: SystemSettingsHosts, content: ContentHosts): List<BlockDefinition> = listOf(
+        CmProfileBlock(sys),
+        CmProfileSetBlock(sys),
+        InputMethodPickBlock(ui, sys),
+        InputMethodSetBlock(sys),
+        InterruptionsBlock(sys),
+        InterruptionsSetBlock(sys),
+        NotificationPolicyGetBlock(sys),
+        NotificationPolicySetBlock(sys),
+        RingtoneGetBlock(sys),
+        RingtoneSetBlock(sys),
+        SystemLanguageGetBlock(sys),
+        SystemLanguageSetBlock(sys),
+        SystemPropertyGetBlock(sys),
+        WallpaperColorsGetBlock(sys),
+        WallpaperImageSetBlock(sys, content),
+        WallpaperLiveSetBlock(sys),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -349,6 +369,7 @@ object AndroidBlocks {
         personal: PersonalHosts,
         deviceUi: DeviceUiHosts,
         a11y: AccessibilityHosts,
+        sys: SystemSettingsHosts,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
@@ -357,6 +378,6 @@ object AndroidBlocks {
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
-                deviceUi(ui, deviceUi, content) + accessibility(a11y),
+                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content),
         )
 }

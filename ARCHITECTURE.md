@@ -168,6 +168,15 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.25.0: Settings – Nicht stören, Klingeltöne, Tastatur, Sprache, Hintergrund, Profile)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/SystemSettingsHosts.kt` | `InterruptionFilter`, `NotificationPolicy`, `PolicyField` (Lesen/Schreiben als Text-ID), `SuppressedEffects`, `RingtoneType`, `InputMethodEntry`, `WallpaperColorInfo`, `SystemProfile`, `SystemSettingsHost`, Bündel `SystemSettingsHosts` (mit `ShellHosts`). |
+| Blöcke | `blocks/…/SystemSettingsBlocks.kt` | 16 Blöcke, Typ-IDs `settings.*`. „When changed“ über Änderungs-Flows; *Input method pick?* als `DialogBlock`; *Input method set*, *System language set*, *Wallpaper live set* über den privilegierten Dienst. `AndroidBlocks.systemSettings`, `registry(…, a11y, sys, server)`. |
+| Privilegierter Dienst | `PrivilegedHosts.kt`, `android/PrivilegedService.kt`, `android/ShizukuPrivilegedHost.kt` | `PrivilegedSysOp` (`SET_LOCALES`, `SET_LIVE_WALLPAPER`), Transaktion `SYSTEM` (Protokoll-Version 2), `PrivilegedSystem` im Shizuku-Prozess. |
+| Android | `blocks/…/android/AndroidSystemSettingsHost.kt` | `NotificationManager` (+ Broadcasts), `RingtoneManager`, `InputMethodManager`, `Resources.getSystem()` + `ACTION_LOCALE_CHANGED`, `getprop`, `WallpaperManager` (+ Farb-Listener), Reflection für Lineage/CM-Profile. Manifest: `SET_WALLPAPER`. |
+| App/Editor | `di/AppModule.kt`, `BlockIcons.kt` | Provider `systemSettingsHosts`; 16 Icons. |
+
 ### Umsetzung (0.24.0: Interface – Bedienungshilfen, Tasten, Gesten, Sperre)
 | Bereich | Datei | Inhalt |
 |---|---|---|

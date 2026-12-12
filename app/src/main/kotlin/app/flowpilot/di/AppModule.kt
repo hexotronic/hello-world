@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
+import app.flowpilot.blocks.SystemSettingsHosts
+import app.flowpilot.blocks.android.AndroidSystemSettingsHosts
 import app.flowpilot.blocks.AppHost
 import app.flowpilot.blocks.AudioHost
 import app.flowpilot.blocks.HttpServerHub
@@ -208,6 +210,12 @@ object AppModule {
     @Singleton
     fun accessibilityHosts(@ApplicationContext context: Context): AccessibilityHosts = AndroidAccessibilityHosts.create(context)
 
+    /** Do Not Disturb, ringtones, input methods, language, wallpaper and profiles of the Settings blocks of 0.25.0 (RESEARCH §33). */
+    @Provides
+    @Singleton
+    fun systemSettingsHosts(@ApplicationContext context: Context, shells: ShellHosts): SystemSettingsHosts =
+        AndroidSystemSettingsHosts.create(context, shells)
+
     /** The local HTTP server of HTTP accept / HTTP response, shared by all flows. */
     @Provides
     @Singleton
@@ -238,9 +246,10 @@ object AppModule {
         personal: PersonalHosts,
         deviceUi: DeviceUiHosts,
         a11y: AccessibilityHosts,
+        sys: SystemSettingsHosts,
         server: HttpServerHub,
     ): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, server)
+        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, server)
 
     @Provides
     @Singleton

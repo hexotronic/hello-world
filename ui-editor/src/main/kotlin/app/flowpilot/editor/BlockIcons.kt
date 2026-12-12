@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AlarmAdd
 import androidx.compose.material.icons.filled.AlarmOn
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Apps
@@ -95,6 +96,8 @@ import androidx.compose.material.icons.filled.DevicesFold
 import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.DoNotDisturb
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -103,6 +106,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EditNotifications
 import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
@@ -144,6 +148,7 @@ import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.KeyboardVoice
 import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LightMode
@@ -154,8 +159,10 @@ import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.LockPerson
 import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MarkChatRead
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -176,6 +183,7 @@ import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PermMedia
@@ -201,6 +209,7 @@ import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.RingVolume
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenLockPortrait
@@ -247,6 +256,7 @@ import androidx.compose.material.icons.filled.Textsms
 import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
@@ -261,6 +271,7 @@ import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.WbCloudy
@@ -418,6 +429,22 @@ object BlockIcons {
         "settings.screen_brightness_set" to Icons.Filled.BrightnessHigh,
         "settings.screen_off_timeout" to Icons.Filled.ScreenLockPortrait,
         "settings.screen_off_timeout_set" to Icons.Filled.Timelapse,
+        "settings.cm_profile" to Icons.Filled.ManageAccounts,
+        "settings.cm_profile_set" to Icons.Filled.AccountTree,
+        "settings.input_method_pick" to Icons.Filled.Keyboard,
+        "settings.input_method_set" to Icons.Filled.KeyboardAlt,
+        "settings.interruptions" to Icons.Filled.DoNotDisturbOn,
+        "settings.interruptions_set" to Icons.Filled.DoNotDisturb,
+        "settings.notification_policy_get" to Icons.Filled.NotificationsPaused,
+        "settings.notification_policy_set" to Icons.Filled.EditNotifications,
+        "settings.ringtone_get" to Icons.Filled.RingVolume,
+        "settings.ringtone_set" to Icons.Filled.MusicNote,
+        "settings.system_language_get" to Icons.Filled.Language,
+        "settings.system_language_set" to Icons.Filled.Translate,
+        "settings.system_property_get" to Icons.Filled.Memory,
+        "settings.wallpaper_colors_get" to Icons.Filled.Palette,
+        "settings.wallpaper_image_set" to Icons.Filled.Wallpaper,
+        "settings.wallpaper_live_set" to Icons.Filled.Animation,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

@@ -22,8 +22,8 @@ class Package2BlocksTest {
 
     @Test
     fun `registry holds all blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y)
-        assertEquals(296, registry.all.size)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys)
+        assertEquals(312, registry.all.size)
         assertEquals(
             listOf("Date pick?", "Delay", "Duration pick?", "Time await", "Time pick?", "Time window?", "Time zone get"),
             registry.byCategory()[BlockCategory.DATE_TIME]!!.map { it.displayName },
@@ -42,6 +42,17 @@ class Package2BlocksTest {
                 "Wired headset plugged?",
             ),
             registry.byCategory()[BlockCategory.INTERFACE]!!.map { it.displayName },
+        )
+        assertEquals(
+            listOf(
+                "CyanogenMod profile set", "CyanogenMod profile?", "Input method pick?", "Input method set",
+                "Interruptions set", "Interruptions?", "Notification policy get", "Notification policy set",
+                "Ringer mode set", "Ringer mode?", "Ringtone get", "Ringtone set", "Screen brightness set",
+                "Screen brightness?", "Screen off timeout set", "Screen off timeout?", "System language get",
+                "System language set", "System property get", "System setting get", "System setting set",
+                "Wallpaper colors get", "Wallpaper image set", "Wallpaper live set",
+            ),
+            registry.byCategory()[BlockCategory.SETTINGS]!!.map { it.displayName },
         )
         assertTrue(registry.byCategory()[BlockCategory.FLOW]!!.map { it.displayName }.containsAll(listOf("Flow pick?", "Flow beginning pick?")))
     }

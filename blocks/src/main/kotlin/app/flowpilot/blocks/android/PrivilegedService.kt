@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Looper
 import android.os.Parcel
 import app.flowpilot.blocks.PrivilegedBtOp
+import app.flowpilot.blocks.PrivilegedSysOp
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.io.InputStream
@@ -28,11 +29,14 @@ internal object PrivilegedProtocol {
     /** In: int op, int profile, string address (nullable), int flag. Out: int 1/0, or -1 + string message. */
     const val BLUETOOTH = 2
 
+    /** In: int op, string arg, int flag. Out: int 1, or -1 + string message. */
+    const val SYSTEM = 3
+
     /** Shizuku's code for destroying a user service (README: 16777115). */
     const val DESTROY = 16777115
 
     /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
@@ -88,6 +92,25 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
                 try {
                     val ok = op != null && PrivilegedBluetooth(context).run(op, profile, address, flag)
                     reply?.writeInt(if (ok) 1 else 0)
+                } catch (e: Throwable) {
+                    val cause = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+                    reply?.writeInt(-1)
+                    reply?.writeString("${cause.javaClass.simpleName}: ${cause.message}")
+                }
+                return true
+            }
+            PrivilegedProtocol.SYSTEM -> {
+                data.enforceInterface(PrivilegedProtocol.DESCRIPTOR)
+                val op = PrivilegedSysOp.of(data.readInt())
+                val arg = data.readString().orEmpty()
+                val flag = data.readInt()
+                try {
+                    when (op) {
+                        PrivilegedSysOp.SET_LOCALES -> PrivilegedSystem.setLocales(arg)
+                        PrivilegedSysOp.SET_LIVE_WALLPAPER -> PrivilegedSystem.setLiveWallpaper(context, arg, flag)
+                        null -> error("Unknown call")
+                    }
+                    reply?.writeInt(1)
                 } catch (e: Throwable) {
                     val cause = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
                     reply?.writeInt(-1)
@@ -212,5 +235,48 @@ internal class PrivilegedBluetooth(private val context: Context?) {
     private companion object {
         const val PAN = 5
         const val POLICY_ALLOWED = 100
+    }
+}
+
+/**
+ * Framework calls inside the privileged process (RESEARCH §33). The shell user holds
+ * CHANGE_CONFIGURATION (system locales, as Settings' language picker does) and, on most devices,
+ * SET_WALLPAPER_COMPONENT; hidden methods are reached by reflection.
+ */
+internal object PrivilegedSystem {
+    fun setLocales(tags: String) {
+        val locales = android.os.LocaleList.forLanguageTags(tags)
+        require(!locales.isEmpty) { "No language" }
+        val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!!
+        val config = am.javaClass.getMethod("getConfiguration").invoke(am) as android.content.res.Configuration
+        config.setLocales(locales)
+        runCatching { android.content.res.Configuration::class.java.getField("userSetLocale").setBoolean(config, true) }
+        val withAttribution = am.javaClass.methods.firstOrNull { it.name == "updatePersistentConfigurationWithAttribution" }
+        if (withAttribution != null) {
+            withAttribution.invoke(am, config, "com.android.shell", null)
+        } else {
+            am.javaClass.getMethod("updatePersistentConfiguration", android.content.res.Configuration::class.java).invoke(am, config)
+        }
+    }
+
+    fun setLiveWallpaper(context: Context?, component: String, which: Int) {
+        val name = android.content.ComponentName.unflattenFromString(component) ?: error("Invalid component $component")
+        val manager = android.app.WallpaperManager.getInstance(context ?: systemContext())
+        val withFlags = manager.javaClass.methods.firstOrNull { m ->
+            m.name == "setWallpaperComponentWithFlags" && m.parameterTypes.size == 2
+        }
+        val ok = if (withFlags != null) {
+            withFlags.invoke(manager, name, which)
+        } else {
+            check(which and 2 == 0) { "A live lock screen wallpaper needs Android 14" }
+            manager.javaClass.getMethod("setWallpaperComponent", android.content.ComponentName::class.java).invoke(manager, name)
+        }
+        check(ok != false) { "Android refused the wallpaper" }
+    }
+
+    private fun systemContext(): Context {
+        val activityThread = Class.forName("android.app.ActivityThread")
+        val thread = activityThread.getMethod("systemMain").invoke(null)
+        return activityThread.getMethod("getSystemContext").invoke(thread) as Context
     }
 }

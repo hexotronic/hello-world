@@ -162,7 +162,30 @@ class ScreenshotTest {
         app.flowpilot.blocks.PersonalHosts(NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal),
         app.flowpilot.blocks.DeviceUiHosts(NoDeviceUi, NoDeviceUi),
         app.flowpilot.blocks.AccessibilityHosts(NoA11y, NoA11y, NoA11y),
+        app.flowpilot.blocks.SystemSettingsHosts(NoSystemSettings, app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged)),
     )
+
+    /** Do Not Disturb off, default policy, no keyboards, English, no wallpaper colors, no profiles. */
+    private object NoSystemSettings : app.flowpilot.blocks.SystemSettingsHost {
+        override fun interruptionFilter() = 1
+        override fun setInterruptionFilter(filter: Int) = Unit
+        override fun interruptionChanges() = emptyFlow<Unit>()
+        override fun notificationPolicy() = app.flowpilot.blocks.NotificationPolicy(0, 0, 0, 0, 0)
+        override fun setNotificationPolicy(policy: app.flowpilot.blocks.NotificationPolicy) = Unit
+        override fun policyChanges() = emptyFlow<Unit>()
+        override fun ringtone(type: Int): String? = null
+        override fun setRingtone(type: Int, uri: String?) = Unit
+        override fun inputMethods(enabledOnly: Boolean, subtypes: Boolean) = emptyList<app.flowpilot.blocks.InputMethodEntry>()
+        override fun language() = "en-US"
+        override fun languageChanges() = emptyFlow<Unit>()
+        override suspend fun systemProperty(name: String): String? = null
+        override fun wallpaperColors(lock: Boolean): app.flowpilot.blocks.WallpaperColorInfo? = null
+        override fun wallpaperColorChanges() = emptyFlow<Unit>()
+        override suspend fun setWallpaperImage(uri: String?, file: java.io.File?, lock: Boolean) = Unit
+        override fun activeProfile(): app.flowpilot.blocks.SystemProfile? = null
+        override fun setActiveProfile(uuid: String) = Unit
+        override fun profileChanges() = emptyFlow<Unit>()
+    }
 
     /** Accessibility service off: no screen content, no events; the bars are shown. */
     private object NoA11y : app.flowpilot.blocks.AccessibilityHost, app.flowpilot.blocks.LockHost, app.flowpilot.blocks.SystemBarHost {

@@ -1242,3 +1242,43 @@ Gelesen: 15 Automate-Seiten (`curl -A "research-client"`): interact, inspect_lay
 - **Zwei Dienste** wie Automate: „FlowPilot“ (alles außer dem Knopf) und „FlowPilot button“ (nur der Bedienungshilfen-Knopf). Dazu ein Geräteadministrator nur mit `force-lock`.
 - **Grenzen:** höchstens 5000 Knoten und Tiefe 120 pro Abbild ⚠.
 
+## 33. Recherche Settings: Nicht stören, Klingeltöne, Tastatur, Sprache, Hintergrund, Profile (2026-12-12, 0.25.0)
+
+Gelesen: Automates Blockindex (Kategorie Settings, 24 Blöcke; FlowPilot hatte 8) und die 16 fehlenden Seiten (`curl -A "research-client"`): cm_profile, cm_profile_set, input_method_pick, input_method_set, interruption_filter, interruption_filter_set, notification_policy_get, notification_policy_set, ringtone_get, ringtone_set, system_language_get, system_language_set, system_property_get, wallpaper_colors_get, wallpaper_image_set, wallpaper_live_set. Dazu die Android-Referenz zu `NotificationManager`, `NotificationManager.Policy`, `WallpaperManager`, `WallpaperColors` und `InputMethodSubtype`. Reddit bleibt gesperrt (HTTP 403).
+
+### 33.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Interruptions | Entscheidung (Android 5+). Immediately oder When changed (zu oder weg von den gewählten Einstellungen). Ohne gewählte Einstellung nur Zuweisung von „Current interruptions“. | [interruption_filter](https://llamalab.com/automate/doc/block/interruption_filter.html) |
+| Interruptions set | Aktion, fordert die Einstellung an; Standard „Always“. | [interruption_filter_set](https://llamalab.com/automate/doc/block/interruption_filter_set.html) |
+| Notification policy get | Aktion, Immediately oder When changed. Ausgaben: Erinnerungen, Termine, Nachrichten, Anrufe, Wiederholte Anrufer, Alarme/Medien/System (Android 9+), Unterhaltungen (Android 11+), blockierte Störungen (Android 7+). | [notification_policy_get](https://llamalab.com/automate/doc/block/notification_policy_get.html) |
+| Notification policy set | Dieselben Felder als Eingaben, Standard „unverändert“, dazu „Block disturbances“. | [notification_policy_set](https://llamalab.com/automate/doc/block/notification_policy_set.html) |
+| Ringtone get / set | Typ (Standard Ringtone), Ausgabe bzw. Eingabe „Sound URI“. Ab Android 13 nur Medien-Content-URIs zuverlässig. | [ringtone_get](https://llamalab.com/automate/doc/block/ringtone_get.html), [ringtone_set](https://llamalab.com/automate/doc/block/ringtone_set.html) |
+| Input method pick | Entscheidung mit Dialog; Enabled, Subtypes (Standard ja), Timeout, Kanal, Show window. Ausgaben Input method und Subtype. Verweist auf die Interact-Aktion „Show input method picker“. | [input_method_pick](https://llamalab.com/automate/doc/block/input_method_pick.html) |
+| Input method set | Input method, Subtype, Enable; privilegierter Dienst. | [input_method_set](https://llamalab.com/automate/doc/block/input_method_set.html) |
+| System language get / set | Immediately oder When changed, Ausgabe „Language“. Setzen nur mit privilegiertem Dienst, sehr langsam, Apps starten neu. | [system_language_get](https://llamalab.com/automate/doc/block/system_language_get.html), [system_language_set](https://llamalab.com/automate/doc/block/system_language_set.html) |
+| System property get | Name, Ausgabe immer Text. | [system_property_get](https://llamalab.com/automate/doc/block/system_property_get.html) |
+| Wallpaper colors get | Android 8.1+. Immediately oder When changed, Which (System/Lock). Ausgaben Farbmodell und normierte Komponenten der Primär-, Sekundär- und Tertiärfarbe, sonst null. Nennt die Funktion `colorRecode`. | [wallpaper_colors_get](https://llamalab.com/automate/doc/block/wallpaper_colors_get.html) |
+| Wallpaper image set | Image URI (Content-URI oder Pfad), leer = zurücksetzen; Which (Lock ab Android 7). | [wallpaper_image_set](https://llamalab.com/automate/doc/block/wallpaper_image_set.html) |
+| Wallpaper live set | Privilegierter Dienst; Package, Service class, Which (Lock ab Android 14). | [wallpaper_live_set](https://llamalab.com/automate/doc/block/wallpaper_live_set.html) |
+| CyanogenMod profile / set | Entscheidung bzw. Aktion mit Profile UUID; Ausgaben UUID und Name des aktiven Profils. | [cm_profile](https://llamalab.com/automate/doc/block/cm_profile.html), [cm_profile_set](https://llamalab.com/automate/doc/block/cm_profile_set.html) |
+
+### 33.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Nicht stören | `INTERRUPTION_FILTER_ALL` 1, `PRIORITY` 2, `NONE` 3, `ALARMS` 4; `setInterruptionFilter` braucht Richtlinienzugriff; `ACTION_INTERRUPTION_FILTER_CHANGED`. | [NotificationManager](https://developer.android.com/reference/android/app/NotificationManager) |
+| Richtlinie | `PRIORITY_CATEGORY_*` Reminders 1, Events 2, Messages 4, Calls 8, Repeat callers 16, Alarms 32, Media 64, System 128, Conversations 256. Absender Any 0, Contacts 1, Starred 2; Unterhaltungen Anyone 1, Important 2, None 3. `SUPPRESSED_EFFECT_*` Full screen 4, Lights 8, Peek 16, Status bar 32, Badge 64, Ambient 128, Notification list 256. | [NotificationManager.Policy](https://developer.android.com/reference/android/app/NotificationManager.Policy) |
+| Hintergrund | `setStream(…, which)`, `clear(which)`, `FLAG_SYSTEM`/`FLAG_LOCK`, `getWallpaperColors`, `addOnColorsChangedListener`. | [WallpaperManager](https://developer.android.com/reference/android/app/WallpaperManager), [WallpaperColors](https://developer.android.com/reference/android/app/WallpaperColors) |
+| Tastatur-Subtypen | `InputMethodSubtype` (Sprache, Anzeigename, `hashCode` wird als `selected_input_method_subtype` gespeichert). | [InputMethodSubtype](https://developer.android.com/reference/android/view/inputmethod/InputMethodSubtype) |
+
+### 33.3 Entscheidungen und ⚠ Annahmen
+- **Namen:** *Interruptions?*, *Input method pick?* und *CyanogenMod profile?* sind Entscheidungen und bekommen wie bisher ein „?“ ⚠.
+- **Interruptions:** Ausgabe als Zahl (Wert von `INTERRUPTION_FILTER_*`), wie *Ringer mode?* ⚠.
+- **Notification policy:** Ein- und Ausgaben als Text-IDs (`allow`/`deny`, `any`/`contacts`/`starred`/`none`, `any`/`important`/`none`), damit die Ausgabe von *get* direkt in *set* passt ⚠. Eine ausgeschaltete Kategorie liest sich als `none` bzw. `deny`. „Blocked disturbances“ ist als Ausgabe eine Bitmaske, als Eingabe eine Mehrfachauswahl ⚠. Felder, die das Gerät nicht kennt, werden beim Setzen weggelassen.
+- **Input method:** ID wie `Paket/.Klasse`; Subtype = `InputMethodSubtype.hashCode()` ⚠. Setzen über den privilegierten Dienst mit `ime enable` (nur mit „Enable“), `ime set` und `settings put secure selected_input_method_subtype` ⚠. Hilfs-Subtypen (auxiliary) werden nicht angeboten.
+- **System language:** Sprach-Tag (BCP 47) der ersten Systemsprache; *set* nimmt auch eine kommagetrennte Liste. Setzen im Shizuku-Prozess über `ActivityManager.updatePersistentConfiguration` ⚠ (versteckte API).
+- **System property get:** `getprop <Name>` im App-Prozess; leere Ausgabe = null.
+- **Wallpaper colors:** Modell aus `Color.getModel()` (meist „RGB“), Komponenten ohne Alpha. Hat der Sperrbildschirm keinen eigenen Hintergrund, liefert FlowPilot die Farben des Systemhintergrunds ⚠. `colorRecode` fehlt (siehe MISSING.md).
+- **Wallpaper image set:** Pfade über den Dateizugriff (Privileg „access all files“), URIs mit Schema direkt; Berechtigung `SET_WALLPAPER`.
+- **Wallpaper live set:** im Shizuku-Prozess über `IWallpaperManager.setWallpaperComponent(WithFlags)` ⚠ (versteckte API).
+- **CyanogenMod profile:** per Reflection auf `lineageos.app.ProfileManager` bzw. `cyanogenmod.app.ProfileManager`; Änderungen über die Broadcasts `…PROFILE_SELECTED` ⚠. Auf anderen Systemen Fehler „System profiles aren't supported“.

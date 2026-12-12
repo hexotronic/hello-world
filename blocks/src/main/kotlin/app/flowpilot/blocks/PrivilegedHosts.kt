@@ -37,6 +37,20 @@ enum class PrivilegedBtOp(val code: Int) {
     }
 }
 
+/** Framework calls the privileged service makes for the Settings blocks (RESEARCH §33). */
+enum class PrivilegedSysOp(val code: Int) {
+    /** Arg: comma separated language tags; changes the system locales. */
+    SET_LOCALES(1),
+
+    /** Arg: flattened service component; flag: WallpaperManager.FLAG_* (1 system, 2 lock). */
+    SET_LIVE_WALLPAPER(2),
+    ;
+
+    companion object {
+        fun of(code: Int): PrivilegedSysOp? = entries.firstOrNull { it.code == code }
+    }
+}
+
 /**
  * A process running with the rights of the shell (ADB) or root user, started through Shizuku.
  * The shell user holds BLUETOOTH_PRIVILEGED, MODIFY_PHONE_STATE and TETHER_PRIVILEGED.
@@ -53,6 +67,11 @@ interface PrivilegedHost {
      * True if Android accepted it (for TETHERING_ON: if tethering is on).
      */
     suspend fun bluetooth(op: PrivilegedBtOp, profile: Int = 0, address: String? = null, flag: Boolean = false): Boolean
+
+    /** Makes a framework call in the privileged process; fails with a BlockFailure if Android refused it. */
+    suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int = 0) {
+        throw BlockFailure("The privileged service can't do ${op.name.lowercase()}", "UnsupportedOperationException")
+    }
 }
 
 /** Runs commands as the app's own user. */

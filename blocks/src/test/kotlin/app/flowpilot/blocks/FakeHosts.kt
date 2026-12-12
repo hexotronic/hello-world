@@ -530,6 +530,8 @@ class Fakes {
     val lock = FakeLock()
     val bars = FakeBars()
     val a11y = AccessibilityHosts(a11yUi, lock, bars)
+    val systemSettings = FakeSystemSettings()
+    val sys = SystemSettingsHosts(systemSettings, shells)
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
 }
 
@@ -1179,6 +1181,13 @@ class FakePrivileged : PrivilegedHost {
         bluetoothCalls += "$op $profile $address $flag"
         return bluetoothResult
     }
+
+    val systemCalls = mutableListOf<String>()
+
+    override suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int) {
+        if (state != PrivilegedState.READY) throw PrivilegedPermissions.unavailable(state)
+        systemCalls += "$op $arg $flag"
+    }
 }
 
 /**
@@ -1343,7 +1352,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
@@ -1512,4 +1521,74 @@ class FakeSync : SyncHost {
     override fun enabled(target: SyncTarget) = states[target] ?: false
     override fun setEnabled(target: SyncTarget, enabled: Boolean) = set(target, enabled)
     override fun changes(): CoFlow<Unit> = changed
+}
+
+/** Do Not Disturb, ringtones, input methods, language, wallpaper and profiles changed by the test. */
+class FakeSystemSettings : SystemSettingsHost {
+    var filter = 1
+    val filterChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    var policy = NotificationPolicy(categories = 8 or 16, callSenders = 1, messageSenders = 0, conversationSenders = 2, suppressedEffects = 4 or 8)
+    val policyUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val ringtones = HashMap<Int, String?>()
+    var methods = listOf(
+        InputMethodEntry("com.example.kbd/.Ime", "Example keyboard", 11, "English (US)"),
+        InputMethodEntry("com.example.kbd/.Ime", "Example keyboard", 22, "German"),
+        InputMethodEntry("org.voice/.Voice", "Voice input", null, null),
+    )
+    var lastMethodQuery: Pair<Boolean, Boolean>? = null
+    var lang = "en-US"
+    val langChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val properties = HashMap<String, String>()
+    var colors: WallpaperColorInfo? = WallpaperColorInfo("RGB", listOf(0.5, 0.25, 1.0), listOf(0.0, 0.0, 0.0), null)
+    var lockColors: WallpaperColorInfo? = null
+    val colorChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val wallpaperCalls = mutableListOf<String>()
+    var profile: SystemProfile? = SystemProfile("0230226d-0d05-494a-a9bd-d222a1117655", "Default")
+    var profilesSupported = true
+    val profileUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    var policyAccess = true
+
+    override fun interruptionFilter() = filter
+    override fun setInterruptionFilter(filter: Int) {
+        if (!policyAccess) throw BlockFailure("Missing privilege \"access Do Not Disturb\"", "SecurityException")
+        this.filter = filter
+        filterChanges.tryEmit(Unit)
+    }
+    override fun interruptionChanges(): kotlinx.coroutines.flow.Flow<Unit> = filterChanges
+    override fun notificationPolicy() = policy
+    override fun setNotificationPolicy(policy: NotificationPolicy) {
+        if (!policyAccess) throw BlockFailure("Missing privilege \"access Do Not Disturb\"", "SecurityException")
+        this.policy = policy
+        policyUpdates.tryEmit(Unit)
+    }
+    override fun policyChanges(): kotlinx.coroutines.flow.Flow<Unit> = policyUpdates
+    override fun ringtone(type: Int) = ringtones[type]
+    override fun setRingtone(type: Int, uri: String?) {
+        ringtones[type] = uri
+    }
+    override fun inputMethods(enabledOnly: Boolean, subtypes: Boolean): List<InputMethodEntry> {
+        lastMethodQuery = enabledOnly to subtypes
+        return if (subtypes) methods else methods.distinctBy { it.id }.map { it.copy(subtype = null, subtypeLabel = null) }
+    }
+    override fun language() = lang
+    override fun languageChanges(): kotlinx.coroutines.flow.Flow<Unit> = langChanges
+    override suspend fun systemProperty(name: String) = properties[name]
+    override fun wallpaperColors(lock: Boolean) = if (lock) lockColors ?: colors else colors
+    override fun wallpaperColorChanges(): kotlinx.coroutines.flow.Flow<Unit> = colorChanges
+    override suspend fun setWallpaperImage(uri: String?, file: File?, lock: Boolean) {
+        wallpaperCalls += "${uri ?: file?.path ?: "clear"} ${if (lock) "lock" else "system"}"
+    }
+    private fun requireProfiles() {
+        if (!profilesSupported) throw BlockFailure("System profiles aren't supported on this device", "UnsupportedOperationException")
+    }
+    override fun activeProfile(): SystemProfile? {
+        requireProfiles()
+        return profile
+    }
+    override fun setActiveProfile(uuid: String) {
+        requireProfiles()
+        profile = SystemProfile(uuid, "Profile $uuid")
+        profileUpdates.tryEmit(Unit)
+    }
+    override fun profileChanges(): kotlinx.coroutines.flow.Flow<Unit> = profileUpdates
 }

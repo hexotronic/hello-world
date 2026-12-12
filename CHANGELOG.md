@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.25.0] – 2026-12-12 – Settings: Nicht stören, Klingeltöne, Tastatur, Sprache, Hintergrund, Profile
+### Hinzugefügt
+- **16 Blöcke** (jetzt 312; Settings komplett mit 24): *Interruptions?*, *Interruptions set*, *Notification policy get*, *Notification policy set*, *Ringtone get*, *Ringtone set*, *Input method pick?*, *Input method set*, *System language get*, *System language set*, *System property get*, *Wallpaper colors get*, *Wallpaper image set*, *Wallpaper live set*, *CyanogenMod profile?*, *CyanogenMod profile set*.
+- Privilegierter Dienst: neue Transaktion für Systemsprache und Live-Hintergrund.
+- „Current values“ bei *Interruptions?*, *Notification policy get* (Anrufe) und *System language get*.
+- Berechtigung `SET_WALLPAPER`.
+
+### Tests
+- `SystemSettingsBlocksTest` (18), Settings-Liste im Registry-Test. Insgesamt 614 Tests.
+
+### Doku
+- `RESEARCH.md` §33, `ARCHITECTURE.md` (Umsetzung 0.25.0), `MISSING.md`.
+
 ## [0.24.0] – 2026-12-12 – Interface: Bedienungshilfen, Tasten, Gesten, Sperre
 ### Hinzugefügt
 - **15 Blöcke** (jetzt 296): *Interact*, *Inspect layout*, *Inspect text edit*, *Interact touch*, *Key pressed*, *Key send*, *Key send characters*, *Accessibility button*, *Fingerprint gesture*, *Toast posted*, *Software keyboard visible?*, *Split-screen mode enabled?*, *Fullscreen*, *Device lock*, *Screen lock set state*.

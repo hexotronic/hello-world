@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.IBinder
 import android.os.Parcel
 import app.flowpilot.blocks.PrivilegedBtOp
+import app.flowpilot.blocks.PrivilegedSysOp
 import app.flowpilot.blocks.PrivilegedHost
 import app.flowpilot.blocks.PrivilegedPermissions
 import app.flowpilot.blocks.PrivilegedState
@@ -155,6 +156,18 @@ class ShizukuPrivilegedHost(private val context: Context) : PrivilegedHost {
                 0 -> false
                 else -> throw BlockFailure(r.readString() ?: "Privileged Bluetooth call failed", "SecurityException")
             }
+        },
+    )
+
+    override suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int) = transact(
+        PrivilegedProtocol.SYSTEM,
+        { p ->
+            p.writeInt(op.code)
+            p.writeString(arg)
+            p.writeInt(flag)
+        },
+        { r ->
+            if (r.readInt() != 1) throw BlockFailure(r.readString() ?: "Privileged call failed", "SecurityException")
         },
     )
 }
