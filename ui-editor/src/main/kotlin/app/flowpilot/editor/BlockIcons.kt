@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CellTower
@@ -176,6 +177,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SensorOccupied
@@ -213,7 +215,9 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VideoCameraBack
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material.icons.filled.VolumeMute
@@ -435,6 +439,10 @@ object BlockIcons {
         "media.qr_code_generate" to Icons.Filled.QrCode2,
         "media.capture_image" to Icons.Filled.PhotoCamera,
         "media.capture_video" to Icons.Filled.Videocam,
+        "media.take_picture" to Icons.Filled.Camera,
+        "media.video_record" to Icons.Filled.VideoCameraBack,
+        "media.video_record_stop" to Icons.Filled.VideocamOff,
+        "media.screenshot" to Icons.Filled.Screenshot,
         "connectivity.wifi_enabled" to Icons.Filled.Wifi,
         "connectivity.wifi_set_state" to Icons.Filled.WifiOff,
         "connectivity.airplane_mode_enabled" to Icons.Filled.AirplanemodeActive,

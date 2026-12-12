@@ -349,6 +349,7 @@ class Fakes {
     val audio = FakeAudio()
     val net = FakeNet()
     val media = FakeMedia()
+    val camera = FakeCamera()
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
 }
 
@@ -424,6 +425,61 @@ class FakeMedia : MediaHost {
 
     override suspend fun mediaTags(uri: String): MediaTags =
         tags[uri] ?: throw BlockFailure("No media tags can be read from $uri")
+}
+
+/** Camera set by the test: pictures and screenshots write a few bytes; videos wait for a stop or their maximum. */
+class FakeCamera : CameraHost {
+    val pictures = mutableListOf<PictureSpec>()
+    val videos = mutableListOf<VideoSpec>()
+    val screens = mutableListOf<File>()
+    var failure: BlockFailure? = null
+    var sizes = listOf(PictureSize(4000, 3000), PictureSize(1920, 1080))
+    val physical = mutableMapOf(0 to 4619827259835644672L, 2 to 4619827551948147201L)
+    private val running = mutableMapOf<String, CompletableDeferred<Unit>>()
+
+    val recording get() = running.keys.toSet()
+
+    override suspend fun takePicture(spec: PictureSpec): File {
+        failure?.let { throw it }
+        pictures += spec
+        spec.file.parentFile?.mkdirs()
+        spec.file.writeBytes(byteArrayOf(-1, -40))
+        return spec.file
+    }
+
+    override suspend fun recordVideo(key: String, spec: VideoSpec, wait: Boolean): File {
+        failure?.let { throw it }
+        stopVideo(key)
+        videos += spec
+        spec.file.parentFile?.mkdirs()
+        spec.file.writeBytes(byteArrayOf(0, 0, 0, 24))
+        val done = CompletableDeferred<Unit>()
+        running[key] = done
+        if (!wait) return spec.file
+        try {
+            val max = spec.maxMillis
+            if (max != null) kotlinx.coroutines.withTimeoutOrNull(max) { done.await() } else done.await()
+        } finally {
+            running.remove(key, done)
+        }
+        return spec.file
+    }
+
+    override fun stopVideo(key: String): Boolean {
+        val done = running.remove(key) ?: return false
+        done.complete(Unit)
+        return true
+    }
+
+    override fun pictureSizes(cameraId: String?) = sizes
+
+    override fun physicalDisplayId(displayId: Int): Long? = physical[displayId]
+
+    override suspend fun captureScreen(file: File) {
+        failure?.let { throw it }
+        screens += file
+        file.writeBytes(byteArrayOf(-119, 80, 78, 71))
+    }
 }
 
 /** Network state set by the test; [changes] emits after every [changed] call. */
@@ -1107,7 +1163,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

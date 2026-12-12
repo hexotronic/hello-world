@@ -59,7 +59,7 @@ class Package5BlocksTest {
 
     @Test
     fun `registry has the sensor blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera)
         assertEquals(
             listOf(
                 "Ambient light?", "Ambient temperature?", "Atmospheric pressure?", "Device acceleration?", "Device hinge angle?",
@@ -302,7 +302,7 @@ class Package5BlocksTest {
 
     @Test
     fun `sensor checks wait for changes by default and say so on the canvas`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera)
         for (type in listOf("sensor.ambient_light", "sensor.atmospheric_pressure", "sensor.device_orientation")) {
             assertEquals("when_changed", registry[type]!!.proceedModes.first().id, type)
         }
@@ -315,7 +315,7 @@ class Package5BlocksTest {
 
     @Test
     fun `the editor gets live values and the power use`() = runTest {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera)
         val light = registry["sensor.ambient_light"]!!
         sensors.powers[SensorKind.LIGHT] = 0.001
         assertEquals(0.001, light.powerUsage())

@@ -22,8 +22,8 @@ class Package2BlocksTest {
 
     @Test
     fun `registry holds all blocks with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media)
-        assertEquals(242, registry.all.size)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera)
+        assertEquals(246, registry.all.size)
         assertEquals(
             listOf("Date pick?", "Delay", "Duration pick?", "Time await", "Time pick?", "Time window?", "Time zone get"),
             registry.byCategory()[BlockCategory.DATE_TIME]!!.map { it.displayName },

@@ -7,6 +7,7 @@ import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.AppHost
 import app.flowpilot.blocks.AudioHost
 import app.flowpilot.blocks.HttpServerHub
+import app.flowpilot.blocks.CameraHost
 import app.flowpilot.blocks.MediaHost
 import app.flowpilot.blocks.NetHost
 import app.flowpilot.blocks.LocationHost
@@ -20,6 +21,7 @@ import app.flowpilot.blocks.PowerHost
 import app.flowpilot.blocks.android.AndroidPowerHost
 import app.flowpilot.blocks.android.AndroidAppHost
 import app.flowpilot.blocks.android.AndroidAudioHost
+import app.flowpilot.blocks.android.AndroidCameraHost
 import app.flowpilot.blocks.android.AndroidMediaHost
 import app.flowpilot.blocks.android.AndroidNetHost
 import app.flowpilot.blocks.android.AndroidLocationHost
@@ -180,6 +182,11 @@ object AppModule {
     @Singleton
     fun mediaHost(@ApplicationContext context: Context): MediaHost = AndroidMediaHost(context)
 
+    /** Take picture, Video record and Screenshot (RESEARCH §29). */
+    @Provides
+    @Singleton
+    fun cameraHost(@ApplicationContext context: Context): CameraHost = AndroidCameraHost(context)
+
     /** The local HTTP server of HTTP accept / HTTP response, shared by all flows. */
     @Provides
     @Singleton
@@ -206,9 +213,10 @@ object AppModule {
         audio: AudioHost,
         net: NetHost,
         media: MediaHost,
+        camera: CameraHost,
         server: HttpServerHub,
     ): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, server)
+        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, server)
 
     @Provides
     @Singleton

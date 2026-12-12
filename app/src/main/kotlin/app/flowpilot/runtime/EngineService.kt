@@ -18,6 +18,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.flowpilot.MainActivity
 import app.flowpilot.R
+import app.flowpilot.blocks.android.ForegroundTypes
 import app.flowpilot.engine.FlowEngine
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,11 @@ class EngineService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        ForegroundTypes.applier = { extra -> goForeground(engine.running.value.size, extra) }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground(engine.running.value.size)
         if (intent?.action == ACTION_STOP_ALL) scope.launch { engine.stopAll() }
@@ -67,32 +73,44 @@ class EngineService : Service() {
     }
 
     override fun onDestroy() {
+        ForegroundTypes.applier = null
         scope.cancel()
         watching = false
         super.onDestroy()
     }
 
-    private fun goForeground(flows: Int) {
+    /**
+     * Starts (or updates) the foreground state with [extra] types that blocks requested
+     * ([ForegroundTypes]); true if Android accepted them. Android 11+ gives a background service the
+     * microphone and camera only with those types, Android 14+ refuses them when started from the
+     * background (while-in-use rule); then the service keeps specialUse alone.
+     */
+    private fun goForeground(flows: Int, extra: Int = ForegroundTypes.current): Boolean {
         createChannel(this)
         val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        // Android 11+ gives a background service the microphone only with the microphone type; Android 14+
-        // refuses that type when started from the background (while-in-use rule), then specialUse alone remains.
-        val microphone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (microphone) {
+        var optional = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (granted(Manifest.permission.RECORD_AUDIO)) optional = optional or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (granted(Manifest.permission.CAMERA)) optional = optional or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        }
+        val attempts = listOf(base or extra or optional, base or extra, base).distinct()
+        for (type in attempts) {
             try {
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(flows), base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-                return
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(flows), type)
+                return type and extra == extra
             } catch (e: SecurityException) {
-                Log.i(TAG, "Foreground service without the microphone type: ${e.message}")
+                Log.i(TAG, "Foreground service type $type refused: ${e.message}")
             }
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(flows), base)
+        return false
     }
+
+    private fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun notify(flows: Int) {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(flows))

@@ -47,7 +47,7 @@ class ShellAndPrivilegedTest {
 
     @Test
     fun `shell blocks are in the Apps category with Automate names`() {
-        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media)
+        val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera)
         val apps = registry.byCategory()[BlockCategory.APPS]!!.map { it.displayName }
         assertTrue("Shell command" in apps)
         assertTrue("Shell command privileged" in apps)

@@ -87,6 +87,11 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <!-- Take picture, Video record (RESEARCH §29) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <!-- audio record, sound level, speech recognition (RESEARCH §28) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -134,6 +139,14 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity="app.flowpilot.clipboard"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Screenshot without the privileged service: Android's screen capture request -->
+        <activity
+            android:name=".android.ScreenCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="app.flowpilot.screencapture"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Media playing? and Transport controls: media sessions of other apps need an enabled

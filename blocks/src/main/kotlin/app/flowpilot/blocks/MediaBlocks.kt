@@ -34,10 +34,10 @@ private val WHEN_COMPLETE = ProceedMode("when_complete", "When complete", "Pause
 
 private fun BlockContext.textOrNull(id: String) = text(id)?.trim()?.ifEmpty { null }
 
-private fun stamp(now: Long) = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date(now))
+internal fun fileStamp(now: Long) = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date(now))
 
 /** A file for [path]: a directory (existing or ending with /) gets [autoName]; no path → [directory]/[autoName]. */
-private fun target(storage: StorageHost, path: String?, directory: String, autoName: String): File {
+internal fun fileTarget(storage: StorageHost, path: String?, directory: String, autoName: String): File {
     if (path == null) return File(File(storage.root, directory), autoName)
     val file = storage.resolve(path)
     return if (path.endsWith("/") || file.isDirectory) File(file, autoName) else file
@@ -109,7 +109,7 @@ class AudioRecordBlock(private val media: MediaHost, private val storage: Storag
         val duration = ctx.number("duration", "Maximum duration")
         if (duration != null && duration <= 0) invalidArgument("Maximum duration", "must be greater than 0")
         storage.checkAccess()
-        val file = target(storage, ctx.textOrNull("path"), "Notifications", "recording_${stamp(ctx.currentTimeMillis())}.${encoding.extension}")
+        val file = fileTarget(storage, ctx.textOrNull("path"), "Notifications", "recording_${fileStamp(ctx.currentTimeMillis())}.${encoding.extension}")
         val spec = RecordSpec(
             source = source,
             deviceId = ctx.number("device", "Audio device")?.toInt(),
@@ -388,7 +388,7 @@ class ImageWriteBlock(private val media: MediaHost, private val store: ImageStor
         }
         val quality = (ctx.percent("quality", "Quality", 1.0) * 100).roundToInt()
         storage.checkAccess()
-        val file = target(storage, ctx.textOrNull("path"), "DCIM", "IMG_${stamp(ctx.currentTimeMillis())}.${ImageTypes.extension(type)}")
+        val file = fileTarget(storage, ctx.textOrNull("path"), "DCIM", "IMG_${fileStamp(ctx.currentTimeMillis())}.${ImageTypes.extension(type)}")
         ctx.waitFor { media.writeImage(raster, type, quality, file) }
         ctx.setOutput("file", Value.Text(file.path))
         return Port.OK
@@ -639,7 +639,7 @@ class QrCodeGenerateBlock(private val media: MediaHost, private val storage: Sto
             ?: invalidArgument("MIME type", "unknown '$given'")
         val qr = QrCode.encode(content, ecc)
         storage.checkAccess()
-        val file = target(storage, ctx.textOrNull("path"), "DCIM", "qrcode_${stamp(ctx.currentTimeMillis())}.${ImageTypes.extension(type)}")
+        val file = fileTarget(storage, ctx.textOrNull("path"), "DCIM", "qrcode_${fileStamp(ctx.currentTimeMillis())}.${ImageTypes.extension(type)}")
         ctx.waitFor {
             if (type == ImageTypes.SVG) {
                 file.parentFile?.mkdirs()
@@ -677,7 +677,7 @@ abstract class CaptureBlock(ui: UiHosts, private val storage: StorageHost) : Dia
 
     override fun request(ctx: BlockContext): DialogRequest {
         storage.checkAccess()
-        val file = target(storage, ctx.textOrNull("path"), "DCIM", "${prefix}_${stamp(ctx.currentTimeMillis())}.$extension")
+        val file = fileTarget(storage, ctx.textOrNull("path"), "DCIM", "${prefix}_${fileStamp(ctx.currentTimeMillis())}.$extension")
         file.parentFile?.mkdirs()
         ctx.state = Value.Text(file.path)
         val extras = Value.Dict()

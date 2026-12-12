@@ -157,7 +157,18 @@ class ScreenshotTest {
         NoAudio,
         NoNet,
         NoMedia,
+        NoCamera,
     )
+
+    /** A camera that never finishes; sizes of a typical 12 MP sensor. */
+    private object NoCamera : app.flowpilot.blocks.CameraHost {
+        override suspend fun takePicture(spec: app.flowpilot.blocks.PictureSpec): java.io.File = awaitCancellation()
+        override suspend fun recordVideo(key: String, spec: app.flowpilot.blocks.VideoSpec, wait: Boolean): java.io.File = awaitCancellation()
+        override fun stopVideo(key: String) = false
+        override fun pictureSizes(cameraId: String?) = listOf(app.flowpilot.blocks.PictureSize(4000, 3000), app.flowpilot.blocks.PictureSize(1920, 1080))
+        override fun physicalDisplayId(displayId: Int): Long? = null
+        override suspend fun captureScreen(file: java.io.File) = Unit
+    }
 
     /** Media of a silent device: nothing recording, recordings and recognition never complete. */
     private object NoMedia : app.flowpilot.blocks.MediaHost {
@@ -780,6 +791,18 @@ class ScreenshotTest {
             params = mapOf(
                 "content" to app.flowpilot.model.ParamValue.Fixed.text("WIFI:T:WPA;S:Home;P:secret;;"),
                 "ecc" to app.flowpilot.model.ParamValue.Fixed.text("quartile"),
+            ),
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun takePicture() = shot("block_editor_take_picture", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "media.take_picture",
+            params = mapOf(
+                "size" to app.flowpilot.model.ParamValue.Fixed.text("1920x1080"),
+                "flash" to app.flowpilot.model.ParamValue.Fixed.text("auto"),
             ),
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})

@@ -21,6 +21,7 @@ import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
 import app.flowpilot.blocks.AppPermissions
 import app.flowpilot.blocks.BluetoothPermissions
+import app.flowpilot.blocks.CameraPermissions
 import app.flowpilot.blocks.ContentPermissions
 import app.flowpilot.blocks.MediaPermissions
 import app.flowpilot.blocks.PhonePermissions
@@ -68,6 +69,7 @@ enum class Privilege(
     HEART_RATE(R.string.privilege_heart_rate, R.string.privilege_heart_rate_help, listOf(SensorPermissions.READ_HEART_RATE)),
     LOCATION(R.string.privilege_location, R.string.privilege_location_help, listOf(SensorPermissions.FINE_LOCATION)),
     RECORD_AUDIO(R.string.privilege_record_audio, R.string.privilege_record_audio_help, listOf(MediaPermissions.RECORD_AUDIO)),
+    CAMERA(R.string.privilege_camera, R.string.privilege_camera_help, listOf(CameraPermissions.CAMERA)),
     BACKGROUND_LOCATION(
         R.string.privilege_background_location, R.string.privilege_background_location_help,
         listOf(SensorPermissions.BACKGROUND_LOCATION),
@@ -107,7 +109,7 @@ object Privileges {
         Privilege.OVERLAY -> Settings.canDrawOverlays(context)
         Privilege.USAGE -> usageAccess(context)
         Privilege.PHONE_CALLS, Privilege.PHONE_STATE, Privilege.CALL_LOG, Privilege.ANSWER_CALLS, Privilege.SMS,
-        Privilege.SECURE_SETTINGS, Privilege.RECORD_AUDIO ->
+        Privilege.SECURE_SETTINGS, Privilege.RECORD_AUDIO, Privilege.CAMERA ->
             privilege.permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
         Privilege.FILES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
@@ -178,7 +180,7 @@ object Privileges {
             Privilege.DO_NOT_DISTURB -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             // Android 11+ grants "allow all the time" only on the app's location settings
             Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION,
-            Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN, Privilege.RECORD_AUDIO -> appDetails(pkg)
+            Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN, Privilege.RECORD_AUDIO, Privilege.CAMERA -> appDetails(pkg)
             // download page, the Shizuku app to start the service, or Shizuku's permission dialog
             Privilege.PRIVILEGED -> ShizukuAccess.request(context)
             // the app's own switch needs Android 11; before, the list of all listeners

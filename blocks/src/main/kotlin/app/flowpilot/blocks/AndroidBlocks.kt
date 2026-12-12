@@ -236,6 +236,14 @@ object AndroidBlocks {
         SpeechRecognitionBlock(media),
     )
 
+    /** Camera pictures, videos and screenshots (RESEARCH §29); 4 blocks. */
+    fun camera(camera: CameraHost, content: ContentHosts, shells: ShellHosts): List<BlockDefinition> = listOf(
+        TakePictureBlock(camera, content.storage),
+        VideoRecordBlock(camera, content.storage),
+        VideoRecordStopBlock(camera),
+        ScreenshotBlock(camera, content.storage, shells.privileged),
+    )
+
     /** Connectivity category (RESEARCH §27): network state, Wi-Fi, HTTP, USB and more; 20 blocks. */
     fun connectivity(ui: UiHosts, net: NetHost, content: ContentHosts, shells: ShellHosts, server: HttpServerHub): List<BlockDefinition> = listOf(
         DataNetworkDefaultBlock(net),
@@ -275,6 +283,7 @@ object AndroidBlocks {
         audio: AudioHost,
         net: NetHost,
         media: MediaHost,
+        camera: CameraHost,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
@@ -282,6 +291,6 @@ object AndroidBlocks {
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
-                media(ui, media, content),
+                media(ui, media, content) + camera(camera, content, shells),
         )
 }
