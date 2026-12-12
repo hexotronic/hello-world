@@ -168,6 +168,15 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.26.0: Interface – Statistik, Anmeldung, Kanäle, Medientasten, LED, schwebende Knöpfe, Kacheln, Web-Dialog)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/ExtraUiHosts.kt` | `FeatureStatistic`, `FeatureStat`, `FeatureSummary`, `LoginEvent`, `ChannelInfo`, `MediaKey`, `TileSpec`, `TileFlags`, `ExtraUiHost`, Bündel `ExtraUiHosts`. `UiHosts.kt`: `DialogRequest.Web`, `DialogResult.Web`, `WebAllow`, `WebPages`. `AccessibilityHosts.kt`: `GlobalAction.SHOW_INPUT_METHOD_PICKER`. |
+| Blöcke | `blocks/…/ExtraUiBlocks.kt` | 8 Blöcke, Typ-IDs `interface.*`. `AndroidBlocks.extraUi`, `registry(…, sys, extras, server)`. |
+| Privilegierter Dienst | `PrivilegedHosts.kt`, `android/PrivilegedService.kt` | `PrivilegedSysOp.ATTENTION_LIGHT`, Protokoll-Version 3. |
+| Android | `blocks/…/android/AndroidExtraUiHost.kt`, `AndroidAccessibilityHosts.kt`, `res/drawable/flowpilot_tile.xml` | `queryEventStats`; `FlowPilotAdminReceiver` meldet Anmeldungen (`watch-login`); `MediaButtonHub` (eine `MediaSession` für alle Fibers, Stille für „Override“); `FloatingToolbar` (Overlay-Leiste); `TileHub` + `FlowPilotTile1…9` + `TileLongClickActivity`; IME-Auswahl im Bedienungshilfen-Host. |
+| App | `ui/dialog/WebDialog.kt`, `DialogContent.kt`, `di/AppModule.kt`, `BlockIcons.kt` | WebView-Dialog mit Abfangen von http://localhost, JS-Schnittstelle `flowpilot`; Provider `extraUiHosts`; 8 Icons. |
+
 ### Umsetzung (0.25.0: Settings – Nicht stören, Klingeltöne, Tastatur, Sprache, Hintergrund, Profile)
 | Bereich | Datei | Inhalt |
 |---|---|---|

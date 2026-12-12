@@ -350,6 +350,18 @@ object AndroidBlocks {
         WallpaperLiveSetBlock(sys),
     )
 
+    /** Interface blocks of 0.26.0: statistics, logins, channels, media buttons, LED, floating button, tiles, web dialog (RESEARCH §34). */
+    fun extraUi(ui: UiHosts, extras: ExtraUiHosts): List<BlockDefinition> = listOf(
+        AttentionLightBlock(extras),
+        DialogWebBlock(ui),
+        FeatureUsageBlock(extras),
+        FloatingButtonShowBlock(extras),
+        LoginFailedBlock(extras),
+        MediaButtonBlock(extras),
+        NotificationChannelPickBlock(ui, extras),
+        QuickSettingsTileShowBlock(extras),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -370,6 +382,7 @@ object AndroidBlocks {
         deviceUi: DeviceUiHosts,
         a11y: AccessibilityHosts,
         sys: SystemSettingsHosts,
+        extras: ExtraUiHosts,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
@@ -378,6 +391,6 @@ object AndroidBlocks {
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
-                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content),
+                deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras),
         )
 }

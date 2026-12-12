@@ -2,6 +2,19 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.26.0] – 2026-12-12 – Interface: Statistik, Anmeldung, Kanäle, Medientasten, LED, schwebende Knöpfe, Kacheln, Web-Dialog
+### Hinzugefügt
+- **8 Blöcke** (jetzt 320; Interface 52 von 66): *Feature usage*, *Login failed?*, *Notification channel pick?*, *Media button*, *Attention light*, *Floating button show*, *Quick Settings tile show?*, *Dialog web?*.
+- *Interact*: Aktion **Show input method picker**.
+- 9 Schnelleinstellungs-Kacheln „FlowPilot 1…9“, schwebende Knopfleiste, Web-Dialog.
+- Geräteadministrator überwacht jetzt auch Anmeldeversuche (einmal aus- und einschalten).
+
+### Tests
+- `ExtraUiBlocksTest` (11), Interface-Liste im Registry-Test. Insgesamt 625 Tests.
+
+### Doku
+- `RESEARCH.md` §34, `ARCHITECTURE.md` (Umsetzung 0.26.0), `MISSING.md`.
+
 ## [0.25.0] – 2026-12-12 – Settings: Nicht stören, Klingeltöne, Tastatur, Sprache, Hintergrund, Profile
 ### Hinzugefügt
 - **16 Blöcke** (jetzt 312; Settings komplett mit 24): *Interruptions?*, *Interruptions set*, *Notification policy get*, *Notification policy set*, *Ringtone get*, *Ringtone set*, *Input method pick?*, *Input method set*, *System language get*, *System language set*, *System property get*, *Wallpaper colors get*, *Wallpaper image set*, *Wallpaper live set*, *CyanogenMod profile?*, *CyanogenMod profile set*.

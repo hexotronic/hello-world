@@ -9,5 +9,14 @@
     <string name="flowpilot_button">FlowPilot button</string>
     <string name="flowpilot_button_description">Lets the Accessibility button block of FlowPilot flows react to the accessibility button or shortcut. It reads nothing on screen.</string>
     <string name="flowpilot_admin">FlowPilot</string>
-    <string name="flowpilot_admin_description">Lets the Device lock block lock the screen.</string>
+    <string name="flowpilot_admin_description">Lets the Device lock block lock the screen and Login failed? watch unlock attempts.</string>
+    <string name="flowpilot_tile_1">FlowPilot 1</string>
+    <string name="flowpilot_tile_2">FlowPilot 2</string>
+    <string name="flowpilot_tile_3">FlowPilot 3</string>
+    <string name="flowpilot_tile_4">FlowPilot 4</string>
+    <string name="flowpilot_tile_5">FlowPilot 5</string>
+    <string name="flowpilot_tile_6">FlowPilot 6</string>
+    <string name="flowpilot_tile_7">FlowPilot 7</string>
+    <string name="flowpilot_tile_8">FlowPilot 8</string>
+    <string name="flowpilot_tile_9">FlowPilot 9</string>
 </resources>

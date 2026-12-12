@@ -163,7 +163,21 @@ class ScreenshotTest {
         app.flowpilot.blocks.DeviceUiHosts(NoDeviceUi, NoDeviceUi),
         app.flowpilot.blocks.AccessibilityHosts(NoA11y, NoA11y, NoA11y),
         app.flowpilot.blocks.SystemSettingsHosts(NoSystemSettings, app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged)),
+        app.flowpilot.blocks.ExtraUiHosts(NoExtraUi, app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged)),
     )
+
+    /** No statistics, logins, media buttons, floating buttons or tiles; one channel. */
+    private object NoExtraUi : app.flowpilot.blocks.ExtraUiHost {
+        override fun featureUsage(beginMillis: Long, endMillis: Long, interval: app.flowpilot.blocks.UsageInterval, statistic: app.flowpilot.blocks.FeatureStatistic) =
+            emptyList<app.flowpilot.blocks.FeatureStat>()
+        override fun nowMillis() = 0L
+        override fun checkLoginWatch() = Unit
+        override fun loginEvents() = emptyFlow<app.flowpilot.blocks.LoginEvent>()
+        override fun channels() = listOf(app.flowpilot.blocks.ChannelInfo("flow", "Flow", null))
+        override suspend fun awaitMediaButton(keyCodes: Set<Int>, override: Boolean): Int = awaitCancellation()
+        override suspend fun floatingButton(iconUri: String?, color: Int): Unit = awaitCancellation()
+        override suspend fun tile(spec: app.flowpilot.blocks.TileSpec): Int? = null
+    }
 
     /** Do Not Disturb off, default policy, no keyboards, English, no wallpaper colors, no profiles. */
     private object NoSystemSettings : app.flowpilot.blocks.SystemSettingsHost {

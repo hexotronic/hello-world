@@ -1282,3 +1282,43 @@ Gelesen: Automates Blockindex (Kategorie Settings, 24 Blöcke; FlowPilot hatte 8
 - **Wallpaper image set:** Pfade über den Dateizugriff (Privileg „access all files“), URIs mit Schema direkt; Berechtigung `SET_WALLPAPER`.
 - **Wallpaper live set:** im Shizuku-Prozess über `IWallpaperManager.setWallpaperComponent(WithFlags)` ⚠ (versteckte API).
 - **CyanogenMod profile:** per Reflection auf `lineageos.app.ProfileManager` bzw. `cyanogenmod.app.ProfileManager`; Änderungen über die Broadcasts `…PROFILE_SELECTED` ⚠. Auf anderen Systemen Fehler „System profiles aren't supported“.
+
+## 34. Recherche Interface Teil 3: Statistik, Anmeldung, Kanäle, Medientasten, LED, schwebende Knöpfe, Kacheln, Web-Dialog (2026-12-12, 0.26.0)
+
+Gelesen: Automates Blockindex (Interface: 66 Blöcke, FlowPilot hatte 44) und 13 Seiten (`curl -A "research-client"`): assist_request, attention_light, dialog_web, feature_usage, floating_button_show, icon_pick, password_failed (Login failed), media_button, notification_channel_pick, process_text, process_text_result, quick_settings_tile_show, interact. Dazu die Android-Referenz zu `UsageStatsManager`, `EventStats`, `UsageEvents.Event`, `DeviceAdminReceiver`, `TileService`, `Tile`, `MediaSession`, `InputMethodManager`, `WebView` und `NotificationChannel`. Reddit bleibt gesperrt (HTTP 403).
+
+### 34.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Feature usage | Aktion, Android 9+. Minimum/Maximum timestamp, Interval (Standard Best fit), Statistic (Standard „Screen interactive“). Ausgaben Usage count, Usage duration (s), Last used, Stats start, Stats end. | [feature_usage](https://llamalab.com/automate/doc/block/feature_usage.html) |
+| Login failed | Entscheidung; YES bei falscher Entsperrung, NO bei Entsperrung nach Fehlversuchen. Nur PIN/Passwort/Muster. Ausgabe Failed attempts. | [password_failed](https://llamalab.com/automate/doc/block/password_failed.html) |
+| Notification channel pick | Entscheidung mit Dialog (Timeout, Kanal, Show window); Ausgabe „Picked channel UUID“. | [notification_channel_pick](https://llamalab.com/automate/doc/block/notification_channel_pick.html) |
+| Media button | Aktion; Buttons (Standard alle), Override; Ausgabe „Button pressed“. | [media_button](https://llamalab.com/automate/doc/block/media_button.html) |
+| Attention light | Aktion, privilegierter Dienst; Light (Standard Off), Color (Standard weiß). | [attention_light](https://llamalab.com/automate/doc/block/attention_light.html) |
+| Floating button show | Aktion; Knopf in einer schwebenden Leiste bis zum Klick; Icon URI (einfarbig), Color (Alpha ignoriert, Standard blau). | [floating_button_show](https://llamalab.com/automate/doc/block/floating_button_show.html) |
+| Quick Settings tile show | Entscheidung; YES beim Klick, NO ohne eingerichtete/freie Kachel oder wenn sie entfernt wurde. Höchstens 9 Kacheln. Flags 0x80 lang gedrückt, 0x400000 Sperrbildschirm, 0x800000 sicher. Label, Icon URI, Subtitle (10+), State, Flags. | [quick_settings_tile_show](https://llamalab.com/automate/doc/block/quick_settings_tile_show.html) |
+| Dialog web | Entscheidung; Page URL (Standard http://localhost = HTML page), HTML page, Regular expression für den OK-Knopf, Basic-Auth-Konto, Keychain alias, User agent, Viewport, Option „Allowed“. http://localhost/ok → YES, /cancel → NO, Ausgaben Result page URL/title. Skript-Schnittstelle zum Freigeben des OK-Knopfs und ein abbrechbares OK-Ereignis. | [dialog_web](https://llamalab.com/automate/doc/block/dialog_web.html) |
+| Interact | Aktion „Show input method picker“ (braucht „appear on top“ ab Android 9). | [interact](https://llamalab.com/automate/doc/block/interact.html) |
+| Noch nicht gebaut | Assist request (Assistenten-App), Icon pick, Process text selection/set (Textauswahl-Menü), Interface-, Widget-, Bildschirmschoner- und Hintergrund-Blöcke (eigene UI). | [assist_request](https://llamalab.com/automate/doc/block/assist_request.html), [icon_pick](https://llamalab.com/automate/doc/block/icon_pick.html), [process_text](https://llamalab.com/automate/doc/block/process_text.html), [process_text_result](https://llamalab.com/automate/doc/block/process_text_result.html) |
+
+### 34.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Funktionsstatistik | `queryEventStats(interval, begin, end)` (Android 9); Ereignistypen SCREEN_INTERACTIVE 15, SCREEN_NON_INTERACTIVE 16, KEYGUARD_SHOWN 17, KEYGUARD_HIDDEN 18; INTERVAL_DAILY 0, WEEKLY 1, MONTHLY 2, YEARLY 3, BEST 4. `EventStats`: Anzahl, Gesamtzeit, letztes Ereignis, erster/letzter Zeitstempel. | [UsageStatsManager](https://developer.android.com/reference/android/app/usage/UsageStatsManager), [EventStats](https://developer.android.com/reference/android/app/usage/EventStats), [UsageEvents.Event](https://developer.android.com/reference/android/app/usage/UsageEvents.Event) |
+| Anmeldung | `onPasswordFailed`/`onPasswordSucceeded` nur mit Policy `watch-login`; `getCurrentFailedPasswordAttempts`. | [DeviceAdminReceiver](https://developer.android.com/reference/android/app/admin/DeviceAdminReceiver) |
+| Kacheln | `TileService` (onClick, isLocked, isSecure, unlockAndRun, onTileAdded/Removed), `ACTIVE_TILE` + `requestListeningState`, langer Druck öffnet `ACTION_QS_TILE_PREFERENCES` mit `EXTRA_COMPONENT_NAME`; `Tile.setSubtitle` ab Android 10. | [TileService](https://developer.android.com/reference/android/service/quicksettings/TileService), [Tile](https://developer.android.com/reference/android/service/quicksettings/Tile) |
+| Medientasten | `MediaSession.Callback.onMediaButtonEvent`; Android leitet die Tasten an die zuletzt spielende Sitzung. | [MediaSession](https://developer.android.com/reference/android/media/session/MediaSession) |
+| Tastaturwahl | `InputMethodManager.showInputMethodPicker()`. | [InputMethodManager](https://developer.android.com/reference/android/view/inputmethod/InputMethodManager) |
+| Web | `WebView`, `WebViewClient.shouldInterceptRequest`/`shouldOverrideUrlLoading`, `addJavascriptInterface`, `evaluateJavascript`. | [WebView](https://developer.android.com/reference/android/webkit/WebView) |
+
+### 34.3 Entscheidungen und ⚠ Annahmen
+- **Namen:** Entscheidungen mit „?“: *Login failed?*, *Notification channel pick?*, *Quick Settings tile show?*, *Dialog web?* ⚠.
+- **Feature usage:** Auswahl „Screen interactive“, „Screen non-interactive“, „Lock screen shown“, „Lock screen hidden“; die Namen in Automate stehen nicht im Text ⚠. Mehrere Perioden werden summiert (wie *App usage*).
+- **Login failed?:** NO meldet die Zahl der Fehlversuche vor dem Entsperren ⚠. Der Geräteadministrator braucht jetzt zusätzlich `watch-login`; wer ihn schon aktiviert hat, muss ihn aus- und wieder einschalten.
+- **Notification channel pick?:** gibt die Kanal-ID aus (FlowPilot hat keine UUID-Kanäle) ⚠.
+- **Media button:** Ausgabe = Android-Tastencode (85 Play/Pause, 87 Next …) ⚠. „Override“ spielt eine halbe Sekunde Stille, damit FlowPilot die zuletzt spielende App ist ⚠.
+- **Attention light:** im Shizuku-Prozess über das versteckte `IPowerManager.setAttentionLight` ⚠; die meisten neuen Geräte haben keine LED.
+- **Floating button show:** eine Leiste für alle wartenden Knöpfe am rechten Rand, als Ganzes verschiebbar ⚠. Ohne Icon ein eigenes FlowPilot-Zeichen.
+- **Quick Settings tile show?:** 9 Kacheln „FlowPilot 1…9“. Eingabe-Flags: nur „Unlock first“ ⚠ (Automates Werte stehen nicht im Text).
+- **Dialog web?:** Liste „Allowed“ ist eigen: JavaScript, DOM storage, File access, Content access, Mixed content, Zoom; Standard JavaScript + DOM storage ⚠. Die Skript-Schnittstelle heißt `flowpilot.setOkButtonEnabled(true)` und das Ereignis `flowpilot.ok` (eigene Namen) ⚠. Basic-Auth-Konto und Keychain alias fehlen (siehe MISSING.md).
+- **Show input method picker:** aus dem Bedienungshilfen-Dienst aufgerufen ⚠; geht laut Automate ab Android 12 evtl. nicht.

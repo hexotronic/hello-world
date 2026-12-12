@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Device lock: the only policy FlowPilot uses -->
+<!-- Device lock and Login failed?: the only policies FlowPilot uses -->
 <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-policies>
         <force-lock />
+        <watch-login />
     </uses-policies>
 </device-admin>

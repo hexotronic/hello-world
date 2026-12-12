@@ -36,7 +36,7 @@ internal object PrivilegedProtocol {
     const val DESTROY = 16777115
 
     /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
@@ -108,6 +108,7 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
                     when (op) {
                         PrivilegedSysOp.SET_LOCALES -> PrivilegedSystem.setLocales(arg)
                         PrivilegedSysOp.SET_LIVE_WALLPAPER -> PrivilegedSystem.setLiveWallpaper(context, arg, flag)
+                        PrivilegedSysOp.ATTENTION_LIGHT -> PrivilegedSystem.attentionLight(flag == 1, arg.toLong().toInt())
                         null -> error("Unknown call")
                     }
                     reply?.writeInt(1)
@@ -272,6 +273,17 @@ internal object PrivilegedSystem {
             manager.javaClass.getMethod("setWallpaperComponent", android.content.ComponentName::class.java).invoke(manager, name)
         }
         check(ok != false) { "Android refused the wallpaper" }
+    }
+
+    /** IPowerManager.setAttentionLight (hidden; the shell user holds DEVICE_POWER) ⚠. */
+    fun attentionLight(on: Boolean, color: Int) {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "power")
+            ?: error("No power service")
+        val power = Class.forName("android.os.IPowerManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java)
+            .invoke(null, binder) ?: error("No power manager")
+        val method = power.javaClass.methods.firstOrNull { it.name == "setAttentionLight" && it.parameterTypes.size == 2 }
+            ?: error("This Android version has no attention light")
+        method.invoke(power, on, color)
     }
 
     private fun systemContext(): Context {

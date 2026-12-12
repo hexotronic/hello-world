@@ -165,6 +165,7 @@ fun DialogContent(
                     is DialogRequest.LocationPick -> LocationDialog(request, tiles, deviceLocation, onAnswer)
                     is DialogRequest.FilePick -> if (fileRoot != null) FileDialog(request, fileRoot, onAnswer)
                     is DialogRequest.ColorPick -> ColorDialog(request, onAnswer)
+                    is DialogRequest.Web -> WebDialog(request, onAnswer)
                     // shown by system screens (SystemPicker)
                     is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
                 }

@@ -233,5 +233,142 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/flowpilot_files" />
         </provider>
+        <!-- Quick Settings tile show? (RESEARCH §34): 9 tile slots and the long-click target -->
+        <service
+            android:name=".android.FlowPilotTile1"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_1"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile2"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_2"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile3"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_3"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile4"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_4"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile5"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_5"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile6"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_6"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile7"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_7"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile8"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_8"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".android.FlowPilotTile9"
+            android:exported="true"
+            android:icon="@drawable/flowpilot_tile"
+            android:label="@string/flowpilot_tile_9"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <activity
+            android:name=".android.TileLongClickActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

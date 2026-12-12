@@ -20,6 +20,9 @@ enum class GlobalAction(val id: String, val label: String, val value: Int, val m
     HEADSET_HOOK("headset_hook", "Headset button", 10, 31),
     ALL_APPS("all_apps", "All apps", 14, 31),
     DISMISS_NOTIFICATION_SHADE("dismiss_notification_shade", "Dismiss notification shade", 15, 31),
+
+    /** Not an accessibility action: the system's keyboard chooser (InputMethodManager), value -1. */
+    SHOW_INPUT_METHOD_PICKER("show_input_method_picker", "Show input method picker", -1),
 }
 
 /** Actions of Interact on one UI element (RESEARCH §32). */

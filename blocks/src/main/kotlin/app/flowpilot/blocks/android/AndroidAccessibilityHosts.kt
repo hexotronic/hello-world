@@ -1,5 +1,10 @@
 package app.flowpilot.blocks.android
 
+import android.content.Intent
+import kotlinx.coroutines.flow.MutableSharedFlow
+import app.flowpilot.blocks.LoginEvent
+import android.view.inputmethod.InputMethodManager
+import android.os.UserHandle
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
@@ -224,6 +229,12 @@ class AndroidAccessibilityHost(private val context: Context) : AccessibilityHost
     // ---------------------------------------------------------------- actions
 
     override fun performGlobal(action: GlobalAction): Boolean {
+        if (action == GlobalAction.SHOW_INPUT_METHOD_PICKER) {
+            // Needs a window of FlowPilot's in front; the accessibility service has one ⚠ (RESEARCH §34).
+            val service = service()
+            service.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+            return true
+        }
         val service = service()
         if (Build.VERSION.SDK_INT < action.minSdk) {
             throw BlockFailure("${action.label} needs Android ${sdkName(action.minSdk)} or newer", "UnsupportedOperationException")
@@ -466,7 +477,26 @@ class AndroidAccessibilityHost(private val context: Context) : AccessibilityHost
 
 /** Device admin receiver of Device lock; its only policy is force-lock. */
 class FlowPilotAdminReceiver : DeviceAdminReceiver() {
+    override fun onPasswordFailed(context: Context, intent: Intent, user: UserHandle) {
+        val attempts = runCatching { context.getSystemService(DevicePolicyManager::class.java).currentFailedPasswordAttempts }
+            .getOrDefault(failuresSinceUnlock + 1)
+        failuresSinceUnlock = attempts
+        logins.tryEmit(LoginEvent(failed = true, attempts = attempts))
+    }
+
+    override fun onPasswordSucceeded(context: Context, intent: Intent, user: UserHandle) {
+        val before = failuresSinceUnlock
+        failuresSinceUnlock = 0
+        if (before > 0) logins.tryEmit(LoginEvent(failed = false, attempts = before))
+    }
+
     companion object {
+        /** Failed and successful unlocks, for Login failed? (RESEARCH §34). */
+        val logins = MutableSharedFlow<LoginEvent>(extraBufferCapacity = 16)
+
+        @Volatile
+        private var failuresSinceUnlock = 0
+
         fun component(context: Context) = ComponentName(context, FlowPilotAdminReceiver::class.java)
 
         fun active(context: Context) =

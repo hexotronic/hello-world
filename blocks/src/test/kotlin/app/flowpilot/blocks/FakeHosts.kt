@@ -532,6 +532,8 @@ class Fakes {
     val a11y = AccessibilityHosts(a11yUi, lock, bars)
     val systemSettings = FakeSystemSettings()
     val sys = SystemSettingsHosts(systemSettings, shells)
+    val extraUi = FakeExtraUi()
+    val extras = ExtraUiHosts(extraUi, shells)
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
 }
 
@@ -1352,7 +1354,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
@@ -1591,4 +1593,49 @@ class FakeSystemSettings : SystemSettingsHost {
         profileUpdates.tryEmit(Unit)
     }
     override fun profileChanges(): kotlinx.coroutines.flow.Flow<Unit> = profileUpdates
+}
+
+/** Feature statistics, logins, channels, media buttons, floating buttons and tiles driven by the test. */
+class FakeExtraUi : ExtraUiHost {
+    var now = 1_796_846_400_000L
+    val featureQueries = mutableListOf<String>()
+    var stats = listOf(
+        FeatureStat(3, 60_000, 1_796_840_000_000L, 1_796_760_000_000L, 1_796_846_400_000L),
+        FeatureStat(2, 30_000, 1_796_830_000_000L, 1_796_700_000_000L, 1_796_760_000_000L),
+    )
+    var loginWatch = true
+    val logins = MutableSharedFlow<LoginEvent>(extraBufferCapacity = 10)
+    var channelList = listOf(ChannelInfo("flow", "Flow", "Notifications of flows"), ChannelInfo("alerts", "Alerts", null))
+    val mediaWaits = mutableListOf<Pair<Set<Int>, Boolean>>()
+    val mediaPresses = kotlinx.coroutines.channels.Channel<Int>(10)
+    val floating = mutableListOf<Pair<String?, Int>>()
+    val floatingClicks = kotlinx.coroutines.channels.Channel<Unit>(10)
+    val tiles = mutableListOf<TileSpec>()
+    val tileClicks = kotlinx.coroutines.channels.Channel<Int?>(10)
+
+    override fun featureUsage(beginMillis: Long, endMillis: Long, interval: UsageInterval, statistic: FeatureStatistic): List<FeatureStat> {
+        featureQueries += "$beginMillis $endMillis ${interval.id} ${statistic.id}"
+        return stats
+    }
+    override fun nowMillis() = now
+    override fun checkLoginWatch() {
+        if (!loginWatch) throw BlockFailure("FlowPilot isn't a device administrator", "SecurityException")
+    }
+    override fun loginEvents(): kotlinx.coroutines.flow.Flow<LoginEvent> = logins
+    override fun channels() = channelList
+    override suspend fun awaitMediaButton(keyCodes: Set<Int>, override: Boolean): Int {
+        mediaWaits += keyCodes to override
+        while (true) {
+            val code = mediaPresses.receive()
+            if (keyCodes.isEmpty() || code in keyCodes) return code
+        }
+    }
+    override suspend fun floatingButton(iconUri: String?, color: Int) {
+        floating += iconUri to color
+        floatingClicks.receive()
+    }
+    override suspend fun tile(spec: TileSpec): Int? {
+        tiles += spec
+        return tileClicks.receive()
+    }
 }

@@ -5,6 +5,8 @@ import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
 import app.flowpilot.blocks.SystemSettingsHosts
+import app.flowpilot.blocks.ExtraUiHosts
+import app.flowpilot.blocks.android.AndroidExtraUiHost
 import app.flowpilot.blocks.android.AndroidSystemSettingsHosts
 import app.flowpilot.blocks.AppHost
 import app.flowpilot.blocks.AudioHost
@@ -216,6 +218,11 @@ object AppModule {
     fun systemSettingsHosts(@ApplicationContext context: Context, shells: ShellHosts): SystemSettingsHosts =
         AndroidSystemSettingsHosts.create(context, shells)
 
+    /** Feature statistics, logins, channels, media buttons, floating button and tiles of the Interface blocks of 0.26.0 (RESEARCH §34). */
+    @Provides
+    @Singleton
+    fun extraUiHosts(@ApplicationContext context: Context, shells: ShellHosts): ExtraUiHosts = AndroidExtraUiHost.create(context, shells)
+
     /** The local HTTP server of HTTP accept / HTTP response, shared by all flows. */
     @Provides
     @Singleton
@@ -247,9 +254,10 @@ object AppModule {
         deviceUi: DeviceUiHosts,
         a11y: AccessibilityHosts,
         sys: SystemSettingsHosts,
+        extras: ExtraUiHosts,
         server: HttpServerHub,
     ): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, server)
+        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, extras, server)
 
     @Provides
     @Singleton

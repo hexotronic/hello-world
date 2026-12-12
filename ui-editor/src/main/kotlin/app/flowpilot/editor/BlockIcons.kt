@@ -128,6 +128,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HeadsetMic
 import androidx.compose.material.icons.filled.Help
@@ -138,6 +139,7 @@ import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyOff
@@ -152,6 +154,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationDisabled
@@ -185,6 +188,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PersonSearch
@@ -275,6 +279,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.WbCloudy
+import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.filled.WhereToVote
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Wifi
@@ -361,6 +366,14 @@ object BlockIcons {
         "interface.inspect_layout" to Icons.Filled.AccountTree,
         "interface.inspect_text_edit" to Icons.Filled.EditNote,
         "interface.interact" to Icons.Filled.AdsClick,
+        "interface.attention_light" to Icons.Filled.Lightbulb,
+        "interface.dialog_web" to Icons.Filled.Web,
+        "interface.feature_usage" to Icons.Filled.Insights,
+        "interface.floating_button_show" to Icons.Filled.SmartButton,
+        "interface.login_failed" to Icons.Filled.Password,
+        "interface.media_button" to Icons.Filled.Headphones,
+        "interface.notification_channel_pick" to Icons.Filled.NotificationsActive,
+        "interface.quick_settings_tile_show" to Icons.Filled.GridView,
         "interface.interact_touch" to Icons.Filled.Gesture,
         "interface.key_pressed" to Icons.Filled.KeyboardCommandKey,
         "interface.key_send" to Icons.Filled.KeyboardReturn,

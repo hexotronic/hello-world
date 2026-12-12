@@ -203,6 +203,22 @@ sealed interface DialogRequest {
     /** Color pick?: ARGB [initial] color; [opacity] shows the alpha slider. Answer: [DialogResult.Number] with the ARGB value. */
     data class ColorPick(override val title: String?, val initial: Int, val opacity: Boolean) : DialogRequest
 
+    /**
+     * Dialog web?: a web view showing [url], or [html] at http://localhost (RESEARCH §34). Loading
+     * http://localhost/ok or /cancel closes it; the OK button is enabled while the page URL matches
+     * [okPattern] or a script calls `flowpilot.setOkButtonEnabled(true)`. [allowed] holds [WebAllow] ids.
+     * Answer: [DialogResult.Web].
+     */
+    data class Web(
+        override val title: String?,
+        val url: String,
+        val html: String?,
+        val okPattern: String?,
+        val userAgent: String?,
+        val confineViewport: Boolean,
+        val allowed: Set<String>,
+    ) : DialogRequest
+
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest
 
@@ -254,6 +270,9 @@ sealed interface DialogResult {
     /** Answer of Location pick?: the coordinate and radius in meters. */
     data class Location(val latitude: Double, val longitude: Double, val radius: Double) : DialogResult
 
+    /** Dialog web? closed by OK or the ok page ([ok] true), or by the cancel page; URL and title of that page. */
+    data class Web(val ok: Boolean, val url: String?, val pageTitle: String?) : DialogResult
+
     data class Flow(
         val flowId: String,
         val title: String,
@@ -285,4 +304,31 @@ object InputTypes {
         URI to "URI", PASSWORD to "Password", NUMBER to "Number", NUMBER_DECIMAL to "Decimal number",
         NUMBER_SIGNED to "Signed decimal number", PHONE to "Phone number",
     )
+}
+
+/** What a page of Dialog web? may use (⚠ FlowPilot's own list, RESEARCH §34). */
+enum class WebAllow(val id: String, val label: String) {
+    JAVASCRIPT("javascript", "JavaScript"),
+    DOM_STORAGE("dom_storage", "DOM storage"),
+    FILE("file", "File access"),
+    CONTENT("content", "Content access"),
+    MIXED_CONTENT("mixed_content", "Mixed content"),
+    ZOOM("zoom", "Zoom"),
+}
+
+/** The intercepted URLs of Dialog web?. */
+object WebPages {
+    const val HOME = "http://localhost"
+    const val OK = "http://localhost/ok"
+    const val CANCEL = "http://localhost/cancel"
+
+    /** "ok", "cancel" or null for [url]; query and fragment don't matter. */
+    fun exit(url: String): String? {
+        val bare = url.substringBefore('#').substringBefore('?').trimEnd('/')
+        return when (bare) {
+            OK -> "ok"
+            CANCEL -> "cancel"
+            else -> null
+        }
+    }
 }

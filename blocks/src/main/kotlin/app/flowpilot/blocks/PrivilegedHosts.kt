@@ -44,6 +44,9 @@ enum class PrivilegedSysOp(val code: Int) {
 
     /** Arg: flattened service component; flag: WallpaperManager.FLAG_* (1 system, 2 lock). */
     SET_LIVE_WALLPAPER(2),
+
+    /** Arg: ARGB color as decimal text; flag: 1 on, 0 off. Attention light (RESEARCH §34). */
+    ATTENTION_LIGHT(3),
     ;
 
     companion object {
