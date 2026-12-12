@@ -370,13 +370,17 @@ object AndroidBlocks {
         ProcessTextSetBlock(hub),
     )
 
-    /** Custom interfaces of 0.29.0: home screen widgets with layouts from flows (RESEARCH §37). */
+    /** Custom interfaces: widgets (0.29.0, RESEARCH §37), screensavers and live wallpapers (0.30.0, §38). */
     fun customInterfaces(hub: InterfaceHub): List<BlockDefinition> = listOf(
         InterfaceAdapterUpdateBlock(hub),
         InterfaceClickedBlock(hub),
         InterfaceItemRequestBlock(hub),
         InterfaceLayoutUpdateBlock(hub),
         InterfaceRequestBlock(hub),
+        ScreensaverCreatedBlock(hub),
+        ScreensaverSetupBlock(hub),
+        WallpaperCreatedBlock(hub),
+        WallpaperSetupBlock(hub),
         WidgetConfigureBlock(hub),
     )
 

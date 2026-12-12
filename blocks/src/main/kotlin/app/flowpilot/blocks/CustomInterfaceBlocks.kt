@@ -238,3 +238,100 @@ class InterfaceAdapterUpdateBlock(private val hub: InterfaceHub) : BlockDefiniti
         const val MAX_ITEMS = 1000
     }
 }
+
+private fun BlockContext.setupTitle() = argText("title") ?: flow.title
+
+/** Screensaver setup: waits until the user chose this block for FlowPilot's screensaver. */
+class ScreensaverSetupBlock(private val hub: InterfaceHub) : BlockDefinition {
+    override val typeId = "interface.screensaver_setup"
+    override val displayName = "Screensaver setup"
+    override val description = "Waits until the user chose this block for the \"FlowPilot\" screensaver: Android settings → " +
+        "Display → Screen saver → FlowPilot → settings. If it's the only one waiting, starting the screensaver chooses it. " +
+        "A Screensaver created? block in the same fiber must follow."
+    override val category = BlockCategory.INTERFACE
+    override val kind = BlockKind.ACTION
+    override val notice = EXPERIMENTAL
+    override val params = listOf(
+        ParamSpec("title", "Title", ParamType.TEXT, help = "Shown when choosing the flow; default is the flow title."),
+        ParamSpec("flags", "Flags", ParamType.CHOICES, choices = listOf(Choice("no_clock", "Without clock")),
+            help = "Without clock: only for the screensaver \"FlowPilot (no clock)\", which hides clock and complications " +
+                "(Android 13+, mostly tablets)."),
+    )
+
+    override fun summary(block: Block) = block.paramText("title")?.let { "Screensaver $it" } ?: displayName
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val flags = ctx.choiceIds("flags").fold(0) { flags, id ->
+            flags or when (id) {
+                "no_clock" -> InterfaceFeatures.NO_CLOCK
+                else -> invalidArgument("Flags", "unknown flag '$id'")
+            }
+        }
+        ctx.waitFor { hub.awaitSetup(InterfaceKind.SCREENSAVER, ctx.setupTitle(), ctx.flow.title, flags, ctx.fiberUri) }
+        return Port.OK
+    }
+}
+
+/** Wallpaper setup: waits until the user chose this block for FlowPilot's live wallpaper. */
+class WallpaperSetupBlock(private val hub: InterfaceHub) : BlockDefinition {
+    override val typeId = "interface.wallpaper_setup"
+    override val displayName = "Wallpaper setup"
+    override val description = "Waits until the user chose this block for the \"FlowPilot\" live wallpaper (its settings in the " +
+        "wallpaper picker). If it's the only one waiting, showing the wallpaper chooses it. A Wallpaper created? block in the " +
+        "same fiber must follow. To open the picker, use App start with action android.service.wallpaper.CHANGE_LIVE_WALLPAPER " +
+        "and the extra android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT as ComponentName " +
+        "app.flowpilot/app.flowpilot.blocks.android.FlowPilotWallpaperService."
+    override val category = BlockCategory.INTERFACE
+    override val kind = BlockKind.ACTION
+    override val notice = EXPERIMENTAL
+    override val params = listOf(
+        ParamSpec("title", "Title", ParamType.TEXT, help = "Shown when choosing the flow; default is the flow title."),
+        ParamSpec("interactive", "Interactive", ParamType.BOOLEAN, Value.FALSE, help = "The wallpaper handles touches such as clicks."),
+    )
+
+    override fun summary(block: Block) = block.paramText("title")?.let { "Wallpaper $it" } ?: displayName
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val flags = if (ctx.param("interactive").truthy) InterfaceFeatures.INTERACTIVE else 0
+        ctx.waitFor { hub.awaitSetup(InterfaceKind.WALLPAPER, ctx.setupTitle(), ctx.flow.title, flags, ctx.fiberUri) }
+        return Port.OK
+    }
+}
+
+/** Screensaver/Wallpaper created?: waits for a new interface of the setup chosen in this fiber. */
+abstract class InterfaceCreatedBlock(private val hub: InterfaceHub, private val interfaceKind: InterfaceKind) : BlockDefinition {
+    override val category = BlockCategory.INTERFACE
+    override val kind = BlockKind.DECISION
+    override val notice = EXPERIMENTAL
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val created = ctx.waitFor { hub.awaitCreated(interfaceKind, ctx.fiberUri) } ?: return Port.NO
+        ctx.setOutput("uri", Value.Text(created.uri))
+        ctx.setOutput("features", Value.of(created.flags.toDouble()))
+        return Port.YES
+    }
+}
+
+class ScreensaverCreatedBlock(hub: InterfaceHub) : InterfaceCreatedBlock(hub, InterfaceKind.SCREENSAVER) {
+    override val typeId = "interface.screensaver_created"
+    override val displayName = "Screensaver created?"
+    override val description = "Waits until the screensaver set up by the Screensaver setup block before (same fiber) starts. " +
+        "NO when another flow's setup or another screensaver was chosen. To await the next start, connect the NEW path of a " +
+        "Fork to this block."
+    override val outputs = listOf(
+        OutputSpec("uri", "Interface URI", "URI of the new screensaver interface."),
+        OutputSpec("features", "Features", "Bitwise flags: 1 = without clock and complications."),
+    )
+}
+
+class WallpaperCreatedBlock(hub: InterfaceHub) : InterfaceCreatedBlock(hub, InterfaceKind.WALLPAPER) {
+    override val typeId = "interface.wallpaper_created"
+    override val displayName = "Wallpaper created?"
+    override val description = "Waits until the live wallpaper set up by the Wallpaper setup block before (same fiber) is shown, " +
+        "also as preview in the picker. NO when another flow's setup or another wallpaper was chosen. To await the next one, " +
+        "connect the NEW path of a Fork to this block."
+    override val outputs = listOf(
+        OutputSpec("uri", "Interface URI", "URI of the new wallpaper interface."),
+        OutputSpec("features", "Features", "Bitwise flags: 1 = home screen, 2 = lock screen; 0 for a preview."),
+    )
+}

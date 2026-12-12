@@ -24,4 +24,10 @@
     <string name="flowpilot_widget">FlowPilot</string>
     <string name="flowpilot_widget_description">Shows a layout from a flow with Widget configure</string>
     <string name="flowpilot_widget_waiting">Waiting for the flow…</string>
+    <string name="flowpilot_dream">FlowPilot</string>
+    <string name="flowpilot_dream_no_clock">FlowPilot (no clock)</string>
+    <string name="flowpilot_wallpaper">FlowPilot</string>
+    <string name="flowpilot_wallpaper_description">Shows a layout from a flow with Wallpaper setup</string>
+    <!-- package/class of the screensaver settings; the debug build overrides the package -->
+    <string name="flowpilot_dream_settings" translatable="false">app.flowpilot/app.flowpilot.blocks.android.ScreensaverSetupActivity</string>
 </resources>

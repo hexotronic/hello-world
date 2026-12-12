@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The FlowPilot screensaver without clock and complications (feature 0x01). -->
+<dream xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="@string/flowpilot_dream_settings"
+    android:showClockAndComplications="false" />

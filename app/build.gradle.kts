@@ -11,12 +11,14 @@ android {
     defaultConfig {
         applicationId = "app.flowpilot"
         versionCode = 1
-        versionName = "0.29.0"
+        versionName = "0.30.0"
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            // the screensaver's settings activity is named with the package (RESEARCH §38)
+            resValue("string", "flowpilot_dream_settings", "app.flowpilot.debug/app.flowpilot.blocks.android.ScreensaverSetupActivity")
         }
         release {
             isMinifyEnabled = false
@@ -26,6 +28,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 
     testOptions {

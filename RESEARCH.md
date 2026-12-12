@@ -1403,3 +1403,31 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **URI-Format:** `flowpilot://interface/widget/<Widget-ID>` ⚠. Display id ist immer null ⚠.
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
+
+## 38. Recherche Bildschirmschoner und Live-Hintergrund (2026-12-12, 0.30.0)
+
+Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wallpaper_created (§37). Android-Referenz zu `DreamService` (Manifest, Meta-Data `android.service.dream`, `<dream android:settingsActivity android:showClockAndComplications>`, `setInteractive`, `setFullscreen`), `WallpaperService.Engine` (`isPreview`, `getWallpaperFlags`, `setTouchEventsEnabled`, `onSurfaceChanged`, `onVisibilityChanged`) und `WallpaperManager` (`getWallpaperInfo`, `addOnColorsChangedListener`, `ACTION_CHANGE_LIVE_WALLPAPER`, `EXTRA_LIVE_WALLPAPER_COMPONENT`, `FLAG_SYSTEM` 1, `FLAG_LOCK` 2).
+
+### 38.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Screensaver setup | Aktion; wartet, bis der Block als System-Bildschirmschoner gewählt wurde. Danach *Screensaver created* in derselben Fiber; Fork NEW für weitere. Title, Flags (Merkmale). Android 4.2+. Experimentell. | [dream_setup](https://llamalab.com/automate/doc/block/dream_setup.html) |
+| Screensaver created | Entscheidung; wartet auf eine neue Bildschirmschoner-Oberfläche, NO wenn ein anderer Bildschirmschoner gewählt wurde. Ausgaben Interface URI, Features (0x01 ohne Uhr und Complications, nur mit dem Bildschirmschoner „ohne Uhr“, Android 13+, meist Tablets). | [dream_created](https://llamalab.com/automate/doc/block/dream_created.html) |
+| Wallpaper setup | Aktion; wartet, bis der Block als Hintergrund gewählt wurde. Title, Interactive (Berührungen). Den Picker öffnet *App start* mit „Change live wallpaper“ und dem Extra `LIVE_WALLPAPER_COMPONENT`. Android 5+. | [wallpaper_setup](https://llamalab.com/automate/doc/block/wallpaper_setup.html) |
+| Wallpaper created | Entscheidung; neue Hintergrund-Oberfläche, NO wenn ein anderer Hintergrund gewählt wurde. Features 0x01 Startbildschirm, 0x02 Sperrbildschirm. | [wallpaper_created](https://llamalab.com/automate/doc/block/wallpaper_created.html) |
+
+### 38.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Bildschirmschoner | `DreamService` mit `BIND_DREAM_SERVICE`; `<dream>` mit `settingsActivity` (Knopf in den Einstellungen) und `showClockAndComplications` (Uhr nur auf großen Bildschirmen). Inhalt mit `setContentView` in `onAttachedToWindow`; `setInteractive(false)` beendet ihn bei Berührung. | [DreamService](https://developer.android.com/reference/android/service/dreams/DreamService) |
+| Live-Hintergrund | `WallpaperService` mit `BIND_WALLPAPER`; Zeichnen auf die Surface des `Engine`. `isPreview` gilt für die Vorschau im Picker; `getWallpaperFlags` (Android 14+) sagt, ob die Engine für Start- oder Sperrbildschirm zeichnet. | [WallpaperService.Engine](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine) |
+| Wechsel erkennen | Der gewählte Bildschirmschoner steht in `Settings.Secure` „screensaver_components“ (nicht öffentlich dokumentiert ⚠). Der Hintergrund kommt aus `WallpaperManager.getWallpaperInfo`, Änderungen meldet `OnColorsChangedListener`. | [WallpaperManager](https://developer.android.com/reference/android/app/WallpaperManager) |
+
+### 38.3 Entscheidungen und ⚠ Annahmen
+- **Wählen:** In den Einstellungen des FlowPilot-Bildschirmschoners bzw. -Hintergrunds („Einstellungen“-Knopf) erscheint die Liste der wartenden Setup-Blöcke. Wartet genau einer, wird er beim Start automatisch gewählt ⚠. Neue Oberflächen gehen an die Fiber des gewählten Setups.
+- **Zwei Bildschirmschoner:** „FlowPilot“ (mit Uhr) und „FlowPilot (no clock)“ (Merkmal 0x01). Das Flag *Without clock* bei *Screensaver setup* bietet den Block nur für die zweite Variante an ⚠.
+- **Berührungen:** Der Bildschirmschoner ist nur interaktiv, wenn das Layout klickbare Elemente oder Listen hat; sonst beendet ihn eine Berührung ⚠. Der Hintergrund nimmt Berührungen nur mit *Interactive* an.
+- **Zeichnen:** Bildschirmschoner und Hintergrund zeigen dieselben RemoteViews wie Widgets, aber im eigenen Prozess (`RemoteViews.apply`). Der Hintergrund ist an kein Fenster gebunden und zeichnet sich deshalb jede Sekunde neu, damit TextClock und Chronometer weiterlaufen ⚠.
+- **Merkmale des Hintergrunds:** Vor Android 14 wird 0x03 (beide Bildschirme) angenommen, für die Vorschau 0 ⚠.
+- **URIs:** `flowpilot://interface/screensaver/<n>` und `…/wallpaper/<n>`, fortlaufend ab Prozessstart ⚠. Jeder Start des Bildschirmschoners ist eine neue Oberfläche.
+- Der Picker öffnet sich mit dem Paket `app.flowpilot` (Debug-Build: `app.flowpilot.debug`).

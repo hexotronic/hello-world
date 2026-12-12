@@ -44,15 +44,30 @@ data class InterfaceBounds(
 /** A click on [elementId]; [position] for adapter items, [checked] for compound buttons. */
 data class InterfaceClick(val elementId: String, val position: Int?, val checked: Boolean?)
 
-/** A fiber waiting in Widget configure (or a later setup block), as the chooser lists it. */
+/** A fiber waiting in Widget configure, Screensaver setup or Wallpaper setup, as the chooser lists it. */
 data class InterfaceSetupOffer(
     val id: Long,
     val kind: InterfaceKind,
     val title: String,
     val flowTitle: String,
-    /** [WidgetHosts] flags it accepts; 0 = any. */
-    val hostCategories: Int,
+    /** Widgets: accepted [WidgetHosts] (0 = any); screensavers: [InterfaceFeatures]; wallpapers: [InterfaceFeatures.INTERACTIVE]. */
+    val flags: Int,
 )
+
+/** Feature flags of screensavers and wallpapers, as Screensaver created? and Wallpaper created? output them. */
+object InterfaceFeatures {
+    /** Screensaver without clock and complications. */
+    const val NO_CLOCK = 0x01
+
+    /** Wallpaper shown on the home screen. */
+    const val HOME_SCREEN = 0x01
+
+    /** Wallpaper shown on the lock screen. */
+    const val LOCK_SCREEN = 0x02
+
+    /** Wallpaper setup flag: the wallpaper handles touches. */
+    const val INTERACTIVE = 0x100
+}
 
 /** A new interface handed to a setup block: its [uri] and host category or feature flags. */
 data class InterfaceCreated(val uri: String, val flags: Int)
@@ -126,7 +141,14 @@ class InterfaceHub {
 
     // ---- setup (Widget configure) ----
 
-    private class Setup(val offer: InterfaceSetupOffer, val resume: (InterfaceCreated) -> Unit)
+    private class Setup(val offer: InterfaceSetupOffer, val owner: String, val resume: (InterfaceCreated) -> Unit)
+
+    /** The setup chosen for a screensaver or wallpaper: its fiber and flags. */
+    private class Chosen(val owner: String, val flags: Int)
+
+    private val chosen = HashMap<InterfaceKind, Chosen>()
+    private val createdWaiters = HashMap<InterfaceKind, Pair<String, CancellableContinuation<InterfaceCreated?>>>()
+    private val pendingCreated = HashMap<InterfaceKind, ArrayDeque<InterfaceCreated>>()
 
     private val nextId = AtomicLong(1)
     private val setups = LinkedHashMap<Long, Setup>()
@@ -134,7 +156,7 @@ class InterfaceHub {
     /** Fibers waiting for a new interface of [kind]; [hostCategory] filters by accepted host. */
     fun setupOffers(kind: InterfaceKind, hostCategory: Int? = null): List<InterfaceSetupOffer> = synchronized(lock) {
         setups.values.map { it.offer }.filter {
-            it.kind == kind && (hostCategory == null || it.hostCategories == 0 || it.hostCategories and hostCategory != 0)
+            it.kind == kind && (hostCategory == null || it.flags == 0 || it.flags and hostCategory != 0)
         }
     }
 
@@ -150,14 +172,79 @@ class InterfaceHub {
         return true
     }
 
-    suspend fun awaitSetup(kind: InterfaceKind, title: String, flowTitle: String, hostCategories: Int): InterfaceCreated =
+    /** Waits until the user chose this setup; [owner] (the fiber) links it to Screensaver/Wallpaper created?. */
+    suspend fun awaitSetup(kind: InterfaceKind, title: String, flowTitle: String, flags: Int, owner: String = ""): InterfaceCreated =
         suspendCancellableCoroutine { cont ->
             val id = nextId.getAndIncrement()
             synchronized(lock) {
-                setups[id] = Setup(InterfaceSetupOffer(id, kind, title, flowTitle, hostCategories)) { cont.give(it) }
+                setups[id] = Setup(InterfaceSetupOffer(id, kind, title, flowTitle, flags), owner) { cont.give(it) }
             }
             cont.invokeOnCancellation { synchronized(lock) { setups.remove(id) } }
         }
+
+    /**
+     * Screensaver/wallpaper: the user chose the setup [offerId]; its fiber proceeds and new interfaces
+     * of the kind go to it. A Created? block of a setup chosen before takes NO.
+     */
+    fun chooseSetup(offerId: Long): Boolean {
+        var previous: CancellableContinuation<InterfaceCreated?>? = null
+        val setup = synchronized(lock) {
+            val setup = setups.remove(offerId) ?: return false
+            val kind = setup.offer.kind
+            chosen[kind] = Chosen(setup.owner, setup.offer.flags)
+            previous = createdWaiters[kind]?.takeIf { it.first != setup.owner }?.second
+            if (previous != null) createdWaiters.remove(kind)
+            pendingCreated.remove(kind)
+            setup
+        }
+        previous?.give(null)
+        setup.resume(InterfaceCreated("", setup.offer.flags))
+        return true
+    }
+
+    /** Flags of the chosen setup of [kind], or null if none was chosen. */
+    fun chosenFlags(kind: InterfaceKind): Int? = synchronized(lock) { chosen[kind]?.flags }
+
+    /** Another screensaver/wallpaper app was chosen: a waiting Created? block takes NO. */
+    fun deselect(kind: InterfaceKind) {
+        val waiter = synchronized(lock) {
+            chosen.remove(kind)
+            pendingCreated.remove(kind)
+            createdWaiters.remove(kind)?.second
+        }
+        waiter?.give(null)
+    }
+
+    /** A screensaver or wallpaper interface was created; it goes to the chosen setup's fiber. */
+    fun created(kind: InterfaceKind, created: InterfaceCreated) {
+        val waiter = synchronized(lock) {
+            dismissed.remove(created.uri)
+            val owner = chosen[kind]?.owner
+            val waiting = createdWaiters[kind]
+            if (waiting != null && waiting.first == owner) {
+                createdWaiters.remove(kind)
+                waiting.second
+            } else {
+                pendingCreated.getOrPut(kind) { ArrayDeque() }.addLast(created)
+                null
+            }
+        }
+        waiter?.give(created)
+    }
+
+    /** Screensaver/Wallpaper created?: the next new interface for the setup [owner] chose; null = another was chosen. */
+    suspend fun awaitCreated(kind: InterfaceKind, owner: String): InterfaceCreated? = suspendCancellableCoroutine { cont ->
+        val ready: Result<InterfaceCreated?>? = synchronized(lock) {
+            if (chosen[kind]?.owner != owner) return@synchronized Result.success(null)
+            pendingCreated[kind]?.removeFirstOrNull()?.let { return@synchronized Result.success(it) }
+            createdWaiters.put(kind, owner to cont)?.second?.let { old -> if (old !== cont) old.cancel() }
+            null
+        }
+        if (ready != null) cont.give(ready.getOrNull())
+        cont.invokeOnCancellation {
+            synchronized(lock) { if (createdWaiters[kind]?.second === cont) createdWaiters.remove(kind) }
+        }
+    }
 
     /** Waits until a fiber signalled [uri] configured (Interface request); false if dismissed. */
     suspend fun awaitConfigured(uri: String): Boolean = suspendCancellableCoroutine { cont ->

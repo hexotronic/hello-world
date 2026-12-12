@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AdsClick
 import androidx.compose.material.icons.filled.AirplanemodeActive
@@ -187,6 +188,7 @@ import androidx.compose.material.icons.filled.NetworkCell
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -383,6 +385,10 @@ object BlockIcons {
         "interface.interface_clicked" to Icons.Filled.TouchApp,
         "interface.interface_item_request" to Icons.Filled.ListAlt,
         "interface.interface_adapter_update" to Icons.Filled.ViewList,
+        "interface.screensaver_setup" to Icons.Filled.Bedtime,
+        "interface.screensaver_created" to Icons.Filled.NightsStay,
+        "interface.wallpaper_setup" to Icons.Filled.Wallpaper,
+        "interface.wallpaper_created" to Icons.Filled.AddToHomeScreen,
         "interface.dialog_web" to Icons.Filled.Web,
         "interface.icon_pick" to Icons.Filled.EmojiEmotions,
         "interface.feature_usage" to Icons.Filled.Insights,

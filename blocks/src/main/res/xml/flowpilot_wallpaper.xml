@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The FlowPilot live wallpaper; its settings choose the flow (Wallpaper setup, RESEARCH §38). -->
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/flowpilot_wallpaper_description"
+    android:settingsActivity="app.flowpilot.blocks.android.WallpaperSetupActivity" />

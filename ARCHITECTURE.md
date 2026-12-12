@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.30.0: Bildschirmschoner und Live-Hintergrund)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/InterfaceHosts.kt` | `InterfaceFeatures`; `InterfaceHub` jetzt auch mit `chooseSetup`, `chosenFlags`, `created`, `awaitCreated` (neue Oberflächen gehen an die Fiber des gewählten Setups) und `deselect`. |
+| Blöcke | `blocks/…/CustomInterfaceBlocks.kt` | `ScreensaverSetupBlock`, `WallpaperSetupBlock`, `InterfaceCreatedBlock` mit `ScreensaverCreatedBlock` und `WallpaperCreatedBlock`. |
+| Android | `blocks/…/android/AndroidLocalInterfaces.kt`, `res/xml/flowpilot_dream*.xml`, `flowpilot_wallpaper.xml` | `InterfaceSurfaces` (Oberflächen im eigenen Prozess, `RemoteViews.apply`), `ChoiceWatcher` (gewählter Bildschirmschoner/Hintergrund), `FlowPilotDream` und `FlowPilotDreamNoClock`, `FlowPilotWallpaperService` (zeichnet auf die Surface, Berührungen an die Views), `ScreensaverSetupActivity` und `WallpaperSetupActivity`. Der Renderer zeigt SCREENSAVER/WALLPAPER über `InterfaceSurfaces`. |
+| Build | `app/build.gradle.kts` | `resValue` `flowpilot_dream_settings` mit dem Debug-Paket (der Bildschirmschoner nennt seine Einstellungen mit Paketnamen). |
+
 ### Umsetzung (0.29.0: Eigene Oberflächen – Widgets)
 | Bereich | Datei | Inhalt |
 |---|---|---|

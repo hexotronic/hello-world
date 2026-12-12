@@ -325,14 +325,23 @@ class AndroidInterfaceRenderer(context: Context) : InterfaceRenderer {
                 manager.updateAppWidget(id, RemoteViewsBuilder(context, uri, content).build())
                 true
             }
-            else -> false
+            // screensavers and wallpapers show the views in FlowPilot's own process
+            InterfaceKind.SCREENSAVER, InterfaceKind.WALLPAPER -> {
+                if (!InterfaceSurfaces.isShown(uri)) return false
+                val clickable = content.layout?.walk()?.any { it.reportsClicks || it.element.adapter } == true
+                InterfaceSurfaces.show(uri, RemoteViewsBuilder(context, uri, content).build(), clickable)
+            }
         }
     }
 
     companion object {
         /** Connects [hub] to Android once. */
         fun install(context: Context, hub: InterfaceHub = InterfaceHub.shared) {
-            if (hub.renderer == null) hub.renderer = AndroidInterfaceRenderer(context)
+            synchronized(this) {
+                if (hub.renderer != null) return
+                hub.renderer = AndroidInterfaceRenderer(context)
+                if (hub === InterfaceHub.shared) ChoiceWatcher.start(context.applicationContext, hub)
+            }
         }
 
         internal fun bounds(manager: AppWidgetManager, id: Int): InterfaceBounds {

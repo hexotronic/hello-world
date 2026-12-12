@@ -394,6 +394,55 @@
         <receiver
             android:name=".android.InterfaceClickReceiver"
             android:exported="false" />
+        <!-- screensaver and live wallpaper with custom interfaces (RESEARCH §38) -->
+        <service
+            android:name=".android.FlowPilotDream"
+            android:exported="true"
+            android:label="@string/flowpilot_dream"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.dream"
+                android:resource="@xml/flowpilot_dream" />
+        </service>
+        <service
+            android:name=".android.FlowPilotDreamNoClock"
+            android:exported="true"
+            android:label="@string/flowpilot_dream_no_clock"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.dream"
+                android:resource="@xml/flowpilot_dream_no_clock" />
+        </service>
+        <service
+            android:name=".android.FlowPilotWallpaperService"
+            android:exported="true"
+            android:label="@string/flowpilot_wallpaper"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/flowpilot_wallpaper" />
+        </service>
+        <activity
+            android:name=".android.ScreensaverSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".android.WallpaperSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Process text selection and Assist request (RESEARCH §35) -->
         <activity
             android:name=".android.ProcessTextActivity"

@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.30.0] – 2026-12-12 – Bildschirmschoner und Live-Hintergrund
+### Hinzugefügt
+- **4 Blöcke** (jetzt 334; **Interface vollständig, 66 von 66**): *Screensaver setup*, *Screensaver created?*, *Wallpaper setup*, *Wallpaper created?*.
+- Neu in Android wählbar: die Bildschirmschoner „FlowPilot“ und „FlowPilot (no clock)“ sowie der Live-Hintergrund „FlowPilot“. Ihren Inhalt liefert ein Flow mit denselben Layouts wie beim Widget; den Flow wählt man in deren Einstellungen.
+
+### Tests
+- 2 neue Fälle in `CustomInterfaceBlocksTest` (Wählen, neue Oberflächen, NO beim Wechsel), Registry-Test.
+
+### Doku
+- `RESEARCH.md` §38, `ARCHITECTURE.md` (Umsetzung 0.30.0), `MISSING.md`.
+
 ## [0.29.0] – 2026-12-12 – Eigene Oberflächen: Widgets
 ### Hinzugefügt
 - **6 Blöcke** (jetzt 330; Interface 62 von 66): *Widget configure*, *Interface request?*, *Interface layout update?*, *Interface clicked?*, *Interface item request?*, *Interface adapter update?*.

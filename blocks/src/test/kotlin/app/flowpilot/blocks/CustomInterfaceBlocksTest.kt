@@ -47,11 +47,13 @@ class CustomInterfaceBlocksTest {
         val blocks = AndroidBlocks.customInterfaces(hub)
         assertEquals(
             listOf("Interface adapter update?", "Interface clicked?", "Interface item request?", "Interface layout update?",
-                "Interface request?", "Widget configure"),
+                "Interface request?", "Screensaver created?", "Screensaver setup", "Wallpaper created?", "Wallpaper setup",
+                "Widget configure"),
             blocks.map { it.displayName },
         )
-        assertEquals(BlockKind.ACTION, blocks.last().kind)
-        assertTrue(blocks.dropLast(1).all { it.kind == BlockKind.DECISION })
+        val actions = setOf("Screensaver setup", "Wallpaper setup", "Widget configure")
+        assertTrue(blocks.all { (it.kind == BlockKind.ACTION) == (it.displayName in actions) })
+        assertTrue(blocks.filter { it.displayName !in actions }.all { it.kind == BlockKind.DECISION })
     }
 
     @Test
@@ -182,5 +184,58 @@ class CustomInterfaceBlocksTest {
         hub.dismiss(uri)
         advanceUntilIdle()
         assertEquals("gone", engine.appended().last())
+    }
+
+    private fun setupFlow(kind: String, created: String, params: Map<String, ParamValue> = emptyMap(), id: String = "flow-1") = testFlow(
+        begin(1, 2),
+        block(2, "interface.${kind}_setup", Port.OK to 3, params = params),
+        block(3, "interface.${created}_created", Port.YES to 4, Port.NO to 5, outputs = mapOf("uri" to "u", "features" to "f")),
+        log(4, "created {u} {f}", 3),
+        log(5, "other"),
+    ).copy(id = id)
+
+    @Test
+    fun `screensaver setup is chosen, gets every new screensaver and takes NO when another is chosen`() = runTest {
+        val engine = engineWith(fakes)
+        engine.start(setupFlow("screensaver", "screensaver", mapOf("flags" to expr("[\"no_clock\"]"))))
+        engine.start(setupFlow("screensaver", "screensaver", id = "flow-2"))
+        runCurrent()
+        val offers = hub.setupOffers(InterfaceKind.SCREENSAVER)
+        assertEquals(listOf(InterfaceFeatures.NO_CLOCK, 0), offers.map { it.flags })
+        assertEquals(null, hub.chosenFlags(InterfaceKind.SCREENSAVER))
+        // a screensaver started before the flow's Created? block waits is kept for it
+        assertTrue(hub.chooseSetup(offers[0].id))
+        hub.created(InterfaceKind.SCREENSAVER, InterfaceCreated("flowpilot://interface/screensaver/1", InterfaceFeatures.NO_CLOCK))
+        advanceUntilIdle()
+        hub.created(InterfaceKind.SCREENSAVER, InterfaceCreated("flowpilot://interface/screensaver/2", InterfaceFeatures.NO_CLOCK))
+        advanceUntilIdle()
+        assertEquals(listOf("created flowpilot://interface/screensaver/1 1", "created flowpilot://interface/screensaver/2 1"), engine.appended())
+        assertEquals(InterfaceFeatures.NO_CLOCK, hub.chosenFlags(InterfaceKind.SCREENSAVER))
+        assertTrue(hub.chooseSetup(hub.setupOffers(InterfaceKind.SCREENSAVER).single().id))
+        advanceUntilIdle()
+        assertEquals("other", engine.appended().last())
+        hub.deselect(InterfaceKind.SCREENSAVER)
+        advanceUntilIdle()
+        assertEquals(listOf("other"), engine.appended("flow-2"))
+    }
+
+    @Test
+    fun `wallpaper setup passes interactive and Created? without a chosen setup takes NO`() = runTest {
+        val engine = engineWith(fakes)
+        engine.start(testFlow(begin(1, 3),
+            block(3, "interface.wallpaper_created", Port.YES to 4, Port.NO to 5), log(4, "created"), log(5, "not chosen")))
+        advanceUntilIdle()
+        assertEquals(listOf("not chosen"), engine.appended())
+        engine.start(setupFlow("wallpaper", "wallpaper", mapOf("interactive" to fixed(true)), id = "flow-2"))
+        runCurrent()
+        val offer = hub.setupOffers(InterfaceKind.WALLPAPER).single()
+        assertEquals(InterfaceFeatures.INTERACTIVE, offer.flags)
+        assertTrue(hub.chooseSetup(offer.id))
+        runCurrent()
+        hub.created(InterfaceKind.WALLPAPER, InterfaceCreated("flowpilot://interface/wallpaper/4", 3))
+        advanceUntilIdle()
+        assertEquals(listOf("created flowpilot://interface/wallpaper/4 3"), engine.appended("flow-2"))
+        assertEquals(InterfaceFeatures.INTERACTIVE, hub.chosenFlags(InterfaceKind.WALLPAPER))
+        engine.stopAll()
     }
 }
