@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
 import app.flowpilot.R
+import app.flowpilot.blocks.AccessibilityPermissions
 import app.flowpilot.blocks.AppPermissions
 import app.flowpilot.blocks.BluetoothPermissions
 import app.flowpilot.blocks.CameraPermissions
@@ -31,6 +33,9 @@ import app.flowpilot.blocks.PrivilegedState
 import app.flowpilot.blocks.android.ShizukuAccess
 import app.flowpilot.blocks.SensorPermissions
 import app.flowpilot.blocks.SoundPermissions
+import app.flowpilot.blocks.android.FlowPilotAccessibilityService
+import app.flowpilot.blocks.android.FlowPilotAdminReceiver
+import app.flowpilot.blocks.android.FlowPilotButtonService
 import app.flowpilot.blocks.android.MediaListenerService
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
@@ -87,6 +92,12 @@ enum class Privilege(
         R.string.privilege_notification_access, R.string.privilege_notification_access_help,
         listOf(SoundPermissions.NOTIFICATION_LISTENER),
     ),
+    ACCESSIBILITY(R.string.privilege_accessibility, R.string.privilege_accessibility_help, listOf(AccessibilityPermissions.SERVICE)),
+    ACCESSIBILITY_BUTTON(
+        R.string.privilege_accessibility_button, R.string.privilege_accessibility_button_help,
+        listOf(AccessibilityPermissions.BUTTON),
+    ),
+    DEVICE_ADMIN(R.string.privilege_device_admin, R.string.privilege_device_admin_help, listOf(AccessibilityPermissions.DEVICE_ADMIN)),
 }
 
 object Privileges {
@@ -135,6 +146,9 @@ object Privileges {
         Privilege.BLUETOOTH_SCAN -> granted(context, runtimePermissions(privilege))
         Privilege.PRIVILEGED -> ShizukuAccess.state(context) == PrivilegedState.READY
         Privilege.NOTIFICATION_ACCESS -> MediaListenerService.enabled(context)
+        Privilege.ACCESSIBILITY -> FlowPilotAccessibilityService.enabled(context)
+        Privilege.ACCESSIBILITY_BUTTON -> FlowPilotButtonService.enabled(context)
+        Privilege.DEVICE_ADMIN -> FlowPilotAdminReceiver.active(context)
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -199,6 +213,16 @@ object Privileges {
             } else {
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             }
+            // both services are switched on in the system's accessibility list
+            Privilege.ACCESSIBILITY, Privilege.ACCESSIBILITY_BUTTON -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            // activation dialog; once active, it is removed under Security → Device admin apps
+            Privilege.DEVICE_ADMIN -> if (FlowPilotAdminReceiver.active(context)) {
+                Intent(Settings.ACTION_SECURITY_SETTINGS)
+            } else {
+                Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, FlowPilotAdminReceiver.component(context))
+                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.privilege_device_admin_explanation))
+            }
         }
     }
 
@@ -228,7 +252,8 @@ object Privileges {
         }
         // special access, granted on a system settings screen (or over ADB)
         Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED,
-        Privilege.OVERLAY, Privilege.USAGE, Privilege.NOTIFICATION_ACCESS -> emptyList()
+        Privilege.OVERLAY, Privilege.USAGE, Privilege.NOTIFICATION_ACCESS, Privilege.ACCESSIBILITY,
+        Privilege.ACCESSIBILITY_BUTTON, Privilege.DEVICE_ADMIN -> emptyList()
         else -> privilege.permissions
     }
 

@@ -311,6 +311,25 @@ object AndroidBlocks {
         WiredHeadsetPluggedBlock(deviceUi.device),
     )
 
+    /** Interface 0.24.0: UI access through accessibility, keys, gestures and the screen lock (RESEARCH §32). */
+    fun accessibility(a11y: AccessibilityHosts): List<BlockDefinition> = listOf(
+        AccessibilityButtonBlock(a11y),
+        DeviceLockBlock(a11y),
+        FingerprintGestureBlock(a11y),
+        FullscreenBlock(a11y),
+        InspectLayoutBlock(a11y),
+        InspectTextEditBlock(a11y),
+        InteractBlock(a11y),
+        InteractTouchBlock(a11y),
+        KeyPressedBlock(a11y),
+        KeySendBlock(a11y),
+        KeySendCharactersBlock(a11y),
+        ScreenLockSetStateBlock(a11y),
+        SoftwareKeyboardVisibleBlock(a11y),
+        SplitScreenModeEnabledBlock(a11y),
+        ToastPostedBlock(a11y),
+    )
+
     /** All blocks of FlowPilot: the engine's standard blocks plus the Android blocks. */
     fun registry(
         ui: UiHosts,
@@ -329,6 +348,7 @@ object AndroidBlocks {
         camera: CameraHost,
         personal: PersonalHosts,
         deviceUi: DeviceUiHosts,
+        a11y: AccessibilityHosts,
         server: HttpServerHub = HttpServerHub(),
     ): BlockRegistry =
         BlockRegistry(
@@ -337,6 +357,6 @@ object AndroidBlocks {
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
-                deviceUi(ui, deviceUi, content),
+                deviceUi(ui, deviceUi, content) + accessibility(a11y),
         )
 }

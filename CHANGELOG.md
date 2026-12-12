@@ -2,6 +2,24 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.24.0] – 2026-12-12 – Interface: Bedienungshilfen, Tasten, Gesten, Sperre
+### Hinzugefügt
+- **15 Blöcke** (jetzt 296): *Interact*, *Inspect layout*, *Inspect text edit*, *Interact touch*, *Key pressed*, *Key send*, *Key send characters*, *Accessibility button*, *Fingerprint gesture*, *Toast posted*, *Software keyboard visible?*, *Split-screen mode enabled?*, *Fullscreen*, *Device lock*, *Screen lock set state*.
+- Eigener Bedienungshilfen-Dienst „FlowPilot“. Er baut aus dem Bildschirm ein UI-XML-Dokument (aktives Fenster oder alle Fenster eines Displays), das man mit XPath abfragt. Dazu Element- und globale Aktionen, Gesten, Tastenereignisse, Textfelder, Toasts und Fingerabdruck-Gesten.
+- Zweiter Dienst „FlowPilot button“ nur für den Bedienungshilfen-Knopf; Geräteadministrator nur mit der Sperr-Policy.
+- Neuer Ausgang **UP** (für *Key pressed*), rechts am Block.
+- Neue Privilegien **read and control the screen (accessibility service)**, **accessibility button** und **lock the device (device administrator)**.
+- „Current values“ bei *Software keyboard visible?*, *Split-screen mode enabled?* und *Fullscreen*.
+
+### Geändert
+- **Block-Editor:** Auswahlfelder mit mehr als 8 Einträgen (z. B. die 47 Aktionen von *Interact*, *Screen orientation set*) öffnen jetzt als Dropdown statt als lange Radio-Liste.
+
+### Tests
+- `UiLayoutTest` (9), `AccessibilityBlocksTest` (22), Screenshot `block_editor_interact`. Insgesamt 595 Tests.
+
+### Doku
+- `RESEARCH.md` §32, `ARCHITECTURE.md` (Umsetzung 0.24.0), `MISSING.md`, Flow-Schema (`"up"`).
+
 ## [0.23.0] – 2026-12-12 – Interface: Gerätezustand, Displays, Benachrichtigungen; Block-Editor nach V12
 ### Hinzugefügt
 - **17 Blöcke** (jetzt 281): *Car mode enabled?*, *Car mode set state*, *Device docked?*, *Device secure?*, *Device unlocked?*, *Display on?*, *Display metrics get?*, *Display query*, *Hardware keyboard visible?*, *Screen orientation?*, *Screen orientation set*, *Wired headset plugged?*, *Color pick?*, *Notification posted?*, *Notification action*, *Notification interact*, *Notification snooze*.

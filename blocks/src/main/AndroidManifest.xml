@@ -104,6 +104,9 @@
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
 
+    <!-- Screen lock set state (RESEARCH §32): normal permission, granted at install -->
+    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+
     <!-- privileged service (Shizuku, RESEARCH §19): see whether the Shizuku app is installed;
          speech recognition: see the installed recognition services (Android 11+ package visibility) -->
     <queries>
@@ -174,6 +177,49 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Accessibility service: UI of other apps, actions, gestures, keys, toasts (RESEARCH §32) -->
+        <service
+            android:name=".android.FlowPilotAccessibilityService"
+            android:exported="true"
+            android:label="@string/flowpilot_accessibility"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/flowpilot_accessibility" />
+        </service>
+
+        <!-- Accessibility button: a separate service so the button can be assigned to it alone -->
+        <service
+            android:name=".android.FlowPilotButtonService"
+            android:exported="true"
+            android:label="@string/flowpilot_button"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/flowpilot_button" />
+        </service>
+
+        <!-- Device lock: device administrator with the force-lock policy only -->
+        <receiver
+            android:name=".android.FlowPilotAdminReceiver"
+            android:exported="true"
+            android:label="@string/flowpilot_admin"
+            android:description="@string/flowpilot_admin_description"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/flowpilot_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Content view: hands files of the shared storage to the viewing app -->
         <provider

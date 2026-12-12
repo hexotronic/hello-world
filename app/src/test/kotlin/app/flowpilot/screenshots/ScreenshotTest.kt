@@ -161,7 +161,31 @@ class ScreenshotTest {
         NoCamera,
         app.flowpilot.blocks.PersonalHosts(NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal, NoPersonal),
         app.flowpilot.blocks.DeviceUiHosts(NoDeviceUi, NoDeviceUi),
+        app.flowpilot.blocks.AccessibilityHosts(NoA11y, NoA11y, NoA11y),
     )
+
+    /** Accessibility service off: no screen content, no events; the bars are shown. */
+    private object NoA11y : app.flowpilot.blocks.AccessibilityHost, app.flowpilot.blocks.LockHost, app.flowpilot.blocks.SystemBarHost {
+        override fun checkAccess() = Unit
+        override fun snapshot(schema: app.flowpilot.blocks.UiSchema, packageName: String?, displayId: Int, strict: Boolean): app.flowpilot.blocks.UiSnapshot? = null
+        override fun layoutChanges(packageName: String?) = emptyFlow<Unit>()
+        override fun performGlobal(action: app.flowpilot.blocks.GlobalAction) = false
+        override suspend fun perform(node: app.flowpilot.blocks.UiNode, action: app.flowpilot.blocks.NodeAction, argX: app.flowpilot.expression.Value, argY: app.flowpilot.expression.Value) = false
+        override suspend fun gesture(gesture: app.flowpilot.blocks.TouchGesture) = false
+        override suspend fun awaitKey(filter: app.flowpilot.blocks.KeyFilter): app.flowpilot.blocks.KeyPress = awaitCancellation()
+        override fun sendKey(action: app.flowpilot.blocks.KeySendAction, keyCode: Int, meta: Int) = false
+        override fun sendText(text: String) = false
+        override fun textEdits() = emptyFlow<app.flowpilot.blocks.TextEdit>()
+        override fun toasts() = emptyFlow<app.flowpilot.blocks.PostedToast>()
+        override fun softKeyboardVisible() = false
+        override fun splitScreen() = false
+        override fun windowChanges() = emptyFlow<Unit>()
+        override fun fingerprintGestures() = emptyFlow<app.flowpilot.blocks.FingerprintGesture>()
+        override fun accessibilityButtonClicks(displayId: Int) = emptyFlow<Unit>()
+        override fun lockNow() = Unit
+        override fun setKeyguardDisabled(key: String, disabled: Boolean) = Unit
+        override fun barStates() = kotlinx.coroutines.flow.flowOf(app.flowpilot.blocks.BarState(true, true))
+    }
 
     /** A phone in portrait, unlocked, without dock, headset or notifications. */
     private object NoDeviceUi : app.flowpilot.blocks.DeviceUiHost, app.flowpilot.blocks.NotificationListenerHost {
@@ -898,6 +922,21 @@ class ScreenshotTest {
             ),
             outputs = mapOf("title" to "title", "message" to "message"),
             proceed = "when_transition",
+        )
+        BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
+    }
+
+    @Test
+    fun interact() = shot("block_editor_interact", dialog = true) {
+        val block = app.flowpilot.model.Block(
+            2, "interface.interact",
+            params = mapOf(
+                "action" to app.flowpilot.model.ParamValue.Fixed.text("click"),
+                "xpath" to app.flowpilot.model.ParamValue.Fixed.text("//*[@android:text='Send']"),
+                "package" to app.flowpilot.model.ParamValue.Fixed.text("org.example.chat"),
+            ),
+            outputs = mapOf("content" to "label"),
+            proceed = "when_appeared",
         )
         BlockEditorDialog(block, registry[block.type], emptyList(), emptyList(), false, {}, {})
     }

@@ -168,6 +168,16 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.24.0: Interface – Bedienungshilfen, Tasten, Gesten, Sperre)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/UiLayout.kt` | `UiNode`, `UiWindow`, `UiDisplay`, `UiSchema`, `UiSnapshot`, `XPathResultType`, `UiDocument` (DOM + Element→Knoten), `UiXml` (Dokument bauen, XPath 1.0 mit android-Namespace, Ergebnis als Wert, Serialisierung, „Inspected content“). |
+| Rein (testbar) | `blocks/…/AccessibilityHosts.kt` | `GlobalAction`, `NodeAction`, `TouchKind`, `TouchGesture` (Striche aus Prozent, dp/s und Dichte), `KeyPress`, `KeyFilter` (Modifikatoren, Flags), `KeySendAction`, `TextEdit`, `TextFieldKind` (InputType-Klassen mit Unterarten), `PostedToast`, `FingerprintGesture`, `AccessibilityHost`, `LockHost`, `BarState`, `SystemBarHost`, Bündel `AccessibilityHosts`. |
+| Blöcke | `blocks/…/AccessibilityBlocks.kt` | 15 Blöcke, Typ-IDs `interface.*`. `WindowStateBlock` (Immediately/When changed + Live-Wert). *Key pressed* SPECIAL mit YES/UP, *Key send(-characters)* SPECIAL mit OK/NO. *Screen lock set state* hängt an der Fiber (`onFiberStop`). `AndroidBlocks.accessibility`, `registry(…, deviceUi, a11y, server)`. |
+| Modell/Editor | `model/…/Port.kt`, `ui-editor/…/FlowLayout.kt`, `EditorColors.kt`, `BlockEditorDialog.kt`, `BlockIcons.kt` | `Port.UP` (rechts, violett, „Up“); 15 Icons. |
+| Android | `blocks/…/android/FlowPilotAccessibilityService.kt`, `AndroidAccessibilityHosts.kt`, `res/xml/flowpilot_accessibility.xml`, `flowpilot_button.xml`, `flowpilot_admin.xml` | Dienst mit `instance` und `SharedFlow`s (Layout, Fenster, Text, Toasts, Fingerabdruck), Tasten-Warteliste mit synchronem Verbrauchen in `onKeyEvent`. Host: Knotenbaum → `UiNode` (Grenzen 5000/120), `performAction` mit Argumenten, `dispatchGesture`, `InputMethod` (Android 13+). Knopf-Dienst (`AccessibilityButtonController`, pro Display). `FlowPilotAdminReceiver` + `lockNow`, `KeyguardLock` je Fiber, Overlay mit Insets für die Leisten. |
+| App | `runtime/Privileges.kt`, `di/AppModule.kt` | Privilegien `ACCESSIBILITY`, `ACCESSIBILITY_BUTTON`, `DEVICE_ADMIN`; Provider `accessibilityHosts`. |
+
 ### Umsetzung (0.23.0: Interface – Gerätezustand, Displays, Benachrichtigungen; Block-Editor nach V12)
 | Bereich | Datei | Inhalt |
 |---|---|---|

@@ -31,7 +31,10 @@ enum class Port(val id: String) {
     @SerialName("go") GO("go"),
 
     /** Go to: path taken when no Label has the requested value ("N/A"). */
-    @SerialName("na") NA("na");
+    @SerialName("na") NA("na"),
+
+    /** Key pressed: path taken when the key was released. */
+    @SerialName("up") UP("up");
 
     companion object {
         fun fromId(id: String): Port? = entries.firstOrNull { it.id == id }

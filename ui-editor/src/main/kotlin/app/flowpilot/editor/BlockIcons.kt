@@ -17,12 +17,15 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Abc
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.AdsClick
 import androidx.compose.material.icons.filled.AirplanemodeActive
 import androidx.compose.material.icons.filled.AirplanemodeInactive
 import androidx.compose.material.icons.filled.Alarm
@@ -105,16 +108,19 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FindInPage
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.GraphicEq
@@ -133,6 +139,9 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardAlt
+import androidx.compose.material.icons.filled.KeyboardCommandKey
+import androidx.compose.material.icons.filled.KeyboardHide
+import androidx.compose.material.icons.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.KeyboardVoice
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Launch
@@ -143,6 +152,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationDisabled
 import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.LockPerson
 import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MarkChatRead
@@ -241,6 +251,7 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideoCameraBack
 import androidx.compose.material.icons.filled.Videocam
@@ -332,6 +343,21 @@ object BlockIcons {
         "interface.screen_orientation" to Icons.Filled.ScreenRotation,
         "interface.screen_orientation_set" to Icons.Filled.ScreenLockRotation,
         "interface.wired_headset_plugged" to Icons.Filled.HeadsetMic,
+        "interface.accessibility_button" to Icons.Filled.AccessibilityNew,
+        "interface.device_lock" to Icons.Filled.LockPerson,
+        "interface.fingerprint_gesture" to Icons.Filled.Fingerprint,
+        "interface.fullscreen" to Icons.Filled.Fullscreen,
+        "interface.inspect_layout" to Icons.Filled.AccountTree,
+        "interface.inspect_text_edit" to Icons.Filled.EditNote,
+        "interface.interact" to Icons.Filled.AdsClick,
+        "interface.interact_touch" to Icons.Filled.Gesture,
+        "interface.key_pressed" to Icons.Filled.KeyboardCommandKey,
+        "interface.key_send" to Icons.Filled.KeyboardReturn,
+        "interface.key_send_characters" to Icons.Filled.Abc,
+        "interface.screen_lock_set_state" to Icons.Filled.ScreenLockPortrait,
+        "interface.software_keyboard_visible" to Icons.Filled.KeyboardHide,
+        "interface.split_screen_mode_enabled" to Icons.Filled.VerticalSplit,
+        "interface.toast_posted" to Icons.Filled.Feedback,
         "telephony.call_incoming" to Icons.AutoMirrored.Filled.CallReceived,
         "telephony.call_outgoing" to Icons.AutoMirrored.Filled.CallMade,
         "telephony.call_state" to Icons.Filled.PhoneInTalk,

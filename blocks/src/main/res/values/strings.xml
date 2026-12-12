@@ -2,4 +2,12 @@
 <resources>
     <!-- shown in the system's notification access list -->
     <string name="flowpilot_media_listener">FlowPilot notifications &amp; media</string>
+    <!-- shown in the system's accessibility settings -->
+    <string name="flowpilot_accessibility">FlowPilot</string>
+    <string name="flowpilot_accessibility_summary">Lets FlowPilot flows read and control the screen</string>
+    <string name="flowpilot_accessibility_description">Blocks such as Interact, Inspect layout, Interact touch and Key pressed use this service to read the screen, press buttons, perform gestures and see hardware keys. Only flows you start use it, and nothing leaves the device.</string>
+    <string name="flowpilot_button">FlowPilot button</string>
+    <string name="flowpilot_button_description">Lets the Accessibility button block of FlowPilot flows react to the accessibility button or shortcut. It reads nothing on screen.</string>
+    <string name="flowpilot_admin">FlowPilot</string>
+    <string name="flowpilot_admin_description">Lets the Device lock block lock the screen.</string>
 </resources>

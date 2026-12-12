@@ -163,6 +163,92 @@ class FakeListener : NotificationListenerHost {
     override fun ownKey(id: Int): String? = own[id]
 }
 
+/** UI access set by the test: [snapshotValue] is the screen, flows report events. */
+class FakeAccessibility : AccessibilityHost {
+    var access = true
+    var snapshotValue: UiSnapshot? = null
+    val snapshotCalls = mutableListOf<Triple<UiSchema, String?, Int>>()
+    val layout = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val globals = mutableListOf<GlobalAction>()
+    val performed = mutableListOf<Triple<UiNode, NodeAction, Pair<Value, Value>>>()
+    var performResult = true
+    val gestures = mutableListOf<TouchGesture>()
+    var gestureResult = true
+    val keys = MutableSharedFlow<KeyPress>(extraBufferCapacity = 8)
+    val keyFilters = mutableListOf<KeyFilter>()
+    var inputFocused = true
+    val sentKeys = mutableListOf<Triple<KeySendAction, Int, Int>>()
+    val sentTexts = mutableListOf<String>()
+    val edits = MutableSharedFlow<TextEdit>(extraBufferCapacity = 8)
+    val toastFlow = MutableSharedFlow<PostedToast>(extraBufferCapacity = 8)
+    var keyboard = false
+    var split = false
+    val windows = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val fingerprint = MutableSharedFlow<FingerprintGesture>(extraBufferCapacity = 8)
+    val button = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+
+    override fun checkAccess() {
+        if (!access) throw BlockFailure("FlowPilot's accessibility service isn't enabled", "SecurityException")
+    }
+    override fun snapshot(schema: UiSchema, packageName: String?, displayId: Int, strict: Boolean): UiSnapshot? {
+        snapshotCalls += Triple(schema, packageName, displayId)
+        return snapshotValue
+    }
+    override fun layoutChanges(packageName: String?): CoFlow<Unit> = layout
+    override fun performGlobal(action: GlobalAction): Boolean {
+        globals += action
+        return true
+    }
+    override suspend fun perform(node: UiNode, action: NodeAction, argX: Value, argY: Value): Boolean {
+        performed += Triple(node, action, argX to argY)
+        return performResult
+    }
+    override suspend fun gesture(gesture: TouchGesture): Boolean {
+        gestures += gesture
+        return gestureResult
+    }
+    override suspend fun awaitKey(filter: KeyFilter): KeyPress {
+        keyFilters += filter
+        return keys.first { filter.matches(it) }
+    }
+    override fun sendKey(action: KeySendAction, keyCode: Int, meta: Int): Boolean {
+        if (!inputFocused) return false
+        sentKeys += Triple(action, keyCode, meta)
+        return true
+    }
+    override fun sendText(text: String): Boolean {
+        if (!inputFocused) return false
+        sentTexts += text
+        return true
+    }
+    override fun textEdits(): CoFlow<TextEdit> = edits
+    override fun toasts(): CoFlow<PostedToast> = toastFlow
+    override fun softKeyboardVisible() = keyboard
+    override fun splitScreen() = split
+    override fun windowChanges(): CoFlow<Unit> = windows
+    override fun fingerprintGestures(): CoFlow<FingerprintGesture> = fingerprint
+    override fun accessibilityButtonClicks(displayId: Int): CoFlow<Unit> = button.filter { it == displayId }.map { }
+}
+
+class FakeLock : LockHost {
+    var admin = true
+    var locked = 0
+    val disabled = linkedSetOf<String>()
+    override fun lockNow() {
+        if (!admin) throw BlockFailure("FlowPilot isn't a device administrator", "SecurityException")
+        locked++
+    }
+    override fun setKeyguardDisabled(key: String, disabled: Boolean) {
+        if (disabled) this.disabled += key else this.disabled -= key
+    }
+}
+
+/** Bar state of the test; the flow replays the latest state like the overlay does. */
+class FakeBars : SystemBarHost {
+    val states = MutableSharedFlow<BarState>(replay = 1, extraBufferCapacity = 8).apply { tryEmit(BarState(true, true)) }
+    override fun barStates(): CoFlow<BarState> = states
+}
+
 class FakeToasts : ToastHost {
     val shown = mutableListOf<Pair<String, Boolean>>()
     override suspend fun show(message: String, long: Boolean, wait: ToastWait) {
@@ -440,6 +526,10 @@ class Fakes {
     val device = FakeDeviceUi()
     val listener = FakeListener()
     val deviceUi = DeviceUiHosts(device, listener)
+    val a11yUi = FakeAccessibility()
+    val lock = FakeLock()
+    val bars = FakeBars()
+    val a11y = AccessibilityHosts(a11yUi, lock, bars)
     val server = HttpServerHub(idleMillis = 300, replyMillis = 2_000)
 }
 
@@ -1253,7 +1343,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.server),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.server),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

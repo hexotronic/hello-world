@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FlowPilot's accessibility service (RESEARCH §32): all events, window list, view ids, key
+     events, gestures, fingerprint gestures and the input method connection (Android 13+) -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews|flagRequestFilterKeyEvents|flagRequestFingerprintGestures|flagInputMethodEditor"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
+    android:canRequestFingerprintGestures="true"
+    android:description="@string/flowpilot_accessibility_description"
+    android:summary="@string/flowpilot_accessibility_summary"
+    android:notificationTimeout="50" />

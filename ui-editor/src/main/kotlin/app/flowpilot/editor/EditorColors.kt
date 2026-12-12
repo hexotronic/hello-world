@@ -30,6 +30,7 @@ object EditorColors {
             Port.NEW -> Neon.Violet
             Port.DO -> Neon.Amber
             Port.NA -> Color(0xFF9AA4B8)
+            Port.UP -> Neon.Violet
         }
     } else {
         when (port) {
@@ -40,6 +41,7 @@ object EditorColors {
             Port.NEW -> Color(0xFF7B3FE4)
             Port.DO -> Color(0xFFC77800)
             Port.NA -> Color(0xFF5F6B80)
+            Port.UP -> Color(0xFF7B3FE4)
         }
     }
 

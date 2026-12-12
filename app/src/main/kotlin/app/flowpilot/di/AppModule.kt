@@ -10,6 +10,7 @@ import app.flowpilot.blocks.HttpServerHub
 import app.flowpilot.blocks.CameraHost
 import app.flowpilot.blocks.PersonalHosts
 import app.flowpilot.blocks.DeviceUiHosts
+import app.flowpilot.blocks.AccessibilityHosts
 import app.flowpilot.blocks.MediaHost
 import app.flowpilot.blocks.NetHost
 import app.flowpilot.blocks.LocationHost
@@ -26,6 +27,7 @@ import app.flowpilot.blocks.android.AndroidAudioHost
 import app.flowpilot.blocks.android.AndroidCameraHost
 import app.flowpilot.blocks.android.AndroidPersonalHosts
 import app.flowpilot.blocks.android.AndroidDeviceUiHosts
+import app.flowpilot.blocks.android.AndroidAccessibilityHosts
 import app.flowpilot.blocks.android.AndroidMediaHost
 import app.flowpilot.blocks.android.AndroidNetHost
 import app.flowpilot.blocks.android.AndroidLocationHost
@@ -201,6 +203,11 @@ object AppModule {
     @Singleton
     fun deviceUiHosts(@ApplicationContext context: Context): DeviceUiHosts = AndroidDeviceUiHosts.create(context)
 
+    /** Accessibility service, screen lock and system bars of the Interface blocks of 0.24.0 (RESEARCH §32). */
+    @Provides
+    @Singleton
+    fun accessibilityHosts(@ApplicationContext context: Context): AccessibilityHosts = AndroidAccessibilityHosts.create(context)
+
     /** The local HTTP server of HTTP accept / HTTP response, shared by all flows. */
     @Provides
     @Singleton
@@ -230,9 +237,10 @@ object AppModule {
         camera: CameraHost,
         personal: PersonalHosts,
         deviceUi: DeviceUiHosts,
+        a11y: AccessibilityHosts,
         server: HttpServerHub,
     ): BlockRegistry =
-        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, server)
+        AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, server)
 
     @Provides
     @Singleton

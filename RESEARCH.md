@@ -1192,3 +1192,53 @@ Gelesen: 27 Automate-Seiten der Interface-Kategorie (`curl -A "research-client"`
 
 ### 31.4 Video V12 (Block-Editor „Media playing?“)
 Siehe `docs/VIDEO_ANALYSIS.md` V12. Übernommen: App-Auswahl im Paketfeld, einzeilige Unterzeile, Felder ohne Hilfetext, „When …“-Text auf der Fläche.
+
+## 32. Recherche Interface Teil 2: Bedienungshilfen, Tasten, Gesten, Sperre (2026-12-12, 0.24.0)
+
+Gelesen: 15 Automate-Seiten (`curl -A "research-client"`): interact, inspect_layout, inspect_text_edit, interact_touch, key_pressed, key_send, key_send_characters, accessibility_button, fingerprint_gesture, toast_posted, software_keyboard_visible, split_screen_mode_enabled, fullscreen, device_lock, screen_lock_set_state. Dazu die Android-Referenz zu `AccessibilityService`, `InputMethod` (Bedienungshilfen), `AccessibilityNodeInfo.AccessibilityAction`, `AccessibilityWindowInfo`, `GestureDescription`, `FingerprintGestureController`, `AccessibilityButtonController` und `DevicePolicyManager`. Reddit bleibt gesperrt (HTTP 403).
+
+### 32.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Interact | Entscheidung. Immediately oder „When UI element appeared“. Globale Aktionen (Back, Home, Recents …) ignorieren XPath, Paket und Display. Sonst wählt ein XPath-Ausdruck das Element im UI-XML; Standard ist das fokussierte Element. Schemas: „Active window layout“ (View-Baum) und „Display windows“ (`<display><window><layout>…</layout><window/></window></display>`). Attribute im android-Namespace (`checkable`, `checked`, `clickable`, `contentDescription`, `enabled`, `focusable`, `focused`, `hint`, `id`, `inputType`, `layout_x/y/width/height`, `longClickable`, `password`, `scrollable`, `selected`, `text` …), Fenster (`active`, `focused`, `id`, `packageName`, `title`, `windowType`) und Display (`id`, `label`, `rotation`, Größe). Ohne „Strict“ stehen fehlende Teile als `<omitted/>`. ArgX/ArgY je nach Aktion (Text, Auswahl, Fortschritt, Zeile/Spalte, Fensterposition, Granularität 1/2/4/8/16, HTML-Element Standard „INPUT“, Haltedauer). Ausgabe „Inspected content“; NO, wenn die Aktion scheitert oder nichts passt. | [interact](https://llamalab.com/automate/doc/block/interact.html) |
+| Inspect layout | Immediately oder „When UI layout changed“. XPath (Standard `.`), Ergebnistyp Node, Node-set, Number, String, Boolean. YES bei Zahl, Text, true, Knoten oder nicht leerer Menge. Knoten werden als XML ausgegeben. | [inspect_layout](https://llamalab.com/automate/doc/block/inspect_layout.html) |
+| Inspect text edit | Aktion; wartet auf Textänderung, Auswahländerung oder Fokus. Filter Eingabetyp (mit Unterarten) und Paket. Ausgaben Text davor/danach, Auswahl, maximale Länge, Eingabetyp, Paket. | [inspect_text_edit](https://llamalab.com/automate/doc/block/inspect_text_edit.html) |
+| Interact touch | Entscheidung. Click, Long click, Double click, Swipe (Standard 1000 dip/s), Zoom in/out (250 dip/s). Koordinaten X0/Y0/X1/Y1 in Prozent, Display-ID. | [interact_touch](https://llamalab.com/automate/doc/block/interact_touch.html) |
+| Key pressed | YES beim Drücken, UP beim Loslassen. Tastencodes, Modifikatoren, Flags, „Consume“. Ausgaben Tastencode, Modifikatoren, Unicode, Dead char. | [key_pressed](https://llamalab.com/automate/doc/block/key_pressed.html) |
+| Key send / Key send characters | OK oder NO. Methode „Input method“ (Automates eigene Tastatur) oder „Accessibility“ (Android 13+). Aktion Down & up, Down, Up; Tastencode, Modifikatoren bzw. Zeichen. | [key_send](https://llamalab.com/automate/doc/block/key_send.html), [key_send_characters](https://llamalab.com/automate/doc/block/key_send_characters.html) |
+| Accessibility button | Aktion, Android 8+, Display-ID. Eigener Dienst in Automate. | [accessibility_button](https://llamalab.com/automate/doc/block/accessibility_button.html) |
+| Fingerprint gesture | Gesten-Auswahl, Ausgabe der ausgeführten Geste. | [fingerprint_gesture](https://llamalab.com/automate/doc/block/fingerprint_gesture.html) |
+| Toast posted | Paket, Nachricht als Glob; Ausgaben Paket und Nachricht. | [toast_posted](https://llamalab.com/automate/doc/block/toast_posted.html) |
+| Software keyboard visible? / Split-screen mode enabled? | Immediately oder When changed; Tastatur ab Android 11. | [software_keyboard_visible](https://llamalab.com/automate/doc/block/software_keyboard_visible.html), [split_screen_mode_enabled](https://llamalab.com/automate/doc/block/split_screen_mode_enabled.html) |
+| Fullscreen | Entscheidung; wartet auf eine Änderung der Statusleisten-/Navigationsleisten-Sichtbarkeit. YES bei Aktivierung, NO bei Deaktivierung. Eingabe „Visibility“; deren Werte stehen nicht im Text ⚠. | [fullscreen](https://llamalab.com/automate/doc/block/fullscreen.html) |
+| Device lock | Sperrt und erzwingt die Eingabe von PIN/Muster/Passwort. | [device_lock](https://llamalab.com/automate/doc/block/device_lock.html) |
+| Screen lock set state | Schaltet die (unsichere) Sperre je Fiber ab bzw. wieder an; „Secure“ nur mit Root. Eingabe „Lock screen“. | [screen_lock_set_state](https://llamalab.com/automate/doc/block/screen_lock_set_state.html) |
+
+### 32.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Globale Aktionen | `performGlobalAction`: Back 1, Home 2, Recents 3, Notifications 4, Quick settings 5, Power dialog 6, Split screen 7, Lock screen 8, Screenshot 9, Headset hook 10, All apps 14, Notification shade schließen 15 (Werte aus der Referenz geprüft). | [AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService) |
+| Elementaktionen | `AccessibilityNodeInfo.performAction` mit Argumenten (`ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE`, `…SELECTION_START/END_INT`, `…ROW/COLUMN_INT`, `…PROGRESS_VALUE`, `…MOVE_WINDOW_X/Y`, `…MOVEMENT_GRANULARITY_INT`, `…HTML_ELEMENT_STRING`). `ACTION_PRESS_AND_HOLD` (Android 14), `ACTION_IME_ENTER` (Android 11), Tooltips (Android 9). | [AccessibilityAction](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction) |
+| Fenster | `getWindows()`, `getWindowsOnAllDisplays()` (Android 11); Typen Application, Input method, System, Accessibility overlay, Split-screen divider, Magnification overlay. | [AccessibilityWindowInfo](https://developer.android.com/reference/android/view/accessibility/AccessibilityWindowInfo) |
+| Gesten | `dispatchGesture` mit `GestureDescription` (Striche mit Start und Dauer, `setDisplayId` ab Android 11), Ergebnis über `GestureResultCallback`. | [GestureDescription](https://developer.android.com/reference/android/accessibilityservice/GestureDescription) |
+| Tasten senden | `getInputMethod()` mit `FLAG_INPUT_METHOD_EDITOR` (Android 13): `AccessibilityInputConnection.sendKeyEvent`, `commitText`. | [InputMethod](https://developer.android.com/reference/android/accessibilityservice/InputMethod) |
+| Tasten empfangen | `onKeyEvent` mit `flagRequestFilterKeyEvents`; Rückgabe true verbraucht die Taste. | [AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService) |
+| Fingerabdruck, Knopf | `FingerprintGestureController` (Wischrichtungen 1/2/4/8), `AccessibilityButtonController` (pro Display ab Android 11). | [FingerprintGestureController](https://developer.android.com/reference/android/accessibilityservice/FingerprintGestureController), [AccessibilityButtonController](https://developer.android.com/reference/android/accessibilityservice/AccessibilityButtonController) |
+| Sperren | `DevicePolicyManager.lockNow` mit Policy `force-lock`; `KeyguardManager.newKeyguardLock` (veraltet, `DISABLE_KEYGUARD`). | [DevicePolicyManager](https://developer.android.com/reference/android/app/admin/DevicePolicyManager) |
+
+### 32.3 Entscheidungen und ⚠ Annahmen
+- **Namen:** Interact, Inspect layout, Interact touch, Key pressed, Key send, Key send characters und Fullscreen sind Entscheidungen bzw. haben eigene Ausgänge, heißen aber wie in Automates Index ohne „?“ ⚠. *Key pressed* hat den neuen Ausgang **UP** (rechts, violett).
+- **XPath:** Javas `javax.xml.xpath` (XPath 1.0) auf einem DOM aus dem Bedienungshilfen-Baum. Attribute im Namespace `http://schemas.android.com/apk/res/android` mit Präfix `android`. Klassennamen mit `$` werden zu `_`. Ein ausgewähltes Attribut wählt sein Element.
+- **Kontextknoten:** immer die Wurzel, auch bei „When UI element appeared/layout changed“. Automate nimmt dort das geänderte Element ⚠ (Abweichung). „When UI element appeared“ prüft nach jeder Änderung neu, nicht schon beim Start ⚠.
+- **„Inspected content“** = `android:text`, sonst `contentDescription` ⚠.
+- **Zusatzattribute** `editable`, `accessibilityFocused` und `visible="false"` (nur wenn unsichtbar); `inputType` als Hex-Text ⚠.
+- **Gesten:** Klick 50 ms, langer Klick 800 ms, Doppelklick zwei Klicks mit 100 ms Pause ⚠. Swipe-Dauer = Strecke in dp / Geschwindigkeit. Zoom: zwei Finger von der Mitte zwischen (X0,Y0) und (X1,Y1) nach außen bzw. nach innen ⚠.
+- **Key send:** nur die Methode „Accessibility“ (Android 13+); FlowPilot hat keine eigene Tastatur ⚠ (Abweichung, siehe MISSING.md).
+- **Key pressed – Consume:** verbraucht auch das zugehörige Loslassen, damit die App keine halbe Taste sieht ⚠.
+- **Inspect text edit – Ausgabe „Input type“:** Text-ID der genauesten Art (z. B. „email“) ⚠.
+- **Fullscreen – Visibility:** eigene Werte „Any bar hidden“ (Standard), „Status bar hidden“, „Navigation bar hidden“, „Both bars hidden“ ⚠. Beobachtet über ein unsichtbares Overlay-Fenster (Insets ab Android 11, sonst System-UI-Flags); ob Android einem Overlay die Leisten der App im Vordergrund meldet, ist ungeprüft ⚠.
+- **Toast posted:** `TYPE_NOTIFICATION_STATE_CHANGED` ohne `Notification` gilt als Toast. Toasts mit eigener Ansicht haben keinen Text.
+- **Screen lock set state:** ohne „Secure“-Option (bräuchte Root). Android ignoriert `disableKeyguard` auf vielen Geräten ⚠.
+- **Zwei Dienste** wie Automate: „FlowPilot“ (alles außer dem Knopf) und „FlowPilot button“ (nur der Bedienungshilfen-Knopf). Dazu ein Geräteadministrator nur mit `force-lock`.
+- **Grenzen:** höchstens 5000 Knoten und Tiefe 120 pro Abbild ⚠.
+

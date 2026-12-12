@@ -97,6 +97,13 @@
     <string name="privilege_privileged">use the privileged service (Shizuku)</string>
     <string name="privilege_notification_access">read notifications and media sessions (notification access)</string>
     <string name="privilege_notification_access_help">Media playing?, Audio player control, Notification posted?, Notification interact and Notification snooze. FlowPilot doesn\'t store notifications: only these blocks in running flows look at them, and nothing leaves the device. If Android shows \"Restricted setting\", allow restricted settings in FlowPilot\'s app info first (sideloaded apps, Android 13+).</string>
+    <string name="privilege_accessibility">read and control the screen (accessibility service)</string>
+    <string name="privilege_accessibility_help">Interact, Inspect layout, Interact touch, Key pressed, Key send, Inspect text edit, Toast posted, Fingerprint gesture and similar blocks. Switch on “FlowPilot” in Android\'s accessibility settings. FlowPilot doesn\'t store what is on screen: only these blocks in running flows look at it, and nothing leaves the device. If Android shows \"Restricted setting\", allow restricted settings in FlowPilot\'s app info first (sideloaded apps, Android 13+).</string>
+    <string name="privilege_accessibility_button">accessibility button</string>
+    <string name="privilege_accessibility_button_help">Accessibility button. Switch on “FlowPilot button” in Android\'s accessibility settings and assign the button or shortcut to it. This service does nothing else.</string>
+    <string name="privilege_device_admin">lock the device (device administrator)</string>
+    <string name="privilege_device_admin_help">Device lock. FlowPilot only asks for the policy to lock the screen. Remove it under Security → Device admin apps before uninstalling FlowPilot.</string>
+    <string name="privilege_device_admin_explanation">Device lock in FlowPilot flows locks the screen with this. FlowPilot uses no other administrator policy.</string>
     <string name="privilege_privileged_help">Shell command privileged, App kill, App clear cache, AppOp mode, switching Bluetooth on Android 13+, connecting, disconnecting and unpairing Bluetooth devices, Bluetooth tethering. Install Shizuku, start it (wireless debugging or root), then allow FlowPilot in it.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>

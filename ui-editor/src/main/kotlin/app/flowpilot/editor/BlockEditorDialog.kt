@@ -666,6 +666,10 @@ private fun BooleanField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boo
 @Composable
 private fun ChoiceField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Boolean, onChange: (ParamValue?) -> Unit) {
     val selected = value?.let(ParamValues::fixedText) ?: spec.default.toText()
+    if (spec.choices.size > LONG_CHOICE_LIST) {
+        ChoiceDropdown(spec, selected, enabled, onChange)
+        return
+    }
     Column {
         Text(spec.label, style = MaterialTheme.typography.labelLarge)
         for (choice in spec.choices) {
@@ -682,6 +686,45 @@ private fun ChoiceField(spec: ParamSpec, value: ParamValue.Fixed?, enabled: Bool
                     Text(choice.label)
                     if (choice.help.isNotEmpty()) Text(choice.help, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+    }
+}
+
+/** Lists longer than this open as a dropdown instead of radio buttons (e.g. the 47 actions of Interact). */
+private const val LONG_CHOICE_LIST = 8
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceDropdown(spec: ParamSpec, selected: String, enabled: Boolean, onChange: (ParamValue?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = spec.choices.firstOrNull { it.id == selected }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { if (enabled) open = it }) {
+        OutlinedTextField(
+            value = current?.label ?: selected,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(spec.label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (choice in spec.choices) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(choice.label)
+                            if (choice.help.isNotEmpty()) Text(choice.help, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    onClick = {
+                        onChange(ParamValue.Fixed.text(choice.id))
+                        open = false
+                    },
+                )
             }
         }
     }
@@ -803,6 +846,7 @@ internal fun portLabel(port: Port): String = when (port) {
     Port.DO -> "Do"
     Port.GO -> "Go"
     Port.NA -> "N/A"
+    Port.UP -> "Up"
 }
 
 /** Short name of a permission for the help page; Shizuku's API permission reads as "Shizuku". */
