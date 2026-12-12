@@ -2,6 +2,20 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.21.0] – 2026-12-12 – Take picture, Video record, Screenshot
+### Hinzugefügt
+- **4 Blöcke** (jetzt 246): *Take picture*, *Video record*, *Video record stop*, *Screenshot*. Camera & sound hat damit 48 von 52 Blöcken.
+- Fotos und Videos ohne Vorschau über camera2 (Blitz, Fokus, Szene, Weißabgleich, Effekt, Zoom, Exif-Ort, Auslösegeräusch).
+- Screenshot mit Shizuku ohne Rückfrage (`screencap`), sonst über Androids Bildschirmaufnahme.
+- Neues Privileg **take pictures and record video**; der Vordergrund-Dienst bekommt den Kameratyp und während eines Screenshots den Typ `mediaProjection`.
+- „Current values“ von *Take picture*: unterstützte Bildgrößen.
+
+### Tests
+- `CameraBlocksTest` (11), Screenshot `block_editor_take_picture`.
+
+### Doku
+- `RESEARCH.md` §29, `ARCHITECTURE.md` (Umsetzung 0.21.0), `MISSING.md`.
+
 ## [0.20.0] – 2026-12-12 – Camera & sound, Teil 2
 ### Hinzugefügt
 - **18 Blöcke** (jetzt 242): *Audio record*, *Audio record stop*, *Sound level?*, *Speech recognition*, *Audio device recording?*, *Image load*, *Image unload*, *Image write*, *Image crop*, *Image flip*, *Image rescale*, *Image rotate*, *Image sample color*, *Media store add*, *Media tags read*, *QR code generate*, *Capture image?*, *Capture video?*. Die Kategorie hat damit 44 von 52 Blöcken.

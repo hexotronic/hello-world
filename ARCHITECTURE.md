@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.21.0: Take picture, Video record, Screenshot)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/CameraHosts.kt` | `FlashMode`, `FocusMode`, `SceneMode`, `WhiteBalance`, `ColorEffect`, `CamcorderQuality`, `PictureSize` (Parser, nächste Größe), `CameraRotation`, `PictureSpec`, `VideoSpec`, `CameraHost`, `CameraPermissions`. |
+| Blöcke | `blocks/…/CameraBlocks.kt` | 4 Blöcke, Typ-IDs `media.*`. Video unter der Fiber-URI mit `ctx.onFiberStop`. *Screenshot* nimmt bei bereitem privilegiertem Dienst `screencap`, sonst `CameraHost.captureScreen`. `AndroidBlocks.camera`, `registry(…, media, camera, server)`. |
+| Android | `blocks/…/android/AndroidCameraHost.kt`, `ScreenCaptureActivity.kt`, `ForegroundTypes.kt` | camera2 auf eigenem `HandlerThread` (JPEG-`ImageReader` + kleiner YUV-Stream zum Einschwingen), `MediaRecorder` mit Surface-Quelle und Camcorder-Profil, `MediaActionSound`; unsichtbare Activity für die Bildschirmaufnahme-Frage; `ForegroundTypes` zählt zusätzliche FGS-Typen, die der Engine-Dienst übernimmt. |
+| App | `runtime/EngineService.kt`, `runtime/Privileges.kt` | `goForeground` probiert Basis + angefragte + optionale Typen (Mikrofon, Kamera), dann ohne optionale, dann nur Basis; Privileg `CAMERA`. |
+
 ### Umsetzung (0.20.0: Camera & sound, Teil 2)
 | Bereich | Datei | Inhalt |
 |---|---|---|
