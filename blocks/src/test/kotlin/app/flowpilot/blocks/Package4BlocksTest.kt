@@ -69,9 +69,11 @@ class Package4BlocksTest {
         )
         assertEquals(
             listOf(
-                "File copy", "File delete", "File exists?", "File list", "File make directory", "File move", "File pick?",
-                "File read text", "File write", "Google Drive delete", "Google Drive download", "Google Drive file exists?",
-                "Google Drive list", "Google Drive make directory", "Google Drive upload", "Storage space?",
+                "File APK extract", "File copy", "File delete", "File exists?", "File list", "File make directory",
+                "File monitor", "File move", "File multipart extract?", "File pick?", "File read text", "File write",
+                "Google Drive delete", "Google Drive download", "Google Drive file exists?", "Google Drive list",
+                "Google Drive make directory", "Google Drive upload", "Storage media list", "Storage media mounted?",
+                "Storage space?", "Zip compress", "Zip extract", "Zip list",
             ),
             groups[BlockCategory.FILE_STORAGE]!!.map { it.displayName },
         )

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Assistant
 import androidx.compose.material.icons.filled.AttachFile
@@ -102,6 +103,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DevicesFold
 import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.Difference
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DoNotDisturb
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -132,6 +134,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Gesture
@@ -173,6 +176,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.LockPerson
 import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.ManageSearch
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MarkChatRead
 import androidx.compose.material.icons.filled.Memory
@@ -238,6 +242,8 @@ import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Screenshot
+import androidx.compose.material.icons.filled.SdCard
+import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Send
@@ -289,6 +295,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.UsbOff
@@ -461,6 +468,14 @@ object BlockIcons {
         "content.content_offer" to Icons.Filled.Outbox,
         "content.content_offer_result" to Icons.Filled.Reply,
         "content.keychain_alias_pick" to Icons.Filled.VpnKey,
+        "file.zip_compress" to Icons.Filled.Archive,
+        "file.zip_extract" to Icons.Filled.Unarchive,
+        "file.zip_list" to Icons.Filled.FolderZip,
+        "file.file_monitor" to Icons.Filled.ManageSearch,
+        "file.storage_media_list" to Icons.Filled.SdStorage,
+        "file.storage_media_mounted" to Icons.Filled.SdCard,
+        "file.file_apk_extract" to Icons.Filled.Android,
+        "file.file_multipart_extract" to Icons.Filled.Difference,
         "messaging.email_send" to Icons.Filled.AlternateEmail,
         "file.delete" to Icons.Filled.Delete,
         "file.copy" to Icons.Filled.FileCopy,

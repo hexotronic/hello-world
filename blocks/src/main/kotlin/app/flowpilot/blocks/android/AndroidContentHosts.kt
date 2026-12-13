@@ -17,10 +17,13 @@ import android.os.Environment
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.MimeTypeMap
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import app.flowpilot.blocks.FileAlteration
 import app.flowpilot.blocks.ContentHost
 import app.flowpilot.blocks.ContentInfo
 import app.flowpilot.blocks.QueryResult
@@ -59,7 +62,7 @@ class AndroidStorageHost(context: Context) : StorageHost {
         val done = CompletableDeferred<Unit>()
         val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or FileObserver.MOVED_TO or
             FileObserver.CLOSE_WRITE or FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
-        val observer = observer(parent, mask) { path -> if (path == null || path == file.name) done.complete(Unit) }
+        val observer = observer(parent, mask) { _, path -> if (path == null || path == file.name) done.complete(Unit) }
         observer.startWatching()
         try {
             done.await()
@@ -67,17 +70,77 @@ class AndroidStorageHost(context: Context) : StorageHost {
             observer.stopWatching()
         }
     }
+
+    override suspend fun awaitAlteration(path: File, events: Int): FileAlteration {
+        val done = CompletableDeferred<FileAlteration>()
+        val observer = observer(path, events and FileObserver.ALL_EVENTS) { event, name ->
+            val bit = event and FileObserver.ALL_EVENTS
+            if (bit and events != 0) {
+                done.complete(FileAlteration(if (name.isNullOrEmpty()) path.path else File(path, name).path, bit))
+            }
+        }
+        observer.startWatching()
+        try {
+            return done.await()
+        } finally {
+            observer.stopWatching()
+        }
+    }
+
+    override fun volumes(): List<app.flowpilot.blocks.StorageVolume> {
+        val manager = context.getSystemService(StorageManager::class.java) ?: return super.volumes()
+        val primary = root.path
+        return manager.storageVolumes.mapNotNull { volume ->
+            val dir = volumePath(volume) ?: return@mapNotNull null
+            val state = volume.state
+            app.flowpilot.blocks.StorageVolume(
+                dir,
+                mounted = state == Environment.MEDIA_MOUNTED || state == Environment.MEDIA_MOUNTED_READ_ONLY,
+                writable = state == Environment.MEDIA_MOUNTED,
+            )
+        }.sortedBy { if (it.path == primary) 0 else 1 }.ifEmpty { super.volumes() }
+    }
+
+    private fun volumePath(volume: android.os.storage.StorageVolume): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            volume.directory?.path
+        } else {
+            // hidden before Android 11 (App decision ⚠)
+            runCatching { volume.javaClass.getMethod("getPath").invoke(volume) as? String }.getOrNull()
+        }
+
+    override suspend fun awaitVolumeChange() {
+        val done = CompletableDeferred<Unit>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                done.complete(Unit)
+            }
+        }
+        val filter = IntentFilter().apply {
+            listOf(
+                Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED,
+                Intent.ACTION_MEDIA_BAD_REMOVAL, Intent.ACTION_MEDIA_EJECT,
+            ).forEach(::addAction)
+            addDataScheme("file")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        try {
+            done.await()
+        } finally {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
 }
 
-private fun observer(dir: File, mask: Int, onEvent: (String?) -> Unit): FileObserver =
+private fun observer(dir: File, mask: Int, onEvent: (Int, String?) -> Unit): FileObserver =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         object : FileObserver(dir, mask) {
-            override fun onEvent(event: Int, path: String?) = onEvent(path)
+            override fun onEvent(event: Int, path: String?) = onEvent(event, path)
         }
     } else {
         @Suppress("DEPRECATION")
         object : FileObserver(dir.path, mask) {
-            override fun onEvent(event: Int, path: String?) = onEvent(path)
+            override fun onEvent(event: Int, path: String?) = onEvent(event, path)
         }
     }
 

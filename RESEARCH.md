@@ -1404,6 +1404,29 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 47. Recherche File & storage, Teil 1: Zip, File monitor, Storage media, APK, Multipart (2026-12-13, 0.39.0)
+Quellen: [zip_compress](https://llamalab.com/automate/doc/block/zip_compress.html), [zip_extract](https://llamalab.com/automate/doc/block/zip_extract.html), [zip_list](https://llamalab.com/automate/doc/block/zip_list.html), [file_monitor](https://llamalab.com/automate/doc/block/file_monitor.html), [storage_volume_list](https://llamalab.com/automate/doc/block/storage_volume_list.html) (Block „Storage media list“), [storage_media_mounted](https://llamalab.com/automate/doc/block/storage_media_mounted.html), [file_apk_extract](https://llamalab.com/automate/doc/block/file_apk_extract.html), [file_multipart_extract](https://llamalab.com/automate/doc/block/file_multipart_extract.html); Android-Doku zu [FileObserver](https://developer.android.com/reference/android/os/FileObserver), [StorageManager/StorageVolume](https://developer.android.com/reference/android/os/storage/StorageVolume), Intent.ACTION_MEDIA_*; AOSP `ResourceTypes.h` (Binär-XML-Format, ResXMLTree/ResStringPool/Res_value); RFC 2046 (multipart). Abgerufen mit `curl -A "research-client"`.
+
+### 47.1 Automate
+| Block | Funktion | Quelle |
+|---|---|---|
+| Zip compress | Aktion. Destination zip file, Source path (letzte Ebene Glob), Destination folder in zip, Recursive (Std. nein), Update (Std. nein = überschreiben), Compression method (Std. „Deflated normal“). | zip_compress |
+| Zip extract | Aktion. Source zip file, Source path in zip (Std. Wurzel, Glob), Destination path, Recursive (Std. **ja**). | zip_extract |
+| Zip list | Aktion. Source zip file, Source path in zip, Modified since, Content type, Recursive; Ausgabe Filenames. | zip_list |
+| File monitor | Aktion. Path, Events; Ausgaben Alteration path/event. Hinweis: für neue Dateien „Writable file closed“ statt „File created“, und „File move to“ beachten. | file_monitor |
+| Storage media list | Aktion. Writable; Ausgabe Mounting point paths (Array). | storage_volume_list |
+| Storage media mounted | Entscheidung (bei uns „?“), Immediately/When changed. Mounting point path (Glob, „*“ = beliebig; Std. primärer Speicher), Writable; Ausgabe Mounting point path. | storage_media_mounted |
+| File APK extract | Aktion. File; Ausgabe Manifest (AndroidManifest.xml als Text). In Automate erst ab Android 15. | file_apk_extract |
+| File multipart extract | Entscheidung (bei uns „?“). File, Boundary mark, Part name, Part index (Std. 0), Save part (Std. Don't save), Part content path (Std. Datei in Download); Ausgaben Part content, Part headers. | file_multipart_extract |
+
+### 47.2 Entscheidungen und ⚠ Annahmen
+- Kompressionsverfahren: Automate nennt nur „Deflated normal“. Die Liste Stored / Deflated fastest / fast / normal / maximum ist eigene Wahl ⚠.
+- Zip extract legt Inhalte relativ zum Ordner des Quellpfads ab (Ordner „docs“ → Ziel/docs/…, Muster „docs/*.txt“ → Ziel/a.txt). Das Ziel ist immer ein Ordner ⚠. Einträge, die aus dem Ziel herausführen („../“), werden abgelehnt.
+- File monitor: Ereignisnamen außer „File created“, „Writable file closed“ und „File moved to“ sind eigene Namen ⚠; Alteration event ist die inotify-Zahl (1 … 2048) ⚠. Überwacht wird die Datei bzw. der Ordner mit direktem Inhalt (nicht rekursiv), wie bei FileObserver.
+- Storage media: Pfade über `StorageVolume.getDirectory()` (vor Android 11 über das versteckte `getPath`) ⚠; Änderungen über die Broadcasts ACTION_MEDIA_*.
+- File APK extract: eigener Decoder für Android-Binär-XML, daher **auf allen Android-Versionen** statt erst ab 15 ⚠. Ressourcen-Verweise erscheinen als `@0x7f…`, nicht als Namen ⚠.
+- File multipart extract?: „Save part“ nutzt dieselbe Auswahl wie HTTP request (Don't save / Save to variable / Save to file) ⚠; bei „Don't save“ bleibt Part content leer. Dateiname beim Speichern: der `filename` des Teils, sonst `part_<Zeit>` ⚠.
+
 ## 46. Recherche Content shared, Content offer, Content offer result, Keychain credentials pick (2026-12-13, 0.38.0)
 Quellen: [content_shared](https://llamalab.com/automate/doc/block/content_shared.html), [content_offer](https://llamalab.com/automate/doc/block/content_offer.html), [content_offer_result](https://llamalab.com/automate/doc/block/content_offer_result.html), [keychain_alias_pick](https://llamalab.com/automate/doc/block/keychain_alias_pick.html), Android-Doku zu [Intent.ACTION_SEND / ACTION_GET_CONTENT](https://developer.android.com/reference/android/content/Intent), [KeyChain.choosePrivateKeyAlias](https://developer.android.com/reference/android/security/KeyChain), [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider). Abgerufen mit `curl -A "research-client"`. Die Seiten unter den Namen `keychain_credentials_pick.html`, `keychain_pick.html` usw. lieferten nur eine 199-Byte-Weiterleitung; die richtige Seite heißt `keychain_alias_pick.html`.
 

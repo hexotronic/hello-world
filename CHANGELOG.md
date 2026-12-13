@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.39.0] – 2026-12-13 – File & storage: Zip, File monitor, Speichermedien, APK, Multipart
+### Hinzugefügt
+- **8 Blöcke** (jetzt 370): *Zip compress*, *Zip extract*, *Zip list*, *File monitor*, *Storage media list*, *Storage media mounted?*, *File APK extract* (eigener Binär-XML-Decoder) und *File multipart extract?*.
+
+### Tests
+- `StorageBlocksTest` (Zip hin und zurück mit Update und Glob, Schutz vor „../“-Einträgen, File monitor, Speichermedien mit When changed, Binär-XML-Decoder gegen ein selbst erzeugtes Manifest, APK, Multipart), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §47, `ARCHITECTURE.md` (Umsetzung 0.39.0), `MISSING.md`.
+
 ## [0.38.0] – 2026-12-13 – Content: Teilen, Anbieten, Schlüsselbund
 ### Hinzugefügt
 - **4 Blöcke** (jetzt 362; Content vollständig): *Content shared* (FlowPilot als Teilen-Ziel), *Content offer* und *Content offer result* (FlowPilot als Inhaltsquelle für „Anhängen“), *Keychain credentials pick?* (Systemauswahl für Zertifikate).

@@ -55,7 +55,7 @@ private fun BlockContext.textOrNull(id: String) = text(id)?.trim()?.ifEmpty { nu
 
 private fun stamp(now: Long) = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date(now))
 
-private val SAVE_CHOICES = listOf(
+internal val SAVE_CHOICES = listOf(
     Choice("none", "Don't save"),
     Choice("variable", "Save to variable"),
     Choice("file", "Save to file"),
@@ -82,7 +82,7 @@ private fun BlockContext.headers(id: String, label: String): Map<String, String>
 }
 
 /** Where a received body goes: a path (file or directory) or the Download directory with [fallbackName]. */
-private fun target(storage: StorageHost, path: String?, fallbackName: String): File {
+internal fun receiveTarget(storage: StorageHost, path: String?, fallbackName: String): File {
     if (path == null) return File(File(storage.root, "Download"), fallbackName)
     val file = storage.resolve(path)
     return if (path.endsWith("/") || file.isDirectory) File(file, fallbackName) else file
@@ -385,7 +385,7 @@ class HttpRequestBlock(private val net: NetHost, private val storage: StorageHos
         val file = if (save == "file") {
             storage.checkAccess()
             val name = url.substringBefore('?').substringAfterLast('/').ifEmpty { "download_${stamp(ctx.currentTimeMillis())}" }
-            target(storage, ctx.textOrNull("path"), name)
+            receiveTarget(storage, ctx.textOrNull("path"), name)
         } else {
             null
         }
@@ -479,7 +479,7 @@ class HttpAcceptBlock(private val server: HttpServerHub, private val storage: St
             when (save) {
                 "variable" -> Value.Text(String(request.body, HttpBodies.charset(type)))
                 "file" -> {
-                    val file = target(storage, ctx.textOrNull("path"), "request_${stamp(ctx.currentTimeMillis())}")
+                    val file = receiveTarget(storage, ctx.textOrNull("path"), "request_${stamp(ctx.currentTimeMillis())}")
                     file.parentFile?.mkdirs()
                     file.writeBytes(request.body)
                     Value.Text(file.path)

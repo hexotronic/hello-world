@@ -20,6 +20,41 @@ interface StorageHost {
 
     /** Suspends until [file] was created, deleted or changed. Its parent directory must exist. */
     suspend fun awaitChange(file: File)
+
+    /**
+     * File monitor: suspends until one of the [events] (inotify bits, [FileEvents]) happened at
+     * [path] (a file, or a directory and its direct content); gives the altered path and the event.
+     */
+    suspend fun awaitAlteration(path: File, events: Int): FileAlteration =
+        throw app.flowpilot.engine.BlockFailure("File monitor isn't supported here", "UnsupportedOperationException")
+
+    /** Storage volumes, mounted or not; the primary external storage first. */
+    fun volumes(): List<StorageVolume> = listOf(StorageVolume(root.path, mounted = true, writable = true))
+
+    /** Suspends until a storage volume was mounted or unmounted. */
+    suspend fun awaitVolumeChange(): Unit = kotlinx.coroutines.awaitCancellation()
+}
+
+/** A storage volume at its mounting point [path]. */
+data class StorageVolume(val path: String, val mounted: Boolean, val writable: Boolean)
+
+/** What File monitor saw: the altered [path] and the [event] bit. */
+data class FileAlteration(val path: String, val event: Int)
+
+/** File monitor events: the inotify bits that Android's FileObserver uses as well. */
+object FileEvents {
+    const val ACCESS = 0x001
+    const val MODIFY = 0x002
+    const val ATTRIB = 0x004
+    const val CLOSE_WRITE = 0x008
+    const val CLOSE_NOWRITE = 0x010
+    const val OPEN = 0x020
+    const val MOVED_FROM = 0x040
+    const val MOVED_TO = 0x080
+    const val CREATE = 0x100
+    const val DELETE = 0x200
+    const val DELETE_SELF = 0x400
+    const val MOVE_SELF = 0x800
 }
 
 /** Display name and MIME type of some content, as far as the providing app tells. */

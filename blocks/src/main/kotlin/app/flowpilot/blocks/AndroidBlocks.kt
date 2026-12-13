@@ -421,6 +421,6 @@ object AndroidBlocks {
                 deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries) +
                 customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged) +
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
-                shareBlocks(ui, content, share),
+                shareBlocks(ui, content, share) + storageBlocks(content),
         )
 }

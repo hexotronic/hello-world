@@ -394,6 +394,21 @@ class FakeStorage(override val root: File) : StorageHost {
     override suspend fun awaitChange(file: File) {
         changes.first { it == file.path }
     }
+
+    /** File monitor events as (path, event bit). */
+    val alterations = MutableSharedFlow<FileAlteration>(extraBufferCapacity = 16)
+    val watched = mutableListOf<Pair<String, Int>>()
+    override suspend fun awaitAlteration(path: File, events: Int): FileAlteration {
+        watched += path.path to events
+        return alterations.first { it.event and events != 0 && (it.path == path.path || File(it.path).parent == path.path) }
+    }
+
+    var volumeList = listOf(StorageVolume(root.path, mounted = true, writable = true))
+    val volumeChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    override fun volumes() = volumeList
+    override suspend fun awaitVolumeChange() {
+        volumeChanges.first()
+    }
 }
 
 /** Content providers as a map of URI → bytes; queries answer [table]. */
