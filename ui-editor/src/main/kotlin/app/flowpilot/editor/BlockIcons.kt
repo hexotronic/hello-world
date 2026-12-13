@@ -287,6 +287,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.UsbOff
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideoCameraBack
@@ -432,6 +433,8 @@ object BlockIcons {
         "telephony.roaming" to Icons.Filled.TravelExplore,
         "telephony.subscription_pick" to Icons.Filled.SimCard,
         "telephony.subscription_default_get" to Icons.Filled.SimCardDownload,
+        "telephony.call_screening" to Icons.Filled.Shield,
+        "telephony.call_screening_response" to Icons.Filled.VerifiedUser,
         "telephony.cell_signal_strength" to Icons.Filled.SignalCellular4Bar,
         "telephony.cell_tower_near" to Icons.Filled.CellTower,
         "telephony.cell_tower_pick" to Icons.Filled.SettingsInputAntenna,

@@ -1404,6 +1404,33 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 42. Recherche Call screening (2026-12-13, 0.34.0)
+
+Gelesen: die Automate-Seiten call_screening, call_screening_response und dtmf_tone_play sowie die Android-Referenz zu `CallScreeningService` (Antwort innerhalb von 5 s, Rolle `ROLE_CALL_SCREENING`, `CallResponse.Builder`, `Call.Details.getCallerNumberVerificationStatus`) und `RoleManager.createRequestRoleIntent`.
+
+### 42.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Call screening | Aktion; wartet auf einen eingehenden Anruf, bevor die Telefon-App ihn zeigt. Der OK-Pfad soll innerhalb von 5 s *Call screening response* erreichen, sonst wird der Anruf erlaubt. Android 10+. Eingaben Phone number, Verification status (STIR/SHAKEN), jeweils Standard „alle“; Ausgaben Caller phone number, Caller verification status. | [call_screening](https://llamalab.com/automate/doc/block/call_screening.html) |
+| Call screening response | Aktion; beantwortet den Anruf eines vorherigen *Call screening* in derselben Fiber. Action Allow (Standard), Block, Reject; Silence nur für erlaubte Anrufe. Android 10+. | [call_screening_response](https://llamalab.com/automate/doc/block/call_screening_response.html) |
+| DTMF tone play / stop | Spielt einen DTMF-Ton im laufenden Anruf; „nicht offiziell unterstützt“, Android 12+, nicht auf allen Geräten. | [dtmf_tone_play](https://llamalab.com/automate/doc/block/dtmf_tone_play.html) |
+
+### 42.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Dienst | `CallScreeningService` mit `BIND_SCREENING_SERVICE`; ab Android 10 nur für den Inhaber der Rolle Anruf-Screening (`RoleManager.createRequestRoleIntent(ROLE_CALL_SCREENING)`). | [CallScreeningService](https://developer.android.com/reference/android/telecom/CallScreeningService) |
+| Frist | Eingehende Anrufe müssen innerhalb von 5 s nach dem Binden mit `respondToCall` beantwortet werden, sonst lässt Android den Anruf durch. | ebd. |
+| Antwort | `CallResponse.Builder`: `setDisallowCall`, `setRejectCall`, `setSkipCallLog`, `setSkipNotification`, `setSilenceCall` (Android 10+). Richtung über `Call.Details.getCallDirection`. | ebd. |
+| DTMF | Töne in einen Anruf senden kann nur ein `InCallService` (`Call.playDtmfTone`), also die Standard-Telefon-App. Ein Shell-Befehl dafür (`cmd telecom`) existiert in AOSP nicht. | [Call](https://developer.android.com/reference/android/telecom/Call), AOSP `TelecomShellCommand.java` |
+
+### 42.3 Entscheidungen und ⚠ Annahmen
+- **Verteilung:** Ein Anruf geht an die älteste wartende Fiber, deren Filter passt; wartet keine, wird er sofort erlaubt ⚠. Mehrere Flows können sich also nicht denselben Anruf teilen ⚠.
+- **Frist:** Der Dienst wartet 4,5 s auf *Call screening response* und erlaubt den Anruf dann selbst, damit Androids 5-s-Grenze nie greift ⚠.
+- **Block** = nicht durchlassen und keine Benachrichtigung über den verpassten Anruf ⚠; **Reject** = nicht durchlassen und wie „Ablehnen“ des Nutzers ⚠. Anrufliste bleibt in beiden Fällen ⚠.
+- **Verification status** als Text `not_verified`, `passed`, `failed` ⚠.
+- **Telefonnummer** mit demselben Vergleich wie *Call incoming* (`PhoneNumberUtils`); unterdrückte Nummern passen nur ohne Filter, Ausgabe dann leer ⚠.
+- **DTMF tone play/stop** werden **nicht** gebaut: Wie Automate das ohne Telefon-App-Rolle schafft, ist nicht dokumentiert; ich erfinde dafür nichts (siehe MISSING §1).
+
 ## 41. Recherche Telephony: Signal, Funkzellen, Netzmodus, SIM (2026-12-13, 0.33.0)
 
 Gelesen: die Automate-Seiten der 13 noch fehlenden Telephony-Blöcke. Davon setzt 0.33.0 neun um; Call screening/response und DTMF tone play/stop folgen. Dazu AOSP `RILConstants.java` (`NETWORK_MODE_*` 0–33) und `RadioAccessFamily.java` (`getRafFromNetworkType`: Modus → Bitmaske der Netztypen) sowie die Android-Referenz zu `TelephonyManager` (`getSignalStrength`, `requestCellInfoUpdate`, `getAllCellInfo`, `getServiceState`, `setAllowedNetworkTypesForReason`), `CellInfo` (`getCellConnectionStatus`) und `TelecomManager.silenceRinger`.

@@ -104,6 +104,8 @@
     <string name="privilege_device_admin">lock the device (device administrator)</string>
     <string name="privilege_device_admin_help">Device lock. FlowPilot only asks for the policy to lock the screen. Remove it under Security → Device admin apps before uninstalling FlowPilot.</string>
     <string name="privilege_device_admin_explanation">Device lock in FlowPilot flows locks the screen with this. FlowPilot uses no other administrator policy.</string>
+    <string name="privilege_call_screening">screen calls (caller ID &amp; spam app)</string>
+    <string name="privilege_call_screening_help">Call screening. Android shows incoming calls to FlowPilot before they ring. Android 10+; only one app can have this role.</string>
     <string name="privilege_privileged_help">Shell command privileged, App kill, App clear cache, AppOp mode, switching Bluetooth on Android 13+, connecting, disconnecting and unpairing Bluetooth devices, Bluetooth tethering. Install Shizuku, start it (wireless debugging or root), then allow FlowPilot in it.</string>
     <string name="dialog_tap_to_respond">Tap to respond</string>
     <string name="dialog_ok">OK</string>

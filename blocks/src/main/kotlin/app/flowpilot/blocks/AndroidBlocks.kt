@@ -409,6 +409,7 @@ object AndroidBlocks {
         entries: EntryHub = EntryHub.shared,
         interfaces: InterfaceHub = InterfaceHub.shared,
         nfc: NfcHub = NfcHub.shared,
+        screening: ScreeningHub = ScreeningHub.shared,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -417,6 +418,7 @@ object AndroidBlocks {
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
                 deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries) +
-                customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged),
+                customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged) +
+                screeningBlocks(phone, screening),
         )
 }

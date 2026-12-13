@@ -434,6 +434,15 @@
                 android:name="android.service.wallpaper"
                 android:resource="@xml/flowpilot_wallpaper" />
         </service>
+        <!-- Call screening (RESEARCH §42): bound while FlowPilot holds the call screening role -->
+        <service
+            android:name=".android.FlowPilotScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
         <!-- NFC tag scanned (RESEARCH §40): FlowPilot tags always, other tags through the alias
              that is enabled only while a fiber waits for any tag -->
         <activity

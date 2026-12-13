@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.34.0] – 2026-12-13 – Telephony: Call screening
+### Hinzugefügt
+- **2 Blöcke** (jetzt 354; Telephony 23 von 25): *Call screening* und *Call screening response*.
+- Eigener Anruf-Screening-Dienst: eingehende Anrufe warten bis zu 4,5 s auf die Antwort des Flows (Allow, Block, Reject, Silence); ohne wartende Fiber werden sie sofort erlaubt.
+- Neues Privileg „Call screening“ in der Privilegien-Liste, das die Android-Rolle anfragt.
+
+### Tests
+- `ScreeningBlocksTest` (Anruf filtern, halten und beantworten; Allow mit Silence; Antwort ohne Anruf), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §42, `ARCHITECTURE.md` (Umsetzung 0.34.0), `MISSING.md`.
+
 ## [0.33.0] – 2026-12-13 – Telephony: Signal, Funkzellen, Netzmodus, SIM
 ### Hinzugefügt
 - **9 Blöcke** (jetzt 352; Telephony 21 von 25): *Cell signal strength?*, *Cell tower near?*, *Cell tower pick?*, *Mobile service state?*, *Mobile network preferred?*, *Mobile network preferred set*, *Ringer silence*, *Subscription default set*, *Subscription set state*.

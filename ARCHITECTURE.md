@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.34.0: Call screening)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/ScreeningHosts.kt` | `CallerVerification`, `ScreeningAction`, `ScreeningResponse`, `ScreenedCall` (wartet auf die Antwort), `ScreeningHub` (wartende Fibers, Anruf je Fiber-URI halten, beantworten), `ScreeningPermissions.ROLE`. |
+| Blöcke | `blocks/…/ScreeningBlocks.kt` | *Call screening* (`ctx.waitFor` auf den Hub, hält den Anruf unter der Fiber-URI), *Call screening response*; `registry(…, screening = ScreeningHub.shared)`. |
+| Android | `blocks/…/android/FlowPilotScreeningService.kt`, Manifest | `CallScreeningService` (nur eingehend): bietet den Anruf dem Hub an, wartet höchstens `RESPONSE_MILLIS` und baut die `CallResponse`; `roleHeld`. |
+| App | `runtime/Privileges.kt` | Privileg `CALL_SCREENING`: Rollen-Dialog über `RoleManager`, sonst Standard-Apps-Einstellungen. |
+
 ### Umsetzung (0.33.0: Telephony – Signal, Funkzellen, Netzmodus, SIM)
 | Bereich | Datei | Inhalt |
 |---|---|---|

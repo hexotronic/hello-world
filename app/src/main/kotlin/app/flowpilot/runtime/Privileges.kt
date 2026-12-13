@@ -30,13 +30,15 @@ import app.flowpilot.blocks.PersonalPermissions
 import app.flowpilot.blocks.PhonePermissions
 import app.flowpilot.blocks.PrivilegedPermissions
 import app.flowpilot.blocks.PrivilegedState
-import app.flowpilot.blocks.android.ShizukuAccess
+import app.flowpilot.blocks.ScreeningPermissions
 import app.flowpilot.blocks.SensorPermissions
 import app.flowpilot.blocks.SoundPermissions
 import app.flowpilot.blocks.android.FlowPilotAccessibilityService
 import app.flowpilot.blocks.android.FlowPilotAdminReceiver
 import app.flowpilot.blocks.android.FlowPilotButtonService
+import app.flowpilot.blocks.android.FlowPilotScreeningService
 import app.flowpilot.blocks.android.MediaListenerService
+import app.flowpilot.blocks.android.ShizukuAccess
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +100,7 @@ enum class Privilege(
         listOf(AccessibilityPermissions.BUTTON),
     ),
     DEVICE_ADMIN(R.string.privilege_device_admin, R.string.privilege_device_admin_help, listOf(AccessibilityPermissions.DEVICE_ADMIN)),
+    CALL_SCREENING(R.string.privilege_call_screening, R.string.privilege_call_screening_help, listOf(ScreeningPermissions.ROLE)),
 }
 
 object Privileges {
@@ -149,6 +152,7 @@ object Privileges {
         Privilege.ACCESSIBILITY -> FlowPilotAccessibilityService.enabled(context)
         Privilege.ACCESSIBILITY_BUTTON -> FlowPilotButtonService.enabled(context)
         Privilege.DEVICE_ADMIN -> FlowPilotAdminReceiver.active(context)
+        Privilege.CALL_SCREENING -> FlowPilotScreeningService.roleHeld(context)
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -216,6 +220,17 @@ object Privileges {
             // both services are switched on in the system's accessibility list
             Privilege.ACCESSIBILITY, Privilege.ACCESSIBILITY_BUTTON -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             // activation dialog; once active, it is removed under Security → Device admin apps
+            // the system's role dialog; once held, it is changed under Default apps → Caller ID & spam app
+            Privilege.CALL_SCREENING -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roles = context.getSystemService(android.app.role.RoleManager::class.java)
+                if (FlowPilotScreeningService.roleHeld(context) == true) {
+                    Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                } else {
+                    roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+                }
+            } else {
+                appDetails(pkg)
+            }
             Privilege.DEVICE_ADMIN -> if (FlowPilotAdminReceiver.active(context)) {
                 Intent(Settings.ACTION_SECURITY_SETTINGS)
             } else {
@@ -253,7 +268,7 @@ object Privileges {
         // special access, granted on a system settings screen (or over ADB)
         Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED,
         Privilege.OVERLAY, Privilege.USAGE, Privilege.NOTIFICATION_ACCESS, Privilege.ACCESSIBILITY,
-        Privilege.ACCESSIBILITY_BUTTON, Privilege.DEVICE_ADMIN -> emptyList()
+        Privilege.ACCESSIBILITY_BUTTON, Privilege.DEVICE_ADMIN, Privilege.CALL_SCREENING -> emptyList()
         else -> privilege.permissions
     }
 
