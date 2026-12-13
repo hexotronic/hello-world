@@ -60,7 +60,7 @@ class ShareBlocksTest {
         hub.deliverShare(many.id, two + text)
         advanceUntilIdle()
         assertEquals(
-            listOf("content://a/1 image/png null", "[\"content://a/1\",\"content://a/2\",null] [null,null,\"hi\"]"),
+            listOf("content://a/1 image/png ", "[\"content://a/1\",\"content://a/2\",null] [null,null,\"hi\"]"),
             engine.appended(),
         )
         assertEquals(0, hub.sharing.value)
@@ -90,9 +90,8 @@ class ShareBlocksTest {
         val offered = answer.await()!!
         assertEquals(File(fakes.root, "out.txt").path, offered.uri)
         assertEquals(ShareHub.GRANT_READ or ShareHub.GRANT_PERSISTABLE, offered.flags)
-        assertEquals(listOf("text/plain", "done"), engine.appended())
         // a second Content offer result has no request left to answer
-        assertTrue(engine.log.entries("flow-1").any { it.message.startsWith("No content request to answer") })
+        assertEquals(listOf("text/plain", "done", "No content request to answer (cancelled, or no Content offer before)"), engine.appended())
     }
 
     @Test
