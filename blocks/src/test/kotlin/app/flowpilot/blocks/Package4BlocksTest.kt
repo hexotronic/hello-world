@@ -61,9 +61,9 @@ class Package4BlocksTest {
             listOf(
                 "Account generic add", "Account pick?", "Account sync enabled?", "Account sync request", "Account sync set state", "Alarm add", "Alarm?",
                 "Calendar event add", "Calendar event get", "Calendar event query?", "Calendar pick?", "Contact pick?",
-                "Contact query?", "Content changed", "Content delete", "Content insert", "Content pick?", "Content provider call",
-                "Content query", "Content read", "Content update", "Content view", "Content write", "Database modify",
-                "Database query", "Timer add",
+                "Contact query?", "Content changed", "Content delete", "Content insert", "Content offer", "Content offer result",
+                "Content pick?", "Content provider call", "Content query", "Content read", "Content shared", "Content update",
+                "Content view", "Content write", "Database modify", "Database query", "Keychain credentials pick?", "Timer add",
             ),
             groups[BlockCategory.CONTENT]!!.map { it.displayName },
         )

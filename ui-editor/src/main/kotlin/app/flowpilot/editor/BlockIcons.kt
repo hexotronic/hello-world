@@ -149,6 +149,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.Keyboard
@@ -200,6 +201,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.NotificationsPaused
+import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.PendingActions
@@ -227,6 +229,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RingVolume
 import androidx.compose.material.icons.filled.Save
@@ -302,6 +305,7 @@ import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Waves
@@ -453,6 +457,10 @@ object BlockIcons {
         "messaging.compose_email" to Icons.Filled.Email,
         "messaging.mms_send" to Icons.Filled.Mms,
         "messaging.compose_mms" to Icons.Filled.PermMedia,
+        "content.content_shared" to Icons.Filled.IosShare,
+        "content.content_offer" to Icons.Filled.Outbox,
+        "content.content_offer_result" to Icons.Filled.Reply,
+        "content.keychain_alias_pick" to Icons.Filled.VpnKey,
         "messaging.email_send" to Icons.Filled.AlternateEmail,
         "file.delete" to Icons.Filled.Delete,
         "file.copy" to Icons.Filled.FileCopy,

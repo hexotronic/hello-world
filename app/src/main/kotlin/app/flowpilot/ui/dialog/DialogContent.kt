@@ -169,7 +169,8 @@ fun DialogContent(
                     is DialogRequest.IconPick -> IconDialog(request, onAnswer)
                     is DialogRequest.NfcWrite -> NfcWriteDialog(request, onAnswer)
                     // shown by system screens (SystemPicker)
-                    is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart -> Unit
+                    is DialogRequest.AccountPick, is DialogRequest.ContentPick, is DialogRequest.ActivityStart,
+                    is DialogRequest.KeychainPick -> Unit
                 }
             }
         }

@@ -71,7 +71,9 @@ class DialogActivity : ComponentActivity() {
                     // (as Automate's own file chooser); otherwise, and for the other picks, the
                     // system screens are used
                     val fileRoot = if (request is DialogRequest.FilePick && hasFileAccess()) content.storage.root else null
-                    if (request is DialogRequest.SystemPick && fileRoot == null) {
+                    if (request is DialogRequest.KeychainPick) {
+                        KeychainPicker(request, ::answer)
+                    } else if (request is DialogRequest.SystemPick && fileRoot == null) {
                         SystemPicker(request, content.storage.root, ::answer)
                     } else {
                         val isMap = request is DialogRequest.LocationPick

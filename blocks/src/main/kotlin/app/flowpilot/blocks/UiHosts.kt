@@ -262,6 +262,12 @@ sealed interface DialogRequest {
      */
     data class NfcWrite(override val title: String?, val records: List<NdefRecordData>, val appRecord: Boolean) : DialogRequest
 
+    /**
+     * Keychain credentials pick: the system's choice of key and certificate (KeyChain). Answered
+     * with [DialogResult.Text], the chosen alias.
+     */
+    data class KeychainPick(override val title: String?, val keyTypes: List<String>, val issuers: List<String>, val alias: String?) : DialogRequest
+
     /** Picks shown by a system screen instead of a FlowPilot dialog; answered with [DialogResult.Picked]. */
     sealed interface SystemPick : DialogRequest
 

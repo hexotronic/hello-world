@@ -33,4 +33,7 @@
     <string name="flowpilot_generic_account_label">FlowPilot credentials</string>
     <string name="flowpilot_generic_account_add_hint">Flows add these accounts with the Account generic add block.</string>
     <string name="flowpilot_dream_settings" translatable="false">app.flowpilot/app.flowpilot.blocks.android.ScreensaverSetupActivity</string>
+    <string name="flowpilot_share_label">FlowPilot flow</string>
+    <string name="flowpilot_share_no_flow">No flow is waiting for this content</string>
+    <string name="flowpilot_share_choose">Send to flow</string>
 </resources>

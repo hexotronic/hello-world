@@ -1404,6 +1404,30 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 46. Recherche Content shared, Content offer, Content offer result, Keychain credentials pick (2026-12-13, 0.38.0)
+Quellen: [content_shared](https://llamalab.com/automate/doc/block/content_shared.html), [content_offer](https://llamalab.com/automate/doc/block/content_offer.html), [content_offer_result](https://llamalab.com/automate/doc/block/content_offer_result.html), [keychain_alias_pick](https://llamalab.com/automate/doc/block/keychain_alias_pick.html), Android-Doku zu [Intent.ACTION_SEND / ACTION_GET_CONTENT](https://developer.android.com/reference/android/content/Intent), [KeyChain.choosePrivateKeyAlias](https://developer.android.com/reference/android/security/KeyChain), [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider). Abgerufen mit `curl -A "research-client"`. Die Seiten unter den Namen `keychain_credentials_pick.html`, `keychain_pick.html` usw. lieferten nur eine 199-Byte-Weiterleitung; die richtige Seite heißt `keychain_alias_pick.html`.
+
+### 46.1 Automate
+| Block | Funktion | Quelle |
+|---|---|---|
+| Content shared | Aktion. Fiber wartet, bis eine andere App Inhalt teilt („Teilen“ → Automate flow als Ziel). Eingaben Title (Standard: Titel des Flow beginning), Content MIME type, Multiple. Ausgaben Content URI, Content MIME type, Content text, Content subject; bei Multiple Arrays gleicher Länge. Die URI ist evtl. keine Datei und für andere Apps nicht lesbar, Content read zum Sichern. | content_shared |
+| Content offer | Aktion. Fiber wartet, bis eine App Inhalt anfordert („Anhängen“ → Automate flow als Quelle). Eingaben Title, Content MIME type; Ausgabe der angeforderte MIME-Typ. Ohne Content offer result bleibt die Anfrage offen, bis die Fiber endet oder der Nutzer abbricht. | content_offer |
+| Content offer result | Aktion. Beantwortet die Anfrage des vorigen Content offer derselben Fiber. Content URI (URI oder Dateiname; Standard = Abbruch ohne Inhalt), Content MIME type (Standard aus der URI), Flags (Grant-Flags). | content_offer_result |
+| Keychain credentials pick | **Entscheidung** (daher bei uns mit „?“). Wahl eines Alias aus dem System-Schlüsselbund; Key types, Issuer (X.500 DN), Pre-selected alias, Timeout, Notification channel, Show window; Ausgabe Alias. Schlüssel bleiben unlesbar, Verwaltung in den Sicherheitseinstellungen. | keychain_alias_pick |
+
+### 46.2 Android
+- Teilen-Ziel: Activity mit Intent-Filtern `SEND`/`SEND_MULTIPLE`, Daten in `EXTRA_STREAM`, `EXTRA_TEXT`, `EXTRA_SUBJECT`. Die Leseberechtigung für `EXTRA_STREAM` gilt nur, solange die empfangende Activity lebt.
+- Inhaltsquelle: Activity mit `GET_CONTENT` (+ `OPENABLE`), Antwort per `setResult` mit `data`, Typ und `FLAG_GRANT_*` (Read 1, Write 2, Persistable 0x40, Prefix 0x80).
+- Komponenten lassen sich mit `PackageManager.setComponentEnabledSetting` zur Laufzeit an- und abschalten.
+- `KeyChain.choosePrivateKeyAlias(activity, callback, keyTypes, issuers, uri, alias)` zeigt die Systemauswahl; Rückruf in einem Hintergrund-Thread, `null` bei Abbruch.
+
+### 46.3 Entscheidungen und ⚠ Annahmen
+- Das Teilen-Ziel und die Inhaltsquelle sind nur angeschaltet, solange eine Fiber wartet (wie das NFC-Alias aus §40) ⚠.
+- Geteilte Dateien werden in den Cache kopiert und als eigene FileProvider-URI weitergegeben, weil die Berechtigung des Absenders sonst endet ⚠. Kopien werden nach einem Tag gelöscht ⚠.
+- Mehrere passende Fibers: Auswahl-Liste mit den Titeln; keine passende: Hinweis „No flow is waiting for this content“ ⚠. Standardtitel ist der Flow-Titel statt des Flow-beginning-Titels ⚠.
+- Content offer result mit Dateipfad: Weitergabe über den FileProvider, Leserecht wird automatisch gesetzt ⚠.
+- Keychain credentials pick? zeigt die Systemauswahl direkt, ohne FlowPilot-Dialog und ohne Benachrichtigung (Timeout/Show window wirken wie bei den anderen Dialogblöcken) ⚠.
+
 ## 45. Recherche MMS send und Compose MMS (2026-12-13, 0.37.0)
 
 Gelesen: die Automate-Seiten mms_send und compose_mms (§44.1) und die Android-Referenz zu `SmsManager.sendMultimediaMessage` (Inhalt als content-URI eines PDU, Ergebnis über den sentIntent mit `MMS_ERROR_*`, braucht `FEATURE_TELEPHONY_MESSAGING`) sowie `getCarrierConfigValues` (`MMS_CONFIG_MAX_MESSAGE_SIZE`). Das PDU-Format folgt den OMA-Spezifikationen „MMS Encapsulation Protocol“ 1.2 (m-send-req: Message-Type, Transaction-ID, MMS-Version zuerst, From mit Insert-address-token, To mit `/TYPE=PLMN`) und WAP-230 WSP (Text-String, Value-Length, Uintvar, Multipart, bekannte Medientypen).

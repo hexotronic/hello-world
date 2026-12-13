@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.38.0: Content shared, Content offer/result, Keychain credentials pick?)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/ShareHosts.kt` | `MimeTypes.matches`, `SharedItem`, `ShareTarget`, `ContentRequest`, `OfferedContent`, `ShareHub` (wartende Fibers, Zuordnung nach MIME-Typ, gehaltene Anfragen pro Fiber, Zähler `sharing`/`offering`). |
+| Blöcke | `blocks/…/ShareBlocks.kt` | Die 4 Blöcke; `shareBlocks()` in der Registry (`share`-Parameter). *Content offer* gibt die Anfrage beim Fiber-Stopp frei. `DialogRequest.KeychainPick`. |
+| Android | `android/AndroidShare.kt` | `ShareTargetActivity` (SEND/SEND_MULTIPLE, Kopie in den Cache), `ContentOfferActivity` (GET_CONTENT, wartet auf die Antwort), beide nur angeschaltet, solange eine Fiber wartet. |
+| App | `ui/dialog/KeychainPicker.kt` | `KeyChain.choosePrivateKeyAlias` aus der Dialog-Activity. |
+
 ### Umsetzung (0.37.0: MMS send, Compose MMS)
 | Bereich | Datei | Inhalt |
 |---|---|---|

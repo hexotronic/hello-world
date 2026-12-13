@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.38.0] – 2026-12-13 – Content: Teilen, Anbieten, Schlüsselbund
+### Hinzugefügt
+- **4 Blöcke** (jetzt 362; Content vollständig): *Content shared* (FlowPilot als Teilen-Ziel), *Content offer* und *Content offer result* (FlowPilot als Inhaltsquelle für „Anhängen“), *Keychain credentials pick?* (Systemauswahl für Zertifikate).
+
+### Tests
+- `ShareBlocksTest` (MIME-Abgleich, Teilen einzeln/mehrfach, Anfrage und Antwort, Abbruch beim Fiber-Stopp, Schlüsselbund-Auswahl), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §46, `ARCHITECTURE.md` (Umsetzung 0.38.0), `MISSING.md`.
+
 ## [0.37.0] – 2026-12-13 – Messaging: MMS send, Compose MMS
 ### Hinzugefügt
 - **2 Blöcke** (jetzt 358; Messaging vollständig bis auf die Google-Dienste): *MMS send* mit eigenem MMS-PDU-Encoder über `SmsManager.sendMultimediaMessage` und *Compose MMS*.
