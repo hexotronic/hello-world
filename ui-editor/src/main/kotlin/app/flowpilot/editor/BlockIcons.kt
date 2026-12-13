@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.AirplanemodeInactive
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AlarmAdd
 import androidx.compose.material.icons.filled.AlarmOn
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Announcement
@@ -449,6 +450,7 @@ object BlockIcons {
         "messaging.sms_sent" to Icons.Filled.MarkChatRead,
         "messaging.compose_sms" to Icons.Filled.Textsms,
         "messaging.compose_email" to Icons.Filled.Email,
+        "messaging.email_send" to Icons.Filled.AlternateEmail,
         "file.delete" to Icons.Filled.Delete,
         "file.copy" to Icons.Filled.FileCopy,
         "file.move" to Icons.Filled.DriveFileMove,
@@ -460,6 +462,7 @@ object BlockIcons {
         "file.pick" to Icons.Filled.FolderOpen,
         "file.storage_space" to Icons.Filled.Storage,
         "content.account_pick" to Icons.Filled.AccountCircle,
+        "content.account_generic_add" to Icons.Filled.Key,
         "content.pick" to Icons.Filled.AttachFile,
         "content.changed" to Icons.Filled.Sync,
         "content.read" to Icons.Filled.FileDownload,

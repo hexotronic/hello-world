@@ -419,6 +419,6 @@ object AndroidBlocks {
                 media(ui, media, content) + camera(camera, content, shells) + personal(ui, personal, content) +
                 deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries) +
                 customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged) +
-                screeningBlocks(phone, screening),
+                screeningBlocks(phone, screening) + mailBlocks(content),
         )
 }

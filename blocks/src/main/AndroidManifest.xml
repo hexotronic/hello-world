@@ -527,5 +527,16 @@
                 <action android:name="android.speech.RecognitionService" />
             </intent-filter>
         </service>
+        <!-- Generic credentials accounts of Account generic add / E-mail send (RESEARCH §44) -->
+        <service
+            android:name=".android.GenericAccountService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/flowpilot_authenticator" />
+        </service>
     </application>
 </manifest>

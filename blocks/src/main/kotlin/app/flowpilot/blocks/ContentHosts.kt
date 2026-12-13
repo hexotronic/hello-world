@@ -130,6 +130,8 @@ data class ContentHosts(
     val content: ContentHost,
     val settings: SettingsHost,
     val drive: DriveHost,
+    /** Generic credentials accounts (Account generic add, E-mail send). */
+    val credentials: CredentialHost,
     /** Where blocking file and content I/O runs (tests use the engine's dispatcher). */
     val io: CoroutineDispatcher = Dispatchers.IO,
 )

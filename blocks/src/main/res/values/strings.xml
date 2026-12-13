@@ -29,5 +29,8 @@
     <string name="flowpilot_wallpaper">FlowPilot</string>
     <string name="flowpilot_wallpaper_description">Shows a layout from a flow with Wallpaper setup</string>
     <!-- package/class of the screensaver settings; the debug build overrides the package -->
+    <string name="flowpilot_generic_account_type" translatable="false">app.flowpilot.generic</string>
+    <string name="flowpilot_generic_account_label">FlowPilot credentials</string>
+    <string name="flowpilot_generic_account_add_hint">Flows add these accounts with the Account generic add block.</string>
     <string name="flowpilot_dream_settings" translatable="false">app.flowpilot/app.flowpilot.blocks.android.ScreensaverSetupActivity</string>
 </resources>

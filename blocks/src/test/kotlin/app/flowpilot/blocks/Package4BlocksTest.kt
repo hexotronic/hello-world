@@ -59,7 +59,7 @@ class Package4BlocksTest {
         val groups = registry.byCategory()
         assertEquals(
             listOf(
-                "Account pick?", "Account sync enabled?", "Account sync request", "Account sync set state", "Alarm add", "Alarm?",
+                "Account generic add", "Account pick?", "Account sync enabled?", "Account sync request", "Account sync set state", "Alarm add", "Alarm?",
                 "Calendar event add", "Calendar event get", "Calendar event query?", "Calendar pick?", "Contact pick?",
                 "Contact query?", "Content changed", "Content delete", "Content insert", "Content pick?", "Content provider call",
                 "Content query", "Content read", "Content update", "Content view", "Content write", "Database modify",

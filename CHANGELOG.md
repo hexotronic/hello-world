@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.36.0] – 2026-12-13 – Messaging: E-mail send, Account generic add
+### Hinzugefügt
+- **2 Blöcke** (jetzt 356): *E-mail send* (eigener SMTP-Client mit STARTTLS, SSL/TLS, Anmeldung, Anhängen) und *Account generic add* (Zugangsdaten als Android-Konto, für Flows nicht lesbar).
+
+### Tests
+- `MailBlocksTest` (Versand an einen SMTP-Testserver auf localhost: Anmeldung, alle Empfänger, MIME-Kopf, Anhang, Dot-Stuffing; STARTTLS-Pflicht; abgelehnter Empfänger; fehlendes Konto; Faltung und Dateinamen), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §44, `ARCHITECTURE.md` (Umsetzung 0.36.0), `MISSING.md`.
+
 ## [0.35.0] – 2026-12-13 – Notification show: eigene Layouts, Icons, Live-Update
 ### Hinzugefügt
 - *Notification show* hat jetzt alle Eingaben von Automate: Short critical text, Small/Large icon URI, Collapsed/Expanded/Heads-up layout XML, Picture URI, Person URI, und die Ausgabe Interface URI.

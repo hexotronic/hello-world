@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "app.flowpilot"
         versionCode = 1
-        versionName = "0.35.0"
+        versionName = "0.36.0"
     }
 
     buildTypes {
@@ -19,6 +19,8 @@ android {
             applicationIdSuffix = ".debug"
             // the screensaver's settings activity is named with the package (RESEARCH §38)
             resValue("string", "flowpilot_dream_settings", "app.flowpilot.debug/app.flowpilot.blocks.android.ScreensaverSetupActivity")
+            // generic credentials accounts: a type per build, so debug and release builds can be installed together
+            resValue("string", "flowpilot_generic_account_type", "app.flowpilot.debug.generic")
         }
         release {
             isMinifyEnabled = false

@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.36.0: E-mail send, Account generic add)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/MailHosts.kt` | `Credentials`, `CredentialHost`, `MailSecurity`, `MailMessage`, `MailAttachment`, `MimeWriter` (RFC 5322/MIME zeilenweise, base64, RFC 2047/2231), `SmtpServer`, `SmtpClient` (EHLO, STARTTLS, AUTH PLAIN/LOGIN, Dot-Stuffing; `close` bricht ab). |
+| Blöcke | `blocks/…/MailBlocks.kt` | *Account generic add*, *E-mail send* (Versand auf `ContentHosts.io`, Socket wird beim Fiber-Stopp geschlossen); `mailBlocks()` in der Registry; `ContentHosts.credentials`. |
+| Android | `android/AndroidCredentials.kt`, Manifest, `res/xml/flowpilot_authenticator.xml` | `AndroidCredentialHost` (AccountManager, Kontotyp aus `R.string.flowpilot_generic_account_type`), `GenericAccountAuthenticator` und `GenericAccountService`. |
+
 ### Umsetzung (0.35.0: Notification show mit eigenen Layouts)
 | Bereich | Datei | Inhalt |
 |---|---|---|

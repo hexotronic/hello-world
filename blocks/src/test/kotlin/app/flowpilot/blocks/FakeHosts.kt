@@ -528,7 +528,8 @@ class Fakes {
     val content = FakeContent()
     val settings = FakeSettings()
     val drive = FakeDrive()
-    val contentHosts = ContentHosts(storage, content, settings, drive)
+    val credentials = FakeCredentials()
+    val contentHosts = ContentHosts(storage, content, settings, drive, credentials)
     val sensors = FakeSensors()
     val bluetooth = FakeBluetooth()
     val privileged = FakePrivileged()
@@ -1684,4 +1685,14 @@ class FakeExtraUi : ExtraUiHost {
         tiles += spec
         return tileClicks.receive()
     }
+}
+
+class FakeCredentials : CredentialHost {
+    val accounts = linkedMapOf<String, Credentials>()
+
+    override fun put(name: String, username: String, password: String) {
+        accounts[name] = Credentials(username, password)
+    }
+
+    override fun get(name: String): Credentials? = accounts[name]
 }

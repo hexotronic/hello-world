@@ -122,8 +122,10 @@ class ScreenshotTest {
 
     /** Package 4 platform services that do nothing (only the block definitions are needed). */
     private object NoContent : app.flowpilot.blocks.StorageHost, app.flowpilot.blocks.ContentHost,
-        app.flowpilot.blocks.SettingsHost, app.flowpilot.blocks.DriveHost {
+        app.flowpilot.blocks.SettingsHost, app.flowpilot.blocks.DriveHost, app.flowpilot.blocks.CredentialHost {
         override val root = java.io.File("/storage/emulated/0")
+        override fun put(name: String, username: String, password: String) = Unit
+        override fun get(name: String): app.flowpilot.blocks.Credentials? = null
         override fun checkAccess() = Unit
         override suspend fun awaitChange(file: java.io.File) = awaitCancellation()
         override fun open(uri: String): java.io.InputStream = throw java.io.FileNotFoundException(uri)
@@ -152,7 +154,7 @@ class ScreenshotTest {
             override suspend fun cells(subscriptionId: Int?) = emptyList<app.flowpilot.blocks.CellTower>()
             override fun serviceState(subscriptionId: Int?): app.flowpilot.blocks.MobileServiceState? = null
         }),
-        app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent),
+        app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent, NoContent),
         NoSensors,
         NoBluetooth,
         app.flowpilot.blocks.ShellHosts(NoPrivileged, NoPrivileged),

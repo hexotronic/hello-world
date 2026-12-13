@@ -1404,6 +1404,26 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 44. Recherche E-mail send und Account generic add (2026-12-13, 0.36.0)
+
+Gelesen: die Automate-Seiten email_send, account_generic_add, account_pick, mms_send und compose_mms. Für SMTP die Protokolle RFC 5321 (SMTP, Dot-Stuffing §4.5.2), RFC 3207 (STARTTLS), RFC 4954 (AUTH) mit RFC 4616 (PLAIN), RFC 5322 (Nachrichtenformat), RFC 2045/2047/2231 (MIME, kodierte Kopfzeilen, Dateinamen). Für die Konten Androids `AccountManager` und `AbstractAccountAuthenticator`.
+
+### 44.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| E-mail send | Aktion; sendet ohne Nutzer über SMTP; Fiber wartet bis gesendet. Host, Port (25, bei SSL/TLS 465), Log in account (generic credentials account), Connection security, Certificate (unsichere Zertifikate erlauben), From (Standard: Benutzername), To/CC/BCC (eine Adresse, Komma-Liste oder Array), Subject, Message, Attachments (Pfad oder Array). | [email_send](https://llamalab.com/automate/doc/block/email_send.html) |
+| Account generic add | Aktion; legt ein Konto an oder ersetzt Benutzername und Passwort. Datenschutz-Hinweis: Zugangsdaten nie in den Flow schreiben. | [account_generic_add](https://llamalab.com/automate/doc/block/account_generic_add.html) |
+| Account pick | Die Zugangsdaten eines Kontos sind sicher und nicht direkt lesbar; der Kontoname wird von Blöcken mit Anmeldung genutzt. | [account_pick](https://llamalab.com/automate/doc/block/account_pick.html) |
+| MMS send / Compose MMS | MMS ohne Nutzer (Raten- und Größenlimit, APN) bzw. im Messaging-App-Entwurf. Noch nicht umgesetzt. | [mms_send](https://llamalab.com/automate/doc/block/mms_send.html), [compose_mms](https://llamalab.com/automate/doc/block/compose_mms.html) |
+
+### 44.2 Entscheidungen und ⚠ Annahmen
+- **Eigener SMTP-Client** ohne Bibliothek (JavaMail/Jakarta Mail wären groß). EHLO mit IP-Literal, HELO als Rückfall; AUTH PLAIN vor LOGIN; eine Nachricht pro Verbindung; Zeitlimits 30 s Verbinden, 60 s Lesen ⚠.
+- **Connection security:** Automates Werte sind nicht dokumentiert. FlowPilot: None, STARTTLS if available (Standard), STARTTLS (Pflicht), SSL/TLS ⚠. Anmelden über eine unverschlüsselte Verbindung wird nicht verhindert ⚠.
+- **Zertifikate:** sonst Systemvertrauen plus Prüfung des Hostnamens; „Certificate“ an = jedes Zertifikat ⚠.
+- **MIME:** Text als UTF-8 base64, Anhänge als multipart/mixed mit base64, Typ aus der Dateiendung; Betreff und nicht-ASCII-Namen als kodierte Wörter, Dateinamen nach RFC 2231; BCC steht nicht im Kopf ⚠.
+- **Anhänge** nur als Dateipfade (wie die Datei-Blöcke, Privileg „Alle Dateien“), keine content://-URIs ⚠.
+- **Konten:** Android-Konten eines eigenen Typs (`app.flowpilot.generic`, Debug-Build `app.flowpilot.debug.generic`). Das System speichert das Passwort; nur FlowPilot kann es lesen. Sie erscheinen in *Account pick?* und in Androids Kontoeinstellungen; dort lassen sie sich löschen, aber nicht anlegen ⚠.
+
 ## 43. Recherche Notification show: eigene Layouts, Icons, Live-Update (2026-12-13, 0.35.0)
 
 Gelesen: die Automate-Seiten notification_show und notification_cancel sowie Androids Seite „Live Updates“ und die Referenzen von `NotificationCompat.Builder` (androidx.core 1.19: `setShortCriticalText`, `setRequestPromotedOngoing`, `setCustomContentView`/`BigContentView`/`HeadsUpContentView`) und `Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`.

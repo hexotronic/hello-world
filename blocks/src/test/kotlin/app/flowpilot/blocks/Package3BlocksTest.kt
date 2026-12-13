@@ -47,7 +47,7 @@ class Package3BlocksTest {
             registry.byCategory()[BlockCategory.TELEPHONY]!!.map { it.displayName },
         )
         assertEquals(
-            listOf("Compose SMS", "Compose e-mail", "SMS received", "SMS send", "SMS sent"),
+            listOf("Compose SMS", "Compose e-mail", "E-mail send", "SMS received", "SMS send", "SMS sent"),
             registry.byCategory()[BlockCategory.MESSAGING]!!.map { it.displayName },
         )
     }

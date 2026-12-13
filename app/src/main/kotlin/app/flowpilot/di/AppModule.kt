@@ -40,6 +40,7 @@ import app.flowpilot.blocks.android.AndroidSwitchHost
 import app.flowpilot.blocks.UiHosts
 import app.flowpilot.blocks.android.AndroidClipboardHost
 import app.flowpilot.blocks.android.AndroidContentHost
+import app.flowpilot.blocks.android.AndroidCredentialHost
 import app.flowpilot.blocks.android.AndroidMessagingHost
 import app.flowpilot.blocks.android.AndroidNotificationHost
 import app.flowpilot.blocks.android.AndroidPhoneHost
@@ -139,6 +140,7 @@ object AppModule {
         content = AndroidContentHost(context),
         settings = AndroidSettingsHost(context),
         drive = google,
+        credentials = AndroidCredentialHost(context),
     )
 
     /** Sensors of package 5 "Sensor". */

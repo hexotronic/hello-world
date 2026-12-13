@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generic credentials accounts (RESEARCH §44); the type differs per build (debug resValue). -->
+<account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accountType="@string/flowpilot_generic_account_type"
+    android:icon="@drawable/flowpilot_tile"
+    android:label="@string/flowpilot_generic_account_label"
+    android:smallIcon="@drawable/flowpilot_tile" />
