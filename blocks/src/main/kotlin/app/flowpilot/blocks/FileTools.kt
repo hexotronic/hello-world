@@ -93,7 +93,8 @@ object ZipTools {
         val all = items(zip)
         val source = clean(sourcePath)
         val selected = select(all, sourcePath, recursive)
-        val base = if (isGlob(nameOf(source)) || all.none { it.path == source && it.directory }) parentOf(source) else source
+        // a directory keeps its own name below the destination, like File copy
+        val base = parentOf(source)
         val root = destination.canonicalFile
         val written = ArrayList<File>()
         ZipFile(zip).use { z ->

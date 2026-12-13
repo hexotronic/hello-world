@@ -77,7 +77,7 @@ class StorageBlocksTest {
         }
         val engine = engineWith(fakes)
         engine.start(testFlow(begin(1, 2), block(2, "file.zip_extract", params = mapOf(
-            "zipFile" to fixed("evil.zip"), "sourcePath" to fixed("*.txt"), "targetPath" to fixed("x"),
+            "zipFile" to fixed("evil.zip"), "targetPath" to fixed("x"),
         ))))
         advanceUntilIdle()
         assertTrue(engine.appended().single().startsWith("Zip entry outside of the destination"))
@@ -121,7 +121,7 @@ class StorageBlocksTest {
             begin(1, 2),
             block(2, "file.storage_media_list", Port.OK to 3, outputs = mapOf("paths" to "all")),
             block(3, "file.storage_media_list", Port.OK to 4, params = mapOf("writable" to fixed(true)), outputs = mapOf("paths" to "w")),
-            log(4, "{count(all)} {count(w)}", next = 5),
+            log(4, "{#all} {#w}", next = 5),
             mounted(5, null, false, null),
             log(6, "{m}", next = 7),
             mounted(7, "/storage/1A2B-*", false, null),
