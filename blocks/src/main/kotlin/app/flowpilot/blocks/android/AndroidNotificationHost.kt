@@ -8,7 +8,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.graphics.drawable.IconCompat
+import app.flowpilot.blocks.InterfaceContent
+import app.flowpilot.blocks.InterfaceHub
+import app.flowpilot.blocks.LayoutNode
 import app.flowpilot.blocks.NotificationHost
 import app.flowpilot.blocks.NotificationSpec
 import app.flowpilot.blocks.UiOrigin
@@ -32,8 +38,12 @@ class AndroidNotificationHost(
 
     init {
         ensureFlowChannel(context)
+        current = this
         NotificationEventReceiver.listener = { id, clicked ->
             responses.remove(id)?.complete(clicked)
+            val spec = shown[id]?.second
+            // a dismissed (or auto-cancelled) notification takes its custom layouts along
+            if (!clicked || spec?.keepOnClick == false) spec?.interfaceUri?.let { InterfaceHub.shared.dismissIfShown(it) }
             if (!clicked) {
                 shown.remove(id)
                 actionWaits.remove(id)?.complete(null)
@@ -42,11 +52,25 @@ class AndroidNotificationHost(
         NotificationEventReceiver.actionListener = { id, index -> actionWaits.remove(id)?.complete(index) }
     }
 
+    /** Interface layout update? on a notification's interface URI: posts it again with [layout]. */
+    internal fun updateInterface(id: Int, layout: LayoutNode?): Boolean {
+        val (origin, spec) = shown[id] ?: return false
+        if (manager.activeNotifications.none { it.id == id }) {
+            shown.remove(id)
+            return false
+        }
+        if (layout == null) return true
+        val updated = spec.copy(layouts = spec.layouts.withPrimary(layout))
+        notify(id, origin, updated, emptyList())
+        shown[id] = origin to updated
+        return true
+    }
+
     override fun idFor(fiberUri: String): Int = ID_BASE or (fiberUri.hashCode() and 0x3FFFFFFF)
 
     override fun post(id: Int, origin: UiOrigin, spec: NotificationSpec) {
-        shown[id] = origin to spec
         notify(id, origin, spec, emptyList())
+        shown[id] = origin to spec
     }
 
     private fun notify(id: Int, origin: UiOrigin, spec: NotificationSpec, actions: List<String>) {
@@ -55,10 +79,8 @@ class AndroidNotificationHost(
         }
         val channel = spec.channel?.takeIf { manager.getNotificationChannel(it) != null } ?: FLOW_CHANNEL
         val builder = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(smallIcon)
             .setContentTitle(spec.title)
             .setContentText(spec.message)
-            .setStyle(spec.message?.let { NotificationCompat.BigTextStyle().bigText(it) })
             .setOnlyAlertOnce(true)
             .setAutoCancel(!spec.keepOnClick)
             .setOngoing(spec.ongoing)
@@ -77,10 +99,45 @@ class AndroidNotificationHost(
         spec.whenMillis?.let { builder.setWhen(it).setShowWhen(true) } ?: builder.setShowWhen(false)
         spec.progress?.let { p -> if (p < 0) builder.setProgress(0, 0, true) else builder.setProgress(100, p, false) }
         spec.color?.let(builder::setColor)
+        appearance(builder, spec)
         actions.forEachIndexed { i, label -> builder.addAction(0, label, action(id, i)) }
         val notification = builder.build()
         if (!spec.cancellable && !spec.ongoing) notification.flags = notification.flags or Notification.FLAG_NO_CLEAR
         manager.notify(id, notification)
+    }
+
+    /** Icons, picture, person, custom layouts and live update (RESEARCH §43). */
+    private fun appearance(builder: NotificationCompat.Builder, spec: NotificationSpec) {
+        spec.smallIcon?.let { builder.setSmallIcon(IconCompat.createWithBitmap(AndroidExtraUiHost.loadIcon(context, it, ICON_SIDE))) }
+            ?: builder.setSmallIcon(smallIcon)
+        spec.largeIcon?.let { builder.setLargeIcon(AndroidExtraUiHost.loadIcon(context, it)) }
+        spec.person?.let { uri ->
+            val person = Person.Builder().setUri(uri)
+            if (uri.startsWith("name:", ignoreCase = true)) person.setName(uri.substring(5))
+            builder.addPerson(person.build())
+        }
+        val layouts = spec.layouts
+        when {
+            // custom layouts win over picture and text styles
+            layouts.any -> {
+                val uri = spec.interfaceUri.orEmpty()
+                fun views(layout: LayoutNode?) = layout?.let { RemoteViewsBuilder(context, uri, InterfaceContent(it, emptyMap())).build() }
+                builder.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                views(layouts.collapsed)?.let(builder::setCustomContentView)
+                views(layouts.expanded)?.let(builder::setCustomBigContentView)
+                views(layouts.headsUp)?.let(builder::setCustomHeadsUpContentView)
+            }
+            spec.picture != null -> builder.setStyle(
+                NotificationCompat.BigPictureStyle().bigPicture(AndroidExtraUiHost.loadIcon(context, spec.picture, PICTURE_SIDE))
+                    .setSummaryText(spec.message),
+            )
+            spec.message != null -> builder.setStyle(NotificationCompat.BigTextStyle().bigText(spec.message))
+        }
+        spec.shortCriticalText?.let(builder::setShortCriticalText)
+        // a live update needs an ongoing notification with a title and without custom layouts
+        if (Build.VERSION.SDK_INT >= LIVE_UPDATES && spec.ongoing && spec.title != null && !layouts.any) {
+            builder.setRequestPromotedOngoing(true)
+        }
     }
 
     override suspend fun awaitResponse(id: Int): Boolean {
@@ -94,7 +151,7 @@ class AndroidNotificationHost(
 
     override fun cancel(id: Int) {
         manager.cancel(id)
-        shown.remove(id)
+        shown.remove(id)?.second?.interfaceUri?.let { InterfaceHub.shared.dismissIfShown(it) }
         responses.remove(id)?.complete(false)
         actionWaits.remove(id)?.complete(null)
     }
@@ -138,6 +195,15 @@ class AndroidNotificationHost(
     }
 
     companion object {
+        /** The host the app created; Interface layout update? reaches notifications through it. */
+        @Volatile
+        internal var current: AndroidNotificationHost? = null
+            private set
+
+        private const val ICON_SIDE = 96
+        private const val PICTURE_SIDE = 1024
+        private const val LIVE_UPDATES = 36
+
         /** Default channel of flow notifications and dialogs, named "Flow" as in Automate. */
         const val FLOW_CHANNEL = "flow"
 

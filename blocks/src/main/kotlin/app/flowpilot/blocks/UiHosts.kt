@@ -102,7 +102,37 @@ data class NotificationSpec(
     val color: Int?,
     /** Keep the notification after a click (proceed "When clicked"). */
     val keepOnClick: Boolean,
+    /** Very short text for the status bar chip of a live update (Android 16+). */
+    val shortCriticalText: String? = null,
+    /** URI or file of the monochrome status bar icon; null = FlowPilot's icon. */
+    val smallIcon: String? = null,
+    val largeIcon: String? = null,
+    /** URI or file of a "big picture" image. */
+    val picture: String? = null,
+    /** contact, mailto:, tel: or name: URI of a person relevant to the notification. */
+    val person: String? = null,
+    val layouts: NotificationLayouts = NotificationLayouts.NONE,
+    /** Interface URI of the custom layouts (clicks, Interface layout update?); null without layouts. */
+    val interfaceUri: String? = null,
 )
+
+/** Custom layouts of a notification (RESEARCH §43); all null = the standard look. */
+data class NotificationLayouts(val collapsed: LayoutNode?, val expanded: LayoutNode?, val headsUp: LayoutNode?) {
+    val any: Boolean get() = collapsed != null || expanded != null || headsUp != null
+
+    /** The layout Interface layout update? replaces: the collapsed one, else the first given. */
+    val primary: LayoutNode? get() = collapsed ?: expanded ?: headsUp
+
+    fun withPrimary(layout: LayoutNode) = when {
+        collapsed != null || (expanded == null && headsUp == null) -> copy(collapsed = layout)
+        expanded != null -> copy(expanded = layout)
+        else -> copy(headsUp = layout)
+    }
+
+    companion object {
+        val NONE = NotificationLayouts(null, null, null)
+    }
+}
 
 /** A choice of Dialog choice?: [key] is the array index or the dictionary key. */
 data class ChoiceItem(val key: Value, val title: String, val description: String?)

@@ -1404,6 +1404,31 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 43. Recherche Notification show: eigene Layouts, Icons, Live-Update (2026-12-13, 0.35.0)
+
+Gelesen: die Automate-Seiten notification_show und notification_cancel sowie Androids Seite „Live Updates“ und die Referenzen von `NotificationCompat.Builder` (androidx.core 1.19: `setShortCriticalText`, `setRequestPromotedOngoing`, `setCustomContentView`/`BigContentView`/`HeadsUpContentView`) und `Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`.
+
+### 43.1 Automate
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Eingaben | Title, Message, Short critical text (Chip, Android 16+), Small icon URI (monochrom), Large icon URI, Collapsed/Expanded/Heads-up layout XML, Accent color, Picture URI (Big picture, kann das große Icon verdecken), Person URI (contact, mailto:, tel:, name:), Channel, Visibility, Group key, Category, When timestamp, Progress bar, Ongoing, Cancellable. | [notification_show](https://llamalab.com/automate/doc/block/notification_show.html) |
+| Ausgaben | Notification id, Interface URI (nur mit eigenem Layout; für *Interface clicked*). | ebd. |
+| Live-Update | Android 16+: Titel, Text oder Fortschritt, „promoted ongoing“, Kanal mindestens Low, Privileg „post promoted notifications“. | ebd. |
+| Layout | Eigene Layouts sind „experimentell“. | ebd. |
+
+### 43.2 Android
+| Thema | Ergebnis | Quelle |
+|---|---|---|
+| Live-Update | Bedingungen: Standard-, BigText-, Call-, Progress- oder Metric-Stil; Berechtigung `POST_PROMOTED_NOTIFICATIONS` (keine Laufzeit-Berechtigung); `setRequestPromotedOngoing`; ongoing; Titel; **kein eigenes Layout**; keine Gruppen-Zusammenfassung; nicht `colorized`; Kanal nicht MIN. Prüfen mit `canPostPromotedNotifications`, Einstellung über `ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`. | [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update) |
+| Eigene Layouts | `RemoteViews` für zusammengeklappt, ausgeklappt und Heads-up; ab Android 12 immer mit System-Rahmen. | [Custom notification layouts](https://developer.android.com/develop/ui/views/notifications/custom-notification) |
+
+### 43.3 Entscheidungen und ⚠ Annahmen
+- **Interface URI** `flowpilot://interface/notification/<Benachrichtigungs-Id>`, eine URI für alle drei Layouts ⚠. *Interface clicked?* bekommt Klicks aus allen drei. *Interface layout update?* ersetzt das zusammengeklappte Layout, sonst das erste angegebene, und zeigt die Benachrichtigung neu ⚠. Wird sie geschlossen oder abgebrochen, nehmen wartende Interface-Blöcke NO.
+- **Listen-Elemente** (ListView, GridView, StackView, AdapterViewFlipper) werden in Benachrichtigungen abgelehnt ⚠.
+- **Stil:** eigene Layouts vor Picture vor Text (`DecoratedCustomViewStyle`) ⚠.
+- **Live-Update** wird automatisch angefragt, wenn Ongoing an ist, ein Titel da ist und kein eigenes Layout ⚠ (Automate nennt keinen eigenen Schalter). Neues Privileg „Live updates“ führt zur System-Einstellung.
+- **Bilder:** Small icon auf 96 px, Large icon auf 256 px, Picture auf 1024 px verkleinert ⚠. Person: `name:` setzt den Namen, sonst nur die URI ⚠.
+
 ## 42. Recherche Call screening (2026-12-13, 0.34.0)
 
 Gelesen: die Automate-Seiten call_screening, call_screening_response und dtmf_tone_play sowie die Android-Referenz zu `CallScreeningService` (Antwort innerhalb von 5 s, Rolle `ROLE_CALL_SCREENING`, `CallResponse.Builder`, `Call.Details.getCallerNumberVerificationStatus`) und `RoleManager.createRequestRoleIntent`.

@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.35.0: Notification show mit eigenen Layouts)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/UiHosts.kt`, `InterfaceHosts.kt` | `NotificationSpec` mit Icons, Picture, Person, Short critical text, `NotificationLayouts`, Interface URI; `InterfaceKind.NOTIFICATION`, `InterfaceHub.attach`/`dismissIfShown`. |
+| Blöcke | `blocks/…/InterfaceBlocks.kt` | *Notification show* parst die drei Layouts (`CustomLayout`), lehnt Listen-Elemente ab und meldet die Interface URI beim Hub an; *Notification cancel* und das Fiber-Ende beenden sie. |
+| Android | `android/AndroidNotificationHost.kt`, `android/AndroidInterfaces.kt` | `RemoteViewsBuilder` für die Layouts, `DecoratedCustomViewStyle`, `BigPictureStyle`, `Person`, `setShortCriticalText`, `setRequestPromotedOngoing`; der Renderer zeigt Layout-Updates über `AndroidNotificationHost.current`. |
+| App | `runtime/Privileges.kt`, Manifest | Privileg `LIVE_UPDATES` (`canPostPromotedNotifications`), Berechtigung `POST_PROMOTED_NOTIFICATIONS`. |
+
 ### Umsetzung (0.34.0: Call screening)
 | Bereich | Datei | Inhalt |
 |---|---|---|

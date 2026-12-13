@@ -65,7 +65,7 @@ class ToastShowBlock(private val hosts: UiHosts) : BlockDefinition {
 }
 
 /** Notification show: shows a status bar notification; optionally waits for a click or dismissal. */
-class NotificationShowBlock(private val hosts: UiHosts) : BlockDefinition {
+class NotificationShowBlock(private val hosts: UiHosts, private val interfaces: InterfaceHub = InterfaceHub.shared) : BlockDefinition {
     private val immediately = ProceedMode("immediately", "Immediately", "Show the notification without pausing (YES).")
     private val whenDismissed = ProceedMode("when_dismissed", "When dismissed",
         "Pause until the notification is clicked (YES) or cancelled (NO).")
@@ -76,15 +76,33 @@ class NotificationShowBlock(private val hosts: UiHosts) : BlockDefinition {
     override val displayName = "Notification show"
     override val description = "Shows a status bar notification. A fiber shows at most one notification: showing " +
         "again updates it. The notification is removed when the fiber stops, or with Notification cancel. Use Fork " +
-        "to show several notifications from one flow."
+        "to show several notifications from one flow. Custom layouts get an interface URI for Interface clicked? and " +
+        "Interface layout update? (experimental). On Android 16+ an ongoing notification with a title may become a " +
+        "live update, if the \"live updates\" privilege is granted."
     override val category = BlockCategory.INTERFACE
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(immediately, whenDismissed, whenClicked)
     override val params = listOf(
         ParamSpec("title", "Title", ParamType.TEXT, help = "Notification title."),
         ParamSpec("message", "Message", ParamType.TEXT, multiline = true, help = "Notification message."),
+        ParamSpec("shortCriticalText", "Short critical text", ParamType.TEXT,
+            help = "Very short text, best under 7 characters, shown as a status bar chip of a live update. Android 16+."),
+        ParamSpec("smallIcon", "Small icon URI", ParamType.TEXT,
+            help = "URI or file of the status bar icon, always shown monochrome; default is the FlowPilot icon."),
+        ParamSpec("largeIcon", "Large icon URI", ParamType.TEXT,
+            help = "URI or file of the large icon; may be hidden by a picture. Default is none."),
+        ParamSpec("collapsedLayout", "Collapsed layout XML", ParamType.TEXT, multiline = true,
+            help = "Layout document shown when collapsed (as in Interface layout update?)."),
+        ParamSpec("expandedLayout", "Expanded layout XML", ParamType.TEXT, multiline = true,
+            help = "Layout document shown when expanded."),
+        ParamSpec("headsUpLayout", "Heads-up layout XML", ParamType.TEXT, multiline = true,
+            help = "Layout document shown as heads-up notification."),
         ParamSpec("color", "Accent color", ParamType.NUMBER,
             help = "Accent color as ARGB number, e.g. 0xFF00E5FF; the system may adjust it. Default is the system color."),
+        ParamSpec("picture", "Picture URI", ParamType.TEXT,
+            help = "URI or file of an image shown as big picture; may hide the large icon. Default is none."),
+        ParamSpec("person", "Person URI", ParamType.TEXT,
+            help = "contact, mailto:, tel: or name: URI of a person relevant to this notification."),
         ParamSpec("channel", "Channel", ParamType.TEXT, help = "ID of the notification channel; default is the Flow channel."),
         ParamSpec("visibility", "Visibility", ParamType.CHOICE, Value.Text("private"),
             choices = listOf(
@@ -105,15 +123,36 @@ class NotificationShowBlock(private val hosts: UiHosts) : BlockDefinition {
         ParamSpec("cancellable", "Cancellable", ParamType.BOOLEAN, Value.TRUE,
             help = "Can be cancelled with a swipe or \"clear all\"; ignored for ongoing events and on Android 14+."),
     )
-    override val outputs = listOf(OutputSpec("notificationId", "Notification id"))
+    override val outputs = listOf(
+        OutputSpec("notificationId", "Notification id"),
+        OutputSpec("interfaceUri", "Interface URI", "URI of the custom layouts, for Interface clicked?; null without layouts."),
+    )
 
     override fun summary(block: Block) = block.paramText("title")?.let { "Notify $it" } ?: displayName
+
+    private fun BlockContext.layout(key: String, label: String): LayoutNode? {
+        val xml = text(key)?.ifBlank { null } ?: return null
+        val layout = CustomLayout.parse(xml)
+        // collection views (ListView, GridView, …) can't be shown in notifications
+        layout.walk().firstOrNull { it.element.adapter }?.let { invalidArgument(label, "<${it.element.tag}> can't be shown in a notification") }
+        return layout
+    }
+
+    private fun BlockContext.uri(key: String): String? = text(key)?.trim()?.ifEmpty { null }
 
     override suspend fun execute(ctx: BlockContext): Port {
         val color = ctx.number("color", "Accent color")?.let { it.toLong().toInt() }
         val progress = ctx.number("progress", "Progress bar")?.let { if (it < 0) -1 else it.toInt().coerceAtMost(100) }
         val visibility = ctx.text("visibility") ?: "private"
         if (visibility !in setOf("public", "private", "secret")) invalidArgument("Visibility", "unknown visibility '$visibility'")
+        val notifications = hosts.notifications
+        val id = notifications.idFor(ctx.fiberUri)
+        val layouts = NotificationLayouts(
+            ctx.layout("collapsedLayout", "Collapsed layout XML"),
+            ctx.layout("expandedLayout", "Expanded layout XML"),
+            ctx.layout("headsUpLayout", "Heads-up layout XML"),
+        )
+        val interfaceUri = if (layouts.any) InterfaceUris.of(InterfaceKind.NOTIFICATION, id) else null
         val spec = NotificationSpec(
             title = ctx.text("title"),
             message = ctx.text("message"),
@@ -127,12 +166,24 @@ class NotificationShowBlock(private val hosts: UiHosts) : BlockDefinition {
             cancellable = ctx.param("cancellable").truthy,
             color = color,
             keepOnClick = ctx.proceed == whenClicked.id,
+            shortCriticalText = ctx.text("shortCriticalText")?.ifBlank { null },
+            smallIcon = ctx.uri("smallIcon"),
+            largeIcon = ctx.uri("largeIcon"),
+            picture = ctx.uri("picture"),
+            person = ctx.uri("person"),
+            layouts = layouts,
+            interfaceUri = interfaceUri,
         )
-        val notifications = hosts.notifications
-        val id = notifications.idFor(ctx.fiberUri)
         notifications.post(id, ctx.origin(), spec)
+        val uri = InterfaceUris.of(InterfaceKind.NOTIFICATION, id)
+        // without layouts now, the interface of an earlier layout is gone
+        if (interfaceUri != null) interfaces.attach(interfaceUri, layouts.primary) else interfaces.dismissIfShown(uri)
         ctx.setOutput("notificationId", Value.of(id))
-        ctx.onFiberStop(stopKey(id)) { notifications.cancel(id) }
+        ctx.setOutput("interfaceUri", interfaceUri?.let { Value.Text(it) } ?: Value.Null)
+        ctx.onFiberStop(stopKey(id)) {
+            notifications.cancel(id)
+            interfaces.dismissIfShown(uri)
+        }
         if (ctx.proceed == immediately.id) return Port.YES
         val clicked = ctx.waitFor { notifications.awaitResponse(id) }
         return if (clicked) Port.YES else Port.NO
@@ -150,7 +201,7 @@ class NotificationShowBlock(private val hosts: UiHosts) : BlockDefinition {
 }
 
 /** Notification cancel: removes a notification shown by Notification show. */
-class NotificationCancelBlock(private val hosts: UiHosts) : BlockDefinition {
+class NotificationCancelBlock(private val hosts: UiHosts, private val interfaces: InterfaceHub = InterfaceHub.shared) : BlockDefinition {
     override val typeId = "interface.notification_cancel"
     override val displayName = "Notification cancel"
     override val description = "Cancels a status bar notification. Notifications of ongoing events can't be cancelled by the user, but by this block."
@@ -164,6 +215,7 @@ class NotificationCancelBlock(private val hosts: UiHosts) : BlockDefinition {
     override suspend fun execute(ctx: BlockContext): Port {
         val id = ctx.number("notificationId", "Notification id")?.toInt() ?: hosts.notifications.idFor(ctx.fiberUri)
         hosts.notifications.cancel(id)
+        interfaces.dismissIfShown(InterfaceUris.of(InterfaceKind.NOTIFICATION, id))
         ctx.removeOnFiberStop(NotificationShowBlock.stopKey(id))
         return Port.OK
     }

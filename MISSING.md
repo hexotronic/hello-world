@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-13, nach dem Paket „Telephony: Call screening“ (App-Version 0.34.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
+Stand: 2026-12-13, nach dem Paket „Notification show: eigene Layouts, Icons, Live-Update“ (App-Version 0.35.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -41,7 +41,7 @@ FlowPilot hat **354 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 | **Install home screen shortcut** bei Flow beginning (V7) | mittel |
 | Hilfe-Seite pro Block: ✔ 0.13.0 mit Kategorie, Art, Hinweis, Ausgängen, Berechtigungen, Ein- und Ausgaben. Offen: Links zwischen Hilfe-Seiten und Beispiele wie in V5 | klein |
 | Einstellungen aus V2: Theme (bewusst immer dunkel), Clear defaults, MMS-Limits (Anruf- und SMS-Limit sind da), Workarounds, Logfile-Größenwarnung, Stack size (First day of week, Always edit flowchart, Lock by default ✔ 0.13.0, Backup ✔ 0.12.0, Privileged service ✔ 0.11.0) | mittel |
-| **Notification show**: Icons, großes Bild, Person, eigenes Layout (XML), Aktions-Knöpfe, Antwort per Eingabe (Quick reply), Live-Update. FlowPilot hat Titel, Text, Farbe, Kanal, Sichtbarkeit, Gruppe, Kategorie, Zeit, Fortschritt, Ongoing, Cancellable | mittel |
+| ~~**Notification show**: Icons, Bild, Person, eigene Layouts, Live-Update~~ ✔ 0.35.0, alle Eingaben aus Automates Doku. (Aktions-Knöpfe: *Notification action* ✔ 0.23.0) | – |
 | **Call number**: Argument „Flags“ (Werte nicht dokumentiert). **Compose e-mail**: Attachments (jetzt möglich, da es Datei-Blöcke gibt). **SMS send**: „Hidden“ (in Automate veraltet) | klein |
 | **Dialog input?**: 12 von Automates Eingabetypen; Automate kennt mehr Feinheiten (z. B. Passwort sichtbar machen) | klein |
 | **Benachrichtigungskanäle** pro Block: Das Feld „Notification channel“ wird übernommen, FlowPilot legt aber nur den Kanal „flow“ an. Eine Kanal-Verwaltung fehlt | mittel |
@@ -72,6 +72,7 @@ FlowPilot hat **354 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 | Kamera & Screenshot (0.21.0) | Fotos/Videos ohne Vorschau: Einschwingen bis 3 s ist eine eigene Wahl ⚠, nicht unterstützte Modi werden still ignoriert ⚠, Rotation als Geräteausrichtung gedeutet ⚠, Zoom 0–100 % (Automate nennt für Video 100 % als Standard) ⚠, Video immer MP4 und ohne Benachrichtigung ⚠. Kamera im Hintergrund nur, wenn der Dienst den Kameratyp bekam. *Screenshot* ohne Shizuku fragt Android bei jedem Bild und braucht „appear on top“, wenn der Flow im Hintergrund läuft. Display-ID über eine versteckte API ⚠. Auf keinem Gerät getestet | mittel |
 | Kalender, Kontakte, Wecker, Sync (0.22.0) | *Calendar event query?* sucht ohne Maximum nur ein Jahr voraus ⚠. Die Werttypen von *Contact query?* sind eigene Wahl ⚠. „Bigint“ liefert Text ⚠. *Alarm?* „When triggered“ ist eine Schätzung über Zeit und Änderungsmeldung ⚠. *Alarm add*/*Timer add* starten die Uhr-App und brauchen im Hintergrund „appear on top“. Sync nur für freigegebene Konten. Auf keinem Gerät getestet | mittel |
 | Camera & sound (0.20.0) | Keine Benachrichtigung während *Audio record*, daher kein Stoppen darüber; die Aufnahme endet mit ihrer Fiber ⚠. Mikrofon im Hintergrund nur, wenn der Dienst mit Typ `microphone` starten durfte (Flow bei offener App gestartet oder „appear on top“) ⚠. dB-Skala relativ (0–90 dB) ⚠, Farbmodell nur RGB ⚠, QR ein Pixel pro Modul ohne ECI ⚠, Rescale-Verfahren eigene Wahl ⚠, EXIF-Datum als Ortszeit ⚠, leere Arrays ohne Spracherkennungsergebnis ⚠. Alles nur mit Fakes getestet (QR-Encoder gegen Referenzbibliothek) | mittel |
+| Notification show (0.35.0) | **Nie auf einem Gerät** getestet (Layouts nur unter Robolectric bei Widgets). Eine Interface URI für alle drei Layouts ⚠; *Interface layout update?* ersetzt nur ein Layout ⚠. Live-Update wird bei Ongoing + Titel automatisch angefragt ⚠ | klein |
 | Call screening (0.34.0) | **Nie auf einem Gerät** getestet. Braucht die Rolle Anruf-Screening (Privilegien-Liste). Ein Anruf geht nur an eine Fiber ⚠; Antwort nach 4,5 s automatisch „Allow“ ⚠. Block = ohne Benachrichtigung über den verpassten Anruf ⚠ | mittel |
 | Telephony (0.33.0) | **Nie auf einem Gerät** getestet. Signal in Prozent = Balken × 25 ⚠. Netzmodus ab Android 12 nur mit Shizuku; When changed prüft alle 10 s ⚠. Zellen-Auswahl ohne Live-Aktualisierung ⚠. Zustände und Netzmodi als Text-Namen ⚠ | mittel |
 | NFC (0.32.0) | **Nie auf einem Gerät** getestet. Eigenes Tag-Format, nicht kompatibel mit Automate-Tags ⚠. „Any“-Tags nur, wenn keine andere App sie übernimmt (http(s)-Links ab Android 16 nie) ⚠. Kein „Write tag“-Knopf im Block-Editor ⚠ | klein |
@@ -176,6 +177,8 @@ FlowPilot hat **354 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 
 26. **Gerätetest Call screening (0.34.0):** In den Privilegien „Call screening“ erteilen (FlowPilot als Anruf-Screening-App). Flow *Call screening* (Phone number deiner Zweitnummer) → *Call screening response* Reject. Anrufen: Wird der Anruf sofort abgewiesen, ohne zu klingeln? Mit Block: Kommt keine Benachrichtigung? Mit Allow + Silence: Erscheint der Anruf ohne Klingelton? Ohne laufenden Flow: Klingelt es normal?
 
+27. **Gerätetest Notification show (0.35.0):** *Notification show* mit Collapsed layout XML `<LinearLayout …><Button android:id="@+id/play" android:text="Play"/></LinearLayout>`, dann *Interface clicked?* mit der Interface URI: Kommt der Klick auf „Play“ an? Mit Small icon, Large icon und Picture (Bild aus der Galerie): Wie sieht es aus? Auf Android 16: Ongoing an, Titel, Progress 50, Privileg „Live updates“ → erscheint ein Chip in der Statusleiste mit dem Short critical text?
+
 ## 5. Offene Recherche-Fragen
 Seit den Nachrecherchen (RESEARCH §12.6 und §12.7) **geklärt**:
 - Debug-Funktionen: Automate hat keine bekannten, FlowPilot geht hier weiter.
@@ -262,4 +265,5 @@ Der Editor kann alle diese Flows schon **zeichnen und verbinden**. Ausführen ge
 29. ~~NFC-Tags~~ ✔ erledigt (0.32.0): 2 Blöcke, Connectivity vollständig (alle aktuellen Blöcke).
 30. ~~Telephony, Teil 2~~ ✔ erledigt (0.33.0): 9 Blöcke (21 von 25).
 31. ~~Call screening~~ ✔ erledigt (0.34.0): 2 Blöcke (23 von 25); DTMF tone play/stop bewusst offen (§1).
-32. **Als Nächstes:** *Notification show* mit eigenem Layout, dann Messaging und Content.
+32. ~~*Notification show* mit eigenem Layout~~ ✔ erledigt (0.35.0).
+33. **Als Nächstes:** Messaging (E-Mail senden u. a.), dann Content, File & storage und Apps nach §1.

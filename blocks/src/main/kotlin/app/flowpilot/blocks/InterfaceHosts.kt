@@ -10,6 +10,9 @@ enum class InterfaceKind(val id: String) {
     WIDGET("widget"),
     SCREENSAVER("screensaver"),
     WALLPAPER("wallpaper"),
+
+    /** Custom layouts of Notification show; the number is the notification id. */
+    NOTIFICATION("notification"),
 }
 
 /** Interface URIs: flowpilot://interface/<kind>/<number>. */
@@ -275,6 +278,22 @@ class InterfaceHub {
             }
         }
         waiter?.give(bounds)
+    }
+
+    /**
+     * A notification with custom layouts was shown or updated: [uri] is live (again) and shows
+     * [layout]; fibers waiting in Interface clicked? keep waiting.
+     */
+    fun attach(uri: String, layout: LayoutNode?) {
+        synchronized(lock) {
+            dismissed.remove(uri)
+            state(uri).layout = layout
+        }
+    }
+
+    /** [dismiss], but only for an interface that was shown: unknown URIs aren't remembered. */
+    fun dismissIfShown(uri: String) {
+        if (synchronized(lock) { uri in states }) dismiss(uri)
     }
 
     /** The interface is gone: waiting blocks take NO, later ones too. */

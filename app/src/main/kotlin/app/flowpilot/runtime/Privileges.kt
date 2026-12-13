@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.PackageManagerCompat
@@ -101,9 +102,13 @@ enum class Privilege(
     ),
     DEVICE_ADMIN(R.string.privilege_device_admin, R.string.privilege_device_admin_help, listOf(AccessibilityPermissions.DEVICE_ADMIN)),
     CALL_SCREENING(R.string.privilege_call_screening, R.string.privilege_call_screening_help, listOf(ScreeningPermissions.ROLE)),
+    LIVE_UPDATES(R.string.privilege_live_updates, R.string.privilege_live_updates_help),
 }
 
 object Privileges {
+    /** Android 16: live updates (promoted notifications). */
+    private const val LIVE_UPDATES_SDK = 36
+
     /** Privileges every running flow profits from (shown on the flow detail screen). */
     val FOR_FLOWS = listOf(Privilege.NOTIFICATIONS, Privilege.HIBERNATION, Privilege.BATTERY)
 
@@ -153,6 +158,12 @@ object Privileges {
         Privilege.ACCESSIBILITY_BUTTON -> FlowPilotButtonService.enabled(context)
         Privilege.DEVICE_ADMIN -> FlowPilotAdminReceiver.active(context)
         Privilege.CALL_SCREENING -> FlowPilotScreeningService.roleHeld(context)
+        // the permission is granted at install; the user can switch live updates off per app
+        Privilege.LIVE_UPDATES -> if (Build.VERSION.SDK_INT >= LIVE_UPDATES_SDK) {
+            NotificationManagerCompat.from(context).canPostPromotedNotifications()
+        } else {
+            null
+        }
         Privilege.HIBERNATION -> withContext(Dispatchers.IO) {
             runCatching { PackageManagerCompat.getUnusedAppRestrictionsStatus(context).get() }.getOrNull()
         }?.let { status ->
@@ -231,6 +242,11 @@ object Privileges {
             } else {
                 appDetails(pkg)
             }
+            Privilege.LIVE_UPDATES -> if (Build.VERSION.SDK_INT >= LIVE_UPDATES_SDK) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+            }
             Privilege.DEVICE_ADMIN -> if (FlowPilotAdminReceiver.active(context)) {
                 Intent(Settings.ACTION_SECURITY_SETTINGS)
             } else {
@@ -268,7 +284,7 @@ object Privileges {
         // special access, granted on a system settings screen (or over ADB)
         Privilege.WRITE_SETTINGS, Privilege.SECURE_SETTINGS, Privilege.DO_NOT_DISTURB, Privilege.PRIVILEGED,
         Privilege.OVERLAY, Privilege.USAGE, Privilege.NOTIFICATION_ACCESS, Privilege.ACCESSIBILITY,
-        Privilege.ACCESSIBILITY_BUTTON, Privilege.DEVICE_ADMIN, Privilege.CALL_SCREENING -> emptyList()
+        Privilege.ACCESSIBILITY_BUTTON, Privilege.DEVICE_ADMIN, Privilege.CALL_SCREENING, Privilege.LIVE_UPDATES -> emptyList()
         else -> privilege.permissions
     }
 

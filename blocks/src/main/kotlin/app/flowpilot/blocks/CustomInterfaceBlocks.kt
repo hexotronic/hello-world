@@ -26,7 +26,7 @@ private fun BlockContext.interfaceUri(): String {
 }
 
 private fun interfaceUriParam() = ParamSpec("uri", "Interface URI", ParamType.TEXT,
-    help = "URI of the interface, from Widget configure, e.g. flowpilot://interface/widget/12.")
+    help = "URI of the interface, from Widget configure or Notification show, e.g. flowpilot://interface/widget/12.")
 
 private fun BlockContext.adapterId(required: Boolean): String? {
     val raw = argText("adapter") ?: if (required) invalidArgument("Adapter UI element id", "required") else return null

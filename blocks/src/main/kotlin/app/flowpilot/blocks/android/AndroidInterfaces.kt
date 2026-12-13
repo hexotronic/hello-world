@@ -331,6 +331,8 @@ class AndroidInterfaceRenderer(context: Context) : InterfaceRenderer {
                 val clickable = content.layout?.walk()?.any { it.reportsClicks || it.element.adapter } == true
                 InterfaceSurfaces.show(uri, RemoteViewsBuilder(context, uri, content).build(), clickable)
             }
+            // a notification is posted again with the new layout
+            InterfaceKind.NOTIFICATION -> AndroidNotificationHost.current?.updateInterface(id, content.layout) ?: false
         }
     }
 

@@ -111,7 +111,7 @@ class AndroidExtraUiHost(private val context: Context) : ExtraUiHost {
         fun create(context: Context, shells: ShellHosts) = ExtraUiHosts(AndroidExtraUiHost(context), shells)
 
         /** An image from a content/file URI or a file path, at most 256 px. */
-        internal fun loadIcon(context: Context, source: String): Bitmap {
+        internal fun loadIcon(context: Context, source: String, longestSide: Int = 256): Bitmap {
             val options = BitmapFactory.Options().apply { inSampleSize = 1 }
             val bitmap = try {
                 if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(source) && !source.startsWith("file:", ignoreCase = true)) {
@@ -124,8 +124,8 @@ class AndroidExtraUiHost(private val context: Context) : ExtraUiHost {
                 throw BlockFailure("Can't load the icon $source: ${e.message}", "IOException", e)
             } ?: throw BlockFailure("Can't load the icon $source", "IOException")
             val longest = maxOf(bitmap.width, bitmap.height)
-            if (longest <= 256) return bitmap
-            val scale = 256f / longest
+            if (longest <= longestSide) return bitmap
+            val scale = longestSide.toFloat() / longest
             return Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).roundToInt(), (bitmap.height * scale).roundToInt(), true)
         }
     }

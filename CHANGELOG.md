@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.35.0] – 2026-12-13 – Notification show: eigene Layouts, Icons, Live-Update
+### Hinzugefügt
+- *Notification show* hat jetzt alle Eingaben von Automate: Short critical text, Small/Large icon URI, Collapsed/Expanded/Heads-up layout XML, Picture URI, Person URI, und die Ausgabe Interface URI.
+- Eigene Layouts nutzen dieselbe Layout-Sprache wie Widgets; Klicks gehen an *Interface clicked?*, *Interface layout update?* ändert die Benachrichtigung.
+- Live-Updates ab Android 16 für laufende Benachrichtigungen mit Titel; neues Privileg „Live updates“.
+
+### Tests
+- `NotificationLayoutsTest` (Layouts mit Klick, Update und Abbruch; ohne Layout; Listen abgelehnt; welches Layout ersetzt wird).
+
+### Doku
+- `RESEARCH.md` §43, `ARCHITECTURE.md` (Umsetzung 0.35.0), `MISSING.md`.
+
 ## [0.34.0] – 2026-12-13 – Telephony: Call screening
 ### Hinzugefügt
 - **2 Blöcke** (jetzt 354; Telephony 23 von 25): *Call screening* und *Call screening response*.

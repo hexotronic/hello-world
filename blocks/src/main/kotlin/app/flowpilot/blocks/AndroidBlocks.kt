@@ -7,7 +7,7 @@ import app.flowpilot.engine.blocks.StandardBlocks
 /** Blocks that need Android, created with the platform [UiHosts] they use. */
 object AndroidBlocks {
     /** Package 2 "Time & Interface" (the time blocks without Android are in StandardBlocks.package2). */
-    fun package2(hosts: UiHosts): List<BlockDefinition> = listOf(
+    fun package2(hosts: UiHosts, interfaces: InterfaceHub = InterfaceHub.shared): List<BlockDefinition> = listOf(
         TimePickBlock(hosts),
         DatePickBlock(hosts),
         DurationPickBlock(hosts),
@@ -15,8 +15,8 @@ object AndroidBlocks {
         FlowPickBlock(hosts),
         FlowBeginningPickBlock(hosts),
         ToastShowBlock(hosts),
-        NotificationShowBlock(hosts),
-        NotificationCancelBlock(hosts),
+        NotificationShowBlock(hosts, interfaces),
+        NotificationCancelBlock(hosts, interfaces),
         DialogMessageBlock(hosts),
         DialogConfirmBlock(hosts),
         DialogInputBlock(hosts),
@@ -412,7 +412,7 @@ object AndroidBlocks {
         screening: ScreeningHub = ScreeningHub.shared,
     ): BlockRegistry =
         BlockRegistry(
-            StandardBlocks.all + package2(ui) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
+            StandardBlocks.all + package2(ui, interfaces) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
                 package6(ui, bt) + shell(content, shells) + switches(switches, shells) + power(power, shells) +
                 apps(ui, apps, shells) + location(ui, location, apps, shells) +
                 sound(ui, audio, content) + connectivity(ui, net, content, shells, server) +
