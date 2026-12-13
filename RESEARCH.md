@@ -1404,6 +1404,22 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 45. Recherche MMS send und Compose MMS (2026-12-13, 0.37.0)
+
+Gelesen: die Automate-Seiten mms_send und compose_mms (§44.1) und die Android-Referenz zu `SmsManager.sendMultimediaMessage` (Inhalt als content-URI eines PDU, Ergebnis über den sentIntent mit `MMS_ERROR_*`, braucht `FEATURE_TELEPHONY_MESSAGING`) sowie `getCarrierConfigValues` (`MMS_CONFIG_MAX_MESSAGE_SIZE`). Das PDU-Format folgt den OMA-Spezifikationen „MMS Encapsulation Protocol“ 1.2 (m-send-req: Message-Type, Transaction-ID, MMS-Version zuerst, From mit Insert-address-token, To mit `/TYPE=PLMN`) und WAP-230 WSP (Text-String, Value-Length, Uintvar, Multipart, bekannte Medientypen).
+
+### 45.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| MMS send | Aktion; sendet ohne Nutzer, Fiber wartet bis gesendet. Phone number (oder E-Mail, falls der Anbieter es kann), Subscription id, Subject, Message, Attachment (Bild oder Video), Hidden (veraltet). Raten- und Größenlimit in Automates Einstellungen; das Anbieter-Limit gilt zusätzlich. Bei Problemen APN prüfen oder +Ländervorwahl nutzen. | [mms_send](https://llamalab.com/automate/doc/block/mms_send.html) |
+| Compose MMS | Aktion; Entwurf in der Messaging-App, Nutzer sendet. Phone number, Subject, Message, Attachment, Package (Standard: bevorzugte Messaging-App). | [compose_mms](https://llamalab.com/automate/doc/block/compose_mms.html) |
+
+### 45.2 Entscheidungen und ⚠ Annahmen
+- **Eigener PDU-Encoder** (`MmsPdu`), Inhalt als multipart/mixed ohne SMIL ⚠ (manche Anbieter erwarten multipart/related mit SMIL). Text als UTF-8-Teil `text.txt`, Anhang mit Name und Typ aus der Dateiendung.
+- **Limit:** MMS zählen beim SMS-Limit (Einstellungen → Safety) mit; ein eigenes MMS-Limit gibt es noch nicht ⚠. Ist die MMS größer als das Anbieter-Limit, scheitert der Block vorher ⚠; „no limit“ fehlt.
+- **Hidden** hat keine Wirkung: Nur die Standard-SMS-App schreibt gesendete MMS in die Nachrichtenliste ⚠.
+- **Compose MMS** mit Anhang über `ACTION_SEND` (Extras `address`, `sms_body`, `subject`), ohne über `mmsto:`; ohne Package geht der Entwurf an die Standard-SMS-App ⚠.
+
 ## 44. Recherche E-mail send und Account generic add (2026-12-13, 0.36.0)
 
 Gelesen: die Automate-Seiten email_send, account_generic_add, account_pick, mms_send und compose_mms. Für SMTP die Protokolle RFC 5321 (SMTP, Dot-Stuffing §4.5.2), RFC 3207 (STARTTLS), RFC 4954 (AUTH) mit RFC 4616 (PLAIN), RFC 5322 (Nachrichtenformat), RFC 2045/2047/2231 (MIME, kodierte Kopfzeilen, Dateinamen). Für die Konten Androids `AccountManager` und `AbstractAccountAuthenticator`.

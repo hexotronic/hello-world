@@ -363,6 +363,14 @@ class FakeMessaging : MessagingHost {
     override fun composeEmail(to: List<String>, cc: List<String>, bcc: List<String>, subject: String?, body: String?, packageName: String?) {
         composed += "mail:${to.joinToString(";")}|${cc.joinToString(";")}|${bcc.joinToString(";")}:$subject"
     }
+    val mms = mutableListOf<Pair<ByteArray, Int?>>()
+    override suspend fun sendMms(pdu: ByteArray, subscriptionId: Int?) {
+        failure?.let { throw BlockFailure(it, "MmsException") }
+        mms += pdu to subscriptionId
+    }
+    override fun composeMms(number: String?, subject: String?, message: String?, attachment: java.io.File?, mimeType: String?, packageName: String?) {
+        composed += "mms:$number:$subject:$message:${attachment?.name}:$mimeType:$packageName"
+    }
 }
 
 /** Safety limit counting uses; [max] per kind. */

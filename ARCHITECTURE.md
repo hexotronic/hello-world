@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.37.0: MMS send, Compose MMS)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/MmsPdu.kt` | `MmsPart`, `MmsPdu` (m-send-req nach OMA MMS 1.2 / WSP: Kopfzeilen, kodierte Strings, Uintvar, multipart/mixed). |
+| Blöcke | `blocks/…/MmsBlocks.kt` | *MMS send* (PDU auf `ContentHosts.io`, SMS-Limit), *Compose MMS*; `mmsBlocks()` in der Registry. `MessagingHost.sendMms`/`composeMms`. |
+| Android | `android/AndroidMessagingHost.kt` | PDU als Cache-Datei über den FileProvider an `com.android.phone`, Ergebnis über einen nicht exportierten Empfänger, Anbieter-Größenlimit; Entwurf per `ACTION_SEND`/`mmsto:`. |
+
 ### Umsetzung (0.36.0: E-mail send, Account generic add)
 | Bereich | Datei | Inhalt |
 |---|---|---|

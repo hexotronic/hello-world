@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.37.0] – 2026-12-13 – Messaging: MMS send, Compose MMS
+### Hinzugefügt
+- **2 Blöcke** (jetzt 358; Messaging vollständig bis auf die Google-Dienste): *MMS send* mit eigenem MMS-PDU-Encoder über `SmsManager.sendMultimediaMessage` und *Compose MMS*.
+
+### Tests
+- `MmsBlocksTest` (Uintvar und Adressen, PDU Byte für Byte, Versand mit Limit, Entwurf mit Anhang), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §45, `ARCHITECTURE.md` (Umsetzung 0.37.0), `MISSING.md`.
+
 ## [0.36.0] – 2026-12-13 – Messaging: E-mail send, Account generic add
 ### Hinzugefügt
 - **2 Blöcke** (jetzt 356): *E-mail send* (eigener SMTP-Client mit STARTTLS, SSL/TLS, Anmeldung, Anhängen) und *Account generic add* (Zugangsdaten als Android-Konto, für Flows nicht lesbar).

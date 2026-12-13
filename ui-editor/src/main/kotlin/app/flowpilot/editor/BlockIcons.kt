@@ -179,6 +179,7 @@ import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MiscellaneousServices
+import androidx.compose.material.icons.filled.Mms
 import androidx.compose.material.icons.filled.MobileOff
 import androidx.compose.material.icons.filled.MobiledataOff
 import androidx.compose.material.icons.filled.ModeNight
@@ -450,6 +451,8 @@ object BlockIcons {
         "messaging.sms_sent" to Icons.Filled.MarkChatRead,
         "messaging.compose_sms" to Icons.Filled.Textsms,
         "messaging.compose_email" to Icons.Filled.Email,
+        "messaging.mms_send" to Icons.Filled.Mms,
+        "messaging.compose_mms" to Icons.Filled.PermMedia,
         "messaging.email_send" to Icons.Filled.AlternateEmail,
         "file.delete" to Icons.Filled.Delete,
         "file.copy" to Icons.Filled.FileCopy,

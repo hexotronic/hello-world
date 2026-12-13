@@ -108,6 +108,15 @@ interface MessagingHost {
 
     /** Opens the e-mail app with a message to send. */
     fun composeEmail(to: List<String>, cc: List<String>, bcc: List<String>, subject: String?, body: String?, packageName: String?)
+
+    /**
+     * Sends the MMS [pdu] (an m-send-req, see [MmsPdu]) and suspends until the carrier took it;
+     * throws [app.flowpilot.engine.BlockFailure] if sending failed or it's too big for the carrier.
+     */
+    suspend fun sendMms(pdu: ByteArray, subscriptionId: Int?)
+
+    /** Opens the messaging app with an MMS to send; [attachment] is a file of type [mimeType]. */
+    fun composeMms(number: String?, subject: String?, message: String?, attachment: java.io.File?, mimeType: String?, packageName: String?)
 }
 
 /** What a safety limit counts. */

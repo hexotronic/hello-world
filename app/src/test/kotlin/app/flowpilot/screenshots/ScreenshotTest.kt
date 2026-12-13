@@ -118,6 +118,8 @@ class ScreenshotTest {
         override fun sent(): kotlinx.coroutines.flow.Flow<SmsMessage> = emptyFlow()
         override fun composeSms(number: String?, message: String?, packageName: String?) = Unit
         override fun composeEmail(to: List<String>, cc: List<String>, bcc: List<String>, subject: String?, body: String?, packageName: String?) = Unit
+        override suspend fun sendMms(pdu: ByteArray, subscriptionId: Int?) = Unit
+        override fun composeMms(number: String?, subject: String?, message: String?, attachment: java.io.File?, mimeType: String?, packageName: String?) = Unit
     }
 
     /** Package 4 platform services that do nothing (only the block definitions are needed). */
