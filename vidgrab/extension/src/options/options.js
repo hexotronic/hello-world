@@ -28,7 +28,8 @@
     const status = document.getElementById('helper-status');
     browser.runtime.sendMessage({ type: 'native-ping', force: true }).then((res) => {
       if (res && res.ok) {
-        const found = Object.entries(res.players || {}).filter(([, ok]) => ok).map(([name]) => name.toUpperCase());
+        const names = { vlc: 'VLC', mpv: 'mpv', fluxplayer: 'FluxPlayer' };
+        const found = Object.entries(res.players || {}).filter(([, ok]) => ok).map(([name]) => names[name] || name);
         status.textContent = '✓ Windows-Helfer ist installiert' + (res.version ? ' (Version ' + res.version + ')' : '')
           + (found.length ? '. Gefunden: ' + found.join(', ') + '.' : '. Kein Player gefunden – VLC installieren oder Pfad angeben.');
       } else {
@@ -67,7 +68,12 @@
   form.minSizeMB.value = s.minSizeMB;
   function updateVisibility() {
     customWrap.hidden = player.value !== 'custom';
-    desktopPathWrap.hidden = desktopPlayer.value !== 'custom';
+    const flux = desktopPlayer.value === 'fluxplayer';
+    desktopPathWrap.hidden = desktopPlayer.value !== 'custom' && !flux;
+    document.getElementById('desktop-path-label').textContent = flux ? 'Pfad zu FluxPlayer.exe (optional)' : 'Pfad zum Programm';
+    document.getElementById('desktop-path-hint').hidden = !flux;
+    document.getElementById('flux-hint').hidden = !flux;
+    form.desktopPlayerPath.placeholder = flux ? 'C:\\Users\\…\\FluxPlayer\\FluxPlayer.exe' : 'C:\\Program Files\\MeinPlayer\\player.exe';
     chooserHint.hidden = player.value !== '';
     const pkg = form.customPackage.value.trim();
     pkgError.hidden = !pkg || V.isValidPackage(pkg);

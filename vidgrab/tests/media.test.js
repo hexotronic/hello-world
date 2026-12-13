@@ -325,3 +325,9 @@ test('launchTarget: YouTube-App oder Standard-Player', () => {
   const intent = V.buildIntentUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { pkg: 'org.schabi.newpipe', mime: '' });
   assert.equal(intent, 'intent://www.youtube.com/watch?v=dQw4w9WgXcQ#Intent;scheme=https;action=android.intent.action.VIEW;package=org.schabi.newpipe;end');
 });
+
+test('FluxPlayer als Player (Android und PC)', () => {
+  assert.equal(V.playerName('com.hexotronic.fluxplayer'), 'FluxPlayer');
+  assert.equal(V.launchTarget('video', { player: 'com.hexotronic.fluxplayer' }).pkg, 'com.hexotronic.fluxplayer');
+  assert.ok(V.DESKTOP_PLAYERS.some((p) => p.id === 'fluxplayer'));
+});

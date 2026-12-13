@@ -8,7 +8,7 @@
 # Wichtig: Dieses Skript darf nichts anderes auf die Standardausgabe schreiben.
 
 $ErrorActionPreference = 'Stop'
-$HelperVersion = '1.1'
+$HelperVersion = '1.2'
 
 $stdin = [Console]::OpenStandardInput()
 $stdout = [Console]::OpenStandardOutput()
@@ -91,6 +91,57 @@ function Find-Mpv {
   return Find-FirstFile $candidates
 }
 
+# FluxPlayer (portable App, Ordner kann überall liegen): angegebener Pfad, laufendes Programm,
+# gemerkter Pfad, übliche Ordner – mit -Deep zusätzlich Desktop/Downloads/Dokumente durchsuchen.
+function Find-FluxPlayer([string]$Hint, [switch]$Deep) {
+  $memory = Join-Path $env:LOCALAPPDATA 'VidGrab\fluxplayer-pfad.txt'
+  $candidates = New-Object System.Collections.Generic.List[string]
+  # Nur ein Pfad, der wirklich auf FluxPlayer.exe zeigt (das Feld teilt sich mit „Eigenes Programm“)
+  if ($Hint -and ([IO.Path]::GetFileName($Hint) -ieq 'FluxPlayer.exe')) { $candidates.Add($Hint) }
+  $proc = Get-Process -Name 'FluxPlayer' -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
+  if ($proc) { $candidates.Add([string]$proc.Path) }
+  if (Test-Path -LiteralPath $memory) { $candidates.Add([string](Get-Content -LiteralPath $memory -TotalCount 1)) }
+  foreach ($dir in @((Join-Path $env:LOCALAPPDATA 'Programs\FluxPlayer'), (Join-Path $env:LOCALAPPDATA 'FluxPlayer'), (Join-Path $env:ProgramFiles 'FluxPlayer'))) {
+    $candidates.Add((Join-Path $dir 'FluxPlayer.exe'))
+  }
+  $found = Find-FirstFile ($candidates.ToArray() | Where-Object { $_ -match '\.exe$' })
+  if (-not $found -and $Deep) {
+    $roots = @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:USERPROFILE 'Downloads'), [Environment]::GetFolderPath('MyDocuments'))
+    foreach ($root in $roots) {
+      if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+      $hit = Get-ChildItem -LiteralPath $root -Filter 'FluxPlayer.exe' -File -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($hit) { $found = $hit.FullName; break }
+    }
+  }
+  if ($found) { try { Set-Content -LiteralPath $memory -Value $found -Encoding UTF8 } catch { } }
+  return $found
+}
+
+# FluxPlayer nimmt beim Start nur Dateien an. Die Adresse kommt deshalb in eine kleine
+# Playlist (.m3u), die FluxPlayer einliest und abspielt (läuft er schon, im offenen Fenster).
+function Invoke-FluxPlayer($Msg, [string]$Url, [string]$Title) {
+  $exe = Find-FluxPlayer ([string]$Msg.playerPath) -Deep
+  if (-not $exe) {
+    return @{ ok = $false; error = 'FluxPlayer wurde nicht gefunden. FluxPlayer einmal starten oder in den VidGrab-Einstellungen den Pfad zu FluxPlayer.exe eintragen.' }
+  }
+  $listDir = Join-Path $env:TEMP 'VidGrab'
+  New-Item -ItemType Directory -Force -Path $listDir | Out-Null
+  Get-ChildItem -LiteralPath $listDir -Filter '*.m3u' -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } | Remove-Item -Force -ErrorAction SilentlyContinue
+  $safe = ($Title -replace '[\\/:*?"<>|]', ' ').Trim()
+  if (-not $safe) { $safe = 'Video' }
+  if ($safe.Length -gt 60) { $safe = $safe.Substring(0, 60).Trim() }
+  $listFile = Join-Path $listDir ($safe + '.m3u')
+  $text = "#EXTM3U`r`n#EXTINF:-1,$Title`r`n$Url`r`n"
+  [IO.File]::WriteAllText($listFile, $text, (New-Object System.Text.UTF8Encoding($false)))
+  Start-Detached $exe @($listFile)
+  $result = @{ ok = $true; player = 'FluxPlayer' }
+  if ([string]$Msg.kind -eq 'page') {
+    $result.note = 'YouTube-Seiten lädt FluxPlayer über „Video verbessern“ (yt-dlp) – der Knopf erscheint im Player.'
+  }
+  return $result
+}
+
 # Ein Argument für die Windows-Befehlszeile in Anführungszeichen setzen.
 function ConvertTo-Argument([string]$Value) {
   $v = $Value -replace '[\x00-\x1f"]', ' '
@@ -145,6 +196,11 @@ function Invoke-Play($Msg) {
   $superResolution = [bool]($enhance -and $enhance.superResolution)
   $rtxHdr = [bool]($enhance -and $enhance.hdr)
   $smoothMotion = [bool]($enhance -and $enhance.smoothMotion)
+
+  if ([string]$Msg.player -eq 'fluxplayer') {
+    # FluxPlayer bringt eigene Bildverbesserung mit (Upscaler, Frame-Generierung, RTX) – dort einstellen
+    return Invoke-FluxPlayer $Msg $url $title
+  }
 
   switch ([string]$Msg.player) {
     'mpv' {
@@ -209,7 +265,7 @@ try {
   if ($null -eq $msg) { exit 0 }
   switch ([string]$msg.action) {
     'ping' {
-      Send-Message @{ ok = $true; version = $HelperVersion; players = @{ vlc = [bool](Find-Vlc); mpv = [bool](Find-Mpv) } }
+      Send-Message @{ ok = $true; version = $HelperVersion; players = @{ vlc = [bool](Find-Vlc); mpv = [bool](Find-Mpv); fluxplayer = [bool](Find-FluxPlayer '') } }
     }
     'play' {
       Send-Message (Invoke-Play $msg)

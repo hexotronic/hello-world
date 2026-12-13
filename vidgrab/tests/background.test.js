@@ -270,6 +270,17 @@ test('Windows-Helfer: Ping und Abspielen', async () => {
   assert.equal(yt.referer, '');
   assert.equal(yt.userAgent, '');
 
+  // FluxPlayer: optionaler Pfad geht mit, bei VLC nicht
+  browserMock.storage.onChanged.fire({ desktopPlayer: { newValue: 'fluxplayer' }, desktopPlayerPath: { newValue: 'D:\\Apps\\FluxPlayer\\FluxPlayer.exe' } }, 'local');
+  await send({ type: 'native-play', url: 'https://cdn.test/a.m3u8', kind: 'hls' });
+  const flux = native[native.length - 1].msg;
+  assert.equal(flux.player, 'fluxplayer');
+  assert.equal(flux.playerPath, 'D:\\Apps\\FluxPlayer\\FluxPlayer.exe');
+  browserMock.storage.onChanged.fire({ desktopPlayer: { newValue: 'vlc' } }, 'local');
+  await send({ type: 'native-play', url: 'https://cdn.test/a.m3u8', kind: 'hls' });
+  assert.equal(native[native.length - 1].msg.playerPath, '');
+  browserMock.storage.onChanged.fire({ desktopPlayerPath: { newValue: '' } }, 'local');
+
   const bad = await send({ type: 'native-play', url: 'javascript:alert(1)', kind: 'video' });
   assert.equal(bad.ok, false);
   delete browserMock.runtime.sendNativeMessage;

@@ -133,6 +133,19 @@ Chromium. Er läuft nur, wenn VidGrab ihn aufruft, und startet ausschließlich d
 (VLC, mpv oder eigenes Programm) mit Adresse, Titel, Referer und User-Agent. Entfernen: „Deinstallieren.bat“.
 Die Chromium-Variante hat dafür eine feste Erweiterungs-ID (`key` im Manifest).
 
+### FluxPlayer
+
+**PC:** VidGrab → Einstellungen → „PC (Windows-Helfer)“ → **FluxPlayer** (Windows-Helfer ab 1.2).
+FluxPlayer nimmt beim Start nur Dateien an – der Helfer schreibt die Video-Adresse deshalb in eine kleine
+Playlist (`%TEMP%\VidGrab\*.m3u`) und startet `FluxPlayer.exe` damit; läuft FluxPlayer schon, öffnet
+sich das Video im vorhandenen Fenster. `FluxPlayer.exe` findet der Helfer selbst (laufendes Programm,
+zuletzt benutzter Pfad, Desktop/Downloads/Dokumente); sonst den Pfad in den Einstellungen eintragen.
+Upscaler, Frame-Generierung und RTX stellst du in FluxPlayer selbst ein. YouTube-Seiten lädt FluxPlayer
+über „Video verbessern“ (yt-dlp).
+
+**Android:** „Standard-App“ → **FluxPlayer** (`com.hexotronic.fluxplayer`) – die App nimmt
+`http(s)`-Video-Links (MP4, HLS, DASH …) direkt an.
+
 ### Bildverbesserung mit NVIDIA RTX (PC)
 
 VidGrab → Einstellungen → „Bildverbesserung am PC (NVIDIA RTX)“ – der Windows-Helfer (ab 1.1) gibt die

@@ -167,6 +167,7 @@ async function playDesktop(item, url) {
 function desktopLabel() {
   const s = state.settings;
   if (s.desktopPlayer === 'mpv') return 'mpv';
+  if (s.desktopPlayer === 'fluxplayer') return 'FluxPlayer';
   if (s.desktopPlayer === 'custom') {
     const file = String(s.desktopPlayerPath || '').split(/[\\/]/).pop().replace(/\.exe$/i, '');
     return file || 'Player';

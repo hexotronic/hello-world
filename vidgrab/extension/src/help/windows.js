@@ -8,7 +8,8 @@
     status.textContent = 'Prüfe …';
     const res = await browser.runtime.sendMessage({ type: 'native-ping', force: true }).catch(() => null);
     if (res && res.ok) {
-      const found = Object.entries(res.players || {}).filter(([, ok]) => ok).map(([name]) => name.toUpperCase());
+      const names = { vlc: 'VLC', mpv: 'mpv', fluxplayer: 'FluxPlayer' };
+      const found = Object.entries(res.players || {}).filter(([, ok]) => ok).map(([name]) => names[name] || name);
       status.textContent = '✓ Windows-Helfer ist installiert' + (res.version ? ' (Version ' + res.version + ')' : '') + '. '
         + (found.length ? 'Gefunden: ' + found.join(', ') + '.' : 'Noch kein Player gefunden – bitte VLC installieren.');
       status.classList.remove('error');

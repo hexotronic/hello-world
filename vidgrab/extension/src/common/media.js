@@ -25,6 +25,7 @@
 
   const PLAYERS = [
     { id: 'org.videolan.vlc', name: 'VLC' },
+    { id: 'com.hexotronic.fluxplayer', name: 'FluxPlayer' },
     { id: 'com.mxtech.videoplayer.ad', name: 'MX Player' },
     { id: 'com.mxtech.videoplayer.pro', name: 'MX Player Pro' },
     { id: 'is.xyz.mpv', name: 'mpv' },
@@ -69,6 +70,7 @@
   /** PC-Player für den Windows-Helfer. */
   const DESKTOP_PLAYERS = [
     { id: 'vlc', name: 'VLC' },
+    { id: 'fluxplayer', name: 'FluxPlayer' },
     { id: 'mpv', name: 'mpv (spielt YouTube über yt-dlp)' },
     { id: 'custom', name: 'Eigenes Programm (Pfad zur .exe)' },
   ];

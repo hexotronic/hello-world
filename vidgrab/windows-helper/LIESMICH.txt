@@ -4,7 +4,8 @@
 Damit startet VidGrab Videos am PC direkt in VLC oder mpv (auch YouTube-Links).
 
 Installieren
-1. VLC installieren (https://www.videolan.org) - oder mpv.
+1. Player bereitlegen: FluxPlayer (einmal starten, dann findet der Helfer ihn),
+   VLC (https://www.videolan.org) oder mpv.
 2. Diesen Ordner entpacken (nicht direkt aus dem ZIP starten).
 3. "Installieren.bat" doppelklicken.
    Warnt Windows ("Der Computer wurde durch Windows geschützt"):
@@ -30,3 +31,9 @@ NVIDIA RTX
 In den VidGrab-Einstellungen "Bildverbesserung am PC (NVIDIA RTX)" einschalten:
 Super Resolution und HDR (VLC ab 3.0.21, mpv ab 0.38), Bewegungsglättung (nur mpv).
 In der NVIDIA App unter System -> Video die RTX-Video-Verbesserung aktivieren.
+
+FluxPlayer
+In den VidGrab-Einstellungen unter "PC (Windows-Helfer)" FluxPlayer wählen.
+Der Helfer findet FluxPlayer.exe, wenn FluxPlayer läuft oder auf dem Desktop,
+in Downloads bzw. Dokumente liegt - sonst den Pfad dort eintragen.
+Die Video-Adresse wird als kleine Playlist (%TEMP%\VidGrab\*.m3u) übergeben.

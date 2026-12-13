@@ -63,9 +63,11 @@
         <select id="desktopPlayer" name="desktopPlayer"></select>
       </label>
       <label class="field" id="desktop-path-wrap" hidden>
-        Pfad zum Programm
+        <span id="desktop-path-label">Pfad zum Programm</span>
         <input type="text" id="desktopPlayerPath" name="desktopPlayerPath" placeholder="C:\Program Files\MeinPlayer\player.exe" autocomplete="off" spellcheck="false">
+        <span class="hint" id="desktop-path-hint" hidden>Leer lassen: Der Helfer findet FluxPlayer selbst, wenn er läuft oder auf dem Desktop, in Downloads bzw. Dokumente liegt. Sonst hier den Pfad zu <code>FluxPlayer.exe</code> eintragen.</span>
       </label>
+      <p class="hint" id="flux-hint" hidden>FluxPlayer nutzt seine eigenen Einstellungen für Upscaler, Frame-Generierung und RTX – die RTX-Schalter unten gelten nur für VLC und mpv. YouTube-Seiten lädt FluxPlayer über „Video verbessern“.</p>
       <button id="helper-help" class="btn" type="button">Windows-Helfer einrichten</button>
     </fieldset>
 

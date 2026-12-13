@@ -413,7 +413,8 @@ async function nativePlay(msg) {
   const payload = {
     action: 'play',
     player: settings.desktopPlayer || 'vlc',
-    playerPath: settings.desktopPlayer === 'custom' ? String(settings.desktopPlayerPath || '') : '',
+    // Eigenes Programm: Pfad nötig; FluxPlayer: optional (sonst sucht der Helfer selbst)
+    playerPath: ['custom', 'fluxplayer'].includes(settings.desktopPlayer) ? String(settings.desktopPlayerPath || '') : '',
     url: msg.url,
     kind: String(msg.kind || 'video'),
     title: String(msg.title || '').replace(/[\u0000-\u001f"]/g, ' ').slice(0, 200),
