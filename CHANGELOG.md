@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.33.0] – 2026-12-13 – Telephony: Signal, Funkzellen, Netzmodus, SIM
+### Hinzugefügt
+- **9 Blöcke** (jetzt 352; Telephony 21 von 25): *Cell signal strength?*, *Cell tower near?*, *Cell tower pick?*, *Mobile service state?*, *Mobile network preferred?*, *Mobile network preferred set*, *Ringer silence*, *Subscription default set*, *Subscription set state*.
+- Funkzellen als Text (`lte:ca:ca:427` usw.) mit Vergleich, bei dem leere Teile auf alles passen.
+- Privilegierter Dienst (Protokoll 5): bevorzugter Netzmodus lesen/setzen, Klingeln stummschalten, Standard-SIM setzen, SIM an/aus. Der Dienst kann jetzt auch Werte zurückgeben (`systemResult`).
+
+### Tests
+- `CellBlocksTest` (9 Fälle), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §41, `ARCHITECTURE.md` (Umsetzung 0.33.0), `MISSING.md`.
+
 ## [0.32.0] – 2026-12-12 – NFC-Tags
 ### Hinzugefügt
 - **2 Blöcke** (jetzt 343; Connectivity 49 von 51, die übrigen 2 sind in Automate veraltet): *NFC tag scanned* und *NFC tag write?*.

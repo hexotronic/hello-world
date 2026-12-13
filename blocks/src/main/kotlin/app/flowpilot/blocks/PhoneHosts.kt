@@ -130,4 +130,5 @@ data class PhoneHosts(
     val phone: PhoneHost,
     val messaging: MessagingHost,
     val limits: SafetyLimits,
+    val cells: CellHost,
 )

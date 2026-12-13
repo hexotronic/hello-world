@@ -36,7 +36,7 @@ internal object PrivilegedProtocol {
     const val DESTROY = 16777115
 
     /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
@@ -105,16 +105,23 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
                 val arg = data.readString().orEmpty()
                 val flag = data.readInt()
                 try {
-                    when (op) {
-                        PrivilegedSysOp.SET_LOCALES -> PrivilegedSystem.setLocales(arg)
-                        PrivilegedSysOp.SET_LIVE_WALLPAPER -> PrivilegedSystem.setLiveWallpaper(context, arg, flag)
-                        PrivilegedSysOp.ATTENTION_LIGHT -> PrivilegedSystem.attentionLight(flag == 1, arg.toLong().toInt())
-                        PrivilegedSysOp.TETHERING -> PrivilegedSystem.tethering(context, arg.toInt(), flag == 1)
+                    val result: String? = when (op) {
+                        PrivilegedSysOp.SET_LOCALES -> PrivilegedSystem.setLocales(arg).let { null }
+                        PrivilegedSysOp.SET_LIVE_WALLPAPER -> PrivilegedSystem.setLiveWallpaper(context, arg, flag).let { null }
+                        PrivilegedSysOp.ATTENTION_LIGHT -> PrivilegedSystem.attentionLight(flag == 1, arg.toLong().toInt()).let { null }
+                        PrivilegedSysOp.TETHERING -> PrivilegedSystem.tethering(context, arg.toInt(), flag == 1).let { null }
                         PrivilegedSysOp.WIFI_CONNECT ->
-                            PrivilegedSystem.wifiConnect(context, app.flowpilot.blocks.WifiConnectRequest.decode(arg, flag))
+                            PrivilegedSystem.wifiConnect(context, app.flowpilot.blocks.WifiConnectRequest.decode(arg, flag)).let { null }
+                        PrivilegedSysOp.PREFERRED_NETWORK_GET -> PrivilegedTelephony.preferredNetwork(context, arg.toIntOrNull()).toString()
+                        PrivilegedSysOp.PREFERRED_NETWORK_SET -> PrivilegedTelephony.setPreferredNetwork(context, arg.toIntOrNull(), flag).let { null }
+                        PrivilegedSysOp.SILENCE_RINGER -> PrivilegedTelephony.silenceRinger(context).let { null }
+                        PrivilegedSysOp.SUBSCRIPTION_DEFAULT -> PrivilegedTelephony.setDefaultSubscription(context, arg, flag).let { null }
+                        PrivilegedSysOp.SUBSCRIPTION_ENABLED ->
+                            PrivilegedTelephony.setSubscriptionEnabled(context, arg.toInt(), flag == 1).let { null }
                         null -> error("Unknown call")
                     }
                     reply?.writeInt(1)
+                    reply?.writeString(result)
                 } catch (e: Throwable) {
                     val cause = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
                     reply?.writeInt(-1)
@@ -485,7 +492,7 @@ internal object PrivilegedSystem {
             }
         }
 
-    private fun systemContext(): Context {
+    internal fun systemContext(): Context {
         val activityThread = Class.forName("android.app.ActivityThread")
         val thread = activityThread.getMethod("systemMain").invoke(null)
         return activityThread.getMethod("getSystemContext").invoke(thread) as Context

@@ -128,6 +128,7 @@ object AppModule {
         phone = AndroidPhoneHost(context),
         messaging = AndroidMessagingHost(context),
         limits = SafetyLimiter(context, settings),
+        cells = app.flowpilot.blocks.android.AndroidCellHost(context),
     )
 
     /** Platform services of package 4 "Content, Files & Settings"; Google Drive via [GoogleAccounts]. */

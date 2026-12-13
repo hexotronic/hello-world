@@ -317,6 +317,31 @@ class FakePhone : PhoneHost {
     override fun defaultSubscriptionChanges(): CoFlow<Unit> = defaultChanges
 }
 
+class FakeCells : CellHost {
+    var level: Int? = 3
+    var towers = listOf<CellTower>()
+    var state: MobileServiceState? = MobileServiceState.IN_SERVICE
+    var preferred: Int? = null
+    var silenced = false
+    var silenceAllowed = false
+    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+
+    fun changed() {
+        changes.tryEmit(Unit)
+    }
+
+    override fun signalLevel(subscriptionId: Int?) = level
+    override fun signalChanges(subscriptionId: Int?): CoFlow<Unit> = changes
+    override suspend fun cells(subscriptionId: Int?) = towers
+    override fun cellChanges(subscriptionId: Int?): CoFlow<Unit> = changes
+    override fun serviceState(subscriptionId: Int?) = state
+    override fun preferredNetwork(subscriptionId: Int?) = preferred
+    override fun silenceRinger(): Boolean {
+        if (silenceAllowed) silenced = true
+        return silenceAllowed
+    }
+}
+
 class FakeMessaging : MessagingHost {
     val sent = mutableListOf<Triple<String, List<String>, SmsWait>>()
     val incoming = MutableSharedFlow<SmsMessage>(extraBufferCapacity = 16)
@@ -496,7 +521,8 @@ class Fakes {
     val phone = FakePhone()
     val messaging = FakeMessaging()
     val limits = FakeLimits()
-    val phoneHosts = PhoneHosts(phone, messaging, limits)
+    val cells = FakeCells()
+    val phoneHosts = PhoneHosts(phone, messaging, limits, cells)
     val root: File = Files.createTempDirectory("flowpilot-storage").toFile()
     val storage = FakeStorage(root)
     val content = FakeContent()
@@ -1201,6 +1227,13 @@ class FakePrivileged : PrivilegedHost {
     override suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int) {
         if (state != PrivilegedState.READY) throw PrivilegedPermissions.unavailable(state)
         systemCalls += "$op $arg $flag"
+    }
+
+    val systemResults = mutableMapOf<PrivilegedSysOp, String?>()
+
+    override suspend fun systemResult(op: PrivilegedSysOp, arg: String, flag: Int): String? {
+        system(op, arg, flag)
+        return systemResults[op]
     }
 }
 

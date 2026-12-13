@@ -159,7 +159,11 @@ class ShizukuPrivilegedHost(private val context: Context) : PrivilegedHost {
         },
     )
 
-    override suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int) = transact(
+    override suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int) {
+        systemResult(op, arg, flag)
+    }
+
+    override suspend fun systemResult(op: PrivilegedSysOp, arg: String, flag: Int): String? = transact(
         PrivilegedProtocol.SYSTEM,
         { p ->
             p.writeInt(op.code)
@@ -168,6 +172,8 @@ class ShizukuPrivilegedHost(private val context: Context) : PrivilegedHost {
         },
         { r ->
             if (r.readInt() != 1) throw BlockFailure(r.readString() ?: "Privileged call failed", "SecurityException")
+            // services of protocol 5+ add the call's answer
+            if (r.dataAvail() > 0) r.readString() else null
         },
     )
 }

@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CarRental
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.CellWifi
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CleaningServices
@@ -192,6 +193,7 @@ import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.NetworkWifi
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.NoSim
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -203,6 +205,7 @@ import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.PhonePaused
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Pin
@@ -236,6 +239,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SensorOccupied
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsCell
 import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.SettingsInputComponent
@@ -244,7 +248,9 @@ import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SettingsVoice
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SignalCellular4Bar
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.SignalCellularConnectedNoInternet4Bar
 import androidx.compose.material.icons.filled.SignalWifi4Bar
 import androidx.compose.material.icons.filled.Signpost
 import androidx.compose.material.icons.filled.SimCard
@@ -426,6 +432,15 @@ object BlockIcons {
         "telephony.roaming" to Icons.Filled.TravelExplore,
         "telephony.subscription_pick" to Icons.Filled.SimCard,
         "telephony.subscription_default_get" to Icons.Filled.SimCardDownload,
+        "telephony.cell_signal_strength" to Icons.Filled.SignalCellular4Bar,
+        "telephony.cell_tower_near" to Icons.Filled.CellTower,
+        "telephony.cell_tower_pick" to Icons.Filled.SettingsInputAntenna,
+        "telephony.mobile_service_state" to Icons.Filled.SignalCellularConnectedNoInternet4Bar,
+        "telephony.mobile_network_preferred" to Icons.Filled.SettingsCell,
+        "telephony.mobile_network_preferred_set" to Icons.Filled.CellWifi,
+        "telephony.ringer_silence" to Icons.Filled.PhonePaused,
+        "telephony.subscription_default_set" to Icons.Filled.SimCard,
+        "telephony.subscription_set_state" to Icons.Filled.NoSim,
         "messaging.sms_send" to Icons.AutoMirrored.Filled.Send,
         "messaging.sms_received" to Icons.Filled.Sms,
         "messaging.sms_sent" to Icons.Filled.MarkChatRead,

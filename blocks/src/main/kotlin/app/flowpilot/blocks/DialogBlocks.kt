@@ -73,8 +73,11 @@ abstract class DialogBlock(private val hosts: UiHosts) : BlockDefinition {
     /** Assigns the outputs of an answer and picks the port. */
     abstract fun answer(ctx: BlockContext, result: DialogResult): Port
 
+    /** Builds the request where that needs to wait (e.g. a scan); the default is [request]. */
+    open suspend fun prepareRequest(ctx: BlockContext): DialogRequest = request(ctx)
+
     override suspend fun execute(ctx: BlockContext): Port {
-        val request = request(ctx)
+        val request = prepareRequest(ctx)
         val timeout = ctx.number("timeout", "Timeout")
         if (timeout != null && timeout < 0) invalidArgument("Timeout", "must not be negative")
         val channel = ctx.text("channel")

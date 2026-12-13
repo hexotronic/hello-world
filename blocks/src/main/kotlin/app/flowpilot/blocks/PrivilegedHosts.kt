@@ -53,6 +53,21 @@ enum class PrivilegedSysOp(val code: Int) {
 
     /** Arg: [WifiConnectRequest.encode]; flag: [WifiConnectRequest] bits. Connects to a Wi-Fi network (RESEARCH §39). */
     WIFI_CONNECT(5),
+
+    /** Arg: subscription id or ""; result: RILConstants code of the preferred network (RESEARCH §41). */
+    PREFERRED_NETWORK_GET(6),
+
+    /** Arg: subscription id or ""; flag: RILConstants code, -1 for the device default. */
+    PREFERRED_NETWORK_SET(7),
+
+    /** Silences the ringer of a ringing call. */
+    SILENCE_RINGER(8),
+
+    /** Arg: [SubscriptionUsage] id (voice, sms, data); flag: subscription id. */
+    SUBSCRIPTION_DEFAULT(9),
+
+    /** Arg: subscription id; flag: 1 enable, 0 disable. Android 10+. */
+    SUBSCRIPTION_ENABLED(10),
     ;
 
     companion object {
@@ -80,6 +95,12 @@ interface PrivilegedHost {
     /** Makes a framework call in the privileged process; fails with a BlockFailure if Android refused it. */
     suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int = 0) {
         throw BlockFailure("The privileged service can't do ${op.name.lowercase()}", "UnsupportedOperationException")
+    }
+
+    /** Like [system], for calls that answer a text (null if the call has none). */
+    suspend fun systemResult(op: PrivilegedSysOp, arg: String, flag: Int = 0): String? {
+        system(op, arg, flag)
+        return null
     }
 }
 

@@ -1404,6 +1404,34 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 41. Recherche Telephony: Signal, Funkzellen, Netzmodus, SIM (2026-12-13, 0.33.0)
+
+Gelesen: die Automate-Seiten der 13 noch fehlenden Telephony-Blöcke. Davon setzt 0.33.0 neun um; Call screening/response und DTMF tone play/stop folgen. Dazu AOSP `RILConstants.java` (`NETWORK_MODE_*` 0–33) und `RadioAccessFamily.java` (`getRafFromNetworkType`: Modus → Bitmaske der Netztypen) sowie die Android-Referenz zu `TelephonyManager` (`getSignalStrength`, `requestCellInfoUpdate`, `getAllCellInfo`, `getServiceState`, `setAllowedNetworkTypesForReason`), `CellInfo` (`getCellConnectionStatus`) und `TelecomManager.silenceRinger`.
+
+### 41.1 Automate
+| Block | Ergebnis | Quelle |
+|---|---|---|
+| Cell signal strength | Entscheidung; Proceed Immediately/When changed; Minimum/Maximum in Prozent (Bereich, nur eins, oder nur zuweisen); Subscription id; Ausgabe Current signal strength. Manche Geräte melden bei ausgeschaltetem Bildschirm nichts. | [cell_signal_level](https://llamalab.com/automate/doc/block/cell_signal_level.html) |
+| Cell tower near | Entscheidung; Immediately/When changed; Cell towers (eine Zelle, Komma-Text, Array oder Dictionary-Schlüssel); Subscription id (10+); Connection status (9+). Ausgaben: Nearby cell towers und Signal strengths (dBm), nach Stärke sortiert. Zellformat: Netz plus Hex-Eigenschaften (CDMA SID:NID:BID, GSM LAC:RNC:CID, LTE TAC:CI:PCI, WCDMA LAC:CID, UMTS PSC, TD-SCDMA LAC:CID, NR NCI). Braucht eingeschalteten Standort. | [cell_site_near](https://llamalab.com/automate/doc/block/cell_site_near.html) |
+| Cell tower pick | Entscheidung; Dialog mit nahen Zellen; Initial cell towers werden angezeigt und gewählt, auch wenn nicht nah; Dialog-Argumente; Ausgabe Picked cell towers. | [cell_site_pick](https://llamalab.com/automate/doc/block/cell_site_pick.html) |
+| Mobile service state | Entscheidung; Immediately/When changed; States, Subscription id; Ausgabe des aktuellen Zustands. | [mobile_service_state](https://llamalab.com/automate/doc/block/mobile_service_state.html) |
+| Mobile network preferred | Entscheidung; ab Android 12 privilegierter Dienst; When changed nur bis Android 11; Ausgabe Current mobile network. | [mobile_network_preferred](https://llamalab.com/automate/doc/block/mobile_network_preferred.html) |
+| Mobile network preferred set | Aktion; privilegierter Dienst; Standard ist der Gerätestandard; kann während eines Anrufs scheitern. | [mobile_network_preferred_set](https://llamalab.com/automate/doc/block/mobile_network_preferred_set.html) |
+| Ringer silence | Aktion; Klingelton und Vibration eines klingelnden Anrufs aus. | [ringer_silence](https://llamalab.com/automate/doc/block/ringer_silence.html) |
+| Subscription default set | Aktion; Usage (Standard Voice), Subscription id; privilegierter Dienst. | [subscription_default_set](https://llamalab.com/automate/doc/block/subscription_default_set.html) |
+| Subscription set state | Aktion; SIM an/aus; Android 10+ und privilegierter Dienst. | [subscription_set_state](https://llamalab.com/automate/doc/block/subscription_set_state.html) |
+| Call screening / Call screening response | Anruf vor dem Klingeln prüfen (Android 10+), Antwort innerhalb von 5 s: Allow, Block, Reject, Silence. | [call_screening](https://llamalab.com/automate/doc/block/call_screening.html), [call_screening_response](https://llamalab.com/automate/doc/block/call_screening_response.html) |
+| DTMF tone play / stop | DTMF-Ton im laufenden Anruf; Android 12+, nicht offiziell. | [dtmf_tone_play](https://llamalab.com/automate/doc/block/dtmf_tone_play.html), [dtmf_tone_stop](https://llamalab.com/automate/doc/block/dtmf_tone_stop.html) |
+
+### 41.2 Entscheidungen und ⚠ Annahmen
+- **Signal in Prozent:** Android liefert Balken 0–4; FlowPilot rechnet Balken × 25 ⚠.
+- **Zellen:** fehlende oder unbekannte Werte bleiben leer; GSM ohne RNC ⚠. Vergleich: gleiches Netz, angegebene Teile gleich (ohne führende Nullen), leere Teile passen immer ⚠. When changed prüft bei jeder Meldung von Android und sonst alle 30 s ⚠.
+- **Cell tower pick?** nutzt den normalen Auswahl-Dialog mit den beim Start gefundenen Zellen, ohne Live-Aktualisierung ⚠.
+- **Zustände** von *Mobile service state?*: in_service, out_of_service, emergency_only, power_off (Werte von `ServiceState`) ⚠; die Ausgabe ist der Text-Name ⚠.
+- **Netzmodi:** alle 34 Werte von `RILConstants`, als Name wie `lte_gsm_wcdma` ⚠. Lesen bis Android 11 aus der globalen Einstellung `preferred_network_mode<SIM>`, danach über den Dienst (`getAllowedNetworkTypesForReason` → Modus) ⚠. Setzen ab Android 12 mit `setAllowedNetworkTypesForReason` (Grund USER), Android 10–11 mit `setPreferredNetworkTypeBitmask`, davor `setPreferredNetworkType` ⚠. When changed prüft alle 10 s, auf allen Versionen ⚠.
+- **Ringer silence** versucht es erst ohne Dienst (`TelecomManager.silenceRinger`), dann über den Dienst ⚠.
+- **Subscription default set:** Usage nur Voice, SMS, Data ⚠; ohne Subscription id passiert nichts. **Subscription set state:** `setSubscriptionEnabled`, sonst `setUiccApplicationsEnabled` ⚠.
+
 ## 40. Recherche NFC-Tags (2026-12-12, 0.32.0)
 
 Gelesen: die Automate-Seiten nfc_tag_scanned und nfc_tag_write sowie Androids „NFC basics“ (Tag-Dispatch, TNF/RTD-Zuordnung, AAR) und die Referenzen `NdefRecord` und `NfcAdapter`.

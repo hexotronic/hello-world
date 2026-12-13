@@ -37,8 +37,11 @@ class Package3BlocksTest {
         val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras)
         assertEquals(
             listOf(
-                "Call answer", "Call end", "Call incoming", "Call number", "Call outgoing", "Call state", "Dial number",
-                "Mobile operator", "Roaming", "Subscription default get", "Subscription pick", "USSD request",
+                "Call answer", "Call end", "Call incoming", "Call number", "Call outgoing", "Call state",
+                "Cell signal strength?", "Cell tower near?", "Cell tower pick?", "Dial number",
+                "Mobile network preferred set", "Mobile network preferred?", "Mobile operator", "Mobile service state?",
+                "Ringer silence", "Roaming", "Subscription default get", "Subscription default set", "Subscription pick",
+                "Subscription set state", "USSD request",
             ),
             registry.byCategory()[BlockCategory.TELEPHONY]!!.map { it.displayName },
         )

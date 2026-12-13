@@ -146,7 +146,12 @@ class ScreenshotTest {
 
     private val registry: BlockRegistry = AndroidBlocks.registry(
         UiHosts(NoHosts, NoHosts, NoHosts, NoHosts, NoHosts),
-        PhoneHosts(NoPhone, NoPhone) { _, _ -> true },
+        PhoneHosts(NoPhone, NoPhone, { _, _ -> true }, object : app.flowpilot.blocks.CellHost {
+            override fun signalLevel(subscriptionId: Int?): Int? = null
+            override fun signalChanges(subscriptionId: Int?) = emptyFlow<Unit>()
+            override suspend fun cells(subscriptionId: Int?) = emptyList<app.flowpilot.blocks.CellTower>()
+            override fun serviceState(subscriptionId: Int?): app.flowpilot.blocks.MobileServiceState? = null
+        }),
         app.flowpilot.blocks.ContentHosts(NoContent, NoContent, NoContent, NoContent),
         NoSensors,
         NoBluetooth,

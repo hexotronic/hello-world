@@ -168,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.33.0: Telephony – Signal, Funkzellen, Netzmodus, SIM)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/CellHosts.kt` | `CellConnection`, `CellTower`, `CellFormat` (Text, Parsen, Vergleich, Argumente), `MobileServiceState`, `PreferredNetwork` (RILConstants), `CellSignal`, Schnittstelle `CellHost`; `PhoneHosts.cells`. |
+| Android | `android/AndroidCellHost.kt`, `android/PrivilegedTelephony.kt` | Signal und Zellen (TelephonyCallback bzw. PhoneStateListener, `requestCellInfoUpdate`), Dienstzustand, Netzmodus bis Android 11, `silenceRinger`; im privilegierten Dienst Netzmodus, Klingeln, Standard-SIM, SIM an/aus. |
+| Privilegiert | `PrivilegedHosts.kt`, `ShizukuPrivilegedHost.kt`, `PrivilegedService.kt` | `PrivilegedSysOp` 6–10, `systemResult` (Antwort-Text nach dem Status), Protokoll 5. |
+| Blöcke | `blocks/…/CellBlocks.kt`, `DialogBlocks.kt` | 9 Blöcke, `cellBlocks()` in der Registry; `DialogBlock.prepareRequest` für Dialoge, die vorher suchen müssen. |
+
 ### Umsetzung (0.32.0: NFC-Tags)
 | Bereich | Datei | Inhalt |
 |---|---|---|
