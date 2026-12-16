@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.40.0] – 2026-12-16 – File & storage: FTP
+### Hinzugefügt
+- **5 Blöcke** (jetzt 375): *FTP delete*, *FTP download*, *FTP list*, *FTP make directory*, *FTP upload*; eigener FTP/FTPS-Client (explizit und implizit, geschützter Datenkanal, EPSV/PASV, MLSD/LIST).
+
+### Tests
+- `FtpBlocksTest` (Upload/Liste/Download/Löschen gegen einen FTP-Testserver auf localhost, LIST-Rückfall, anonym, Elternordner, Parser für LIST/MLSD und Pfade), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §48, `ARCHITECTURE.md` (Umsetzung 0.40.0), `MISSING.md`.
+
 ## [0.39.0] – 2026-12-13 – File & storage: Zip, File monitor, Speichermedien, APK, Multipart
 ### Hinzugefügt
 - **8 Blöcke** (jetzt 370): *Zip compress*, *Zip extract*, *Zip list*, *File monitor*, *Storage media list*, *Storage media mounted?*, *File APK extract* (eigener Binär-XML-Decoder) und *File multipart extract?*.

@@ -1404,6 +1404,26 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 48. Recherche FTP (2026-12-16, 0.40.0)
+Quellen: [ftp_delete](https://llamalab.com/automate/doc/block/ftp_delete.html), [ftp_download](https://llamalab.com/automate/doc/block/ftp_download.html), [ftp_list](https://llamalab.com/automate/doc/block/ftp_list.html), [ftp_make_directory](https://llamalab.com/automate/doc/block/ftp_make_directory.html), [ftp_upload](https://llamalab.com/automate/doc/block/ftp_upload.html); RFC 959 (FTP), RFC 2228/4217 (FTPS: AUTH TLS, PBSZ, PROT), RFC 2389 (FEAT/OPTS), RFC 2428 (EPSV), RFC 3659 (MLSD). Abgerufen mit `curl -A "research-client"`.
+
+### 48.1 Automate
+Alle fünf Blöcke sind Aktionen und haben dieselben Verbindungs-Eingaben: Host or IP address, Port (Std. 21, bzw. 990 für FTPS), Log in account (Generic-Konto, Std. anonym), Control encoding (Std. UTF-8), Connection security (FTPS), Certificate (selbst signierte akzeptieren), Data channel protection (PROT, Std. Clear). Remote path wird normalisiert.
+| Block | Eigene Eingaben / Ausgaben |
+|---|---|
+| FTP delete | Remote path (letzte Ebene Glob), Recursive |
+| FTP download | Remote path (Glob), Local path, Recursive |
+| FTP list | Remote path (Glob), Modified since, Content type; Ausgabe Filenames |
+| FTP make directory | Remote path; legt fehlende Elternordner mit an |
+| FTP upload | Local path (Glob), Remote path, Recursive |
+
+### 48.2 Entscheidungen und ⚠ Annahmen
+- Eigener FTP-Client ohne Bibliothek (wie der SMTP-Client aus §44).
+- Connection security als Auswahl None / FTPS explicit (AUTH TLS) / FTPS implicit ⚠ (Automate nennt nur „FTPS“ und Port 990, also vermutlich implizit). Data channel protection Clear/Private ⚠.
+- Nur passiver Modus (EPSV, sonst PASV). Die IP-Adresse aus der PASV-Antwort wird ignoriert und die des Servers genommen, weil Server hinter NAT oft eine private Adresse melden ⚠.
+- Listen über MLSD, sonst LIST mit Unix- oder DOS-Format; Zeiten aus LIST gelten als UTC ⚠.
+- Ziel-Regeln wie bei File copy: mehrere Quellen oder ein vorhandener Ordner (bzw. Remote path mit „/“ am Ende) → hinein, sonst unter diesem Namen ⚠. Downloads gehen erst in eine `.part`-Datei.
+
 ## 47. Recherche File & storage, Teil 1: Zip, File monitor, Storage media, APK, Multipart (2026-12-13, 0.39.0)
 Quellen: [zip_compress](https://llamalab.com/automate/doc/block/zip_compress.html), [zip_extract](https://llamalab.com/automate/doc/block/zip_extract.html), [zip_list](https://llamalab.com/automate/doc/block/zip_list.html), [file_monitor](https://llamalab.com/automate/doc/block/file_monitor.html), [storage_volume_list](https://llamalab.com/automate/doc/block/storage_volume_list.html) (Block „Storage media list“), [storage_media_mounted](https://llamalab.com/automate/doc/block/storage_media_mounted.html), [file_apk_extract](https://llamalab.com/automate/doc/block/file_apk_extract.html), [file_multipart_extract](https://llamalab.com/automate/doc/block/file_multipart_extract.html); Android-Doku zu [FileObserver](https://developer.android.com/reference/android/os/FileObserver), [StorageManager/StorageVolume](https://developer.android.com/reference/android/os/storage/StorageVolume), Intent.ACTION_MEDIA_*; AOSP `ResourceTypes.h` (Binär-XML-Format, ResXMLTree/ResStringPool/Res_value); RFC 2046 (multipart). Abgerufen mit `curl -A "research-client"`.
 

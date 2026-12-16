@@ -133,8 +133,10 @@ import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderDelete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Gesture
@@ -537,6 +539,11 @@ object BlockIcons {
         "settings.wallpaper_colors_get" to Icons.Filled.Palette,
         "settings.wallpaper_image_set" to Icons.Filled.Wallpaper,
         "settings.wallpaper_live_set" to Icons.Filled.Animation,
+        "file.ftp_delete" to Icons.Filled.FolderDelete,
+        "file.ftp_download" to Icons.Filled.FileDownload,
+        "file.ftp_list" to Icons.Filled.FormatListBulleted,
+        "file.ftp_make_directory" to Icons.Filled.CreateNewFolder,
+        "file.ftp_upload" to Icons.Filled.FileUpload,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

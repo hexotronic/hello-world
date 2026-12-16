@@ -168,6 +168,12 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.40.0: FTP)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/FtpClient.kt` | `FtpSecurity`, `FtpServer`, `FtpEntry`, `FtpPaths` (Normalisieren), `FtpClient` (Login, AUTH TLS/implizit, PBSZ/PROT, FEAT, EPSV/PASV, MLSD/LIST-Parser, RETR/STOR/DELE/RMD/MKD; `close` bricht ab). |
+| Blöcke | `blocks/…/FtpBlocks.kt` | `FtpBlock` (Verbindungs-Eingaben, Sitzung auf `ContentHosts.io`, Schließen beim Fiber-Stopp, Glob in der letzten Ebene) und die 5 Blöcke; `ftpBlocks()` in der Registry. |
+
 ### Umsetzung (0.39.0: Zip, File monitor, Storage media, File APK extract, File multipart extract?)
 | Bereich | Datei | Inhalt |
 |---|---|---|

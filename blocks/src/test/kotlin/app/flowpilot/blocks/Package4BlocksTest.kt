@@ -69,7 +69,7 @@ class Package4BlocksTest {
         )
         assertEquals(
             listOf(
-                "File APK extract", "File copy", "File delete", "File exists?", "File list", "File make directory",
+                "FTP delete", "FTP download", "FTP list", "FTP make directory", "FTP upload", "File APK extract", "File copy", "File delete", "File exists?", "File list", "File make directory",
                 "File monitor", "File move", "File multipart extract?", "File pick?", "File read text", "File write",
                 "Google Drive delete", "Google Drive download", "Google Drive file exists?", "Google Drive list",
                 "Google Drive make directory", "Google Drive upload", "Storage media list", "Storage media mounted?",
