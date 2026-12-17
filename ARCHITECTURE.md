@@ -168,6 +168,12 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.44.0: Display power mode set, CPU speed, Media store remove)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Blöcke | `blocks/…/PowerExtraBlocks.kt` | `DisplayPowerMode`, `CpuFreq` (sysfs-Skript, Parser), die 4 Blöcke; `powerExtraBlocks()` in der Registry. |
+| Android | `android/PrivilegedService.kt` | `PrivilegedDisplay` (SurfaceControl/DisplayControl per Reflection), `PrivilegedSysOp.DISPLAY_POWER`. |
+
 ### Umsetzung (0.43.0: OneDrive, Google Drive share)
 | Bereich | Datei | Inhalt |
 |---|---|---|

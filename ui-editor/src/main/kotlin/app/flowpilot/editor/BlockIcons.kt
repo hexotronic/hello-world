@@ -98,6 +98,7 @@ import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DesktopAccessDisabled
 import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DevicesFold
@@ -573,6 +574,10 @@ object BlockIcons {
         "file.onedrive_file_exists" to Icons.Filled.CloudDone,
         "file.onedrive_make_directory" to Icons.Filled.DriveFolderUpload,
         "file.gdrive_share" to Icons.Filled.Link,
+        "battery.display_power_mode_set" to Icons.Filled.DesktopAccessDisabled,
+        "battery.cpu_speed_get" to Icons.Filled.Memory,
+        "battery.cpu_speed_set" to Icons.Filled.Speed,
+        "media.media_store_remove" to Icons.Filled.HideImage,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

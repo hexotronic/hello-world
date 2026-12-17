@@ -89,6 +89,9 @@ enum class PrivilegedSysOp(val code: Int) {
 
     /** Arg: user id of the work profile; flag: 1 = enable quiet mode, 2 = no credentials. Result "1"/"0". */
     QUIET_MODE(17),
+
+    /** Arg: physical display id or "" for the primary display; flag: SurfaceControl.POWER_MODE_* (RESEARCH §52). */
+    DISPLAY_POWER(18),
     ;
 
     companion object {

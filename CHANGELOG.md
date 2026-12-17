@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.44.0] – 2026-12-17 – Battery & power, Media store remove
+### Hinzugefügt
+- **4 Blöcke** (jetzt 400; Battery & power vollständig): *Display power mode set*, *CPU speed get*, *CPU speed set* (privilegierter Dienst), *Media store remove*.
+- Privilegierter Dienst Version 7 (Display-Energiemodus).
+
+### Tests
+- `PowerExtraBlocksTest` (Display-Modus, cpufreq lesen/schreiben mit Fehlermeldung, .nomedia und Rescan, CPU-Listen), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §52, `ARCHITECTURE.md`, `MISSING.md`.
+
 ## [0.43.0] – 2026-12-17 – File & storage: OneDrive, Google Drive share
 ### Hinzugefügt
 - **7 Blöcke** (jetzt 396; File & storage vollständig): *OneDrive upload/download/list/delete/file exists?/make directory* und *Google Drive share*.

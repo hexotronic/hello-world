@@ -36,7 +36,7 @@ internal object PrivilegedProtocol {
     const val DESTROY = 16777115
 
     /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 6
+    const val VERSION = 7
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
@@ -126,6 +126,7 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
                         PrivilegedSysOp.NOTIFICATION_VISIBILITY_SET,
                         -> PrivilegedApps.notifications(context, op, arg, flag)
                         PrivilegedSysOp.QUIET_MODE -> PrivilegedApps.quietMode(context, arg.toInt(), flag)
+                        PrivilegedSysOp.DISPLAY_POWER -> PrivilegedDisplay.setPowerMode(arg.toLongOrNull(), flag).let { null }
                         null -> error("Unknown call")
                     }
                     reply?.writeInt(1)
@@ -564,5 +565,53 @@ internal object PrivilegedApps {
             manager.requestQuietModeEnabled(enable, handle)
         }
         return if (ok) "1" else "0"
+    }
+}
+
+/**
+ * Display power mode set in the privileged process (RESEARCH §52): the hidden
+ * SurfaceControl.setDisplayPowerMode the shell user may call, as screen mirroring tools do.
+ * From Android 14 the display tokens come from DisplayControl in services.jar ⚠.
+ */
+internal object PrivilegedDisplay {
+    private val surfaceControl by lazy { Class.forName("android.view.SurfaceControl") }
+
+    private val displayControl: Class<*>? by lazy {
+        runCatching {
+            val loader = Class.forName("com.android.internal.os.ClassLoaderFactory").getDeclaredMethod(
+                "createClassLoader", String::class.java, String::class.java, String::class.java, ClassLoader::class.java,
+                Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, String::class.java,
+            ).invoke(null, "/system/framework/services.jar", null, null, ClassLoader.getSystemClassLoader(), 0, true, null) as ClassLoader
+            loader.loadClass("com.android.server.display.DisplayControl").also { cls ->
+                runCatching {
+                    Runtime::class.java.getDeclaredMethod("loadLibrary0", Class::class.java, String::class.java)
+                        .apply { isAccessible = true }.invoke(Runtime.getRuntime(), cls, "android_servers")
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun physicalIds(): LongArray? {
+        val owner = if (android.os.Build.VERSION.SDK_INT >= 34) displayControl else surfaceControl
+        return runCatching { owner?.getMethod("getPhysicalDisplayIds")?.invoke(null) as? LongArray }.getOrNull()
+    }
+
+    private fun token(physicalId: Long?): android.os.IBinder {
+        if (physicalId == null && android.os.Build.VERSION.SDK_INT < 34) {
+            runCatching { return surfaceControl.getMethod("getInternalDisplayToken").invoke(null) as android.os.IBinder }
+            runCatching {
+                return surfaceControl.getMethod("getBuiltInDisplay", Int::class.javaPrimitiveType).invoke(null, 0) as android.os.IBinder
+            }
+        }
+        val id = physicalId ?: physicalIds()?.firstOrNull() ?: error("No physical display found")
+        val owner = if (android.os.Build.VERSION.SDK_INT >= 34) displayControl ?: error("Display control unavailable") else surfaceControl
+        return owner.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType).invoke(null, id) as? android.os.IBinder
+            ?: error("No display $id")
+    }
+
+    fun setPowerMode(physicalId: Long?, mode: Int) {
+        val token = token(physicalId)
+        surfaceControl.getMethod("setDisplayPowerMode", android.os.IBinder::class.java, Int::class.javaPrimitiveType)
+            .invoke(null, token, mode)
     }
 }

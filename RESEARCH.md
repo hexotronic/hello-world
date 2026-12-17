@@ -1404,6 +1404,19 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 52. Recherche Display power mode set, CPU speed get/set, Media store remove (2026-12-17, 0.44.0)
+Quellen: [display_power_mode_set](https://llamalab.com/automate/doc/block/display_power_mode_set.html), [cpu_speed_get](https://llamalab.com/automate/doc/block/cpu_speed_get.html), [cpu_speed_set](https://llamalab.com/automate/doc/block/cpu_speed_set.html), [media_store_remove](https://llamalab.com/automate/doc/block/media_store_remove.html); Linux-Kernel-Doku [cpufreq (scaling_governor, scaling_min/max_freq, scaling_setspeed)](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html); AOSP `SurfaceControl.setDisplayPowerMode` / `DisplayControl` (versteckt); [MediaStore und .nomedia](https://developer.android.com/training/data-storage/shared/media). Abgerufen mit `curl -A "research-client"`.
+
+### 52.1 Automate
+- *Display power mode set*: Aktion, Power mode (Std. On), Display id (Std. primär); privilegierter Dienst, inoffiziell; Warnung vor Aussperren.
+- *CPU speed get*: Processor (Std. 0); Ausgaben Current level (Anzahl CPUs), Available governors, Current governor, Current minimum/maximum/userspace speed. *CPU speed set*: Processor (Std. alle), Governor, Minimum/Maximum/Userspace speed. Beide privilegierter Dienst.
+- *Media store remove*: Aktion, Path (Datei oder Ordner, rekursiv), Dateien sollen nicht mehr in Galerie/Musik erscheinen.
+
+### 52.2 Entscheidungen und ⚠ Annahmen
+- Display power mode set: versteckte `SurfaceControl.setDisplayPowerMode` im Shizuku-Prozess (Modi Off 0, Doze 1, On 2, Doze suspend 3, On suspend 4); ab Android 14 Display-Tokens über `DisplayControl` aus services.jar ⚠. Display id wird als **physische** Id genommen, leer = primär ⚠.
+- CPU speed: sysfs über `sh` im privilegierten Dienst; Werte in kHz ⚠. Schreiben braucht meist Root, mit adb-Shizuku kommt eine Fehlermeldung.
+- Media store remove: nur **Ordner**: `.nomedia` anlegen und neu scannen ⚠. Einzelne Dateien lassen sich ab Android 10 nicht aus dem Media Store entfernen, ohne sie zu löschen; der Block meldet das.
+
 ## 51. Recherche OneDrive und Google Drive share (2026-12-17, 0.43.0)
 Quellen: [onedrive_upload](https://llamalab.com/automate/doc/block/onedrive_upload.html), [onedrive_download](https://llamalab.com/automate/doc/block/onedrive_download.html), [onedrive_list](https://llamalab.com/automate/doc/block/onedrive_list.html), [onedrive_delete](https://llamalab.com/automate/doc/block/onedrive_delete.html), [onedrive_file_exists](https://llamalab.com/automate/doc/block/onedrive_file_exists.html), [onedrive_make_directory](https://llamalab.com/automate/doc/block/onedrive_make_directory.html), [gdrive_share](https://llamalab.com/automate/doc/block/gdrive_share.html); Microsoft-Doku: [OAuth 2.0 authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) (PKCE, öffentliche Clients, Redirect http://localhost mit beliebigem Port), [Microsoft Graph driveItem](https://learn.microsoft.com/en-us/graph/api/resources/driveitem) (children, content, createUploadSession, permanentDelete); Google Drive API v3 permissions.create. Abgerufen mit `curl -A "research-client"`.
 

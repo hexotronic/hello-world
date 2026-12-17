@@ -423,6 +423,6 @@ object AndroidBlocks {
                 customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged) +
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
                 shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
-                appExtraBlocks(shells, profiles, launch),
+                appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage),
         )
 }
