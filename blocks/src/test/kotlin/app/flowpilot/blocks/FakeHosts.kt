@@ -560,6 +560,7 @@ class Fakes {
     val share = ShareHub()
     val profiles = FakeProfiles()
     val launch = LaunchHub()
+    val plugins = FakePlugins()
     val oneDrive = FakeDrive()
     val contentHosts = ContentHosts(storage, content, settings, drive, credentials, oneDrive = oneDrive)
     val sensors = FakeSensors()
@@ -1448,7 +1449,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch, fakes.plugins),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
@@ -1762,4 +1763,23 @@ class FakeProfiles : ProfileHost {
         return requestResult
     }
     override fun packageUid(packageName: String) = uids[packageName]
+}
+
+/** Plug-ins answering as the test sets them; fired settings are recorded with replaced texts. */
+class FakePlugins : PluginHost {
+    val fired = mutableListOf<String>()
+    val queried = mutableListOf<String>()
+    val answers = ArrayDeque<PluginAnswer>()
+    val requestFlow = MutableSharedFlow<PluginRequest>(extraBufferCapacity = 16)
+    override fun plugins(kind: PluginKind) = listOf(PluginInfo("com.example.plugin", "com.example.plugin.Edit", "Example"))
+    override fun editIntent(kind: PluginKind, plugin: PluginInfo): Any = "edit ${plugin.editClass}"
+    override fun editResult(data: Any?) = (data as? String)?.let { PluginConfig(it, "blurb") }
+    override suspend fun fire(packageName: String, bundle: String, replace: (String) -> String) {
+        fired += "$packageName ${replace(bundle)}"
+    }
+    override suspend fun query(packageName: String, bundle: String, replace: (String) -> String, passThrough: Any?): PluginAnswer {
+        queried += "$packageName ${replace(bundle)} $passThrough"
+        return answers.removeFirstOrNull() ?: PluginAnswer(PluginState.UNKNOWN, emptyMap())
+    }
+    override fun requests() = requestFlow
 }

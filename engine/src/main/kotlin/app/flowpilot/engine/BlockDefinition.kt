@@ -165,10 +165,20 @@ interface ArgumentPicker {
      * to the user as the reason why nothing can be picked.
      */
     fun options(): List<PickOption>
+
+    /**
+     * For an entry with [PickOption.launch]: the arguments to set from the activity's result
+     * [data] (a platform Intent), or null when nothing usable came back.
+     */
+    fun result(option: PickOption, data: Any?): Map<String, Value>? = null
 }
 
-/** An entry of an [ArgumentPicker]: picking it sets the arguments in [values] (argument id → fixed value). */
-data class PickOption(val label: String, val detail: String, val values: Map<String, Value>)
+/**
+ * An entry of an [ArgumentPicker]: picking it sets the arguments in [values] (argument id → fixed
+ * value). With [launch] (a platform Intent) the editor first starts that activity for a result,
+ * e.g. a plug-in's configuration screen, and adds what [ArgumentPicker.result] makes of it.
+ */
+data class PickOption(val label: String, val detail: String, val values: Map<String, Value>, val launch: Any? = null)
 
 /** Android permission a block needs; requested only when a flow using the block is started. */
 data class PermissionSpec(val permission: String, val rationale: String)

@@ -273,6 +273,7 @@ object AppModule {
             hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi,
             a11y, sys, extras, server,
             profiles = app.flowpilot.blocks.android.AndroidProfileHost(context, shells.privileged),
+            plugins = app.flowpilot.blocks.android.AndroidPluginHost(context),
         )
     }
 

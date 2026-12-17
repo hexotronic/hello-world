@@ -76,6 +76,31 @@ internal fun pickedParams(params: Map<String, ParamValue>, option: PickOption): 
 @Composable
 internal fun ArgumentPickerButton(picker: ArgumentPicker, enabled: Boolean, onPick: (PickOption) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var launched by remember { mutableStateOf<PickOption?>(null) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val option = launched ?: return@rememberLauncherForActivityResult
+        launched = null
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val values = runCatching { picker.result(option, result.data) }.getOrNull() ?: return@rememberLauncherForActivityResult
+        onPick(option.copy(values = option.values + values, launch = null))
+    }
+    fun choose(option: PickOption) {
+        val intent = option.launch as? android.content.Intent
+        if (intent == null) {
+            onPick(option)
+            return
+        }
+        launched = option
+        try {
+            launcher.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            launched = null
+        } catch (_: SecurityException) {
+            launched = null
+        }
+    }
     OutlinedButton(onClick = { open = true }, enabled = enabled) { Text(picker.label.uppercase()) }
     if (!open) return
     val load by produceState<PickerLoad>(PickerLoad.Loading, picker) {
@@ -100,7 +125,7 @@ internal fun ArgumentPickerButton(picker: ArgumentPicker, enabled: Boolean, onPi
                             Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    onPick(option)
+                                    choose(option)
                                     open = false
                                 }
                                 .padding(vertical = 10.dp),

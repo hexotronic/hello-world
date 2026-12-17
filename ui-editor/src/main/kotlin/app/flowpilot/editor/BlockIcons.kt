@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Cable
@@ -123,6 +124,7 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FileCopy
@@ -243,6 +245,7 @@ import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RingVolume
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenLockPortrait
@@ -578,6 +581,9 @@ object BlockIcons {
         "battery.cpu_speed_get" to Icons.Filled.Memory,
         "battery.cpu_speed_set" to Icons.Filled.Speed,
         "media.media_store_remove" to Icons.Filled.HideImage,
+        "apps.plugin_action" to Icons.Filled.Extension,
+        "apps.plugin_decision" to Icons.Filled.Rule,
+        "apps.plugin_event" to Icons.Filled.Bolt,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

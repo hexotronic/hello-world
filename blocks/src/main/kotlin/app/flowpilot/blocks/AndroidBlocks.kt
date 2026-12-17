@@ -412,6 +412,7 @@ object AndroidBlocks {
         share: ShareHub = ShareHub.shared,
         profiles: ProfileHost = ProfileHost.NONE,
         launch: LaunchHub = LaunchHub.shared,
+        plugins: PluginHost = PluginHost.NONE,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui, interfaces) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -423,6 +424,7 @@ object AndroidBlocks {
                 customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged) +
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
                 shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
-                appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage),
+                appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage) +
+                pluginBlocks(plugins),
         )
 }

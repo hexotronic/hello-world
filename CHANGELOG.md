@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.45.0] – 2026-12-17 – Apps: Locale/Tasker-Plug-ins
+### Hinzugefügt
+- **3 Blöcke** (jetzt 403): *Plug-in action*, *Plug-in decision?*, *Plug-in event* mit „Pick plug-in“ (öffnet die Konfiguration des Plug-ins).
+- Block-Editor: Auswahlknöpfe können eine Activity für ein Ergebnis starten (`PickOption.launch`, `ArgumentPicker.result`).
+
+### Tests
+- `PluginBlocksTest` (Variablen ersetzen, Bedingung jetzt und bei Änderung, Ereignis mit Pass-through, Picker-Ergebnis), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §53, `ARCHITECTURE.md`, `MISSING.md`.
+
 ## [0.44.0] – 2026-12-17 – Battery & power, Media store remove
 ### Hinzugefügt
 - **4 Blöcke** (jetzt 400; Battery & power vollständig): *Display power mode set*, *CPU speed get*, *CPU speed set* (privilegierter Dienst), *Media store remove*.

@@ -123,6 +123,21 @@
         <intent>
             <action android:name="android.intent.action.SET_TIMER" />
         </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.EDIT_CONDITION" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+        </intent>
+        <intent>
+            <action android:name="com.twofortyfouram.locale.intent.action.QUERY_CONDITION" />
+        </intent>
+        <intent>
+            <action android:name="net.dinglisch.android.tasker.ACTION_EDIT_EVENT" />
+        </intent>
     </queries>
 
     <application>

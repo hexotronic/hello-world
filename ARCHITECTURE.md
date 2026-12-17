@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.45.0: Plug-ins)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Engine/Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `PickOption.launch` + `ArgumentPicker.result`: Activity für ein Ergebnis starten. |
+| Blöcke | `blocks/…/PluginBlocks.kt` | `PluginHost`, `PluginVariables`, Picker, die 3 Blöcke; `pluginBlocks()` in der Registry (`plugins`). |
+| Android | `android/AndroidPlugins.kt` | Locale-Protokoll (Edit, FIRE_SETTING, QUERY_CONDITION geordnet mit 10 s, REQUEST_QUERY), Tasker-Erweiterungen, `PluginBundles` (Bundle ↔ typisiertes JSON). |
+
 ### Umsetzung (0.44.0: Display power mode set, CPU speed, Media store remove)
 | Bereich | Datei | Inhalt |
 |---|---|---|

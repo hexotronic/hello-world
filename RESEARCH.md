@@ -1404,6 +1404,22 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 53. Recherche Plug-in action, Plug-in decision, Plug-in event (2026-12-17, 0.45.0)
+Quellen: [plugin_setting](https://llamalab.com/automate/doc/block/plugin_setting.html), [plugin_condition](https://llamalab.com/automate/doc/block/plugin_condition.html), [plugin_event](https://llamalab.com/automate/doc/block/plugin_event.html), [Tasker: Plugin Introduction](https://tasker.joaoapps.com/plugins-intro.html) (Ablauf Edit-Activity → Bundle, FireReceiver, QueryReceiver, REQUEST_QUERY). **Fehlgeschlagen:** `tasker.joaoapps.com/plugins/TaskerPlugin.java` und `plugins-event.html` gaben 404; die Konstanten der Tasker-Erweiterungen (VARIABLES, PASS_THROUGH_DATA, VARIABLE_REPLACE_KEYS, HOST_CAPABILITIES, ACTION_EDIT_EVENT) sind deshalb **nicht gegen die Quelle geprüft** ⚠. Die Locale-Konstanten (EDIT_SETTING, EDIT_CONDITION, FIRE_SETTING, QUERY_CONDITION, REQUEST_QUERY, EXTRA_BUNDLE, EXTRA_BLURB, Ergebnis 16/17/18) sind die öffentlich dokumentierte Locale-API.
+
+### 53.1 Automate
+- *Plug-in action*: Aktion, führt eine „Setting“-Aktion aus, Fiber läuft sofort weiter; Option „Ignore timeout“; %name in der Konfiguration = Variable (Tasker-Syntax); Datenschutzwarnung.
+- *Plug-in decision*: Entscheidung, Immediately/When changed (wartet, bis der Plug-in eine Änderung meldet).
+- *Plug-in event*: Aktion, wartet auf ein Tasker-Ereignis.
+- Ausgaben: vom Plug-in gemeldete Variablen; Option „Allow plug-in to set any variable“.
+
+### 53.2 Entscheidungen und ⚠ Annahmen
+- „Pick plug-in“ listet die Plug-ins und öffnet deren Konfiguration; das Ergebnis-Bundle wird als typisiertes JSON im Flow gespeichert (keine Parcel-Daten) ⚠. Eine bestehende Konfiguration wird beim erneuten Öffnen nicht vorbelegt ⚠.
+- Variablen: Texte mit %name werden ersetzt; nennt der Plug-in VARIABLE_REPLACE_KEYS, nur diese Schlüssel ⚠.
+- Plug-in action wartet nicht auf ein Ergebnis (keine synchronen Tasker-Aktionen, keine Rückgabevariablen) ⚠.
+- Plug-in decision?: UNKNOWN zählt als NO ⚠. Plug-in event: auf REQUEST_QUERY wird mit den Pass-through-Daten abgefragt; SATISFIED = Ereignis.
+- Rückgabevariablen werden nur mit „Allow plug-in to set any variable“ als Flow-Variablen (ohne %) gesetzt ⚠.
+
 ## 52. Recherche Display power mode set, CPU speed get/set, Media store remove (2026-12-17, 0.44.0)
 Quellen: [display_power_mode_set](https://llamalab.com/automate/doc/block/display_power_mode_set.html), [cpu_speed_get](https://llamalab.com/automate/doc/block/cpu_speed_get.html), [cpu_speed_set](https://llamalab.com/automate/doc/block/cpu_speed_set.html), [media_store_remove](https://llamalab.com/automate/doc/block/media_store_remove.html); Linux-Kernel-Doku [cpufreq (scaling_governor, scaling_min/max_freq, scaling_setspeed)](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html); AOSP `SurfaceControl.setDisplayPowerMode` / `DisplayControl` (versteckt); [MediaStore und .nomedia](https://developer.android.com/training/data-storage/shared/media). Abgerufen mit `curl -A "research-client"`.
 
