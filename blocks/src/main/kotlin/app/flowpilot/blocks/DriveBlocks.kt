@@ -24,7 +24,7 @@ import java.nio.file.Paths
  * level may be a glob pattern, folders are copied with Recursive. Listings are cached per instance,
  * so use one instance per block execution.
  */
-class DriveSync(private val api: DriveApi) {
+class DriveSync(private val api: DriveApi, private val label: String = "Google Drive", private val rootName: String = "My Drive") {
     private val listings = HashMap<String, MutableList<DriveItem>>()
 
     private suspend fun children(folderId: String): MutableList<DriveItem> =
@@ -49,7 +49,7 @@ class DriveSync(private val api: DriveApi) {
             item = when {
                 existing == null -> api.createFolder(item.id, segment).also { list += it }
                 existing.folder -> existing
-                else -> throw BlockFailure("Google Drive: ${existing.name} is a file, not a folder", "IOException")
+                else -> throw BlockFailure("$label: ${existing.name} is a file, not a folder", "IOException")
             }
         }
         return item
@@ -86,11 +86,11 @@ class DriveSync(private val api: DriveApi) {
             val folder = when {
                 existing == null -> api.createFolder(parentId, name).also { list += it }
                 existing.folder -> existing
-                else -> throw BlockFailure("Google Drive: $name is a file, not a folder", "IOException")
+                else -> throw BlockFailure("$label: $name is a file, not a folder", "IOException")
             }
             file.listFiles().orEmpty().sortedBy { it.name }.forEach { uploadItem(it, folder.id, it.name, true, update) }
         } else {
-            if (existing?.folder == true) throw BlockFailure("Google Drive: $name is a folder", "IOException")
+            if (existing?.folder == true) throw BlockFailure("$label: $name is a folder", "IOException")
             if (update && existing != null && existing.modifiedMillis >= file.lastModified()) return
             val item = api.upload(parentId, name, file, existing?.id)
             list.removeAll { it.id == item.id }
@@ -101,14 +101,14 @@ class DriveSync(private val api: DriveApi) {
     suspend fun download(remotePath: String, local: File, recursive: Boolean, update: Boolean) {
         val items = expand(remotePath)
         val several = isGlob(segments(remotePath).lastOrNull().orEmpty())
-        if (!several && items.isEmpty()) notFoundOnDrive(remotePath)
+        if (!several && items.isEmpty()) notFoundOnDrive(remotePath, label)
         if (several && !local.isDirectory && !local.mkdirs()) throw IOException("Can't create directory ${local.path}")
         items.forEach { (_, item) -> downloadItem(item, targetFor(File(item.name), local, several), recursive, update) }
     }
 
     private suspend fun downloadItem(item: DriveItem, target: File, recursive: Boolean, update: Boolean) {
         if (item.folder) {
-            if (!recursive) throw BlockFailure("Google Drive: ${item.name} is a folder, enable Recursive", "IOException")
+            if (!recursive) throw BlockFailure("$label: ${item.name} is a folder, enable Recursive", "IOException")
             if (!target.isDirectory && !target.mkdirs()) throw IOException("Can't create directory ${target.path}")
             children(item.id).forEach { downloadItem(it, File(target, it.name), true, update) }
         } else {
@@ -124,8 +124,8 @@ class DriveSync(private val api: DriveApi) {
         val top = if (isGlob(segments(remotePath).lastOrNull().orEmpty())) {
             expand(remotePath)
         } else {
-            val folder = find(remotePath) ?: notFoundOnDrive(remotePath)
-            if (!folder.folder) throw BlockFailure("Google Drive: $remotePath is a file, not a folder", "IOException")
+            val folder = find(remotePath) ?: notFoundOnDrive(remotePath, label)
+            if (!folder.folder) throw BlockFailure("$label: $remotePath is a file, not a folder", "IOException")
             val base = segments(remotePath).joinToString("/")
             children(folder.id).sortedBy { it.name }.map { join(base, it.name) to it }
         }
@@ -143,11 +143,11 @@ class DriveSync(private val api: DriveApi) {
 
     suspend fun delete(remotePath: String, recursive: Boolean, trash: Boolean) {
         val items = expand(remotePath)
-        if (!isGlob(segments(remotePath).lastOrNull().orEmpty()) && items.isEmpty()) notFoundOnDrive(remotePath)
+        if (!isGlob(segments(remotePath).lastOrNull().orEmpty()) && items.isEmpty()) notFoundOnDrive(remotePath, label)
         for ((path, item) in items) {
-            if (item === ROOT) throw BlockFailure("Google Drive: My Drive can't be deleted", "IOException")
+            if (item === ROOT) throw BlockFailure("$label: $rootName can't be deleted", "IOException")
             if (item.folder && !recursive && children(item.id).isNotEmpty()) {
-                throw BlockFailure("Google Drive: $path is a folder that isn't empty, enable Recursive", "IOException")
+                throw BlockFailure("$label: $path is a folder that isn't empty, enable Recursive", "IOException")
             }
             api.delete(item.id, trash)
         }
@@ -160,7 +160,7 @@ class DriveSync(private val api: DriveApi) {
 
         private fun join(base: String, name: String) = if (base.isEmpty()) name else "$base/$name"
 
-        fun notFoundOnDrive(path: String): Nothing = throw BlockFailure("Google Drive: no such file or folder: $path", "FileNotFoundException")
+        fun notFoundOnDrive(path: String, label: String = "Google Drive"): Nothing = throw BlockFailure("$label: no such file or folder: $path", "FileNotFoundException")
     }
 }
 
@@ -169,14 +169,32 @@ internal val GOOGLE_ACCOUNT = ParamSpec("account", "Google account", ParamType.T
 
 internal val REMOTE_PATH = ParamSpec("remotePath", "Remote path", ParamType.TEXT)
 
-/** Base of the Google Drive blocks. */
-abstract class DriveBlock(protected val hosts: ContentHosts) : BlockDefinition {
+/** The cloud drives sharing these blocks: Google Drive and Microsoft OneDrive (RESEARCH §51). */
+enum class CloudDrive(
+    val prefix: String,
+    val label: String,
+    val rootName: String,
+    val folderWord: String,
+    val trashDefault: Boolean,
+    val account: ParamSpec,
+    val host: (ContentHosts) -> DriveHost,
+) {
+    GOOGLE("gdrive", "Google Drive", "My Drive", "folder", false, GOOGLE_ACCOUNT, { it.drive }),
+    ONEDRIVE("onedrive", "OneDrive", "the OneDrive root", "folder", true, MICROSOFT_ACCOUNT, { it.oneDrive }),
+}
+
+internal val MICROSOFT_ACCOUNT = ParamSpec("account", "Microsoft account", ParamType.TEXT,
+    help = "E-mail address of a Microsoft account connected in Settings → Accounts; default is the only connected one.")
+
+/** Base of the Google Drive and OneDrive blocks. */
+abstract class DriveBlock(protected val hosts: ContentHosts, protected val cloud: CloudDrive) : BlockDefinition {
     override val category = BlockCategory.FILE_STORAGE
     override val kind = BlockKind.ACTION
 
     override fun summary(block: Block) = block.paramText("remotePath")?.let { "$displayName $it" } ?: displayName
 
-    protected suspend fun drive(ctx: BlockContext) = DriveSync(hosts.drive.api(ctx.text("account")?.trim()?.takeIf { it.isNotEmpty() }))
+    protected suspend fun drive(ctx: BlockContext) =
+        DriveSync(cloud.host(hosts).api(ctx.text("account")?.trim()?.takeIf { it.isNotEmpty() }), cloud.label, cloud.rootName)
 
     protected fun remote(ctx: BlockContext): String = ctx.text("remotePath")?.trim().orEmpty()
 
@@ -186,19 +204,19 @@ abstract class DriveBlock(protected val hosts: ContentHosts) : BlockDefinition {
     }
 }
 
-/** Google Drive upload: uploads files or folders to Google Drive. */
-class DriveUploadBlock(hosts: ContentHosts) : DriveBlock(hosts) {
-    override val typeId = "file.gdrive_upload"
-    override val displayName = "Google Drive upload"
-    override val description = "Uploads content to Google Drive. The fiber pauses until it's uploaded. The last level " +
+/** Cloud drive upload: uploads files or folders to the cloud drive. */
+class DriveUploadBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGLE) : DriveBlock(hosts, cloud) {
+    override val typeId = "file.${cloud.prefix}_upload"
+    override val displayName = "${cloud.label} upload"
+    override val description = "Uploads content to ${cloud.label}. The fiber pauses until it's uploaded. The last level " +
         "of the local path may contain glob patterns. Existing files of the same name are replaced."
     override val permissions = listOf(ContentPermissions.allFiles)
     override val params = listOf(
-        GOOGLE_ACCOUNT,
+        cloud.account,
         ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Local path of the content to upload."),
-        REMOTE_PATH.copy(help = "Where to place it on Google Drive: into it if it's a folder, else as this name; default is My Drive."),
+        REMOTE_PATH.copy(help = "Where to place it on ${cloud.label}: into it if it's a folder, else as this name; default is ${cloud.rootName}."),
         RECURSIVE,
-        ParamSpec("update", "Update", ParamType.BOOLEAN, Value.FALSE, help = "Only upload files that are newer than on Google Drive."),
+        ParamSpec("update", "Update", ParamType.BOOLEAN, Value.FALSE, help = "Only upload files that are newer than on ${cloud.label}."),
     )
 
     override fun summary(block: Block) = block.paramText("localPath")?.let { "Upload $it" } ?: displayName
@@ -212,15 +230,16 @@ class DriveUploadBlock(hosts: ContentHosts) : DriveBlock(hosts) {
     }
 }
 
-/** Google Drive download: downloads files or folders from Google Drive. */
-class DriveDownloadBlock(hosts: ContentHosts) : DriveBlock(hosts) {
-    override val typeId = "file.gdrive_download"
-    override val displayName = "Google Drive download"
-    override val description = "Downloads content from Google Drive. The fiber pauses until it's downloaded. The last " +
-        "level of the remote path may contain glob patterns. Google Docs, Sheets and Slides can't be downloaded."
+/** Cloud drive download: downloads files or folders from the cloud drive. */
+class DriveDownloadBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGLE) : DriveBlock(hosts, cloud) {
+    override val typeId = "file.${cloud.prefix}_download"
+    override val displayName = "${cloud.label} download"
+    override val description = "Downloads content from ${cloud.label}. The fiber pauses until it's downloaded. The last " +
+        "level of the remote path may contain glob patterns." +
+        if (cloud == CloudDrive.GOOGLE) " Google Docs, Sheets and Slides can't be downloaded." else ""
     override val permissions = listOf(ContentPermissions.allFiles)
     override val params = listOf(
-        GOOGLE_ACCOUNT,
+        cloud.account,
         REMOTE_PATH.copy(help = "Remote path of the content to download."),
         ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Where to place it: into it if it's a directory, else as this name."),
         RECURSIVE,
@@ -234,15 +253,15 @@ class DriveDownloadBlock(hosts: ContentHosts) : DriveBlock(hosts) {
     }
 }
 
-/** Google Drive list: paths of the content of a Google Drive folder. */
-class DriveListBlock(hosts: ContentHosts) : DriveBlock(hosts) {
-    override val typeId = "file.gdrive_list"
-    override val displayName = "Google Drive list"
-    override val description = "Lists content on Google Drive. The fiber pauses until it's listed. The last level of " +
+/** Cloud drive list: paths of the content of a cloud drive folder. */
+class DriveListBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGLE) : DriveBlock(hosts, cloud) {
+    override val typeId = "file.${cloud.prefix}_list"
+    override val displayName = "${cloud.label} list"
+    override val description = "Lists content on ${cloud.label}. The fiber pauses until it's listed. The last level of " +
         "the remote path may contain glob patterns."
     override val params = listOf(
-        GOOGLE_ACCOUNT,
-        REMOTE_PATH.copy(help = "Remote folder to list; default is My Drive."),
+        cloud.account,
+        REMOTE_PATH.copy(help = "Remote folder to list; default is ${cloud.rootName}."),
         ParamSpec("modifiedSince", "Modified since", ParamType.NUMBER, help = "Only include content modified after this time (Unix seconds)."),
         CONTENT_TYPES,
         RECURSIVE.copy(help = "Also list subfolders and all their content."),
@@ -257,17 +276,17 @@ class DriveListBlock(hosts: ContentHosts) : DriveBlock(hosts) {
     }
 }
 
-/** Google Drive delete: deletes (or trashes) content on Google Drive. */
-class DriveDeleteBlock(hosts: ContentHosts) : DriveBlock(hosts) {
-    override val typeId = "file.gdrive_delete"
-    override val displayName = "Google Drive delete"
-    override val description = "Deletes content on Google Drive. The fiber pauses until it's deleted. The last level " +
+/** Cloud drive delete: deletes (or trashes) content on the cloud drive. */
+class DriveDeleteBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGLE) : DriveBlock(hosts, cloud) {
+    override val typeId = "file.${cloud.prefix}_delete"
+    override val displayName = "${cloud.label} delete"
+    override val description = "Deletes content on ${cloud.label}. The fiber pauses until it's deleted. The last level " +
         "of the remote path may contain glob patterns."
     override val params = listOf(
-        GOOGLE_ACCOUNT,
+        cloud.account,
         REMOTE_PATH.copy(help = "Remote path of the content to delete."),
         RECURSIVE.copy(help = "Also delete folders and all their content."),
-        ParamSpec("trash", "Trash", ParamType.BOOLEAN, Value.FALSE, help = "Move to the trash instead of deleting permanently."),
+        ParamSpec("trash", "Trash", ParamType.BOOLEAN, Value.of(cloud.trashDefault), help = "Move to the trash instead of deleting permanently."),
     )
 
     override suspend fun execute(ctx: BlockContext): Port {
@@ -277,13 +296,13 @@ class DriveDeleteBlock(hosts: ContentHosts) : DriveBlock(hosts) {
     }
 }
 
-/** Google Drive file exists?: checks a remote path; outputs type, size and modification time. */
-class DriveFileExistsBlock(hosts: ContentHosts) : DriveBlock(hosts) {
-    override val typeId = "file.gdrive_file_exists"
-    override val displayName = "Google Drive file exists?"
-    override val description = "Checks if a file or folder exists on Google Drive."
+/** Cloud drive file exists?: checks a remote path; outputs type, size and modification time. */
+class DriveFileExistsBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGLE) : DriveBlock(hosts, cloud) {
+    override val typeId = "file.${cloud.prefix}_file_exists"
+    override val displayName = "${cloud.label} file exists?"
+    override val description = "Checks if a file or folder exists on ${cloud.label}."
     override val kind = BlockKind.DECISION
-    override val params = listOf(GOOGLE_ACCOUNT, REMOTE_PATH.copy(help = "Remote path to check."))
+    override val params = listOf(cloud.account, REMOTE_PATH.copy(help = "Remote path to check."))
     override val outputs = listOf(
         OutputSpec("type", "Type", "1 for a file, 2 for a folder."),
         OutputSpec("size", "Size", "File size in bytes."),
@@ -299,13 +318,13 @@ class DriveFileExistsBlock(hosts: ContentHosts) : DriveBlock(hosts) {
     }
 }
 
-/** Google Drive make directory: creates a folder and its parents. */
-class DriveMakeDirectoryBlock(hosts: ContentHosts) : DriveBlock(hosts) {
-    override val typeId = "file.gdrive_make_directory"
-    override val displayName = "Google Drive make directory"
-    override val description = "Creates a folder on Google Drive, with its parent folders. The fiber pauses until " +
+/** Cloud drive make directory: creates a folder and its parents. */
+class DriveMakeDirectoryBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGLE) : DriveBlock(hosts, cloud) {
+    override val typeId = "file.${cloud.prefix}_make_directory"
+    override val displayName = "${cloud.label} make directory"
+    override val description = "Creates a folder on ${cloud.label}, with its parent folders. The fiber pauses until " +
         "it's created."
-    override val params = listOf(GOOGLE_ACCOUNT, REMOTE_PATH.copy(help = "Remote path of the folder to create."))
+    override val params = listOf(cloud.account, REMOTE_PATH.copy(help = "Remote path of the folder to create."))
 
     override suspend fun execute(ctx: BlockContext): Port {
         val remote = remote(ctx).takeIf { it.isNotEmpty() } ?: invalidArgument("Remote path", "is required")
@@ -313,3 +332,33 @@ class DriveMakeDirectoryBlock(hosts: ContentHosts) : DriveBlock(hosts) {
         return Port.OK
     }
 }
+
+/** Google Drive share: makes a file readable by anyone with the link. */
+class DriveShareBlock(hosts: ContentHosts) : DriveBlock(hosts, CloudDrive.GOOGLE) {
+    override val typeId = "file.gdrive_share"
+    override val displayName = "Google Drive share"
+    override val description = "Enables public sharing of a file on Google Drive: anyone with the download URL can read " +
+        "it. The fiber pauses until sharing is enabled. Use HTTP request with the URL to download the file. Don't share " +
+        "sensitive content."
+    override val params = listOf(cloud.account, REMOTE_PATH.copy(help = "Remote path of the file to share."))
+    override val outputs = listOf(OutputSpec("url", "Download URL", "URL of the shared file."))
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val remote = remote(ctx).takeIf { it.isNotEmpty() } ?: invalidArgument("Remote path", "is required")
+        val api = cloud.host(hosts).api(ctx.text("account")?.trim()?.takeIf { it.isNotEmpty() })
+        val item = DriveSync(api, cloud.label, cloud.rootName).find(remote) ?: DriveSync.notFoundOnDrive(remote, cloud.label)
+        if (item.folder) throw BlockFailure("Google Drive: $remote is a folder, only files can be shared", "IOException")
+        ctx.setOutput("url", Value.of(api.share(item.id)))
+        return Port.OK
+    }
+}
+
+/** The cloud drive blocks of [cloud]: upload, download, list, delete, file exists?, make directory. */
+internal fun cloudDriveBlocks(hosts: ContentHosts, cloud: CloudDrive): List<BlockDefinition> = listOf(
+    DriveUploadBlock(hosts, cloud),
+    DriveDownloadBlock(hosts, cloud),
+    DriveListBlock(hosts, cloud),
+    DriveDeleteBlock(hosts, cloud),
+    DriveFileExistsBlock(hosts, cloud),
+    DriveMakeDirectoryBlock(hosts, cloud),
+)

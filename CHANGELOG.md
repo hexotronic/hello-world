@@ -2,6 +2,18 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.43.0] – 2026-12-17 – File & storage: OneDrive, Google Drive share
+### Hinzugefügt
+- **7 Blöcke** (jetzt 396; File & storage vollständig): *OneDrive upload/download/list/delete/file exists?/make directory* und *Google Drive share*.
+- Einstellungen → Accounts: Microsoft-Konten (eigene Application-ID, ohne Secret).
+- Google-Drive- und OneDrive-Blöcke teilen sich die Logik; die Kontoverwaltung ist für beide Anbieter gemeinsam.
+
+### Tests
+- `OneDriveBlocksTest` (OneDrive-Ablauf mit Microsoft-Konto, Trash als Standard, fehlendes Konto, Google Drive share, Graph-Fehlertexte), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §51, `ARCHITECTURE.md`, `MISSING.md`.
+
 ## [0.42.0] – 2026-12-17 – Apps: App shortcut, App start voice
 ### Hinzugefügt
 - **4 Blöcke** (jetzt 389): *App shortcut install?*, *App shortcut update?*, *App shortcut start*, *App start voice*.

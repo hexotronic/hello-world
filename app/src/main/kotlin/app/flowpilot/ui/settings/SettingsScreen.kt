@@ -96,6 +96,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     private val settings: AppSettings,
     private val google: GoogleAccounts,
+    private val microsoft: app.flowpilot.runtime.MicrosoftAccounts,
     private val weatherSettings: WeatherSettings,
     private val transfer: FlowTransfer,
     private val engine: FlowEngine,
@@ -137,6 +138,28 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** Microsoft accounts for OneDrive (RESEARCH §51). */
+    val microsoftAccounts = microsoft.state
+    val microsoftStatus = MutableStateFlow<AccountStatus?>(null)
+    private var connectingMicrosoft: Job? = null
+
+    fun saveMicrosoftClient(id: String) = microsoft.setClient(id, "")
+    fun removeMicrosoftAccount(email: String) = microsoft.remove(email)
+
+    fun connectMicrosoft(context: Context) {
+        if (connectingMicrosoft?.isActive == true) return
+        connectingMicrosoft = viewModelScope.launch {
+            microsoftStatus.value = AccountStatus.Connecting
+            microsoftStatus.value = try {
+                AccountStatus.Connected(microsoft.connect { url -> openBrowser(context, url) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AccountStatus.Failed(e.message ?: e.toString())
+            }
+        }
+    }
+
     private fun openBrowser(context: Context, url: String) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -163,6 +186,8 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
     val accountStatus by viewModel.accountStatus.collectAsStateWithLifecycle()
+    val microsoftAccounts by viewModel.microsoftAccounts.collectAsStateWithLifecycle()
+    val microsoftStatus by viewModel.microsoftStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -217,6 +242,11 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
         onSaveClient = viewModel::saveClient,
         onConnect = { viewModel.connect(context) },
         onRemoveAccount = viewModel::removeAccount,
+        microsoftAccounts = microsoftAccounts,
+        microsoftStatus = microsoftStatus,
+        onSaveMicrosoftClient = viewModel::saveMicrosoftClient,
+        onConnectMicrosoft = { viewModel.connectMicrosoft(context) },
+        onRemoveMicrosoftAccount = viewModel::removeMicrosoftAccount,
         weather = weather,
         onWeatherSource = viewModel::setWeatherSource,
         onWeatherKey = viewModel::setWeatherKey,
@@ -264,6 +294,11 @@ fun SettingsScreen(
     onSaveClient: (String, String) -> Unit = { _, _ -> },
     onConnect: () -> Unit = {},
     onRemoveAccount: (String) -> Unit = {},
+    microsoftAccounts: AccountsState = AccountsState("", true, emptyList()),
+    microsoftStatus: AccountStatus? = null,
+    onSaveMicrosoftClient: (String) -> Unit = {},
+    onConnectMicrosoft: () -> Unit = {},
+    onRemoveMicrosoftAccount: (String) -> Unit = {},
     weather: WeatherState = WeatherState(WeatherSource.OPEN_METEO, false),
     onWeatherSource: (WeatherSource) -> Unit = {},
     onWeatherKey: (String) -> Unit = {},
@@ -336,6 +371,10 @@ fun SettingsScreen(
 
             NeonSectionTitle(stringResource(R.string.settings_accounts))
             AccountsSection(accounts, accountStatus, onSaveClient, onConnect, onRemoveAccount)
+            AccountsSection(
+                microsoftAccounts, microsoftStatus, { id, _ -> onSaveMicrosoftClient(id) }, onConnectMicrosoft, onRemoveMicrosoftAccount,
+                microsoft = true,
+            )
 
             NeonSectionTitle(stringResource(R.string.settings_weather))
             WeatherSection(weather, onWeatherSource, onWeatherKey, onOpenUrl)
@@ -434,12 +473,13 @@ private fun AccountsSection(
     onSaveClient: (String, String) -> Unit,
     onConnect: () -> Unit,
     onRemove: (String) -> Unit,
+    microsoft: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    var clientId by rememberSaveable(accounts.clientId) { mutableStateOf(accounts.clientId) }
-    var secret by rememberSaveable { mutableStateOf("") }
+    var clientId by rememberSaveable(accounts.clientId, microsoft) { mutableStateOf(accounts.clientId) }
+    var secret by rememberSaveable(microsoft) { mutableStateOf("") }
     Text(
-        stringResource(R.string.settings_accounts_help),
+        stringResource(if (microsoft) R.string.settings_microsoft_help else R.string.settings_accounts_help),
         style = MaterialTheme.typography.bodySmall,
         color = colors.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),
@@ -447,11 +487,11 @@ private fun AccountsSection(
     OutlinedTextField(
         value = clientId,
         onValueChange = { clientId = it },
-        label = { Text(stringResource(R.string.settings_client_id)) },
+        label = { Text(stringResource(if (microsoft) R.string.settings_microsoft_client_id else R.string.settings_client_id)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     )
-    OutlinedTextField(
+    if (!microsoft) OutlinedTextField(
         value = secret,
         onValueChange = { secret = it },
         label = { Text(stringResource(R.string.settings_client_secret)) },
@@ -472,7 +512,7 @@ private fun AccountsSection(
         Button(
             onClick = onConnect,
             enabled = accounts.clientId.isNotBlank() && accounts.hasSecret && status != AccountStatus.Connecting,
-        ) { Text(stringResource(R.string.settings_connect_google)) }
+        ) { Text(stringResource(if (microsoft) R.string.settings_connect_microsoft else R.string.settings_connect_google)) }
     }
     when (status) {
         AccountStatus.Connecting -> stringResource(R.string.settings_connecting)
@@ -489,7 +529,7 @@ private fun AccountsSection(
     }
     if (accounts.accounts.isEmpty()) {
         Text(
-            stringResource(R.string.settings_no_accounts),
+            stringResource(if (microsoft) R.string.settings_no_microsoft_accounts else R.string.settings_no_accounts),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 8.dp),

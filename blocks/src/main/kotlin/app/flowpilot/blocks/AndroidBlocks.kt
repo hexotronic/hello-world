@@ -66,12 +66,7 @@ object AndroidBlocks {
         FileWriteBlock(hosts),
         FilePickBlock(ui, hosts),
         StorageSpaceBlock(hosts),
-        DriveUploadBlock(hosts),
-        DriveDownloadBlock(hosts),
-        DriveListBlock(hosts),
-        DriveDeleteBlock(hosts),
-        DriveFileExistsBlock(hosts),
-        DriveMakeDirectoryBlock(hosts),
+    ) + cloudDriveBlocks(hosts, CloudDrive.GOOGLE) + DriveShareBlock(hosts) + cloudDriveBlocks(hosts, CloudDrive.ONEDRIVE) + listOf(
         SystemSettingGetBlock(hosts),
         SystemSettingSetBlock(hosts),
         RingerModeBlock(hosts),

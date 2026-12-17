@@ -195,6 +195,10 @@
     <string name="settings_connected">Connected %1$s</string>
     <string name="settings_remove_account">Remove %1$s</string>
     <string name="settings_no_accounts">No Google account connected.</string>
+    <string name="settings_microsoft_help">OneDrive blocks use a Microsoft account connected here. Register an app in the Microsoft Entra admin center (App registrations: personal Microsoft accounts allowed, platform “Mobile and desktop applications” with the redirect URI http://localhost, delegated permissions Files.ReadWrite and User.Read) and enter its application (client) ID. No secret is needed.</string>
+    <string name="settings_microsoft_client_id">Application (client) ID</string>
+    <string name="settings_connect_microsoft">Connect Microsoft account</string>
+    <string name="settings_no_microsoft_accounts">No Microsoft account connected.</string>
     <string name="detail_share">Share</string>
     <string name="detail_export">Export to file</string>
     <string name="detail_exported">Flow exported</string>

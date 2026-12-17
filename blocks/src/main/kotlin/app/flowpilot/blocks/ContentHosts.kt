@@ -148,6 +148,10 @@ interface DriveApi {
     suspend fun download(item: DriveItem, target: File)
 
     suspend fun delete(id: String, trash: Boolean)
+
+    /** Google Drive share: lets anyone with the link read the file; gives its download URL. */
+    suspend fun share(id: String): String =
+        throw app.flowpilot.engine.BlockFailure("Sharing isn't supported here", "UnsupportedOperationException")
 }
 
 /** Google accounts connected in Settings → Accounts. */
@@ -157,6 +161,14 @@ interface DriveHost {
      * BlockFailure if the account isn't connected.
      */
     suspend fun api(account: String?): DriveApi
+
+    companion object {
+        /** No accounts at all. */
+        val NONE = object : DriveHost {
+            override suspend fun api(account: String?): DriveApi =
+                throw app.flowpilot.engine.BlockFailure("No account connected, see Settings → Accounts", "AccountNotFound")
+        }
+    }
 }
 
 /** Everything the blocks of package 4 "Content, File & Settings" need from the platform. */
@@ -167,6 +179,8 @@ data class ContentHosts(
     val drive: DriveHost,
     /** Generic credentials accounts (Account generic add, E-mail send). */
     val credentials: CredentialHost,
+    /** Microsoft accounts for the OneDrive blocks (RESEARCH §51). */
+    val oneDrive: DriveHost = DriveHost.NONE,
     /** Where blocking file and content I/O runs (tests use the engine's dispatcher). */
     val io: CoroutineDispatcher = Dispatchers.IO,
 )

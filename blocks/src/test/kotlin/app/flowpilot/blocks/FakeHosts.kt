@@ -522,6 +522,11 @@ class FakeDriveApi : DriveApi {
         }
         remove(id)
     }
+    val shared = mutableListOf<String>()
+    override suspend fun share(id: String): String {
+        shared += id
+        return "https://drive.example/$id"
+    }
 }
 
 class FakeDrive : DriveHost {
@@ -555,7 +560,8 @@ class Fakes {
     val share = ShareHub()
     val profiles = FakeProfiles()
     val launch = LaunchHub()
-    val contentHosts = ContentHosts(storage, content, settings, drive, credentials)
+    val oneDrive = FakeDrive()
+    val contentHosts = ContentHosts(storage, content, settings, drive, credentials, oneDrive = oneDrive)
     val sensors = FakeSensors()
     val bluetooth = FakeBluetooth()
     val privileged = FakePrivileged()

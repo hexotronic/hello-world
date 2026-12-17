@@ -132,15 +132,16 @@ object AppModule {
         cells = app.flowpilot.blocks.android.AndroidCellHost(context),
     )
 
-    /** Platform services of package 4 "Content, Files & Settings"; Google Drive via [GoogleAccounts]. */
+    /** Platform services of package 4 "Content, Files & Settings"; Google Drive and OneDrive via the accounts. */
     @Provides
     @Singleton
-    fun contentHosts(@ApplicationContext context: Context, google: GoogleAccounts): ContentHosts = ContentHosts(
+    fun contentHosts(@ApplicationContext context: Context, google: GoogleAccounts, microsoft: app.flowpilot.runtime.MicrosoftAccounts): ContentHosts = ContentHosts(
         storage = AndroidStorageHost(context),
         content = AndroidContentHost(context),
         settings = AndroidSettingsHost(context),
         drive = google,
         credentials = AndroidCredentialHost(context),
+        oneDrive = microsoft,
     )
 
     /** Sensors of package 5 "Sensor". */

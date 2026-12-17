@@ -1404,6 +1404,19 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 51. Recherche OneDrive und Google Drive share (2026-12-17, 0.43.0)
+Quellen: [onedrive_upload](https://llamalab.com/automate/doc/block/onedrive_upload.html), [onedrive_download](https://llamalab.com/automate/doc/block/onedrive_download.html), [onedrive_list](https://llamalab.com/automate/doc/block/onedrive_list.html), [onedrive_delete](https://llamalab.com/automate/doc/block/onedrive_delete.html), [onedrive_file_exists](https://llamalab.com/automate/doc/block/onedrive_file_exists.html), [onedrive_make_directory](https://llamalab.com/automate/doc/block/onedrive_make_directory.html), [gdrive_share](https://llamalab.com/automate/doc/block/gdrive_share.html); Microsoft-Doku: [OAuth 2.0 authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) (PKCE, öffentliche Clients, Redirect http://localhost mit beliebigem Port), [Microsoft Graph driveItem](https://learn.microsoft.com/en-us/graph/api/resources/driveitem) (children, content, createUploadSession, permanentDelete); Google Drive API v3 permissions.create. Abgerufen mit `curl -A "research-client"`.
+
+### 51.1 Automate
+- Die 6 OneDrive-Blöcke entsprechen den Google-Drive-Blöcken (Microsoft account, Remote path mit Glob in der letzten Ebene, Recursive, Update; File exists mit Type/Size/Last modified). Unterschied: *OneDrive delete* hat Trash standardmäßig **an**; OneDrive privat erlaubt kein endgültiges Löschen.
+- *Google Drive share*: Aktion, macht eine Datei öffentlich; Ausgabe Download URL. Datenschutzwarnung.
+
+### 51.2 Entscheidungen und ⚠ Annahmen
+- Gleiche Block-Logik für beide Dienste (`CloudDrive`, `DriveSync`), OneDrive über Microsoft Graph v1.0 (`GraphDriveApi`).
+- Anmeldung wie bei Google mit **eigener App-Registrierung des Nutzers** (Microsoft Entra, öffentlicher Client, Redirect http://localhost, Rechte Files.ReadWrite, User.Read, offline_access), ohne Secret. FlowPilot hat keine eigene Client-ID ⚠.
+- Uploads bis 4 MiB in einem PUT, größere per Upload-Session in 3,75-MiB-Stücken; danach wird die Änderungszeit gesetzt (PATCH über X-HTTP-Method-Override; wenn Graph das ablehnt, bleibt die Upload-Zeit) ⚠.
+- Google Drive share: Freigabe „anyone/reader“, Ausgabe `webContentLink` (sonst `drive.google.com/uc?export=download&id=…`) ⚠. Ordner werden abgelehnt.
+
 ## 50. Recherche App shortcut install/start/update, App start voice (2026-12-17, 0.42.0)
 Quellen: [shortcut_pin](https://llamalab.com/automate/doc/block/shortcut_pin.html), [shortcut_start](https://llamalab.com/automate/doc/block/shortcut_start.html), [shortcut_update](https://llamalab.com/automate/doc/block/shortcut_update.html), [activity_start_voice](https://llamalab.com/automate/doc/block/activity_start_voice.html); Android-Doku zu [ShortcutManager](https://developer.android.com/reference/android/content/pm/ShortcutManager) (requestPinShortcut, updateShortcuts, Rate-Limit) und [Intent.CATEGORY_VOICE](https://developer.android.com/reference/android/content/Intent#CATEGORY_VOICE). Abgerufen mit `curl -A "research-client"`.
 

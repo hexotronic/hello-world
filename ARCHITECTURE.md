@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.43.0: OneDrive, Google Drive share)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein/HTTP | `blocks/…/OneDrive.kt` | `OAuthProvider` (Google, Microsoft), `MicrosoftProvider` (PKCE ohne Secret), `GraphDriveApi` (Microsoft Graph). |
+| Blöcke | `blocks/…/DriveBlocks.kt` | `CloudDrive` (Google/OneDrive), gemeinsame Blockklassen, `DriveShareBlock`; `ContentHosts.oneDrive`, `DriveApi.share`. |
+| App | `runtime/GoogleAccounts.kt`, `ui/settings/SettingsScreen.kt` | `CloudAccounts` (gemeinsam), `GoogleAccounts`, `MicrosoftAccounts`; zweite Konten-Sektion in den Einstellungen. |
+
 ### Umsetzung (0.42.0: App shortcut, App start voice)
 | Bereich | Datei | Inhalt |
 |---|---|---|

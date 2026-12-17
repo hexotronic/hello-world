@@ -262,6 +262,15 @@ class HttpDriveApi(private val token: suspend () -> String) : DriveApi {
         if (trash) call("PATCH", "$base/$id", buildJsonObject { put("trashed", true) }) else call("DELETE", "$base/$id")
     }
 
+    override suspend fun share(id: String): String {
+        call("POST", "$base/$id/permissions", buildJsonObject {
+            put("role", "reader")
+            put("type", "anyone")
+        })
+        val json = Json.parseToJsonElement(call("GET", "$base/$id?fields=webContentLink").body).jsonObject
+        return json["webContentLink"]?.jsonPrimitive?.content ?: "https://drive.google.com/uc?export=download&id=$id"
+    }
+
     companion object {
         const val FOLDER = "application/vnd.google-apps.folder"
     }

@@ -7,7 +7,9 @@ import android.util.Base64
 import app.flowpilot.blocks.DriveApi
 import app.flowpilot.blocks.DriveHost
 import app.flowpilot.blocks.GoogleOAuth
-import app.flowpilot.blocks.HttpDriveApi
+import app.flowpilot.blocks.GoogleProvider
+import app.flowpilot.blocks.MicrosoftProvider
+import app.flowpilot.blocks.OAuthProvider
 import app.flowpilot.blocks.OAuthRevokedException
 import app.flowpilot.blocks.OAuthTokens
 import app.flowpilot.engine.BlockFailure
@@ -39,13 +41,28 @@ import javax.inject.Singleton
 data class AccountsState(val clientId: String, val hasSecret: Boolean, val accounts: List<String>)
 
 /**
- * Google accounts for the Google Drive blocks (decision E23). Like Automate, a flow only names the
- * account; the tokens stay here, encrypted with a key of the Android key store. Sign-in uses the
- * user's own "Desktop app" OAuth client and the loopback redirect (RESEARCH §16.2).
+ * Google accounts for the Google Drive blocks (decision E23). Sign-in uses the user's own
+ * "Desktop app" OAuth client and the loopback redirect (RESEARCH §16.2).
  */
 @Singleton
-class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Context) : DriveHost {
-    private val prefs = context.getSharedPreferences("google_accounts", Context.MODE_PRIVATE)
+class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Context) :
+    CloudAccounts(context, "google_accounts", GoogleProvider)
+
+/**
+ * Microsoft accounts for the OneDrive blocks (RESEARCH §51): the user's own public client
+ * ("Mobile and desktop", redirect http://localhost), no secret.
+ */
+@Singleton
+class MicrosoftAccounts @Inject constructor(@param:ApplicationContext context: Context) :
+    CloudAccounts(context, "microsoft_accounts", MicrosoftProvider)
+
+/**
+ * Cloud accounts of one [provider]. Like Automate, a flow only names the account; the tokens stay
+ * here, encrypted with a key of the Android key store.
+ */
+open class CloudAccounts(context: Context, prefsName: String, private val provider: OAuthProvider) : DriveHost {
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+    private val label = provider.label
     private val tokens = HashMap<String, OAuthTokens>()
     private val mutex = Mutex()
     private val _state = MutableStateFlow(load())
@@ -54,7 +71,7 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
 
     private fun load() = AccountsState(
         clientId = prefs.getString(KEY_CLIENT_ID, "").orEmpty(),
-        hasSecret = prefs.contains(KEY_CLIENT_SECRET),
+        hasSecret = !provider.needsSecret || prefs.contains(KEY_CLIENT_SECRET),
         accounts = prefs.getStringSet(KEY_ACCOUNTS, emptySet()).orEmpty().sorted(),
     )
 
@@ -77,21 +94,22 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
     }
 
     /**
-     * Signs in a Google account: [openBrowser] shows Google's consent page, the answer comes back to
+     * Signs in an account: [openBrowser] shows the provider's consent page, the answer comes back to
      * a server on 127.0.0.1. Returns the account's e-mail address. Gives up after 5 minutes.
      */
     suspend fun connect(openBrowser: (String) -> Unit): String = withContext(Dispatchers.IO) {
-        val (clientId, secret) = client() ?: throw IOException("Enter the OAuth client ID and secret first")
+        val (clientId, secret) = client()
+            ?: throw IOException(if (provider.needsSecret) "Enter the OAuth client ID and secret first" else "Enter the application (client) ID first")
         ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
             server.soTimeout = 500
-            val redirect = "http://127.0.0.1:${server.localPort}"
+            val redirect = "http://${provider.redirectHost}:${server.localPort}"
             val verifier = GoogleOAuth.randomText()
             val expected = GoogleOAuth.randomText(16)
-            withContext(Dispatchers.Main) { openBrowser(GoogleOAuth.authorizationUrl(clientId, redirect, verifier, expected)) }
+            withContext(Dispatchers.Main) { openBrowser(provider.authorizationUrl(clientId, redirect, verifier, expected)) }
             val code = withTimeout(5 * 60_000L) { awaitCode(server, expected) }
-            val signedIn = GoogleOAuth.exchange(clientId, secret, code, verifier, redirect)
-            val refresh = signedIn.refreshToken ?: throw IOException("Google didn't return a refresh token")
-            val email = GoogleOAuth.email(signedIn.accessToken)
+            val signedIn = provider.exchange(clientId, secret, code, verifier, redirect)
+            val refresh = signedIn.refreshToken ?: throw IOException("$label didn't return a refresh token")
+            val email = provider.email(signedIn.accessToken)
             synchronized(tokens) { tokens[email] = signedIn }
             prefs.edit()
                 .putStringSet(KEY_ACCOUNTS, prefs.getStringSet(KEY_ACCOUNTS, emptySet()).orEmpty() + email)
@@ -102,7 +120,7 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
         }
     }
 
-    /** Waits for Google's redirect with the authorization code (or an error). */
+    /** Waits for the provider's redirect with the authorization code (or an error). */
     private suspend fun awaitCode(server: ServerSocket, expectedState: String): String {
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -121,7 +139,7 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
                 val error = params["error"]
                 val ok = code != null && params["state"] == expectedState
                 val page = when {
-                    ok -> "Google account connected to FlowPilot. You can close this tab."
+                    ok -> "$label account connected to FlowPilot. You can close this tab."
                     error != null -> "Sign-in failed: $error. You can close this tab."
                     else -> null
                 }
@@ -132,7 +150,7 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
                         "Content-Length: ${body.toByteArray().size}\r\n\r\n$body").toByteArray(),
                 )
                 if (ok) return code!!
-                if (error != null) throw IOException("Google sign-in failed: $error")
+                if (error != null) throw IOException("$label sign-in failed: $error")
             }
         }
     }
@@ -141,12 +159,12 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
         val accounts = _state.value.accounts
         val email = when {
             account != null -> accounts.firstOrNull { it.equals(account, ignoreCase = true) }
-                ?: throw BlockFailure("Google account $account isn't connected, see Settings → Accounts", "AccountNotFound")
+                ?: throw BlockFailure("$label account $account isn't connected, see Settings → Accounts", "AccountNotFound")
             accounts.size == 1 -> accounts.single()
-            accounts.isEmpty() -> throw BlockFailure("No Google account connected, see Settings → Accounts", "AccountNotFound")
-            else -> throw BlockFailure("Several Google accounts are connected, set the Google account argument", "IllegalArgument")
+            accounts.isEmpty() -> throw BlockFailure("No $label account connected, see Settings → Accounts", "AccountNotFound")
+            else -> throw BlockFailure("Several $label accounts are connected, set the $label account argument", "IllegalArgument")
         }
-        return HttpDriveApi { accessToken(email) }
+        return provider.api { accessToken(email) }
     }
 
     private suspend fun accessToken(email: String): String = mutex.withLock {
@@ -155,20 +173,21 @@ class GoogleAccounts @Inject constructor(@param:ApplicationContext context: Cont
         }
         val (clientId, secret) = client() ?: throw BlockFailure("OAuth client missing, see Settings → Accounts", "AccountNotFound")
         val refresh = prefs.getString(KEY_REFRESH + email, null)?.let(::decrypt)
-            ?: throw BlockFailure("Google account $email must be connected again, see Settings → Accounts", "AccountNotFound")
+            ?: throw BlockFailure("$label account $email must be connected again, see Settings → Accounts", "AccountNotFound")
         val fresh = try {
-            GoogleOAuth.refresh(clientId, secret, refresh)
+            provider.refresh(clientId, secret, refresh)
         } catch (_: OAuthRevokedException) {
-            throw BlockFailure("Google account $email must be connected again, see Settings → Accounts", "AuthenticatorException")
+            throw BlockFailure("$label account $email must be connected again, see Settings → Accounts", "AuthenticatorException")
         } catch (e: IOException) {
-            throw BlockFailure(e.message ?: "Google sign-in failed", "IOException", e)
+            throw BlockFailure(e.message ?: "$label sign-in failed", "IOException", e)
         }
         synchronized(tokens) { tokens[email] = fresh }
         fresh.accessToken
     }
 
-    private fun client(): Pair<String, String>? {
+    private fun client(): Pair<String, String?>? {
         val id = prefs.getString(KEY_CLIENT_ID, null)?.takeIf { it.isNotBlank() } ?: return null
+        if (!provider.needsSecret) return id to null
         val secret = prefs.getString(KEY_CLIENT_SECRET, null)?.let(::decrypt) ?: return null
         return id to secret
     }
