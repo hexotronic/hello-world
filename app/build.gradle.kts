@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "app.flowpilot"
         versionCode = 1
-        versionName = "0.47.0"
+        versionName = "0.48.0"
     }
 
     buildTypes {
@@ -49,6 +49,8 @@ dependencies {
     implementation(project(":expression"))
     implementation(project(":engine"))
     implementation(project(":blocks"))
+    // on-device language model of the assistant (RESEARCH §56)
+    implementation(libs.litertlm.android)
     implementation(project(":data"))
     implementation(project(":ui-editor"))
 

@@ -1,5 +1,6 @@
 # Versions verified against Maven Central / Google Maven on 2026-12-09 (see RESEARCH.md §6, §9, §11).
 [versions]
+litertlm = "0.21.0"
 shizuku = "13.1.5"
 hiddenapibypass = "6.2"
 agp = "9.5.3"
@@ -24,6 +25,7 @@ robolectric = "4.18.1"
 roborazzi = "1.81.0"
 
 [libraries]
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 hiddenapibypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", version.ref = "hiddenapibypass" }

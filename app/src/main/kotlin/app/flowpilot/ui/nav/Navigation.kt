@@ -35,6 +35,9 @@ data class FlowRuntimeKey(val flowId: String) : NavKey
 @Serializable
 data object SettingsKey : NavKey
 
+@Serializable
+data object AssistantKey : NavKey
+
 /** Back stack and screens (Navigation 3). Every entry gets its own ViewModel store. */
 @Composable
 fun FlowPilotNavigation(registry: BlockRegistry, alwaysEditFlowchart: () -> Boolean = { false }) {
@@ -59,6 +62,7 @@ fun FlowPilotNavigation(registry: BlockRegistry, alwaysEditFlowchart: () -> Bool
                         backStack.add(FlowEditorKey(id))
                     },
                     onOpenSettings = { backStack.add(SettingsKey) },
+                    onOpenAssistant = { backStack.add(AssistantKey) },
                 )
             }
             entry<FlowDetailKey> { key ->
@@ -84,6 +88,12 @@ fun FlowPilotNavigation(registry: BlockRegistry, alwaysEditFlowchart: () -> Bool
                     creationCallback = { it.create(key.flowId) },
                 )
                 FlowRuntimeRoute(viewModel = vm, registry = registry, onBack = { backStack.removeLastOrNull() })
+            }
+            entry<AssistantKey> {
+                app.flowpilot.ui.assistant.AssistantRoute(
+                    viewModel = hiltViewModel<app.flowpilot.ui.assistant.AssistantViewModel>(),
+                    onBack = { backStack.removeLastOrNull() },
+                )
             }
             entry<SettingsKey> {
                 SettingsRoute(viewModel = hiltViewModel<SettingsViewModel>(), onBack = { backStack.removeLastOrNull() })

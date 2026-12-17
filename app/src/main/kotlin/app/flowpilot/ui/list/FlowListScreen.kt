@@ -85,6 +85,7 @@ fun FlowListRoute(
     onOpenFlow: (String) -> Unit,
     onFlowCreated: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAssistant: () -> Unit = {},
     viewModel: FlowListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -111,6 +112,7 @@ fun FlowListRoute(
         onOpenFlow = onOpenFlow,
         onCreate = { viewModel.create(onFlowCreated) },
         onOpenSettings = onOpenSettings,
+        onOpenAssistant = onOpenAssistant,
         onImport = { importLauncher.launch(arrayOf("*/*")) },
         onCopyPrompt = { Clipboards.copy(context, "FlowPilot prompt", viewModel.aiPrompt()) },
         onPaste = {
@@ -144,6 +146,7 @@ fun FlowListScreen(
     onOpenFlow: (String) -> Unit,
     onCreate: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenAssistant: () -> Unit = {},
     onImport: () -> Unit = {},
     onCopyPrompt: () -> Unit = {},
     onPaste: () -> Unit = {},
@@ -218,6 +221,9 @@ fun FlowListScreen(
                                     )
                                 }
                             }
+                        }
+                        IconButton(onClick = onOpenAssistant) {
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = stringResource(R.string.assistant_title))
                         }
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_open))

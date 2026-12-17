@@ -43,7 +43,7 @@ class FlowStartException(message: String, val issues: List<FlowIssue> = emptyLis
  * fibers *before* they execute a block; [step] runs one block, [resumeDebug] runs on.
  */
 class FlowEngine(
-    private val registry: BlockRegistry,
+    val registry: BlockRegistry,
     parentScope: CoroutineScope,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: EngineClock = EngineClock.SYSTEM,

@@ -2,6 +2,15 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.48.0] – 2026-12-17 – Lokaler Assistent (Sprachmodell auf dem Handy)
+### Hinzugefügt
+- **Assistent** (✨ in der Flow-Liste): Chat mit einem lokalen Sprachmodell (LiteRT-LM, `.litertlm`-Datei, CPU oder GPU). Er sucht Blöcke, führt freigegebene Blöcke direkt aus, baut Flows (gespeichert, nicht gestartet) und fragt nach, wenn etwas fehlt.
+- Menü „Allowed blocks“: Freigabe pro Kategorie und Block; ohne Freigabe führt der Assistent nichts aus.
+- `tools/finetune`: Trainingsdaten-Generator (aus dem Block-Katalog) und Anleitung zum Nachtrainieren (LoRA, Colab).
+
+### Tests
+- `AssistantTest` (Werkzeugschleife mit einem geskripteten Modell: Block suchen und ausführen, nicht freigegebene Blöcke abgelehnt, Flow anlegen, CALL-Erkennung).
+
 ## [0.47.0] – 2026-12-17 – Flows mit einem KI-Chat bauen (Copy & Paste)
 ### Hinzugefügt
 - Flow-Liste ⋮ → **Build with AI chat**: kopiert einen Prompt (Flow-Format, Katalog aller 406 Blöcke, Funktionen) in die Zwischenablage.

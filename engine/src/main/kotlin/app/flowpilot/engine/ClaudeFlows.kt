@@ -125,7 +125,7 @@ object ClaudeFlows {
         return JsonObject(map)
     }
 
-    private fun paramValue(v: JsonElement): JsonElement = when {
+    internal fun paramValue(v: JsonElement): JsonElement = when {
         v is JsonObject && (v.keys == setOf("value") || v.keys == setOf("expr")) -> v
         v is JsonPrimitive && v.isString && v.content.startsWith("=") -> buildJsonObject { put("expr", v.content.drop(1).trim()) }
         else -> buildJsonObject { put("value", v) }

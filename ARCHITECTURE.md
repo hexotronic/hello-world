@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.48.0: Lokaler Assistent)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Engine (rein) | `engine/…/Assistant.kt` | `LlmChat`, `ChatEntry`, `Assistant` (Systemprompt, Werkzeugschleife, find_blocks/run_block/create_flow, `parseCall`). |
+| App | `assistant/AssistantModel.kt`, `ui/assistant/AssistantScreen.kt` | `AssistantSettings` (Modelldatei, Freigaben, GPU), `AssistantModel` (LiteRT-LM Engine/Conversation), Chat-Bildschirm, Freigabe-Dialog; Navigation `AssistantKey`. |
+| Werkzeug | `tools/finetune/` | `make_dataset.py`, README (LoRA, Umwandlung). |
+
 ### Umsetzung (0.47.0: Flows mit KI-Chat)
 | Bereich | Datei | Inhalt |
 |---|---|---|

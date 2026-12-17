@@ -1404,6 +1404,16 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 56. Recherche lokaler Assistent mit Sprachmodell (2026-12-17, 0.48.0)
+Quellen: [LiteRT-LM README](https://github.com/google-ai-edge/LiteRT-LM) und [Kotlin-API-Anleitung](https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md) (Engine/EngineConfig, Backend CPU/GPU/NPU, Conversation/ConversationConfig, sendMessage, Tools, Fehlercodes), Google Maven `com.google.ai.edge.litertlm:litertlm-android` 0.21.0 (minSdk 24, native Bibliotheken für arm64-v8a und x86_64, je ~10 MB), [LiteRT Community auf Hugging Face](https://huggingface.co/litert-community) (fertige `.litertlm`-Modelle). API-Signaturen zusätzlich mit `javap` aus dem AAR geprüft. Abgerufen mit `curl -A "research-client"`.
+
+### 56.1 Entscheidungen (mit dem Nutzer abgestimmt)
+- Laufzeit LiteRT-LM auf dem Handy, keine Play-Dienste, kein Internet. Das Modell wählt der Nutzer als Datei; FlowPilot kopiert es in den App-Speicher (die Engine braucht einen Dateipfad) ⚠ doppelter Speicherplatz während des Kopierens.
+- Arbeitsweise: Blöcke direkt ausführen **und** Flows bauen. Werkzeuge über ein eigenes Textprotokoll (`CALL {json}` → `RESULT {json}`) statt der nativen Tool-Aufrufe von LiteRT-LM, damit jedes Modell funktioniert, auch ohne Tool-Template und nachtrainierte ⚠.
+- Werkzeuge: `find_blocks` (Suche nur in freigegebenen Blöcken), `run_block` (einzelner Block in einem nicht gespeicherten Mini-Flow, Ergebnis-Port und Ausgaben, max. 60 s), `create_flow` (geprüft, gespeichert, nie gestartet). Rückfragen stellt das Modell als normale Antwort.
+- Sicherheit: Freigabe **pro Block/Kategorie im Menü** des Assistenten; ohne Freigabe kein Ausführen. Standard: nichts freigegeben.
+- Eigenes Modell trainieren ist nicht machbar; Nachtrainieren (LoRA) eines fertigen Modells ist vorbereitet (`tools/finetune`), aber hier nicht ausführbar (keine GPU) ⚠.
+
 ## 55. Feinschliff: Zahlen als Text, Abgleich mit dem Block-Index (2026-12-17, 0.46.1)
 Quellen: [value.html](https://llamalab.com/automate/doc/value.html) (Number = 64-Bit-Gleitkomma; zur Textform keine Angabe), [Block-Index](https://llamalab.com/automate/doc/block/index.html). Abgerufen mit `curl -A "research-client"`.
 - Zahlen als Text: Automates Doku legt die Textform nicht fest. FlowPilot schrieb ganze Zahlen bis 1e21 ohne Exponent, Kommazahlen ab 1e7 aber mit (z. B. „1.7000000055E9“). Jetzt gilt für alle Zahlen die JavaScript-Regel: ohne Exponent zwischen 1e-7 und 1e21, kürzeste Ziffernfolge ⚠ eigene Wahl.

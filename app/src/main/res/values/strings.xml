@@ -276,4 +276,21 @@
     <string name="list_ai_ok">OK</string>
     <string name="detail_copy_ai">Copy for AI chat</string>
     <string name="detail_copied">Flow copied</string>
+    <string name="assistant_title">Assistant</string>
+    <string name="assistant_back">Back</string>
+    <string name="assistant_menu">Assistant menu</string>
+    <string name="assistant_pick_model">Pick model file…</string>
+    <string name="assistant_blocks">Allowed blocks (%1$d)…</string>
+    <string name="assistant_gpu_on">Use CPU instead of GPU</string>
+    <string name="assistant_gpu_off">Use GPU (faster, if supported)</string>
+    <string name="assistant_new_chat">New chat</string>
+    <string name="assistant_no_model">No model yet. Download a LiteRT-LM model (.litertlm, e.g. Gemma 3 1B or Qwen from huggingface.co/litert-community), then ⋮ → Pick model file. Everything runs on this phone.</string>
+    <string name="assistant_no_blocks">Model %1$s. The assistant may not run any block yet: ⋮ → Allowed blocks. It can still build flows for you to review.</string>
+    <string name="assistant_ready">Model %1$s · %2$d allowed blocks. Ask for something, e.g. \"How full is my battery?\" or \"Build a flow that mutes the phone at 22:00\". It asks back when something is unclear.</string>
+    <string name="assistant_input">Message</string>
+    <string name="assistant_send">Send</string>
+    <string name="assistant_blocks_title">Allowed blocks</string>
+    <string name="assistant_blocks_help">The assistant may only run the blocks checked here. Flows it builds are saved but never started by it.</string>
+    <string name="assistant_save">Save</string>
+    <string name="assistant_cancel">Cancel</string>
 </resources>
