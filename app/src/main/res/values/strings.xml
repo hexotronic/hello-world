@@ -292,5 +292,11 @@
     <string name="assistant_blocks_title">Allowed blocks</string>
     <string name="assistant_blocks_help">The assistant may only run the blocks checked here. Flows it builds are saved but never started by it.</string>
     <string name="assistant_save">Save</string>
+    <string name="assistant_stop">Stop</string>
+    <string name="assistant_server">Model on a server…</string>
+    <string name="assistant_server_help">Instead of the phone\'s model, use an OpenAI-compatible server on your network, e.g. Ollama (http://PC-IP:11434/v1, start it with OLLAMA_HOST=0.0.0.0) or LM Studio (http://PC-IP:1234/v1). Bigger models there are much better at using blocks. The chat goes only to that server.</string>
+    <string name="assistant_server_url">Server URL</string>
+    <string name="assistant_server_model">Model name (e.g. qwen3:8b)</string>
+    <string name="assistant_use_phone">Use the phone\'s model</string>
     <string name="assistant_cancel">Cancel</string>
 </resources>

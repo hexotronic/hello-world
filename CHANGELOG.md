@@ -2,6 +2,15 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.48.1] – 2026-12-17 – Assistent zuverlässiger
+### Geändert
+- Beispiel-Dialog und passende Blöcke (auch für deutsche Fragen) gehen mit jeder Nachricht ans Modell; Füllwörter zählen bei der Suche nicht mehr.
+- Ungültige Werkzeugaufrufe bekommen eine Fehlermeldung, reines JSON wird als Aufruf erkannt, Ergebnisse gekürzt, bei vollem Kontext neuer Chat.
+- Option „Model on a server…“ (Ollama/LM Studio im WLAN), Stopp-Knopf.
+
+### Tests
+- `AssistantTest`: Hinweise (deutsch/englisch), fehlerhafte Aufrufe, Beispiele nutzen echte Blöcke.
+
 ## [0.48.0] – 2026-12-17 – Lokaler Assistent (Sprachmodell auf dem Handy)
 ### Hinzugefügt
 - **Assistent** (✨ in der Flow-Liste): Chat mit einem lokalen Sprachmodell (LiteRT-LM, `.litertlm`-Datei, CPU oder GPU). Er sucht Blöcke, führt freigegebene Blöcke direkt aus, baut Flows (gespeichert, nicht gestartet) und fragt nach, wenn etwas fehlt.

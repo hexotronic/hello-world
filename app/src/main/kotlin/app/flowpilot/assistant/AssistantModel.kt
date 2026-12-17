@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** What Settings → Assistant shows: the model file and the blocks the assistant may run. */
-data class AssistantSettingsState(val modelName: String?, val allowed: Set<String>, val gpu: Boolean)
+data class AssistantSettingsState(
+    val modelName: String?,
+    val allowed: Set<String>,
+    val gpu: Boolean,
+    /** null = the model on this phone; otherwise an OpenAI-compatible server (Ollama, LM Studio …). */
+    val serverUrl: String? = null,
+    val serverModel: String = "",
+) {
+    val ready: Boolean get() = serverUrl != null || modelName != null
+}
 
 /**
  * The assistant's settings (RESEARCH §56): the model file (copied into the app's storage, as the
@@ -40,7 +50,15 @@ class AssistantSettings @Inject constructor(@param:ApplicationContext private va
         modelName = prefs.getString(KEY_MODEL, null)?.takeIf { File(modelDir(), it).isFile },
         allowed = prefs.getStringSet(KEY_ALLOWED, emptySet()).orEmpty().toSet(),
         gpu = prefs.getBoolean(KEY_GPU, false),
+        serverUrl = prefs.getString(KEY_SERVER, null)?.takeIf { it.isNotBlank() },
+        serverModel = prefs.getString(KEY_SERVER_MODEL, "").orEmpty(),
     )
+
+    /** Uses a server on the local network instead of the phone's model; blank [url] = back to the phone. */
+    fun setServer(url: String, model: String) {
+        prefs.edit().putString(KEY_SERVER, url.trim().trimEnd('/')).putString(KEY_SERVER_MODEL, model.trim()).apply()
+        _state.value = load()
+    }
 
     fun modelDir() = File(context.filesDir, "models").apply { mkdirs() }
 
@@ -97,6 +115,8 @@ class AssistantSettings @Inject constructor(@param:ApplicationContext private va
         const val KEY_MODEL = "model"
         const val KEY_ALLOWED = "allowed"
         const val KEY_GPU = "gpu"
+        const val KEY_SERVER = "server"
+        const val KEY_SERVER_MODEL = "server_model"
     }
 }
 
@@ -110,8 +130,14 @@ class AssistantModel @Inject constructor(
     private var engine: Engine? = null
     private var loadedPath: String? = null
 
-    /** A new conversation with [systemPrompt]; loads the model first if needed. */
-    suspend fun newChat(systemPrompt: String): LlmChat = withContext(Dispatchers.IO) {
+    /**
+     * A new conversation with [systemPrompt] and the worked [examples] (user, model pairs); loads
+     * the phone's model first if needed, or talks to the configured server.
+     */
+    suspend fun newChat(systemPrompt: String, examples: List<Pair<String, String>>): LlmChat = withContext(Dispatchers.IO) {
+        settings.state.value.serverUrl?.let { url ->
+            return@withContext ServerChat(url, settings.state.value.serverModel, systemPrompt, examples)
+        }
         val model = settings.modelFile() ?: throw IllegalStateException("No model chosen. Pick a model file in the assistant's menu.")
         val loaded = mutex.withLock {
             val current = engine
@@ -134,6 +160,7 @@ class AssistantModel @Inject constructor(
         val conversation = loaded.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(systemPrompt),
+                initialMessages = examples.flatMap { (user, model) -> listOf(Message.user(user), Message.model(model)) },
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3),
             ),
         )
@@ -152,5 +179,58 @@ class AssistantModel @Inject constructor(
         engine?.close()
         engine = null
         loadedPath = null
+    }
+}
+
+/**
+ * A chat with an OpenAI-compatible server on the local network (Ollama: http://<pc>:11434/v1,
+ * LM Studio: http://<pc>:1234/v1), RESEARCH §57. Only that server sees the conversation.
+ */
+class ServerChat(
+    private val baseUrl: String,
+    private val model: String,
+    systemPrompt: String,
+    examples: List<Pair<String, String>>,
+) : LlmChat {
+    private val messages = kotlinx.serialization.json.buildJsonArray {
+        add(message("system", systemPrompt))
+        examples.forEach { (u, m) -> add(message("user", u)); add(message("assistant", m)) }
+    }.toMutableList()
+
+    private fun message(role: String, content: String) = kotlinx.serialization.json.buildJsonObject {
+        put("role", kotlinx.serialization.json.JsonPrimitive(role))
+        put("content", kotlinx.serialization.json.JsonPrimitive(content))
+    }
+
+    override suspend fun send(message: String): String = withContext(Dispatchers.IO) {
+        messages += message("user", message)
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("model", kotlinx.serialization.json.JsonPrimitive(model.ifBlank { "default" }))
+            put("messages", kotlinx.serialization.json.JsonArray(messages))
+            put("temperature", kotlinx.serialization.json.JsonPrimitive(0.3))
+            put("stream", kotlinx.serialization.json.JsonPrimitive(false))
+        }.toString()
+        val url = java.net.URL(if (baseUrl.endsWith("/v1")) "$baseUrl/chat/completions" else "$baseUrl/v1/chat/completions")
+        val connection = url.openConnection() as java.net.HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 300_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            val code = connection.responseCode
+            val text = (if (code >= 400) connection.errorStream else connection.inputStream)?.use { String(it.readBytes()) }.orEmpty()
+            if (code !in 200..299) throw java.io.IOException("Server answered HTTP $code: ${text.take(200)}")
+            val reply = kotlinx.serialization.json.Json.parseToJsonElement(text).let { root ->
+                (root as kotlinx.serialization.json.JsonObject)["choices"]!!.let { it as kotlinx.serialization.json.JsonArray }[0]
+                    .let { it as kotlinx.serialization.json.JsonObject }["message"]!!.let { it as kotlinx.serialization.json.JsonObject }["content"]!!
+                    .let { (it as kotlinx.serialization.json.JsonPrimitive).content }
+            }
+            messages += message("assistant", reply)
+            reply
+        } finally {
+            connection.disconnect()
+        }
     }
 }

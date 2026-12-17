@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -107,17 +108,37 @@ class AssistantViewModel @Inject constructor(
             try {
                 val current = chat ?: run {
                     _state.update { it.copy(status = "Loading the model …") }
-                    model.newChat(assistant.systemPrompt()).also { chat = it }
+                    model.newChat(assistant.systemPrompt(), assistant.examples()).also { chat = it }
                 }
                 _state.update { it.copy(status = "Thinking …") }
                 assistant.ask(current, text.trim()) { entry -> _state.update { it.copy(entries = it.entries + entry) } }
                 _state.update { it.copy(busy = false, status = null) }
             } catch (e: CancellationException) {
+                _state.update { it.copy(busy = false, status = "Stopped.") }
                 throw e
             } catch (e: Throwable) {
-                _state.update { it.copy(busy = false, status = e.message ?: e.javaClass.simpleName) }
+                // a full context window or a broken engine: the next message starts a fresh chat
+                chat?.close()
+                chat = null
+                val full = (e.message ?: "").contains("RESOURCE_EXHAUSTED") || (e.message ?: "").contains("context", ignoreCase = true)
+                val message = if (full) "The conversation got too long for the model; your next message starts a new chat." else e.message ?: e.javaClass.simpleName
+                _state.update { it.copy(busy = false, status = message) }
             }
-        }
+        }.also { running = it }
+    }
+
+    private var running: kotlinx.coroutines.Job? = null
+
+    /** Stops the current answer; the model may finish its sentence in the background. */
+    fun stop() {
+        running?.cancel()
+        chat?.close()
+        chat = null
+    }
+
+    fun setServer(url: String, model: String) {
+        settings.setServer(url, model)
+        newChat()
     }
 
     /** A new conversation: also picks up changed block permissions. */
@@ -159,6 +180,7 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var permissions by rememberSaveable { mutableStateOf(false) }
+    var serverDialog by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importModel) }
     val list = rememberLazyListState()
     LaunchedEffect(state.entries.size) { if (state.entries.isNotEmpty()) list.animateScrollToItem(state.entries.lastIndex) }
@@ -175,6 +197,7 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.assistant_menu)) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.assistant_pick_model)) }, onClick = { menu = false; picker.launch(arrayOf("*/*")) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.assistant_server)) }, onClick = { menu = false; serverDialog = true })
                             DropdownMenuItem(text = { Text(stringResource(R.string.assistant_blocks, settings.allowed.size)) }, onClick = { menu = false; permissions = true })
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (settings.gpu) R.string.assistant_gpu_on else R.string.assistant_gpu_off)) },
@@ -189,10 +212,11 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             state.importProgress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+            val source = settings.serverUrl?.let { "${settings.serverModel.ifBlank { "server" }} @ $it" } ?: settings.modelName
             val hint = when {
-                settings.modelName == null -> stringResource(R.string.assistant_no_model)
-                settings.allowed.isEmpty() -> stringResource(R.string.assistant_no_blocks, settings.modelName!!)
-                else -> stringResource(R.string.assistant_ready, settings.modelName!!, settings.allowed.size)
+                source == null -> stringResource(R.string.assistant_no_model)
+                settings.allowed.isEmpty() -> stringResource(R.string.assistant_no_blocks, source)
+                else -> stringResource(R.string.assistant_ready, source, settings.allowed.size)
             }
             LazyColumn(
                 state = list,
@@ -210,12 +234,33 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
                     placeholder = { Text(stringResource(R.string.assistant_input)) },
                     modifier = Modifier.weight(1f).heightIn(max = 160.dp),
                 )
-                IconButton(
-                    onClick = { viewModel.send(input); input = "" },
-                    enabled = !state.busy && input.isNotBlank() && settings.modelName != null,
-                ) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.assistant_send)) }
+                if (state.busy) {
+                    IconButton(onClick = viewModel::stop) { Icon(Icons.Default.Stop, stringResource(R.string.assistant_stop)) }
+                } else {
+                    IconButton(
+                        onClick = { viewModel.send(input); input = "" },
+                        enabled = input.isNotBlank() && settings.ready,
+                    ) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.assistant_send)) }
+                }
             }
         }
+    }
+    if (serverDialog) {
+        var url by rememberSaveable { mutableStateOf(settings.serverUrl.orEmpty()) }
+        var name by rememberSaveable { mutableStateOf(settings.serverModel) }
+        AlertDialog(
+            onDismissRequest = { serverDialog = false },
+            title = { Text(stringResource(R.string.assistant_server)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.assistant_server_help), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(stringResource(R.string.assistant_server_url)) }, singleLine = true)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.assistant_server_model)) }, singleLine = true)
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewModel.setServer(url, name); serverDialog = false }) { Text(stringResource(R.string.assistant_save)) } },
+            dismissButton = { TextButton(onClick = { viewModel.setServer("", ""); serverDialog = false }) { Text(stringResource(R.string.assistant_use_phone)) } },
+        )
     }
     if (permissions) {
         BlockPermissionsDialog(viewModel.registry, settings.allowed, onDismiss = { permissions = false }) {

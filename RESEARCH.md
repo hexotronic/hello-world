@@ -1404,6 +1404,21 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 57. Recherche: Werkzeugaufrufe kleiner Modelle, Erfahrungen der Community (2026-12-17, 0.48.1)
+**Reddit** antwortet weiterhin mit 403 (nicht umgangen); die Websuche lieferte keine Reddit-Threads. Stattdessen Blogs, GitHub-Issues, Benchmarks und Herstellerseiten:
+- [On-Device Function Calling with FunctionGemma](https://medium.com/google-developer-experts/on-device-function-calling-with-functiongemma-39f7407e5d83): Gemma 3 1B ~31 %, Llama 3.2 1B ~26 % im Berkeley Function Calling Leaderboard; kleine Modelle halluzinieren und verlieren Werkzeuge aus dem Blick.
+- [gemma3-function-calling-benchmarks](https://github.com/gamemaker1/gemma3-function-calling-benchmarks): Gemma 3 1B (Basis) versteht die Anweisungen für Funktionsaufrufe nicht zuverlässig.
+- [ollama #9680](https://github.com/ollama/ollama/issues/9680), [vllm #14734](https://github.com/vllm-project/vllm/issues/14734): Gemmas Chat-Template hat keine Tool-Syntax und keine System-Rolle; native Tool-Aufrufe brechen leicht.
+- [Fine-tune FunctionGemma 270M for Mobile Actions](https://ai.google.dev/gemma/docs/mobile-actions), [FunctionGemma-Blog](https://blog.google/technology/developers/functiongemma/), [litert-community/functiongemma-270m-ft-mobile-actions](https://huggingface.co/litert-community/functiongemma-270m-ft-mobile-actions): Nachtrainieren hebt die Trefferquote von 58 % auf 85 %; sehr schnell (Pixel 7 Pro ~142 Token/s).
+- [local-llm-function-calling](https://pypi.org/project/local-llm-function-calling), [llama-cpp-agent](https://pypi.org/project/llama-cpp-agent/0.1.3): Grammatik/Schema-gebundene Ausgabe macht JSON zuverlässig (bei LiteRT-LM nicht frei einstellbar).
+- [Automate + lokales LLM über Termux](https://code.mendhak.com/automate-android-with-local-llm/), [Tasker AI Generator](https://www.taskerpedia.dedyn.io/plugins/genai-tasker-plugin): Automatisierungs-Apps binden lokale oder Server-Modelle an.
+
+### 57.1 Umgesetzt (⚠ eigene Schlüsse aus den Quellen)
+- Beispiel-Dialog (Few-Shot) am Anfang jedes Chats; Blöcke, die zur Nachricht passen, werden vorab mitgegeben (auch bei deutschen Wörtern über eine kleine Übersetzungsliste) ⚠.
+- Tolerantere Erkennung (auch reines JSON), ungültige Aufrufe bekommen eine Format-Fehlermeldung statt den Nutzer zu erreichen, Ergebnisse auf 1500 Zeichen gekürzt; bei vollem Kontext beginnt ein neuer Chat.
+- Optionaler OpenAI-kompatibler Server im Netzwerk (Ollama, LM Studio) für größere Modelle; dafür ist Klartext-HTTP erlaubt (`usesCleartextTraffic`) ⚠, gilt auch für HTTP request.
+- Stopp-Knopf.
+
 ## 56. Recherche lokaler Assistent mit Sprachmodell (2026-12-17, 0.48.0)
 Quellen: [LiteRT-LM README](https://github.com/google-ai-edge/LiteRT-LM) und [Kotlin-API-Anleitung](https://github.com/google-ai-edge/LiteRT-LM/blob/main/docs/api/kotlin/getting_started.md) (Engine/EngineConfig, Backend CPU/GPU/NPU, Conversation/ConversationConfig, sendMessage, Tools, Fehlercodes), Google Maven `com.google.ai.edge.litertlm:litertlm-android` 0.21.0 (minSdk 24, native Bibliotheken für arm64-v8a und x86_64, je ~10 MB), [LiteRT Community auf Hugging Face](https://huggingface.co/litert-community) (fertige `.litertlm`-Modelle). API-Signaturen zusätzlich mit `javap` aus dem AAR geprüft. Abgerufen mit `curl -A "research-client"`.
 

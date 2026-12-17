@@ -85,4 +85,35 @@ class AssistantTest {
         assertEquals("find_blocks", Assistant.parseCall("Sure! CALL {\"tool\": \"find_blocks\", \"query\": \"a } b\"} thanks")!!["tool"]!!.jsonPrimitive.content)
         assertEquals(null, Assistant.parseCall("No tools needed."))
     }
+
+    @Test
+    fun `the user's message gets the fitting allowed blocks as hints`() = runTest {
+        val a = assistant(setOf("battery.level", "interface.toast_show"))
+        val hinted = a.withHints("what is the battery level")
+        assertTrue(hinted.contains("`battery.level`") && !hinted.contains("toast_show"), hinted)
+        assertEquals("hello", a.withHints("hello"))
+        assertTrue(a.withHints("Wie voll ist mein Akku?").contains("`battery.level`"))
+    }
+
+    @Test
+    fun `a broken tool call is answered with the format, bare JSON calls work`() = runTest {
+        val model = ScriptedModel(
+            "CALL {tool: find_blocks",
+            "{\"tool\": \"find_blocks\", \"query\": \"battery\"}",
+            "Found it.",
+        )
+        val answer = assistant(setOf("battery.level")).ask(model, "battery?") {}
+        assertEquals("Found it.", answer)
+        assertTrue(model.sent[1].contains("Invalid CALL"), model.sent[1])
+        assertTrue(model.sent[2].contains("`battery.level`"), model.sent[2])
+    }
+
+    @Test
+    fun `the worked examples use real blocks`() = runTest {
+        val a = assistant(emptySet())
+        val types = a.examples().flatMap { Regex("`([a-z_.]+)`|\"type\": \"([a-z_.]+)\"").findAll(it.first + it.second).map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }.toList() }
+        assertTrue(types.isNotEmpty())
+        val engine = engineWith(fakes)
+        assertTrue(types.all { engine.registry[it] != null }, types.toString())
+    }
 }

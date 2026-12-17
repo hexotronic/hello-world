@@ -58,10 +58,20 @@ class Assistant(
      * [onEntry] gets every chat line (tool calls and results included) as it happens.
      */
     suspend fun ask(chat: LlmChat, message: String, onEntry: (ChatEntry) -> Unit): String {
-        var reply = chat.send(message)
+        var reply = chat.send(withHints(message))
         repeat(maxRounds) {
-            val call = parseCall(reply) ?: return reply.trim().also { onEntry(ChatEntry(ChatEntry.Role.ASSISTANT, it)) }
-            reply.substringBefore("CALL").trim().takeIf { it.isNotEmpty() }?.let { onEntry(ChatEntry(ChatEntry.Role.ASSISTANT, it)) }
+            val call = parseCall(reply)
+            if (call == null) {
+                // a broken tool call: tell the model the format instead of showing it to the user
+                if (Regex("""CALL\s*\{""").containsMatchIn(reply)) {
+                    onEntry(ChatEntry(ChatEntry.Role.TOOL, "← invalid tool call"))
+                    reply = chat.send("RESULT {\"error\": \"Invalid CALL: write exactly one line CALL {valid JSON}\"}")
+                    return@repeat
+                }
+                return clean(reply).also { onEntry(ChatEntry(ChatEntry.Role.ASSISTANT, it)) }
+            }
+            reply.substringBefore("CALL").trim().removePrefix("```json").trim().takeIf { it.isNotEmpty() && !it.startsWith("{") }
+                ?.let { onEntry(ChatEntry(ChatEntry.Role.ASSISTANT, it)) }
             onEntry(ChatEntry(ChatEntry.Role.TOOL, "→ " + describe(call)))
             val result = try {
                 execute(call)
@@ -70,13 +80,30 @@ class Assistant(
             } catch (e: Exception) {
                 buildJsonObject { put("error", e.message ?: e.javaClass.simpleName) }
             }
-            onEntry(ChatEntry(ChatEntry.Role.TOOL, "← " + result.toString().take(500)))
-            reply = chat.send("RESULT $result")
+            val text = result.toString().let { if (it.length > MAX_RESULT) it.take(MAX_RESULT) + "…(cut)" else it }
+            onEntry(ChatEntry(ChatEntry.Role.TOOL, "← " + text.take(500)))
+            reply = chat.send("RESULT $text")
         }
         val text = "I stopped after $maxRounds tool calls. " + reply.substringBefore("CALL").trim()
         onEntry(ChatEntry(ChatEntry.Role.ASSISTANT, text))
         return text
     }
+
+    /**
+     * The user's message with the allowed blocks that match it, so a small model rarely has to
+     * search (retrieval before the model, RESEARCH §57).
+     */
+    fun withHints(message: String): String {
+        // only blocks whose name or type id matches a word of the message
+        val lines = (findBlocks(message, HINTS, minScore = 3)["blocks"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
+        if (lines.isEmpty()) return message
+        return message + "\n\n[Allowed blocks that may fit:\n" + lines.joinToString("\n") { "- $it" } + "]"
+    }
+
+    /** Few-shot dialog showing the protocol (user, model, user, model …), for the start of every chat. */
+    fun examples(): List<Pair<String, String>> = EXAMPLES
+
+    private fun clean(reply: String) = reply.trim().removePrefix("```").removeSuffix("```").trim()
 
     private fun describe(call: JsonObject): String {
         val tool = call["tool"]?.jsonPrimitive?.content
@@ -101,16 +128,17 @@ class Assistant(
     }
 
     /** Allowed blocks matching all words of [query] (type id, name or description), best first. */
-    fun findBlocks(query: String, limit: Int = 8): JsonObject {
-        val words = query.lowercase().split(Regex("[^a-z0-9äöüß]+")).filter { it.length > 1 }
+    fun findBlocks(query: String, limit: Int = 8, minScore: Int = 1): JsonObject {
+        val words = query.lowercase().split(Regex("[^a-z0-9äöüß]+")).filter { it.length > 2 && it !in STOPWORDS }
+            .flatMap { w -> listOf(w) + GERMAN.entries.filter { w.startsWith(it.key) }.flatMap { it.value } }.distinct()
         val ok = allowed()
         val scored = registry.all.filter { it.typeId in ok }.map { def ->
             val name = (def.typeId + " " + def.displayName).lowercase()
             val text = def.description.lowercase()
             def to words.sumOf { w -> (if (w in name) 3 else 0) + (if (w in text) 1 else 0) as Int }
-        }.filter { words.isEmpty() || it.second > 0 }.sortedByDescending { it.second }.take(limit)
+        }.filter { words.isEmpty() || it.second >= minScore }.sortedByDescending { it.second }.take(limit)
         return buildJsonObject {
-            put("blocks", buildJsonArray { scored.forEach { add(JsonPrimitive(ClaudeFlows.catalogLine(it.first))) } })
+            put("blocks", buildJsonArray { scored.forEach { add(JsonPrimitive(ClaudeFlows.catalogLine(it.first).removePrefix("- "))) } })
             if (scored.isEmpty()) put("note", "No allowed block matches. The user can allow more blocks in Settings → Assistant.")
         }
     }
@@ -175,11 +203,53 @@ class Assistant(
 
     companion object {
         private const val MARKER = "@@ASSISTANT@@"
+        private const val MAX_RESULT = 1500
+        private const val HINTS = 5
+
+        /** German word starts → English words of block names, so German requests find blocks too. */
+        private val GERMAN = mapOf(
+            "akku" to listOf("battery"), "batterie" to listOf("battery"), "laden" to listOf("charging", "power"),
+            "wlan" to listOf("wifi"), "wifi" to listOf("wifi"), "mobil" to listOf("mobile"), "daten" to listOf("data"),
+            "flugmodus" to listOf("airplane"), "lautlos" to listOf("ringer", "interruptions"), "klingel" to listOf("ringer", "ringtone"),
+            "lautstärke" to listOf("volume"), "ton" to listOf("sound", "tone"), "musik" to listOf("media", "sound"),
+            "bildschirm" to listOf("screen", "display"), "helligkeit" to listOf("brightness"), "display" to listOf("display"),
+            "taschenlampe" to listOf("flashlight"), "licht" to listOf("light"), "vibr" to listOf("vibrate"),
+            "standort" to listOf("location"), "ort" to listOf("location"), "wetter" to listOf("weather"),
+            "anruf" to listOf("call"), "telefon" to listOf("call", "dial"), "nachricht" to listOf("sms", "message", "notification"),
+            "sms" to listOf("sms"), "mail" to listOf("email"), "benachrichtig" to listOf("notification"), "hinweis" to listOf("toast"),
+            "foto" to listOf("picture", "camera"), "kamera" to listOf("camera", "picture"), "bild" to listOf("image", "picture"),
+            "video" to listOf("video"), "aufnahme" to listOf("record"), "sprach" to listOf("speak", "speech"), "vorlesen" to listOf("speak"),
+            "wecker" to listOf("alarm"), "timer" to listOf("timer"), "uhr" to listOf("time"), "zeit" to listOf("time", "delay"),
+            "warte" to listOf("delay"), "datum" to listOf("date"), "kalender" to listOf("calendar"), "kontakt" to listOf("contact"),
+            "datei" to listOf("file"), "ordner" to listOf("directory", "file"), "speicher" to listOf("storage"), "zip" to listOf("zip"),
+            "app" to listOf("app"), "starte" to listOf("start"), "öffne" to listOf("start", "view"), "beende" to listOf("kill", "stop"),
+            "einstellung" to listOf("setting"), "dunkel" to listOf("night"), "nacht" to listOf("night"), "energiespar" to listOf("power save"),
+            "bluetooth" to listOf("bluetooth"), "kopfhörer" to listOf("headset", "audio device"), "nfc" to listOf("nfc"),
+            "zwischenablage" to listOf("clipboard"), "dialog" to listOf("dialog"), "frage" to listOf("dialog"), "sperr" to listOf("lock"),
+            "schritt" to listOf("step"), "bewegung" to listOf("motion", "activity"), "licht" to listOf("light"), "hotspot" to listOf("hotspot"),
+        )
+
+        /** Words that say nothing about a block (English and German). */
+        private val STOPWORDS = setOf(
+            "the", "and", "for", "what", "how", "can", "you", "please", "with", "this", "that", "my", "is", "are", "does",
+            "der", "die", "das", "und", "ist", "wie", "was", "mein", "meine", "bitte", "kannst", "mit", "ein", "eine", "auf", "von",
+        )
+
+        /** A short worked example: search, run, answer; and asking back. Roles alternate user/model. */
+        private val EXAMPLES = listOf(
+            "Is Wi-Fi on?" to "CALL {\"tool\": \"find_blocks\", \"query\": \"wifi enabled\"}",
+            "RESULT {\"blocks\": [\"`connectivity.wifi_enabled` — Wi-Fi enabled? [decision] ports: yes,no | proceed: immediately,when_changed\"]}" to
+                "CALL {\"tool\": \"run_block\", \"type\": \"connectivity.wifi_enabled\", \"params\": {}}",
+            "RESULT {\"port\": \"yes\", \"outputs\": {}}" to "Yes, Wi-Fi is on.",
+            "Send a text to my brother" to "Which phone number should I send it to, and what should the text say?",
+        )
         private val counter = AtomicLong()
 
         /** The first "CALL {…}" of a model answer as JSON, or null if it answers in plain text. */
         fun parseCall(reply: String): JsonObject? {
-            val at = Regex("""CALL\s*\{""").find(reply)?.range?.first ?: return null
+            val at = Regex("""CALL\s*\{""").find(reply)?.range?.first
+                ?: Regex("""\{\s*"tool"\s*:""").find(reply)?.range?.first
+                ?: return null
             val start = reply.indexOf('{', at)
             var depth = 0
             var inString = false
