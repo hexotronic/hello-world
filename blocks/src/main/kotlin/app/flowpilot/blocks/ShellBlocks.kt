@@ -13,14 +13,14 @@ import app.flowpilot.expression.Value
 import app.flowpilot.model.Block
 import app.flowpilot.model.Port
 
-private val COMMAND = ParamSpec("command", "Command", ParamType.TEXT,
+internal val COMMAND = ParamSpec("command", "Command", ParamType.TEXT,
     help = "Command to execute, with its arguments. It isn't run by a shell: for pipes or redirection " +
         "use sh -c \"…\". Quote file names with cliEncode.")
 
-private val DIRECTORY = ParamSpec("directory", "Working directory", ParamType.TEXT,
+internal val DIRECTORY = ParamSpec("directory", "Working directory", ParamType.TEXT,
     help = "Directory to execute the command in; default is the external storage.")
 
-private val SHELL_OUTPUTS = listOf(
+internal val SHELL_OUTPUTS = listOf(
     OutputSpec("output", "Standard output text"),
     OutputSpec("error", "Standard error text"),
     OutputSpec("exitCode", "Exit code", "Usually 0 if the command succeeded."),
@@ -32,13 +32,13 @@ private fun BlockContext.commandLine(): List<String> {
     return words
 }
 
-private fun BlockContext.shellOutputs(result: ShellResult) {
+internal fun BlockContext.shellOutputs(result: ShellResult) {
     setOutput("output", Value.Text(result.output))
     setOutput("error", Value.Text(result.error))
     setOutput("exitCode", Value.of(result.exitCode))
 }
 
-private fun shellSummary(block: Block, name: String) =
+internal fun shellSummary(block: Block, name: String) =
     block.paramText("command")?.let { "$name: ${it.take(40)}" } ?: name
 
 /** Shell command: runs a program as FlowPilot's own user. */

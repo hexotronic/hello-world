@@ -561,6 +561,7 @@ class Fakes {
     val profiles = FakeProfiles()
     val launch = LaunchHub()
     val plugins = FakePlugins()
+    val adb = FakeAdb()
     val oneDrive = FakeDrive()
     val contentHosts = ContentHosts(storage, content, settings, drive, credentials, oneDrive = oneDrive)
     val sensors = FakeSensors()
@@ -1449,7 +1450,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch, fakes.plugins),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch, fakes.plugins, fakes.adb),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
@@ -1782,4 +1783,21 @@ class FakePlugins : PluginHost {
         return answers.removeFirstOrNull() ?: PluginAnswer(PluginState.UNKNOWN, emptyMap())
     }
     override fun requests() = requestFlow
+}
+
+/** A JVM RSA key for ADB tests. */
+class FakeAdb : AdbHost {
+    val pair: java.security.KeyPair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+    val aliases = mutableListOf<String?>()
+    override fun key(alias: String?): AdbKey {
+        aliases += alias
+        return object : AdbKey {
+            override val publicKey = pair.public as java.security.interfaces.RSAPublicKey
+            override fun sign(token: ByteArray): ByteArray = java.security.Signature.getInstance("NONEwithRSA").run {
+                initSign(pair.private)
+                update(AdbKey.SHA1_PREFIX + token)
+                sign()
+            }
+        }
+    }
 }

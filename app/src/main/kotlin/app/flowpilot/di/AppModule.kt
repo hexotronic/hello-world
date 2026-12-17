@@ -274,6 +274,7 @@ object AppModule {
             a11y, sys, extras, server,
             profiles = app.flowpilot.blocks.android.AndroidProfileHost(context, shells.privileged),
             plugins = app.flowpilot.blocks.android.AndroidPluginHost(context),
+            adb = app.flowpilot.blocks.android.AndroidAdbHost(context),
         )
     }
 

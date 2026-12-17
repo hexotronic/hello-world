@@ -413,6 +413,7 @@ object AndroidBlocks {
         profiles: ProfileHost = ProfileHost.NONE,
         launch: LaunchHub = LaunchHub.shared,
         plugins: PluginHost = PluginHost.NONE,
+        adb: AdbHost = AdbHost.NONE,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui, interfaces) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -425,6 +426,6 @@ object AndroidBlocks {
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
                 shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
                 appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage) +
-                pluginBlocks(plugins),
+                pluginBlocks(plugins) + adbBlocks(shells, adb, { content.storage.root.path }, content.io),
         )
 }

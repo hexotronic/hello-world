@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Adb
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AddToHomeScreen
@@ -100,6 +101,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DesktopAccessDisabled
+import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DevicesFold
@@ -584,6 +586,9 @@ object BlockIcons {
         "apps.plugin_action" to Icons.Filled.Extension,
         "apps.plugin_decision" to Icons.Filled.Rule,
         "apps.plugin_event" to Icons.Filled.Bolt,
+        "apps.shell_command_superuser" to Icons.Filled.AdminPanelSettings,
+        "apps.adb_shell_command" to Icons.Filled.Adb,
+        "apps.adb_protocol_set" to Icons.Filled.DeveloperMode,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

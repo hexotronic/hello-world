@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.46.0: Root und ADB)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Rein (testbar) | `blocks/…/AdbClient.kt` | `AdbKey`, `AdbHost`, `AdbClient` (CNXN/AUTH/OPEN/WRTE/OKAY/CLSE, shell_v2, Public-Key-Format). |
+| Blöcke | `blocks/…/AdbBlocks.kt` | *Shell command superuser*, *ADB shell command*, *ADB protocol set*; `adbBlocks()` in der Registry (`adb`). |
+| Android | `android/AndroidAdbHost.kt` | Eigener RSA-Schlüssel im Keystore (NONEwithRSA, PKCS#1) oder Keychain-Schlüssel. |
+
 ### Umsetzung (0.45.0: Plug-ins)
 | Bereich | Datei | Inhalt |
 |---|---|---|

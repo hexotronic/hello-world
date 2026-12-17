@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.46.0] – 2026-12-17 – Apps: Root und ADB
+### Hinzugefügt
+- **3 Blöcke** (jetzt 406): *Shell command superuser* (su), *ADB shell command* und *ADB protocol set* (eigener ADB-Client über TCP/IP mit RSA-Anmeldung).
+
+### Tests
+- `AdbBlocksTest` (su-Befehl, ADB gegen einen Test-adbd: Anmeldung mit Signatur und Schlüssel-Angebot, shell_v2 mit Exit-Code, alte Shell, tcpip-Dienst, TLS abgelehnt, Schlüsselformat), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §54, `ARCHITECTURE.md`, `MISSING.md`.
+
 ## [0.45.0] – 2026-12-17 – Apps: Locale/Tasker-Plug-ins
 ### Hinzugefügt
 - **3 Blöcke** (jetzt 403): *Plug-in action*, *Plug-in decision?*, *Plug-in event* mit „Pick plug-in“ (öffnet die Konfiguration des Plug-ins).

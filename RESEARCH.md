@@ -1404,6 +1404,20 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 54. Recherche Shell command superuser, ADB protocol set, ADB shell command, Google Assistant action (2026-12-17, 0.46.0)
+Quellen: [shell_command_superuser](https://llamalab.com/automate/doc/block/shell_command_superuser.html), [adb_shell_command](https://llamalab.com/automate/doc/block/adb_shell_command.html), [adb_protocol_set](https://llamalab.com/automate/doc/block/adb_protocol_set.html), [google_assistant_action](https://llamalab.com/automate/doc/block/google_assistant_action.html); AOSP-Doku zum ADB-Protokoll (`packages/modules/adb/protocol.txt`: CNXN/AUTH/OPEN/OKAY/WRTE/CLSE, AUTH-Typen 1–3, Public-Key-Format; `shell_v2`-Feature). Abgerufen mit `curl -A "research-client"` (Automate); AOSP-Details aus dem Gedächtnis, nicht erneut abgerufen ⚠.
+
+### 54.1 Automate
+- *Shell command superuser*: Aktion, Command (echte Shell-Syntax), Working directory; Ausgaben stdout/stderr/exit code; braucht Root; Hinweis auf /data_mirror unter Android 11+.
+- *ADB shell command*: Aktion über eine ADB-Verbindung (lokal oder entfernt): Command, Keychain alias (2048-bit-RSA-Schlüssel), Host (Std. localhost), Port (Std. 5555), Security (TLS, Std. aus); Ausgaben wie oben. Knöpfe „Install generated key“ und „Pair device“.
+- *ADB protocol set*: Protocol (USB / TCP/IP, Std. USB), TCP/IP port (Std. 5555) + dieselben Verbindungsangaben; wartet bis adbd neu startet.
+- *Google Assistant action*: wartet auf „Ok Google, … in Automate“ (nur Englisch).
+
+### 54.2 Entscheidungen und ⚠ Annahmen
+- Shell command superuser: `su -c <Befehl>`, d. h. in einer echten Shell (anders als Shell command, wie bei Automate).
+- ADB: eigener Client ohne Bibliothek, **nur unverschlüsselt über TCP/IP** (adb tcpip). TLS/Wireless-Debugging-Pairing (SPAKE2) fehlt ⚠, ebenso die Knöpfe „Install generated key“/„Pair device“. Ohne Keychain alias nutzt FlowPilot einen eigenen RSA-Schlüssel im Android-Keystore; beim ersten Verbinden fragt das Gerät „USB-Debugging zulassen?“ ⚠. Exit-Code über shell_v2, bei alten Geräten über eine Markierungszeile ⚠.
+- **Google Assistant action entfällt**: Sprachaktionen „… in <App>“ setzen Googles App-Actions-Registrierung einer veröffentlichten Play-Store-App voraus (Play-Dienste); für FlowPilot nicht möglich.
+
 ## 53. Recherche Plug-in action, Plug-in decision, Plug-in event (2026-12-17, 0.45.0)
 Quellen: [plugin_setting](https://llamalab.com/automate/doc/block/plugin_setting.html), [plugin_condition](https://llamalab.com/automate/doc/block/plugin_condition.html), [plugin_event](https://llamalab.com/automate/doc/block/plugin_event.html), [Tasker: Plugin Introduction](https://tasker.joaoapps.com/plugins-intro.html) (Ablauf Edit-Activity → Bundle, FireReceiver, QueryReceiver, REQUEST_QUERY). **Fehlgeschlagen:** `tasker.joaoapps.com/plugins/TaskerPlugin.java` und `plugins-event.html` gaben 404; die Konstanten der Tasker-Erweiterungen (VARIABLES, PASS_THROUGH_DATA, VARIABLE_REPLACE_KEYS, HOST_CAPABILITIES, ACTION_EDIT_EVENT) sind deshalb **nicht gegen die Quelle geprüft** ⚠. Die Locale-Konstanten (EDIT_SETTING, EDIT_CONDITION, FIRE_SETTING, QUERY_CONDITION, REQUEST_QUERY, EXTRA_BUNDLE, EXTRA_BLURB, Ergebnis 16/17/18) sind die öffentlich dokumentierte Locale-API.
 
