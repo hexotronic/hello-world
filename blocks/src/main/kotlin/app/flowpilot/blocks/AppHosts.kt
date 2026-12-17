@@ -447,4 +447,19 @@ interface AppHost {
     fun killBackground(packageName: String): Boolean
 
     fun nowMillis(): Long = System.currentTimeMillis()
+
+    /**
+     * App shortcut install: asks the default launcher to pin a shortcut (RESEARCH §50). Null if
+     * the launcher can't or the device is locked; otherwise the shortcut id.
+     */
+    fun pinShortcut(label: String?, icon: String?, spec: IntentSpec): String? =
+        throw app.flowpilot.engine.BlockFailure("Shortcuts aren't supported here", "UnsupportedOperationException")
+
+    /** App shortcut update: false if the shortcut doesn't exist, is immutable or the call was rate-limited. */
+    fun updateShortcut(id: String, label: String?, icon: String?, spec: IntentSpec): Boolean =
+        throw app.flowpilot.engine.BlockFailure("Shortcuts aren't supported here", "UnsupportedOperationException")
+
+    /** App shortcut start: an intent URI ("intent:…") or the id of a shortcut FlowPilot pinned. */
+    fun startShortcut(shortcut: String): Unit =
+        throw app.flowpilot.engine.BlockFailure("Shortcuts aren't supported here", "UnsupportedOperationException")
 }

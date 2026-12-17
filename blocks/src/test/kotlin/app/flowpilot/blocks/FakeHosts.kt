@@ -1124,6 +1124,21 @@ class FakeApps : AppHost {
     }
 
     override fun nowMillis() = now
+
+    val shortcuts = mutableListOf<String>()
+    var pinSupported = true
+    override fun pinShortcut(label: String?, icon: String?, spec: IntentSpec): String? {
+        if (!pinSupported) return null
+        shortcuts += "pin $label $icon ${spec.packageName} ${spec.action}"
+        return "id-${shortcuts.size}"
+    }
+    override fun updateShortcut(id: String, label: String?, icon: String?, spec: IntentSpec): Boolean {
+        shortcuts += "update $id $label"
+        return id.startsWith("id-")
+    }
+    override fun startShortcut(shortcut: String) {
+        shortcuts += "start $shortcut"
+    }
 }
 
 /** Shell that records the commands and answers with [result]. */

@@ -1404,6 +1404,22 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 50. Recherche App shortcut install/start/update, App start voice (2026-12-17, 0.42.0)
+Quellen: [shortcut_pin](https://llamalab.com/automate/doc/block/shortcut_pin.html), [shortcut_start](https://llamalab.com/automate/doc/block/shortcut_start.html), [shortcut_update](https://llamalab.com/automate/doc/block/shortcut_update.html), [activity_start_voice](https://llamalab.com/automate/doc/block/activity_start_voice.html); Android-Doku zu [ShortcutManager](https://developer.android.com/reference/android/content/pm/ShortcutManager) (requestPinShortcut, updateShortcuts, Rate-Limit) und [Intent.CATEGORY_VOICE](https://developer.android.com/reference/android/content/Intent#CATEGORY_VOICE). Abgerufen mit `curl -A "research-client"`.
+
+### 50.1 Automate
+| Block | Funktion |
+|---|---|
+| App shortcut install | Pinnt eine Verknüpfung im Standard-Launcher; ab Android 8 bestätigt der Nutzer. NO, wenn der Launcher es nicht kann oder das Gerät gesperrt ist, sonst YES (also Entscheidung, bei uns „?“). Label, Icon URI, Intent-Felder (Package, Activity class, Action – ab Android 8 Pflicht –, Data URI, MIME type, Category, Extras, Flags); Ausgabe Shortcut id (UUID). |
+| App shortcut update | Entscheidung (bei uns „?“): NO, wenn die Verknüpfung fehlt, unveränderlich ist oder gedrosselt wurde. Shortcut id + dieselben Felder. Android 8+. |
+| App shortcut start | Aktion: startet eine mit „Pick shortcut“ gewählte oder mitgeschnittene Verknüpfung, die im Flow gespeichert ist. |
+| App start voice | Aktion: Activity für „voice interaction“, Kategorie Voice immer dabei; Android 6+. |
+
+### 50.2 Entscheidungen und ⚠ Annahmen
+- App shortcut install?/update? über `ShortcutManagerCompat`; die Id ist eine UUID. Ohne Action wird ACTION_MAIN gesetzt ⚠. Label und Icon fallen auf die aufgelöste Activity zurück.
+- App shortcut start: **kein „Pick shortcut“-Knopf** ⚠. Das Feld nimmt eine Intent-URI (`intent:…#Intent;…;end`) oder die Id einer von FlowPilot gepinnten Verknüpfung.
+- App start voice: wie App start mit zusätzlicher Kategorie `android.intent.category.VOICE` ⚠. Ob die Ziel-Activity dann wirklich als Sprachinteraktion läuft, entscheidet Android; nur der Sprachassistent kann echte Sprachsitzungen starten.
+
 ## 49. Recherche Apps, Teil 3: App notifications, Profile quiet mode, Log await, Alternative launch (2026-12-17, 0.41.0)
 Quellen: [app_notifications_enabled](https://llamalab.com/automate/doc/block/app_notifications_enabled.html), [app_notifications_set_state](https://llamalab.com/automate/doc/block/app_notifications_set_state.html), [app_notifications_priority_get](https://llamalab.com/automate/doc/block/app_notifications_priority_get.html), [app_notifications_priority_set](https://llamalab.com/automate/doc/block/app_notifications_priority_set.html), [app_notifications_visibility_get](https://llamalab.com/automate/doc/block/app_notifications_visibility_get.html), [app_notifications_visibility_set](https://llamalab.com/automate/doc/block/app_notifications_visibility_set.html), [profile_quiet_mode_enabled](https://llamalab.com/automate/doc/block/profile_quiet_mode_enabled.html), [profile_quiet_mode_request](https://llamalab.com/automate/doc/block/profile_quiet_mode_request.html), [log_await](https://llamalab.com/automate/doc/block/log_await.html), [alternative_launch](https://llamalab.com/automate/doc/block/alternative_launch.html); Android-Doku zu [UserManager](https://developer.android.com/reference/android/os/UserManager) (isQuietModeEnabled, requestQuietModeEnabled, QUIET_MODE_DISABLE_ONLY_IF_CREDENTIAL_NOT_REQUIRED, ACTION_MANAGED_PROFILE_*), [logcat](https://developer.android.com/tools/logcat) (-b, -v epoch/uid, -T, -m, -e, --uid); AOSP INotificationManager (areNotificationsEnabledForPackage, setNotificationsEnabledForPackage, get/setPackagePriority, get/setPackageVisibilityOverride). Abgerufen mit `curl -A "research-client"`.
 

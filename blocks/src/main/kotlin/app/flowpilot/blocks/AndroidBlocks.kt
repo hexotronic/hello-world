@@ -170,6 +170,10 @@ object AndroidBlocks {
         AppClearCacheBlock(apps, shells.privileged),
         AppOpModeBlock(apps, shells.privileged),
         AppOpModeSetBlock(apps, shells.privileged),
+        AppStartVoiceBlock(apps),
+        AppShortcutInstallBlock(apps),
+        AppShortcutUpdateBlock(apps),
+        AppShortcutStartBlock(apps),
     )
 
     /** Location category (RESEARCH §25). */

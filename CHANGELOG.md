@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.42.0] – 2026-12-17 – Apps: App shortcut, App start voice
+### Hinzugefügt
+- **4 Blöcke** (jetzt 389): *App shortcut install?*, *App shortcut update?*, *App shortcut start*, *App start voice*.
+
+### Tests
+- `ShortcutBlocksTest` (Kategorie Voice, Installieren/Ändern/Starten, NO ohne Launcher-Unterstützung), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §50, `ARCHITECTURE.md`, `MISSING.md`.
+
 ## [0.41.0] – 2026-12-17 – Apps: App notifications, Profile quiet mode, Log await, Alternative launch
 ### Hinzugefügt
 - **10 Blöcke** (jetzt 385): *App notifications enabled?*, *App notifications set state*, *App notifications priority get/set*, *App notifications visibility get/set* (über den privilegierten Dienst), *Profile quiet mode enabled?*, *Profile quiet mode request?*, *Log await* (logcat), *Alternative launch*.

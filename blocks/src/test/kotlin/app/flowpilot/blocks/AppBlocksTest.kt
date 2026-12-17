@@ -61,20 +61,21 @@ class AppBlocksTest {
     @Test
     fun `registry has the Apps blocks with Automate names`() {
         val blocks = AndroidBlocks.apps(fakes.hosts, apps, fakes.shells)
-        assertEquals(20, blocks.size)
+        assertEquals(24, blocks.size)
         assertTrue(blocks.all { it.category == BlockCategory.APPS })
         assertEquals(
             setOf(
                 "App start", "App decision?", "Service start", "Broadcast send", "Broadcast decision?", "Broadcast receive",
                 "Resolve activity?", "Resolve receiver?", "Resolve service?", "Preferred activity?", "App installed?",
                 "App in foreground?", "App kill", "App kill background", "App list", "App pick?", "App usage",
-                "App clear cache", "AppOp mode?", "AppOp mode set",
+                "App clear cache", "AppOp mode?", "AppOp mode set", "App start voice", "App shortcut install?",
+                "App shortcut update?", "App shortcut start",
             ),
             blocks.map { it.displayName }.toSet(),
         )
         assertEquals(blocks.size, blocks.map { it.typeId }.toSet().size)
         val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras)
-        assertEquals(32, registry.byCategory()[BlockCategory.APPS]!!.size)
+        assertEquals(36, registry.byCategory()[BlockCategory.APPS]!!.size)
     }
 
     @Test

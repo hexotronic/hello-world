@@ -168,6 +168,12 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.42.0: App shortcut, App start voice)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Blöcke | `blocks/…/IntentBlocks.kt` | *App start voice*, *App shortcut install?/update?/start* (in `AndroidBlocks.apps`). `AppHost.pinShortcut/updateShortcut/startShortcut`. |
+| Android | `android/AndroidAppHost.kt` | `ShortcutManagerCompat` (Pin-Anfrage, Update nur bei gepinnten, Intent-URI starten). |
+
 ### Umsetzung (0.41.0: App notifications, Profile quiet mode, Log await, Alternative launch)
 | Bereich | Datei | Inhalt |
 |---|---|---|

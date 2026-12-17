@@ -265,6 +265,7 @@ import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SettingsVoice
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Shortcut
 import androidx.compose.material.icons.filled.SignalCellular4Bar
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.SignalCellularConnectedNoInternet4Bar
@@ -561,6 +562,10 @@ object BlockIcons {
         "apps.profile_quiet_mode_request" to Icons.Filled.WorkOff,
         "apps.log_await" to Icons.Filled.ReceiptLong,
         "apps.alternative_launch" to Icons.Filled.RocketLaunch,
+        "apps.app_start_voice" to Icons.Filled.RecordVoiceOver,
+        "apps.app_shortcut_install" to Icons.Filled.AddToHomeScreen,
+        "apps.app_shortcut_update" to Icons.Filled.EditNote,
+        "apps.app_shortcut_start" to Icons.Filled.Shortcut,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

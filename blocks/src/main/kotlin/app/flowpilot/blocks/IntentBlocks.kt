@@ -437,3 +437,105 @@ class PreferredActivityBlock(private val apps: AppHost) : BlockDefinition {
         return if (preferred != null) Port.YES else Port.NO
     }
 }
+
+/** App start voice: starts an activity for voice interaction (category VOICE). */
+class AppStartVoiceBlock(private val apps: AppHost) : BlockDefinition {
+    override val typeId = "apps.app_start_voice"
+    override val displayName = "App start voice"
+    override val description = "Starts an app activity for \"voice interaction\", possibly without a visible UI. Like " +
+        "App start, but the category Voice is always included. Android 6+. Fails if the activity isn't exported, is " +
+        "disabled, protected by a permission or doesn't support voice interaction."
+    override val category = BlockCategory.APPS
+    override val kind = BlockKind.ACTION
+    override val permissions = listOf(AppPermissions.overlay)
+    override val params = intentParams("Activity class", ACTIVITY_ACTIONS, IntentFlags.ACTIVITY, "Launch flags.")
+    override val argumentPicker: ArgumentPicker = ActivityPicker(apps)
+
+    override fun summary(block: Block) = intentSummary(block, "Start voice")
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val base = ctx.intentSpec()
+        requireTarget(base, "activity")
+        val spec = base.copy(categories = (base.categories + VOICE_CATEGORY).distinct())
+        apps.startActivity(spec, null, false)
+        return Port.OK
+    }
+
+    companion object {
+        const val VOICE_CATEGORY = "android.intent.category.VOICE"
+    }
+}
+
+private val SHORTCUT_LOOKS = listOf(
+    ParamSpec("label", "Label", ParamType.TEXT, help = "Caption of the shortcut; default is the name of the activity."),
+    ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file of an image for the shortcut; default is the activity's icon."),
+)
+
+private const val SHORTCUT_PRIVACY = "The launcher can read everything in a shortcut, so don't put sensitive data in it."
+
+/** App shortcut install: pins a shortcut to an activity on the home screen. */
+class AppShortcutInstallBlock(private val apps: AppHost) : BlockDefinition {
+    override val typeId = "apps.app_shortcut_install"
+    override val displayName = "App shortcut install?"
+    override val description = "Asks the default launcher to pin a shortcut to an app activity on the home screen; the " +
+        "user confirms it. NO if the launcher can't pin shortcuts or the device is locked, otherwise YES. With only a " +
+        "package the shortcut starts the app like the launcher. $SHORTCUT_PRIVACY"
+    override val category = BlockCategory.APPS
+    override val kind = BlockKind.DECISION
+    override val params = SHORTCUT_LOOKS + intentParams("Activity class", ACTIVITY_ACTIONS, IntentFlags.ACTIVITY, "Launch flags.")
+    override val outputs = listOf(OutputSpec("id", "Shortcut id", "Id of the installed shortcut, for App shortcut update."))
+    override val argumentPicker: ArgumentPicker = ActivityPicker(apps)
+
+    override fun summary(block: Block) = block.paramText("label")?.let { "Install shortcut $it" } ?: intentSummary(block, "Install shortcut")
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val spec = ctx.intentSpec()
+        requireTarget(spec, "activity")
+        val id = apps.pinShortcut(ctx.text("label")?.ifBlank { null }, ctx.text("icon")?.trim()?.ifEmpty { null }, spec) ?: return Port.NO
+        ctx.setOutput("id", Value.Text(id))
+        return Port.YES
+    }
+}
+
+/** App shortcut update: changes a shortcut FlowPilot pinned. */
+class AppShortcutUpdateBlock(private val apps: AppHost) : BlockDefinition {
+    override val typeId = "apps.app_shortcut_update"
+    override val displayName = "App shortcut update?"
+    override val description = "Changes a shortcut installed with App shortcut install?. NO if the shortcut doesn't exist, " +
+        "can't be changed or Android limited the calls, otherwise YES. Android 8+. $SHORTCUT_PRIVACY"
+    override val category = BlockCategory.APPS
+    override val kind = BlockKind.DECISION
+    override val params = listOf(ParamSpec("id", "Shortcut id", ParamType.TEXT, help = "Id from App shortcut install?.")) +
+        SHORTCUT_LOOKS + intentParams("Activity class", ACTIVITY_ACTIONS, IntentFlags.ACTIVITY, "Launch flags.")
+    override val argumentPicker: ArgumentPicker = ActivityPicker(apps)
+
+    override fun summary(block: Block) = block.paramText("label")?.let { "Update shortcut $it" } ?: displayName
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val id = ctx.text("id")?.trim()?.ifEmpty { null } ?: invalidArgument("Shortcut id", "is required")
+        val spec = ctx.intentSpec()
+        requireTarget(spec, "activity")
+        return if (apps.updateShortcut(id, ctx.text("label")?.ifBlank { null }, ctx.text("icon")?.trim()?.ifEmpty { null }, spec)) Port.YES else Port.NO
+    }
+}
+
+/** App shortcut start: starts an app from a shortcut. */
+class AppShortcutStartBlock(private val apps: AppHost) : BlockDefinition {
+    override val typeId = "apps.app_shortcut_start"
+    override val displayName = "App shortcut start"
+    override val description = "Starts an app from a shortcut: an intent URI (intent:…#Intent;…;end, as other apps and " +
+        "adb show it) or the id of a shortcut installed with App shortcut install?. A shortcut is stored in the flow " +
+        "and may contain private data of the app; be careful when sharing the flow."
+    override val category = BlockCategory.APPS
+    override val kind = BlockKind.ACTION
+    override val permissions = listOf(AppPermissions.overlay)
+    override val params = listOf(ParamSpec("shortcut", "Shortcut", ParamType.TEXT, help = "Intent URI or shortcut id."))
+
+    override fun summary(block: Block) = block.paramText("shortcut")?.let { "Start shortcut ${it.take(40)}" } ?: displayName
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val shortcut = ctx.text("shortcut")?.trim()?.ifEmpty { null } ?: invalidArgument("Shortcut", "is required")
+        apps.startShortcut(shortcut)
+        return Port.OK
+    }
+}

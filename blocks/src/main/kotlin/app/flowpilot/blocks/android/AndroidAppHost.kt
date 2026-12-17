@@ -3,6 +3,7 @@ package app.flowpilot.blocks.android
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AppOpsManager
+import android.app.KeyguardManager
 import android.app.usage.StorageStatsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -23,6 +24,10 @@ import android.os.Process
 import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.core.graphics.drawable.toBitmap
 import app.flowpilot.blocks.AppCategory
 import app.flowpilot.blocks.AppEntry
 import app.flowpilot.blocks.AppFlag
@@ -47,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
+import java.util.UUID
 
 /** Apps through PackageManager, ActivityManager, broadcasts and UsageStatsManager (RESEARCH §24). */
 class AndroidAppHost(context: Context) : AppHost {
@@ -354,6 +360,79 @@ class AndroidAppHost(context: Context) : AppHost {
         true
     } catch (_: SecurityException) {
         false
+    }
+
+    override fun pinShortcut(label: String?, icon: String?, spec: IntentSpec): String? {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return null
+        if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) return null
+        val id = UUID.randomUUID().toString()
+        val ok = try {
+            ShortcutManagerCompat.requestPinShortcut(context, shortcut(id, label, icon, spec), null)
+        } catch (e: IllegalArgumentException) {
+            throw BlockFailure("Can't install the shortcut: ${e.message}", "IllegalArgumentException", e)
+        } catch (e: IllegalStateException) {
+            // Android refuses pin requests from the background on some versions
+            return null
+        }
+        return if (ok) id else null
+    }
+
+    override fun updateShortcut(id: String, label: String?, icon: String?, spec: IntentSpec): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) throw BlockFailure("App shortcut update needs Android 8", "UnsupportedOperationException")
+        val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+        val existing = pinned.firstOrNull { it.id == id } ?: return false
+        if (!existing.isEnabled) return false
+        return try {
+            ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut(id, label, icon, spec)))
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+    }
+
+    override fun startShortcut(shortcut: String) {
+        val intent = if (shortcut.startsWith("intent:") || shortcut.contains("#Intent;")) {
+            try {
+                Intent.parseUri(shortcut, Intent.URI_INTENT_SCHEME)
+            } catch (e: java.net.URISyntaxException) {
+                throw BlockFailure("Invalid shortcut intent URI: ${e.message}", "URISyntaxException", e)
+            }
+        } else {
+            ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED or ShortcutManagerCompat.FLAG_MATCH_DYNAMIC)
+                .firstOrNull { it.id == shortcut }?.intent
+                ?: throw BlockFailure("No shortcut $shortcut of FlowPilot", "IllegalArgumentException")
+        }
+        // a parsed intent may not grant FlowPilot's URI permissions to the target (App decision)
+        intent.selector = null
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            throw BlockFailure("No activity found for the shortcut", "ActivityNotFoundException")
+        } catch (e: SecurityException) {
+            throw BlockFailure("Not allowed to start the shortcut: ${e.message}", "SecurityException", e)
+        }
+    }
+
+    /** The shortcut of an intent; label and icon from the resolved activity unless given. */
+    private fun shortcut(id: String, label: String?, icon: String?, spec: IntentSpec): ShortcutInfoCompat {
+        val intent = AndroidIntents.build(context, spec)
+        // shortcuts need an action (App decision: MAIN when none is given)
+        if (intent.action == null) intent.action = Intent.ACTION_MAIN
+        val pm = context.packageManager
+        val resolved = runCatching { pm.resolveActivity(intent, 0) }.getOrNull()
+        val name = label ?: resolved?.loadLabel(pm)?.toString() ?: spec.packageName ?: "Shortcut"
+        val image = if (icon != null) {
+            IconCompat.createWithBitmap(AndroidExtraUiHost.loadIcon(context, icon, 192))
+        } else {
+            resolved?.loadIcon(pm)?.let { IconCompat.createWithBitmap(it.toBitmap(192, 192)) }
+        }
+        return ShortcutInfoCompat.Builder(context, id)
+            .setShortLabel(name)
+            .setIntent(intent)
+            .apply { image?.let { setIcon(it) } }
+            .build()
     }
 
     private fun describe(spec: IntentSpec): String =
