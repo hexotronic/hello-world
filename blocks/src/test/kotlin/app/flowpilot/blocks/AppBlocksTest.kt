@@ -67,7 +67,7 @@ class AppBlocksTest {
             setOf(
                 "App start", "App decision?", "Service start", "Broadcast send", "Broadcast decision?", "Broadcast receive",
                 "Resolve activity?", "Resolve receiver?", "Resolve service?", "Preferred activity?", "App installed?",
-                "App in foreground?", "App kill", "App kill background", "App list", "App pick?", "App usage",
+                "App foreground?", "App kill", "App kill background", "App list", "App pick?", "App usage",
                 "App clear cache", "AppOp mode?", "AppOp mode set", "App start voice", "App shortcut install?",
                 "App shortcut update?", "App shortcut start",
             ),

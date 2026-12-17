@@ -90,10 +90,10 @@ class AppInstalledBlock(private val apps: AppHost) : BlockDefinition {
     }
 }
 
-/** App in foreground?: checks which activity is shown. */
+/** App foreground?: checks which activity is shown. */
 class AppForegroundBlock(private val apps: AppHost) : BlockDefinition {
     override val typeId = "apps.app_foreground"
-    override val displayName = "App in foreground?"
+    override val displayName = "App foreground?"
     override val description = "Checks which app activity is shown in the foreground. With When changed the fiber " +
         "pauses until the app comes to the foreground or goes to the background. Without package and class it only " +
         "assigns the current foreground app (YES if known). Needs the \"usage access\" privilege."

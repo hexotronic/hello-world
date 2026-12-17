@@ -151,4 +151,15 @@ class MoreBuiltinsTest {
     fun `runtime without a running flow is null`() {
         assertEquals("1", text("runtime(\"fiberUri\") = null"))
     }
+
+    @Test
+    fun `numbers become text without an exponent between 1e-7 and 1e21`() {
+        org.junit.jupiter.api.Assertions.assertEquals("1700000005.5", formatNumber(1700000005.5))
+        org.junit.jupiter.api.Assertions.assertEquals("0.1", formatNumber(0.1))
+        org.junit.jupiter.api.Assertions.assertEquals("0.0000123", formatNumber(0.0000123))
+        org.junit.jupiter.api.Assertions.assertEquals("-2.5", formatNumber(-2.5))
+        org.junit.jupiter.api.Assertions.assertEquals("42", formatNumber(42.0))
+        org.junit.jupiter.api.Assertions.assertEquals("1.0E-8", formatNumber(1e-8))
+        org.junit.jupiter.api.Assertions.assertEquals("1.5E21", formatNumber(1.5e21))
+    }
 }

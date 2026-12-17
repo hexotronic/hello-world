@@ -2,6 +2,12 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.46.1] – 2026-12-17 – Feinschliff
+### Geändert
+- Zahlen als Text ohne Exponent zwischen 1e-7 und 1e21 (z. B. 1700000005.5 statt 1.7000000055E9).
+- Blocknamen wie in Automates Index: *App foreground?*, *File read*.
+- Abgleich mit dem Block-Index: 418 Blöcke, 406 in FlowPilot, 12 offen (10 bewusst entfallen).
+
 ## [0.46.0] – 2026-12-17 – Apps: Root und ADB
 ### Hinzugefügt
 - **3 Blöcke** (jetzt 406): *Shell command superuser* (su), *ADB shell command* und *ADB protocol set* (eigener ADB-Client über TCP/IP mit RSA-Anmeldung).

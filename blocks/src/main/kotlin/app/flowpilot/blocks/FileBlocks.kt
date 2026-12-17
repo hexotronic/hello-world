@@ -331,10 +331,10 @@ class FileMakeDirectoryBlock(hosts: ContentHosts) : FileBlock(hosts) {
     }
 }
 
-/** File read text: loads a text file. */
+/** File read: loads a text file. */
 class FileReadTextBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val typeId = "file.read_text"
-    override val displayName = "File read text"
+    override val displayName = "File read"
     override val description = "Loads the content of a text file. Large files slow the flow down, since the text is " +
         "stored with the fiber."
     override val params = listOf(

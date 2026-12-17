@@ -55,7 +55,7 @@
     <string name="privilege_overlay">appear on top</string>
     <string name="privilege_overlay_help">Dialogs with “Show window” open at once, App start can open apps and Clipboard get works while FlowPilot is in the background.</string>
     <string name="privilege_usage">usage access</string>
-    <string name="privilege_usage_help">App in foreground? and App usage read Android\'s usage statistics; App installed? gets the sizes of other apps.</string>
+    <string name="privilege_usage_help">App foreground? and App usage read Android\'s usage statistics; App installed? gets the sizes of other apps.</string>
     <string name="privilege_phone_calls">make phone calls</string>
     <string name="privilege_phone_calls_help">Call number and USSD request call without asking.</string>
     <string name="privilege_phone_state">read phone status and identity</string>

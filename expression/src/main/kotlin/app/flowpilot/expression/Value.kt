@@ -152,5 +152,7 @@ fun formatNumber(d: Double): String = when {
     d == Double.POSITIVE_INFINITY -> "Infinity"
     d == Double.NEGATIVE_INFINITY -> "-Infinity"
     d == Math.rint(d) && abs(d) < 1e21 -> BigDecimal(d).toPlainString()
+    // like JavaScript: no exponent between 1e-7 and 1e21, shortest digits (RESEARCH §55)
+    abs(d) >= 1e-7 && abs(d) < 1e21 -> BigDecimal(d.toString()).stripTrailingZeros().toPlainString()
     else -> d.toString()
 }

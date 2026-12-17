@@ -1404,6 +1404,11 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 55. Feinschliff: Zahlen als Text, Abgleich mit dem Block-Index (2026-12-17, 0.46.1)
+Quellen: [value.html](https://llamalab.com/automate/doc/value.html) (Number = 64-Bit-Gleitkomma; zur Textform keine Angabe), [Block-Index](https://llamalab.com/automate/doc/block/index.html). Abgerufen mit `curl -A "research-client"`.
+- Zahlen als Text: Automates Doku legt die Textform nicht fest. FlowPilot schrieb ganze Zahlen bis 1e21 ohne Exponent, Kommazahlen ab 1e7 aber mit (z. B. „1.7000000055E9“). Jetzt gilt für alle Zahlen die JavaScript-Regel: ohne Exponent zwischen 1e-7 und 1e21, kürzeste Ziffernfolge ⚠ eigene Wahl.
+- Abgleich: Index 418 Blöcke, FlowPilot 406; Liste der 12 fehlenden in MISSING.md §1. Namen *App foreground?* und *File read* an den Index angeglichen.
+
 ## 54. Recherche Shell command superuser, ADB protocol set, ADB shell command, Google Assistant action (2026-12-17, 0.46.0)
 Quellen: [shell_command_superuser](https://llamalab.com/automate/doc/block/shell_command_superuser.html), [adb_shell_command](https://llamalab.com/automate/doc/block/adb_shell_command.html), [adb_protocol_set](https://llamalab.com/automate/doc/block/adb_protocol_set.html), [google_assistant_action](https://llamalab.com/automate/doc/block/google_assistant_action.html); AOSP-Doku zum ADB-Protokoll (`packages/modules/adb/protocol.txt`: CNXN/AUTH/OPEN/OKAY/WRTE/CLSE, AUTH-Typen 1–3, Public-Key-Format; `shell_v2`-Feature). Abgerufen mit `curl -A "research-client"` (Automate); AOSP-Details aus dem Gedächtnis, nicht erneut abgerufen ⚠.
 
