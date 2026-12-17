@@ -55,6 +55,7 @@ class FlowListViewModel @Inject constructor(
     engine: FlowEngine,
     private val savedState: SavedStateHandle,
     private val transfer: FlowTransfer,
+    private val registry: app.flowpilot.engine.BlockRegistry,
 ) : ViewModel() {
     private val query = savedState.getStateFlow(KEY_QUERY, "")
     private val sort = savedState.getStateFlow(KEY_SORT, FlowSort.TITLE.name)
@@ -89,6 +90,16 @@ class FlowListViewModel @Inject constructor(
 
     /** Imports a flow file or the flows of a backup (Import flow in the ⋮ menu). */
     suspend fun import(text: String): TransferResult = transfer.import(text)
+
+    /** The prompt for building a flow in an AI chat: format and catalog of all blocks. */
+    fun aiPrompt(): String = app.flowpilot.engine.ClaudeFlows.prompt(registry)
+
+    /** Adds a flow pasted from an AI chat; the problems FlowPilot found in it (unknown blocks …). */
+    suspend fun paste(text: String): Pair<TransferResult, List<String>> {
+        val result = transfer.import(app.flowpilot.engine.ClaudeFlows.normalize(text))
+        val issues = result.flows.flatMap { app.flowpilot.engine.ClaudeFlows.check(it, registry) }
+        return result to issues
+    }
 
     private companion object {
         const val KEY_QUERY = "query"

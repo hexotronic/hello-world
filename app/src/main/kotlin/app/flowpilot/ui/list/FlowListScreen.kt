@@ -27,6 +27,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ContentPaste
+import app.flowpilot.ui.common.Clipboards
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
@@ -109,6 +112,25 @@ fun FlowListRoute(
         onCreate = { viewModel.create(onFlowCreated) },
         onOpenSettings = onOpenSettings,
         onImport = { importLauncher.launch(arrayOf("*/*")) },
+        onCopyPrompt = { Clipboards.copy(context, "FlowPilot prompt", viewModel.aiPrompt()) },
+        onPaste = {
+            scope.launch {
+                val text = Clipboards.read(context)
+                if (text == null) {
+                    snackbar.showSnackbar(context.getString(R.string.list_paste_empty))
+                    return@launch
+                }
+                val message = try {
+                    val (result, issues) = viewModel.paste(text)
+                    val done = transferMessage(context, result, restored = false)
+                    result.flows.firstOrNull()?.let { onOpenFlow(it.id) }
+                    if (issues.isEmpty()) done else context.getString(R.string.list_paste_issues, done, issues.size, issues.first())
+                } catch (e: Exception) {
+                    context.getString(R.string.transfer_failed, e.message ?: e.toString())
+                }
+                snackbar.showSnackbar(message)
+            }
+        },
         snackbar = snackbar,
     )
 }
@@ -123,9 +145,20 @@ fun FlowListScreen(
     onCreate: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onImport: () -> Unit = {},
+    onCopyPrompt: () -> Unit = {},
+    onPaste: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var aiHelp by rememberSaveable { mutableStateOf(false) }
+    if (aiHelp) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { aiHelp = false },
+            title = { Text(stringResource(R.string.list_ai_title)) },
+            text = { Text(stringResource(R.string.list_ai_steps)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { aiHelp = false }) { Text(stringResource(R.string.list_ai_ok)) } },
+        )
+    }
     var searching by rememberSaveable { mutableStateOf(state.query.isNotEmpty()) }
     var sortOpen by rememberSaveable { mutableStateOf(false) }
     val neon = LocalNeon.current
@@ -198,6 +231,16 @@ fun FlowListScreen(
                                     text = { Text(stringResource(R.string.list_import)) },
                                     leadingIcon = { Icon(Icons.Outlined.FileOpen, null) },
                                     onClick = { menuOpen = false; onImport() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.list_ai_build)) },
+                                    leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                                    onClick = { menuOpen = false; onCopyPrompt(); aiHelp = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.list_paste)) },
+                                    leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
+                                    onClick = { menuOpen = false; onPaste() },
                                 )
                             }
                         }

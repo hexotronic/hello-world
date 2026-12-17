@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.46.1). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
+Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.47.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -211,6 +211,8 @@ FlowPilot hat **406 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 36. **Gerätetest Battery-Rest (0.44.0):** Mit Shizuku: *Display power mode set* Off, dann nach *Delay* 5 s On: Geht der Bildschirm aus und wieder an, ohne dass das Gerät sperrt? (Vorher „Run on system startup“ aus!) *CPU speed get*: Stimmen Governor und Frequenzen? *Media store remove* auf einen Ordner mit Fotos: Verschwinden sie nach kurzer Zeit aus der Galerie?
 
 37. **Gerätetest Plug-ins (0.45.0):** Ein Locale/Tasker-Plug-in installieren (z. B. AutoNotification oder ein anderes Plug-in mit Aktion). *Plug-in action* → „Pick plug-in“: Erscheint es, öffnet sich seine Konfiguration, und führt der Block die Aktion aus? Mit einem Bedingungs-Plug-in: *Plug-in decision?* „When changed“ – reagiert es auf Änderungen? Mit einem Ereignis-Plug-in: *Plug-in event*?
+
+39. **Gerätetest KI-Chat (0.47.0):** ⋮ → Build with AI chat, in Claude einfügen und z. B. „Toast mit der Uhrzeit, jede Minute“ beschreiben. Antwort kopieren, ⋮ → Paste flow: Wird der Flow angelegt, ordentlich angeordnet und läuft er? Was meldet FlowPilot bei Fehlern des Chats?
 
 38. **Gerätetest ADB (0.46.0):** Am PC `adb tcpip 5555`, dann *ADB shell command* „getprop ro.product.model“ (Host localhost): Fragt das Gerät „USB-Debugging zulassen?“ für FlowPilot, und kommt nach dem Erlauben das Modell als Ausgabe? *ADB protocol set* USB: Endet der TCP-Modus? Mit Root: *Shell command superuser* „id“ → uid=0?
 

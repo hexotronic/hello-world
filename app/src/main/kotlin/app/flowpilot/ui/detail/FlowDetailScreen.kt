@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -137,6 +138,12 @@ fun FlowDetailRoute(
             }
         },
         onExport = { viewModel.exportFile()?.let { exportLauncher.launch(it.first) } },
+        onCopy = {
+            viewModel.exportFile()?.let { (_, text) ->
+                app.flowpilot.ui.common.Clipboards.copy(context, "FlowPilot flow", text)
+                scope.launch { snackbar.showSnackbar(context.getString(R.string.detail_copied)) }
+            }
+        },
     )
 }
 
@@ -158,6 +165,7 @@ fun FlowDetailScreen(
     showPrivileges: Boolean = true,
     onShare: () -> Unit = {},
     onExport: () -> Unit = {},
+    onCopy: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editProperties by rememberSaveable { mutableStateOf(false) }
@@ -220,6 +228,11 @@ fun FlowDetailScreen(
                                         text = { Text(stringResource(R.string.detail_export)) },
                                         leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) },
                                         onClick = { menuOpen = false; onExport() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.detail_copy_ai)) },
+                                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                                        onClick = { menuOpen = false; onCopy() },
                                     )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.detail_clear_log)) },

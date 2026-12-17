@@ -267,4 +267,13 @@
     <string name="settings_weather_remove_key">Remove key</string>
     <string name="settings_weather_no_key">No API key saved: Weather? fails until you save one.</string>
     <string name="settings_weather_get_key">Get a free API key at openweathermap.org</string>
+    <string name="list_ai_build">Build with AI chat</string>
+    <string name="list_paste">Paste flow</string>
+    <string name="list_paste_empty">The clipboard holds no text. Copy the AI chat\'s answer first.</string>
+    <string name="list_paste_issues">%1$s %2$d problem(s), e.g. %3$s</string>
+    <string name="list_ai_title">Prompt copied</string>
+    <string name="list_ai_steps">1. Open an AI chat (e.g. Claude) and paste: it\'s the flow format and the catalog of all FlowPilot blocks.\n2. Below it, describe the flow you want.\n3. Copy the chat\'s answer (the JSON block, or the whole answer).\n4. Here: ⋮ → Paste flow. FlowPilot adds the flow, lays it out and opens it.\n\nTo change a flow: in its ⋮ menu choose Copy for AI chat, paste it into the chat with your request, and paste the answer back.</string>
+    <string name="list_ai_ok">OK</string>
+    <string name="detail_copy_ai">Copy for AI chat</string>
+    <string name="detail_copied">Flow copied</string>
 </resources>

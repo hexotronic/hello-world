@@ -168,6 +168,12 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.47.0: Flows mit KI-Chat)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Engine (rein) | `engine/…/ClaudeFlows.kt` | `prompt(registry)` (Anleitung, Katalog, Funktionen), `extractJson`, `normalize` (Kurzformen → FlowDocument, Auto-Layout), `check` (Fehler über `CompiledFlow`). |
+| App | `ui/list/*`, `ui/detail/FlowDetailScreen.kt`, `ui/common/Clipboards.kt` | Menüpunkte „Build with AI chat“, „Paste flow“, „Copy for AI chat“; Import über `FlowTransfer.import`. |
+
 ### Umsetzung (0.46.0: Root und ADB)
 | Bereich | Datei | Inhalt |
 |---|---|---|

@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.47.0] – 2026-12-17 – Flows mit einem KI-Chat bauen (Copy & Paste)
+### Hinzugefügt
+- Flow-Liste ⋮ → **Build with AI chat**: kopiert einen Prompt (Flow-Format, Katalog aller 406 Blöcke, Funktionen) in die Zwischenablage.
+- Flow-Liste ⋮ → **Paste flow**: liest die Chat-Antwort aus der Zwischenablage (auch mit ```json-Rahmen), ergänzt und ordnet den Flow an, speichert und öffnet ihn; Probleme gegen die Block-Registry werden gemeldet.
+- Flow ⋮ → **Copy for AI chat**: kopiert den Flow, um ihn im Chat ändern zu lassen.
+- `docs/AI_FLOWS.md` (Anleitung), `docs/AI_PROMPT.md` (der Prompt als Datei).
+
+### Tests
+- `ClaudeFlowsTest` (Prompt vollständig, Chat-Antwort → gültiger Flow mit Layout, Kurzformen, Fehlermeldungen, eingefügter Flow läuft).
+
 ## [0.46.1] – 2026-12-17 – Feinschliff
 ### Geändert
 - Zahlen als Text ohne Exponent zwischen 1e-7 und 1e21 (z. B. 1700000005.5 statt 1.7000000055E9).
