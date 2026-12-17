@@ -267,7 +267,12 @@ object AppModule {
         // NFC tag scanned: FlowPilot tags always, any tag while a fiber waits for one
         app.flowpilot.blocks.android.AndroidNfc.install(context)
         app.flowpilot.blocks.android.AndroidShare.install(context)
-        return AndroidBlocks.registry(hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi, a11y, sys, extras, server)
+        app.flowpilot.blocks.android.AndroidAlternativeLaunch.install(context)
+        return AndroidBlocks.registry(
+            hosts, phone, content, sensors, bluetooth, shells, switches, power, apps, location, audio, net, media, camera, personal, deviceUi,
+            a11y, sys, extras, server,
+            profiles = app.flowpilot.blocks.android.AndroidProfileHost(context, shells.privileged),
+        )
     }
 
     @Provides

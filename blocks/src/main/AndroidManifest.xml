@@ -460,6 +460,20 @@
                     android:scheme="vnd.android.nfc" />
             </intent-filter>
         </activity>
+        <!-- Alternative launch (RESEARCH §49): a second launcher entry, enabled only while a fiber waits -->
+        <activity
+            android:name=".android.AlternativeLaunchActivity"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/flowpilot_share_label"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Content shared / Content offer (RESEARCH §46): enabled only while a fiber waits -->
         <activity
             android:name=".android.ShareTargetActivity"

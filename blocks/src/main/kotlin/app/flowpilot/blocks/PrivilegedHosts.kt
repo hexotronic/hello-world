@@ -68,6 +68,27 @@ enum class PrivilegedSysOp(val code: Int) {
 
     /** Arg: subscription id; flag: 1 enable, 0 disable. Android 10+. */
     SUBSCRIPTION_ENABLED(10),
+
+    /** Arg: package; result "1"/"0": whether the app may show notifications (RESEARCH §49). */
+    APP_NOTIFICATIONS_GET(11),
+
+    /** Arg: package; flag: 1 enable, 0 disable the app's notifications. */
+    APP_NOTIFICATIONS_SET(12),
+
+    /** Arg: package; result: the app's maximum notification priority (Android 5–7.1). */
+    NOTIFICATION_PRIORITY_GET(13),
+
+    /** Arg: package; flag: Notification.PRIORITY_* (-2 … 2). Android 5–7.1. */
+    NOTIFICATION_PRIORITY_SET(14),
+
+    /** Arg: package; result: the app's notification visibility override (-1000 = none). Android 5–7.1. */
+    NOTIFICATION_VISIBILITY_GET(15),
+
+    /** Arg: package; flag: Notification.VISIBILITY_* or -1000 for no override. Android 5–7.1. */
+    NOTIFICATION_VISIBILITY_SET(16),
+
+    /** Arg: user id of the work profile; flag: 1 = enable quiet mode, 2 = no credentials. Result "1"/"0". */
+    QUIET_MODE(17),
     ;
 
     companion object {

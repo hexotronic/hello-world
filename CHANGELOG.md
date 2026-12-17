@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.41.0] – 2026-12-17 – Apps: App notifications, Profile quiet mode, Log await, Alternative launch
+### Hinzugefügt
+- **10 Blöcke** (jetzt 385): *App notifications enabled?*, *App notifications set state*, *App notifications priority get/set*, *App notifications visibility get/set* (über den privilegierten Dienst), *Profile quiet mode enabled?*, *Profile quiet mode request?*, *Log await* (logcat), *Alternative launch*.
+- Privilegierter Dienst Version 6 (App-Benachrichtigungen, Arbeitsprofil pausieren).
+
+### Tests
+- `AppExtraBlocksTest` (Benachrichtigungs-Aufrufe, fehlender Dienst, Arbeitsprofil mit When changed und Anfrage, logcat-Befehl und -Ausgabe mit Gruppen, Alternative launch), Registry-Tests.
+
+### Doku
+- `RESEARCH.md` §49, `ARCHITECTURE.md` (Umsetzung 0.41.0), `MISSING.md`.
+
 ## [0.40.0] – 2026-12-16 – File & storage: FTP
 ### Hinzugefügt
 - **5 Blöcke** (jetzt 375): *FTP delete*, *FTP download*, *FTP list*, *FTP make directory*, *FTP upload*; eigener FTP/FTPS-Client (explizit und implizit, geschützter Datenkanal, EPSV/PASV, MLSD/LIST).

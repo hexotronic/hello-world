@@ -553,6 +553,8 @@ class Fakes {
     val drive = FakeDrive()
     val credentials = FakeCredentials()
     val share = ShareHub()
+    val profiles = FakeProfiles()
+    val launch = LaunchHub()
     val contentHosts = ContentHosts(storage, content, settings, drive, credentials)
     val sensors = FakeSensors()
     val bluetooth = FakeBluetooth()
@@ -1425,7 +1427,7 @@ fun TestScope.engineWith(fakes: Fakes): FlowEngine {
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },
@@ -1719,4 +1721,24 @@ class FakeCredentials : CredentialHost {
     }
 
     override fun get(name: String): Credentials? = accounts[name]
+}
+
+/** A work profile and package uids set by the test. */
+class FakeProfiles : ProfileHost {
+    var inWorkProfile = false
+    var profile: WorkProfile? = WorkProfile(10, quietMode = false)
+    val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    val requests = mutableListOf<Pair<Boolean, Boolean>>()
+    var requestResult = true
+    val uids = mutableMapOf<String, Int>()
+    override fun runsInWorkProfile() = inWorkProfile
+    override fun workProfile() = profile
+    override suspend fun awaitQuietModeChange() {
+        changes.first()
+    }
+    override suspend fun requestQuietMode(enable: Boolean, noCredentials: Boolean): Boolean {
+        requests += enable to noCredentials
+        return requestResult
+    }
+    override fun packageUid(packageName: String) = uids[packageName]
 }

@@ -1404,6 +1404,25 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 49. Recherche Apps, Teil 3: App notifications, Profile quiet mode, Log await, Alternative launch (2026-12-17, 0.41.0)
+Quellen: [app_notifications_enabled](https://llamalab.com/automate/doc/block/app_notifications_enabled.html), [app_notifications_set_state](https://llamalab.com/automate/doc/block/app_notifications_set_state.html), [app_notifications_priority_get](https://llamalab.com/automate/doc/block/app_notifications_priority_get.html), [app_notifications_priority_set](https://llamalab.com/automate/doc/block/app_notifications_priority_set.html), [app_notifications_visibility_get](https://llamalab.com/automate/doc/block/app_notifications_visibility_get.html), [app_notifications_visibility_set](https://llamalab.com/automate/doc/block/app_notifications_visibility_set.html), [profile_quiet_mode_enabled](https://llamalab.com/automate/doc/block/profile_quiet_mode_enabled.html), [profile_quiet_mode_request](https://llamalab.com/automate/doc/block/profile_quiet_mode_request.html), [log_await](https://llamalab.com/automate/doc/block/log_await.html), [alternative_launch](https://llamalab.com/automate/doc/block/alternative_launch.html); Android-Doku zu [UserManager](https://developer.android.com/reference/android/os/UserManager) (isQuietModeEnabled, requestQuietModeEnabled, QUIET_MODE_DISABLE_ONLY_IF_CREDENTIAL_NOT_REQUIRED, ACTION_MANAGED_PROFILE_*), [logcat](https://developer.android.com/tools/logcat) (-b, -v epoch/uid, -T, -m, -e, --uid); AOSP INotificationManager (areNotificationsEnabledForPackage, setNotificationsEnabledForPackage, get/setPackagePriority, get/setPackageVisibilityOverride). Abgerufen mit `curl -A "research-client"`.
+
+### 49.1 Automate
+| Block | Funktion |
+|---|---|
+| App notifications enabled / set state | Entscheidung bzw. Aktion; Package, Notifications (Std. On). Inoffiziell, braucht den privilegierten Dienst. |
+| App notifications priority get/set, visibility get/set | Aktionen; Package, Priority (Std. Maximum) bzw. Visibility (Std. No override); nur Android 5–7.1, privilegierter Dienst. |
+| Profile quiet mode enabled | Entscheidung, Immediately/When changed; scheitert im Arbeitsprofil selbst; Android 7+. |
+| Profile quiet mode request | **Entscheidung** (bei uns „?“); Quiet mode, No credentials (Android 11+); NO wenn Anmeldedaten nötig wären; Android 9+. |
+| Log await | Aktion; Log (Std. Main), Tag, Message (Regex wie matches), Priority, Package (Android 10+); Ausgaben Logged message (Array mit Gruppen), Logged time, Logging UID name. Ab Android 13 fragt Android bei jedem Lesen nach, außer mit „Logcat workaround“. |
+| Alternative launch | Aktion; Title. Zweite Startaktivität „Automate flow“ für Apps wie Bixby; mit dem Privileg hat Automate zwei App-Icons. |
+
+### 49.2 Entscheidungen und ⚠ Annahmen
+- App notifications: versteckte INotificationManager-Methoden im privilegierten Prozess (Shizuku) per Reflection ⚠. Prioritäts- und Sichtbarkeitswerte als Zahlen (2 … -2 bzw. -1000/1/0/-1), Namen der Auswahl eigene ⚠.
+- Profile quiet mode request: erst direkt über UserManager; verweigert Android das (nur der Standard-Launcher darf ohne Sonderrecht), über den privilegierten Dienst (Shell-Nutzer hat MANAGE_USERS) ⚠.
+- Log await: `logcat` über den privilegierten Dienst, sonst mit FlowPilots eigenem READ_LOGS (per adb erteilt). Ein Lauf liefert die erste passende Zeile (`-m 1`, `-T` ab Blockstart); `-e` nur als Vorfilter, wenn das Muster keine Java-Eigenheiten hat; FlowPilot prüft jede Zeile mit Java-Regex auf vollständige Übereinstimmung ⚠. Ein logcat-Lauf endet spätestens nach 10 Minuten (`timeout 600`), dann der nächste ⚠. Mehrzeilige Meldungen kommen nur mit ihrer ersten Zeile an ⚠. Kein „Logcat workaround“-Schalter.
+- Alternative launch: die Aktivität „FlowPilot flow“ erscheint nur, solange eine Fiber wartet (kein eigenes Privileg) ⚠. Für Bixby-Routinen muss deshalb beim Einrichten ein Flow warten.
+
 ## 48. Recherche FTP (2026-12-16, 0.40.0)
 Quellen: [ftp_delete](https://llamalab.com/automate/doc/block/ftp_delete.html), [ftp_download](https://llamalab.com/automate/doc/block/ftp_download.html), [ftp_list](https://llamalab.com/automate/doc/block/ftp_list.html), [ftp_make_directory](https://llamalab.com/automate/doc/block/ftp_make_directory.html), [ftp_upload](https://llamalab.com/automate/doc/block/ftp_upload.html); RFC 959 (FTP), RFC 2228/4217 (FTPS: AUTH TLS, PBSZ, PROT), RFC 2389 (FEAT/OPTS), RFC 2428 (EPSV), RFC 3659 (MLSD). Abgerufen mit `curl -A "research-client"`.
 

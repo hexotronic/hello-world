@@ -168,6 +168,13 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.41.0: App notifications, Profile quiet mode, Log await, Alternative launch)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Hosts | `blocks/…/ProfileHosts.kt` | `ProfileHost` (Arbeitsprofil, Paket-UID), `WorkProfile`, `LaunchHub`, `Logcat` (Befehl, Zeilen-Parser), `LogLine`. |
+| Blöcke | `blocks/…/AppExtraBlocks.kt` | Die 10 Blöcke; `appExtraBlocks()` in der Registry (`profiles`, `launch`). `PrivilegedSysOp` 11–17. |
+| Android | `android/AndroidProfiles.kt`, `android/PrivilegedService.kt` | `AndroidProfileHost` (UserManager, Broadcasts ACTION_MANAGED_PROFILE_*), `AlternativeLaunchActivity` (nur aktiv, solange eine Fiber wartet), `PrivilegedApps` (INotificationManager, requestQuietModeEnabled). |
+
 ### Umsetzung (0.40.0: FTP)
 | Bereich | Datei | Inhalt |
 |---|---|---|

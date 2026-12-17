@@ -36,7 +36,7 @@ internal object PrivilegedProtocol {
     const val DESTROY = 16777115
 
     /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 5
+    const val VERSION = 6
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
@@ -118,6 +118,14 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
                         PrivilegedSysOp.SUBSCRIPTION_DEFAULT -> PrivilegedTelephony.setDefaultSubscription(context, arg, flag).let { null }
                         PrivilegedSysOp.SUBSCRIPTION_ENABLED ->
                             PrivilegedTelephony.setSubscriptionEnabled(context, arg.toInt(), flag == 1).let { null }
+                        PrivilegedSysOp.APP_NOTIFICATIONS_GET,
+                        PrivilegedSysOp.APP_NOTIFICATIONS_SET,
+                        PrivilegedSysOp.NOTIFICATION_PRIORITY_GET,
+                        PrivilegedSysOp.NOTIFICATION_PRIORITY_SET,
+                        PrivilegedSysOp.NOTIFICATION_VISIBILITY_GET,
+                        PrivilegedSysOp.NOTIFICATION_VISIBILITY_SET,
+                        -> PrivilegedApps.notifications(context, op, arg, flag)
+                        PrivilegedSysOp.QUIET_MODE -> PrivilegedApps.quietMode(context, arg.toInt(), flag)
                         null -> error("Unknown call")
                     }
                     reply?.writeInt(1)
@@ -505,4 +513,56 @@ private object WifiConnectedId {
     fun find(wifi: android.net.wifi.WifiManager, ssid: String?): Int? = runCatching {
         wifi.configuredNetworks.firstOrNull { app.flowpilot.blocks.WifiConnectRequest.unquote(it.SSID) == ssid }?.networkId
     }.getOrNull()
+}
+
+/**
+ * App notification settings and work profile quiet mode in the privileged process (RESEARCH §49):
+ * hidden INotificationManager methods, called by reflection as the shell user ⚠.
+ */
+internal object PrivilegedApps {
+    private fun notificationManager(): Any {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+            .invoke(null, "notification") ?: error("No notification service")
+        return Class.forName("android.app.INotificationManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java)
+            .invoke(null, binder) ?: error("No notification manager")
+    }
+
+    private fun method(target: Any, name: String, count: Int): java.lang.reflect.Method =
+        target.javaClass.methods.firstOrNull { it.name == name && it.parameterTypes.size == count }
+            ?: error("This Android version has no $name")
+
+    fun notifications(context: Context?, op: PrivilegedSysOp, pkg: String, flag: Int): String? {
+        val uid = (context ?: PrivilegedSystem.systemContext()).packageManager.getPackageUid(pkg, 0)
+        val nm = notificationManager()
+        return when (op) {
+            PrivilegedSysOp.APP_NOTIFICATIONS_GET -> {
+                val m = nm.javaClass.methods.firstOrNull { it.name == "areNotificationsEnabledForPackage" && it.parameterTypes.size == 2 }
+                    ?: method(nm, "areNotificationsEnabledForPackage", 2)
+                if (m.invoke(nm, pkg, uid) == true) "1" else "0"
+            }
+            PrivilegedSysOp.APP_NOTIFICATIONS_SET -> {
+                method(nm, "setNotificationsEnabledForPackage", 3).invoke(nm, pkg, uid, flag == 1)
+                null
+            }
+            PrivilegedSysOp.NOTIFICATION_PRIORITY_GET -> method(nm, "getPackagePriority", 2).invoke(nm, pkg, uid).toString()
+            PrivilegedSysOp.NOTIFICATION_PRIORITY_SET -> method(nm, "setPackagePriority", 3).invoke(nm, pkg, uid, flag).let { null }
+            PrivilegedSysOp.NOTIFICATION_VISIBILITY_GET -> method(nm, "getPackageVisibilityOverride", 2).invoke(nm, pkg, uid).toString()
+            PrivilegedSysOp.NOTIFICATION_VISIBILITY_SET ->
+                method(nm, "setPackageVisibilityOverride", 3).invoke(nm, pkg, uid, flag).let { null }
+            else -> error("Unknown call")
+        }
+    }
+
+    /** UserManager.requestQuietModeEnabled as the shell user (holds MANAGE_USERS) ⚠. */
+    fun quietMode(context: Context?, userId: Int, flag: Int): String {
+        val manager = (context ?: PrivilegedSystem.systemContext()).getSystemService(android.os.UserManager::class.java)
+        val handle = android.os.UserHandle::class.java.getMethod("of", Int::class.javaPrimitiveType).invoke(null, userId) as android.os.UserHandle
+        val enable = flag and 1 != 0
+        val ok = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            manager.requestQuietModeEnabled(enable, handle, if (flag and 2 != 0) android.os.UserManager.QUIET_MODE_DISABLE_ONLY_IF_CREDENTIAL_NOT_REQUIRED else 0)
+        } else {
+            manager.requestQuietModeEnabled(enable, handle)
+        }
+        return if (ok) "1" else "0"
+    }
 }

@@ -177,6 +177,7 @@ import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.LockPerson
 import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.LowPriority
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.ManageSearch
 import androidx.compose.material.icons.filled.Map
@@ -230,14 +231,17 @@ import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.PortableWifiOff
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RingVolume
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenLockPortrait
@@ -310,6 +314,7 @@ import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeOff
@@ -328,6 +333,8 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.WifiPassword
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.WifiTetheringOff
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.filled.WorkOff
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.flowpilot.engine.BlockCategory
@@ -544,6 +551,16 @@ object BlockIcons {
         "file.ftp_list" to Icons.Filled.FormatListBulleted,
         "file.ftp_make_directory" to Icons.Filled.CreateNewFolder,
         "file.ftp_upload" to Icons.Filled.FileUpload,
+        "apps.app_notifications_enabled" to Icons.Filled.NotificationsActive,
+        "apps.app_notifications_set_state" to Icons.Filled.NotificationsOff,
+        "apps.app_notifications_priority_get" to Icons.Filled.LowPriority,
+        "apps.app_notifications_priority_set" to Icons.Filled.PriorityHigh,
+        "apps.app_notifications_visibility_get" to Icons.Filled.Visibility,
+        "apps.app_notifications_visibility_set" to Icons.Filled.VisibilityOff,
+        "apps.profile_quiet_mode_enabled" to Icons.Filled.Work,
+        "apps.profile_quiet_mode_request" to Icons.Filled.WorkOff,
+        "apps.log_await" to Icons.Filled.ReceiptLong,
+        "apps.alternative_launch" to Icons.Filled.RocketLaunch,
         "file.gdrive_upload" to Icons.Filled.CloudUpload,
         "file.gdrive_download" to Icons.Filled.CloudDownload,
         "file.gdrive_list" to Icons.Filled.Cloud,

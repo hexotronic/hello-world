@@ -411,6 +411,8 @@ object AndroidBlocks {
         nfc: NfcHub = NfcHub.shared,
         screening: ScreeningHub = ScreeningHub.shared,
         share: ShareHub = ShareHub.shared,
+        profiles: ProfileHost = ProfileHost.NONE,
+        launch: LaunchHub = LaunchHub.shared,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui, interfaces) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -421,6 +423,7 @@ object AndroidBlocks {
                 deviceUi(ui, deviceUi, content) + accessibility(a11y) + systemSettings(ui, sys, content) + extraUi(ui, extras) + entries(entries) +
                 customInterfaces(interfaces) + nfcBlocks(ui, nfc) + cellBlocks(ui, phone, shells.privileged) +
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
-                shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content),
+                shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
+                appExtraBlocks(shells, profiles, launch),
         )
 }
