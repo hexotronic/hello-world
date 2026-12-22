@@ -44,6 +44,7 @@ class AndroidSensorHost(private val context: Context) : SensorHost {
             SensorKind.HUMIDITY -> Sensor.TYPE_RELATIVE_HUMIDITY
             SensorKind.LINEAR_ACCELERATION -> Sensor.TYPE_LINEAR_ACCELERATION
             SensorKind.ACCELEROMETER -> Sensor.TYPE_ACCELEROMETER
+            SensorKind.GYROSCOPE -> Sensor.TYPE_GYROSCOPE
             SensorKind.MAGNETIC_FIELD -> Sensor.TYPE_MAGNETIC_FIELD
             SensorKind.PROXIMITY -> Sensor.TYPE_PROXIMITY
             SensorKind.HINGE_ANGLE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Sensor.TYPE_HINGE_ANGLE else return null

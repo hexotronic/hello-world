@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.48.1). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
+Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.49.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -114,7 +114,7 @@ FlowPilot hat **406 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 | Sensor-Blöcke | Mit Fake-Sensoren getestet, **nie auf einem Gerät**. Immediately scheitert, wenn der Sensor 5 s lang nichts meldet. Seit 0.9.2 ist When changed der Standard: Alte Blöcke ohne gespeicherten Proceed-Wert warten jetzt auf Änderungen | klein |
 | Auswahlmodus | ⚠ „Paste“ im ⋮-Menü, Duplicate/Delete im ⋮ der Auswahl sind Annahmen (V10 zeigt nur Auswählen und Kopieren). Die Zwischenablage gilt nur, solange die App läuft | klein |
 | Physical activity, User asleep? | **Eigene Heuristiken** ⚠ (E24): Grenzwerte geschätzt (Laufen ab 140 Schritten/min, Fahrzeug ab 25 km/h, Fahrrad 8–25 km/h, Schlaf aus Uhrzeit/Dunkelheit/Ruhe). Deutlich ungenauer als Google; „In vehicle“ ohne Standort nur mit 35 % Sicherheit. Messfenster 8 s pro Intervall | mittel |
-| Motion gesture | Eigenes Vergleichsverfahren (DTW) ⚠, Schwelle 0,45 geschätzt. Zu streng oder zu locker zeigt erst der Gerätetest | klein |
+| Motion gesture | Eigenes Vergleichsverfahren (DTW) ⚠, Schwelle 0,45 geschätzt. Zu streng oder zu locker zeigt erst der Gerätetest. Fertige Movements (0.49.0) nur simuliert getestet, Schwellen eigene Werte ⚠ | klein |
 | **Privilegierter Dienst (Shizuku)** | Code steht, reine Teile getestet. Dienst-Prozess, Bindung und die Bluetooth-Aufrufe darin **nie auf einem Gerät gelaufen**. ⚠ Offen: ob die Profil-Proxys im Shizuku-Prozess mit dem System-Kontext antworten | hoch – Gerätetest nötig |
 | ACL-Speicher | Merkt Verbindungen pro Boot (Boot-Zähler). Schaltet sich Bluetooth aus, wird er geleert. Kommt ein Trennen-Ereignis nicht an, kann ein Gerät zu lange als verbunden gelten, solange es nicht gekoppelt ist | klein |
 | Location (0.17.0) | *Location at?* ohne Geofence: FlowPilot fragt die Ortung selbst ab (Balanced, alle *Responsiveness* Sekunden), das kostet mehr Akku als Googles Geofencing und hat am Rand keine Hysterese ⚠. Auswahlliste der Location provider ist eine Annahme ⚠. *Location get* Immediately ohne bekannten Fix gibt null ⚠. *Weather?* nutzt standardmäßig Open-Meteo (andere Werte, Vorhersage mittelt Stunden ⚠); OpenWeatherMap wie Automate ist in Einstellungen → Weather wählbar (eigener Schlüssel, kostenlos nur 5 Tage Vorhersage). *Geocoding* braucht ein Geocoder-Backend (fehlt auf vielen Geräten ohne Google-Dienste). Karte von *Location pick?* nur online. *Location provider set state* vor Android 11 mit unsicheren `settings`-Befehlen ⚠. Alles nur mit Fakes getestet | mittel |
@@ -211,6 +211,8 @@ FlowPilot hat **406 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 36. **Gerätetest Battery-Rest (0.44.0):** Mit Shizuku: *Display power mode set* Off, dann nach *Delay* 5 s On: Geht der Bildschirm aus und wieder an, ohne dass das Gerät sperrt? (Vorher „Run on system startup“ aus!) *CPU speed get*: Stimmen Governor und Frequenzen? *Media store remove* auf einen Ordner mit Fotos: Verschwinden sie nach kurzer Zeit aus der Galerie?
 
 37. **Gerätetest Plug-ins (0.45.0):** Ein Locale/Tasker-Plug-in installieren (z. B. AutoNotification oder ein anderes Plug-in mit Aktion). *Plug-in action* → „Pick plug-in“: Erscheint es, öffnet sich seine Konfiguration, und führt der Block die Aktion aus? Mit einem Bedingungs-Plug-in: *Plug-in decision?* „When changed“ – reagiert es auf Änderungen? Mit einem Ereignis-Plug-in: *Plug-in event*?
+
+41. **Gerätetest Bewegungen (0.49.0):** Flow `docs/flows/all_movements.json` einfügen und jede Bewegung 5-mal machen: Welche wird erkannt, welche verwechselt? Einmal mit ausgeschaltetem Bildschirm schütteln und eine Weile mit dem Handy in der Tasche gehen und joggen: Gibt es Fehlalarme?
 
 40. **Gerätetest Assistent (0.48.0):** Ein `.litertlm`-Modell von huggingface.co/litert-community laden (z. B. Gemma3-1B-IT), Assistent ✨ → ⋮ → Pick model file. Unter „Allowed blocks“ z. B. Battery & power freigeben. Fragen: „Wie voll ist mein Akku?“ – sucht er den Block, führt ihn aus und antwortet? „Baue einen Flow, der um 22 Uhr lautlos schaltet“ – entsteht ein Flow? Wie schnell antwortet er (CPU/GPU)? Fragt er nach, wenn etwas fehlt?
 

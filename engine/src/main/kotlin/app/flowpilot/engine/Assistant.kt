@@ -226,7 +226,7 @@ class Assistant(
             "einstellung" to listOf("setting"), "dunkel" to listOf("night"), "nacht" to listOf("night"), "energiespar" to listOf("power save"),
             "bluetooth" to listOf("bluetooth"), "kopfhörer" to listOf("headset", "audio device"), "nfc" to listOf("nfc"),
             "zwischenablage" to listOf("clipboard"), "dialog" to listOf("dialog"), "frage" to listOf("dialog"), "sperr" to listOf("lock"),
-            "schritt" to listOf("step"), "bewegung" to listOf("motion", "activity"), "licht" to listOf("light"), "hotspot" to listOf("hotspot"),
+            "schritt" to listOf("step"), "bewegung" to listOf("motion", "activity"), "schüttel" to listOf("motion gesture"), "dreh" to listOf("motion", "orientation"), "licht" to listOf("light"), "hotspot" to listOf("hotspot"),
         )
 
         /** Words that say nothing about a block (English and German). */

@@ -1,0 +1,17 @@
+{"flow": {"title": "All movements",
+ "description": "Sideways shake: flashlight on/off. Up and down: speaks the time. Forward and back: speaks the battery level. Every other movement shows its name; replace that with your own blocks.",
+ "blocks": [
+  {"id": 1, "type": "flow.flow_beginning", "exits": {"go": 2}},
+  {"id": 2, "type": "battery.device_keep_awake", "params": {"cpu": "cpu"}, "exits": {"ok": 3}},
+  {"id": 3, "type": "sensor.motion_gesture", "params": {"name": "Any movement", "movements": ["shake_sideways", "shake_up_down", "shake_forward_back", "twist", "face_down", "face_up", "tilt_left", "tilt_right", "upright", "upside_down", "pick_up", "free_fall"]}, "outputs": {"movement": "m"}, "exits": {"ok": 4}},
+  {"id": 4, "type": "general.expression_decision", "params": {"formula": "=m = \"shake_sideways\""}, "exits": {"yes": 5, "no": 8}},
+  {"id": 5, "type": "sound.flashlight_enabled", "exits": {"no": 6, "yes": 7}},
+  {"id": 6, "type": "sound.flashlight_set_state", "params": {"state": true}, "exits": {"ok": 3}},
+  {"id": 7, "type": "sound.flashlight_set_state", "params": {"state": false}, "exits": {"ok": 3}},
+  {"id": 8, "type": "general.expression_decision", "params": {"formula": "=m = \"shake_up_down\""}, "exits": {"yes": 9, "no": 10}},
+  {"id": 9, "type": "sound.speak", "params": {"message": "{Now;dateFormat;HH:mm}"}, "exits": {"ok": 3}},
+  {"id": 10, "type": "general.expression_decision", "params": {"formula": "=m = \"shake_forward_back\""}, "exits": {"yes": 11, "no": 13}},
+  {"id": 11, "type": "battery.level", "outputs": {"level": "level"}, "exits": {"yes": 12, "no": 12}},
+  {"id": 12, "type": "sound.speak", "params": {"message": "{level} %"}, "exits": {"ok": 3}},
+  {"id": 13, "type": "interface.toast_show", "params": {"message": "Movement: {m}"}, "exits": {"ok": 3}}
+]}}

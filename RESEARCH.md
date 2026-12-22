@@ -1404,6 +1404,13 @@ Gelesen: die Automate-Seiten appwidget_configure, interface_request, interface_l
 - **Einrichtung:** Das Widget heißt „FlowPilot“. Beim Hinzufügen erscheint eine Auswahl der wartenden *Widget configure*-Blöcke. Sie wartet bis 30 s darauf, dass die Fiber *Interface request?* erreicht; sonst wird das Widget verworfen ⚠.
 - *Notification show* mit eigenem Layout fehlt noch ⚠.
 
+## 58. Recherche: fertige Bewegungen für Motion gesture (2026-12-22, 0.49.0)
+Quellen: [motion_gesture](https://llamalab.com/automate/doc/block/motion_gesture.html) (nur aufgenommene Gesten, 0,5 s Ruhe dazwischen), [Android Sensors overview](https://developer.android.com/develop/sensors-and-location/sensors/sensors_overview) und [SensorEvent](https://developer.android.com/reference/android/hardware/SensorEvent) (Achsen immer relativ zum Hochformat: x rechts, y oben, z aus dem Bildschirm), [detect-shake (Xamarin)](https://learn.microsoft.com/en-us/previous-versions/xamarin/essentials/detect-shake) und [devtut: Detect Shake Event](https://devtut.github.io/android/detect-shake-event-in-android.html) (übliche Schüttel-Erkennung mit Schwelle und Zeitfenster).
+- **Anlass:** Ein vorgegebenes aufgenommenes Muster erkannte in einer Simulation nur 14–39 % fremder Schüttelbewegungen. Automate hat nur Aufnahmen.
+- **Eigene Erweiterung ⚠ (nicht in Automate):** Eingaben *Movements* und *Sensitivity*, Ausgabe *Movement*. Ohne Movements verhält sich der Block wie bisher.
+- **Verfahren ⚠ eigene Werte:** Schütteln = 4 Ausschläge mit wechselnder Richtung in 1 s (Schwelle 12/8/5 m/s²), die Achse mit der meisten Energie gibt die Richtung. Drehen des Handgelenks = 3 wechselnde Ausschläge des Gyroskops um die Längsachse (6/4/2,5 rad/s). Lagen über die gefilterte Schwerkraft (> 7,5 m/s² für 0,3 s). Aufheben = 1 s flach und still, dann hochgehalten. Freier Fall = 0,16 s unter 2 m/s². Vor jedem Schütteln 0,3 s Ruhe, damit eine Bewegung nur einmal zählt.
+- **Simulation:** je 200 zufällig variierte Bewegungen: 199–200 erkannt; Gehen, Tippen, Anstoßen ohne Fehlalarm. Joggen ist nicht geprüft. Kein Gerätetest.
+
 ## 57. Recherche: Werkzeugaufrufe kleiner Modelle, Erfahrungen der Community (2026-12-17, 0.48.1)
 **Reddit** antwortet weiterhin mit 403 (nicht umgangen); die Websuche lieferte keine Reddit-Threads. Stattdessen Blogs, GitHub-Issues, Benchmarks und Herstellerseiten:
 - [On-Device Function Calling with FunctionGemma](https://medium.com/google-developer-experts/on-device-function-calling-with-functiongemma-39f7407e5d83): Gemma 3 1B ~31 %, Llama 3.2 1B ~26 % im Berkeley Function Calling Leaderboard; kleine Modelle halluzinieren und verlieren Werkzeuge aus dem Blick.

@@ -168,6 +168,12 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
 
+### Umsetzung (0.49.0: Bewegungen in Motion gesture)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Engine (rein) | `engine/…/MotionDetector.kt` | `Movement`, `MotionSensitivity`, `MotionDetector` (Schütteln je Achse, Drehen, Lagen, Aufheben, freier Fall). |
+| Blöcke | `blocks/…/SensorBlocks.kt`, `SensorHosts.kt` | *Motion gesture* mit `movements`/`sensitivity`/`movement`; `SensorKind.GYROSCOPE`. |
+
 ### Umsetzung (0.48.0: Lokaler Assistent)
 | Bereich | Datei | Inhalt |
 |---|---|---|

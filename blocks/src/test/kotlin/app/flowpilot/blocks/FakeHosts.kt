@@ -1345,7 +1345,7 @@ class FakeSensors : SensorHost {
     override fun screenOn() = screen
 
     private companion object {
-        val EVENT_SENSORS = setOf(SensorKind.STEP_DETECTOR, SensorKind.ACCELEROMETER, SensorKind.LINEAR_ACCELERATION)
+        val EVENT_SENSORS = setOf(SensorKind.STEP_DETECTOR, SensorKind.ACCELEROMETER, SensorKind.LINEAR_ACCELERATION, SensorKind.GYROSCOPE)
     }
 }
 

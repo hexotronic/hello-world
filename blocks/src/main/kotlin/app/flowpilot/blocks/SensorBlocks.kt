@@ -5,10 +5,14 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
+import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.GestureMatcher
 import app.flowpilot.engine.GestureSegmenter
+import app.flowpilot.engine.MotionDetector
 import app.flowpilot.engine.MotionGesture
+import app.flowpilot.engine.MotionSensitivity
+import app.flowpilot.engine.Movement
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
 import app.flowpilot.engine.ParamSpec
@@ -23,11 +27,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -470,22 +476,56 @@ class SignificantMotionBlock(private val sensors: SensorHost) : BlockDefinition 
 class MotionGestureBlock(private val sensors: SensorHost) : BlockDefinition {
     override val typeId = "sensor.motion_gesture"
     override val displayName = "Motion gesture"
-    override val description = "Waits for a recorded device motion gesture like a shake or twist. Gestures need half " +
-        "a second without motion between them to tell them apart. How a gesture is performed is personal: the user " +
-        "of a shared flow may have to record it again."
+    override val description = "Waits for a device motion gesture: one of the ready-made Movements (shakes by direction, " +
+        "twist, turning the device over …), or a gesture you recorded. Gestures need half a second without motion " +
+        "between them to tell them apart. How a recorded gesture is performed is personal: the user of a shared flow " +
+        "may have to record it again; the Movements work for everyone."
     override val category = BlockCategory.SENSOR
     override val kind = BlockKind.ACTION
     override val params = listOf(
+        ParamSpec("movements", "Movements", ParamType.CHOICES, section = ParamSection.OPTIONS,
+            choices = Movement.entries.map { Choice(it.id, it.label) },
+            help = "Ready-made movements to wait for, no recording needed; directions are for the device held in portrait. " +
+                "Default is none: the recorded gesture."),
+        ParamSpec("sensitivity", "Sensitivity", ParamType.CHOICE, Value.Text(MotionSensitivity.MEDIUM.id), section = ParamSection.OPTIONS,
+            choices = MotionSensitivity.entries.map { Choice(it.id, it.label) }, help = "How gentle a shake or twist may be; for Movements only."),
         ParamSpec("gesture", "Record gesture", ParamType.GESTURE, section = ParamSection.OPTIONS, help = "Tap the button and perform the gesture."),
         ParamSpec("name", "Gesture name", ParamType.TEXT, section = ParamSection.OPTIONS, help = "Name of the gesture, shown in the block."),
     )
+    override val outputs = listOf(OutputSpec("movement", "Movement", "Id of the performed movement, e.g. shake_sideways; null for a recorded gesture."))
 
     override fun summary(block: Block) = block.paramText("name")?.takeIf { it.isNotBlank() }?.let { "Gesture $it" } ?: displayName
 
     override fun powerUsage() = sensors.power(SensorKind.LINEAR_ACCELERATION)
 
+    /** Waits for one of [wanted] with the accelerometer, and the gyroscope if there is one (twist). */
+    private suspend fun awaitMovement(wanted: Set<Movement>, sensitivity: MotionSensitivity): Movement {
+        sensors.require(SensorKind.ACCELEROMETER)
+        val gyroscope = sensors.has(SensorKind.GYROSCOPE)
+        if (!gyroscope && wanted == setOf(Movement.TWIST)) sensors.require(SensorKind.GYROSCOPE)
+        val detector = MotionDetector(sensitivity)
+        val acceleration = sensors.readings(SensorKind.ACCELEROMETER, MotionGesture.PERIOD_MICROS).map { false to it.values }
+        val rotation = if (gyroscope) sensors.readings(SensorKind.GYROSCOPE, MotionGesture.PERIOD_MICROS).map { true to it.values } else emptyFlow()
+        return merge(acceleration, rotation).mapNotNull { (turning, values) ->
+            if (turning) {
+                detector.rotation(values)
+                null
+            } else {
+                detector.acceleration(values).firstOrNull { it in wanted }
+            }
+        }.first()
+    }
+
     override suspend fun execute(ctx: BlockContext): Port {
-        val gesture = MotionGesture.decode(ctx.text("gesture")) ?: invalidArgument("Record gesture", "no gesture recorded")
+        val wanted = ctx.choiceIds("movements").mapTo(LinkedHashSet()) { Movement.of(it) ?: invalidArgument("Movements", "unknown '$it'") }
+        if (wanted.isNotEmpty()) {
+            val id = ctx.text("sensitivity")?.trim()?.ifEmpty { null } ?: MotionSensitivity.MEDIUM.id
+            val sensitivity = MotionSensitivity.entries.firstOrNull { it.id == id } ?: invalidArgument("Sensitivity", "unknown '$id'")
+            ctx.setOutput("movement", Value.Text(ctx.waitFor { awaitMovement(wanted, sensitivity) }.id))
+            return Port.OK
+        }
+        val gesture = MotionGesture.decode(ctx.text("gesture")) ?: invalidArgument("Record gesture", "no gesture recorded, and no Movements chosen")
+        ctx.setOutput("movement", Value.Null)
         sensors.require(SensorKind.LINEAR_ACCELERATION)
         ctx.waitFor {
             val segmenter = GestureSegmenter()

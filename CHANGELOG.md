@@ -2,6 +2,17 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.49.0] – 2026-12-22 – Motion gesture: fertige Bewegungen
+### Hinzugefügt
+- *Motion gesture*: Auswahl **Movements** (Schütteln seitlich, hoch/runter, vor/zurück; Handgelenk drehen; aufs Display, auf den Rücken, auf die linke/rechte Kante, aufrecht, kopfüber; Aufheben; freier Fall) ohne Aufnahme, **Sensitivity** und Ausgabe **Movement**. Aufgenommene Gesten funktionieren weiter.
+- Beispiel-Flows `docs/flows/shake_flashlight.json` und `docs/flows/all_movements.json` zum Einfügen.
+
+### Tests
+- `MotionDetectorTest` (zufällig variierte Bewegungen, Alltag ohne Fehlalarm), `MovementFlowsTest` (beide Flows laufen).
+
+### Doku
+- `RESEARCH.md` §58, `ARCHITECTURE.md`, `MISSING.md`, `docs/AI_PROMPT.md`.
+
 ## [0.48.1] – 2026-12-17 – Assistent zuverlässiger
 ### Geändert
 - Beispiel-Dialog und passende Blöcke (auch für deutsche Fragen) gehen mit jeder Nachricht ans Modell; Füllwörter zählen bei der Suche nicht mehr.

@@ -13,6 +13,8 @@ enum class SensorKind(val label: String) {
     LINEAR_ACCELERATION("linear acceleration"),
     /** Acceleration including gravity (m/s², x/y/z). */
     ACCELEROMETER("accelerometer"),
+    /** Rotation speed (rad/s, around x/y/z). */
+    GYROSCOPE("gyroscope"),
     MAGNETIC_FIELD("magnetic field"),
     PROXIMITY("proximity"),
     HINGE_ANGLE("hinge angle"),
