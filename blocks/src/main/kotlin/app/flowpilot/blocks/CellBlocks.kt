@@ -26,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Telephony 0.33.0: signal, cells, service state, preferred network, SIM settings (RESEARCH §41).
 
 private val CELL_WHEN_CHANGED = ProceedMode("when_changed", "When changed", "Pause until the state has changed.")
-private const val CELL_PRIVILEGED_NOTICE = "Needs the privileged service (Shizuku). Not officially supported by Android; " +
+private const val CELL_PRIVILEGED_NOTICE = "Needs the privileged service. Not officially supported by Android; " +
     "may not work on all devices."
 
 private fun cellLive(changes: Flow<Unit>, read: () -> List<CurrentValue>): Flow<List<CurrentValue>> = flow {
@@ -232,7 +232,7 @@ class MobileNetworkPreferredBlock(private val hosts: PhoneHosts, private val pri
     override val category = BlockCategory.TELEPHONY
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, CELL_WHEN_CHANGED)
-    override val notice = "Android 12+ needs the privileged service (Shizuku). Not officially supported by Android; may not work on all devices."
+    override val notice = "Android 12+ needs the privileged service. Not officially supported by Android; may not work on all devices."
     override val params = listOf(
         ParamSpec("network", "Mobile network", ParamType.CHOICE, choices = NETWORK_CHOICES, help = "Network to check for; default is any."),
         subscriptionParam("Id of the subscription (SIM); default is the default subscription."),
@@ -298,7 +298,7 @@ class RingerSilenceBlock(private val hosts: PhoneHosts, private val privileged: 
         "ringing call."
     override val category = BlockCategory.TELEPHONY
     override val kind = BlockKind.ACTION
-    override val notice = "Android lets only the phone app or the privileged service (Shizuku) do this. Not officially supported; may not work on all devices."
+    override val notice = "Android lets only the phone app or the privileged service do this. Not officially supported; may not work on all devices."
 
     override suspend fun execute(ctx: BlockContext): Port {
         if (hosts.cells.silenceRinger()) return Port.OK

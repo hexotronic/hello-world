@@ -246,7 +246,7 @@ class ScreenshotBlock(
     override val typeId = "media.screenshot"
     override val displayName = "Screenshot"
     override val description = "Takes a screenshot into a PNG file. The fiber proceeds when the screenshot has been " +
-        "taken. With the privileged service (Shizuku) it uses the screencap command without asking. Without it, " +
+        "taken. With the privileged service it uses the screencap command without asking. Without it, " +
         "Android asks for permission to record the screen before every screenshot, and the block fails if that is " +
         "denied; FlowPilot must be allowed to start activities (\"appear on top\") when the flow runs in the background."
     override val category = BlockCategory.CAMERA_SOUND

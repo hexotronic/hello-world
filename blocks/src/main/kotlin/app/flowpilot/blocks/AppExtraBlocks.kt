@@ -22,9 +22,9 @@ private fun BlockContext.extraText(id: String) = text(id)?.trim()?.ifEmpty { nul
 
 private fun BlockContext.appPackage(): String = extraText("package") ?: invalidArgument("Package", "must be set")
 
-private const val APP_NOTIFICATION_NOTICE = "Needs the privileged service (Shizuku). This feature isn't officially " +
+private const val APP_NOTIFICATION_NOTICE = "Needs the privileged service. This feature isn't officially " +
     "supported by Android and may not work on all devices."
-private const val OLD_ANDROID_NOTICE = "Needs the privileged service (Shizuku) and Android 5 to 7.1. This feature isn't " +
+private const val OLD_ANDROID_NOTICE = "Needs the privileged service and Android 5 to 7.1. This feature isn't " +
     "officially supported by Android."
 
 /** Calls the privileged service for an app notification setting; null result for setters. */

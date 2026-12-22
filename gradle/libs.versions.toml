@@ -2,6 +2,7 @@
 [versions]
 litertlm = "0.21.0"
 shizuku = "13.1.5"
+conscrypt = "2.8.0"
 hiddenapibypass = "6.2"
 agp = "9.5.3"
 kotlin = "2.5.0"
@@ -26,6 +27,7 @@ roborazzi = "1.81.0"
 
 [libraries]
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
+conscrypt = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 hiddenapibypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", version.ref = "hiddenapibypass" }

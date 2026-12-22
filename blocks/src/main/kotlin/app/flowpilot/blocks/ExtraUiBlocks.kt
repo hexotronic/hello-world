@@ -158,7 +158,7 @@ class AttentionLightBlock(private val hosts: ExtraUiHosts) : BlockDefinition {
         "have no such LED."
     override val category = BlockCategory.INTERFACE
     override val kind = BlockKind.ACTION
-    override val notice = "Needs the privileged service (Shizuku). This feature isn't officially supported by Android " +
+    override val notice = "Needs the privileged service. This feature isn't officially supported by Android " +
         "and may not work on all devices."
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(

@@ -31,7 +31,7 @@ private fun <T> live(changes: Flow<*>, label: String, read: () -> T?): Flow<List
     CurrentValue.onChange(changes) { listOf(CurrentValue(label, runCatching { read() }.getOrNull()?.toString())) }
         .catch { emit(listOf(CurrentValue(label, null))) }
 
-private const val PRIVILEGED_NOTICE = "Needs the privileged service (Shizuku). This feature isn't officially supported " +
+private const val PRIVILEGED_NOTICE = "Needs the privileged service. This feature isn't officially supported " +
     "by Android and may not work on all devices."
 
 private suspend fun BlockContext.privilegedCommand(shells: ShellHosts, command: List<String>): ShellResult {

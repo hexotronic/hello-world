@@ -369,7 +369,7 @@ class AppBlocksTest {
         assertEquals(listOf("done"), engine.appended())
         assertEquals(listOf("kill background com.example"), apps.started)
         val kill = run(action("apps.app_kill", mapOf("package" to fixed("com.example"))))
-        assertTrue(failures(kill).single().contains("Shizuku"))
+        assertTrue(failures(kill).single().contains("Privileged service not running: start it"))
     }
 
     @Test

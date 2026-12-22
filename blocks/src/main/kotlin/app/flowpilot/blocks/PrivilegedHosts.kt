@@ -7,7 +7,7 @@ import kotlinx.coroutines.delay
 /** Output of a shell command. */
 data class ShellResult(val exitCode: Int, val output: String, val error: String)
 
-/** Whether the privileged service (Shizuku, E26) can be used. */
+/** Whether the privileged service (E26, E27) can be used; the first three describe Shizuku, the alternative to the own service. */
 enum class PrivilegedState {
     /** The Shizuku app isn't installed. */
     NOT_INSTALLED,
@@ -100,7 +100,8 @@ enum class PrivilegedSysOp(val code: Int) {
 }
 
 /**
- * A process running with the rights of the shell (ADB) or root user, started through Shizuku.
+ * A process running with the rights of the shell (ADB) or root user, started by
+ * FlowPilot itself or through Shizuku.
  * The shell user holds BLUETOOTH_PRIVILEGED, MODIFY_PHONE_STATE and TETHER_PRIVILEGED.
  */
 interface PrivilegedHost {
@@ -136,18 +137,39 @@ interface ShellHost {
 /** Hosts of the shell blocks. */
 data class ShellHosts(val privileged: PrivilegedHost, val shell: ShellHost)
 
+/** The command that starts FlowPilot's own privileged service in a shell (ADB) or root shell (RESEARCH §59). */
+object ServiceLauncher {
+    /** Output of the service's start, for the message when it fails. */
+    const val LOG = "/data/local/tmp/flowpilot_service.log"
+
+    /**
+     * Runs [mainClass] of the [apk] with app_process, detached from the shell (setsid, no open
+     * streams), so it goes on after the ADB connection has ended.
+     */
+    fun command(apk: String, mainClass: String, packageName: String, uid: Int): String {
+        require(listOf(apk, mainClass, packageName).all { SAFE.matches(it) }) { "unexpected path $apk" }
+        return "CLASSPATH=$apk setsid app_process /system/bin --nice-name=flowpilot_service " +
+            "$mainClass $packageName $uid $apk </dev/null >$LOG 2>&1 &"
+    }
+
+    /** No quoting needed, so the command also works typed on a computer. */
+    private val SAFE = Regex("[A-Za-z0-9_./~=+-]+")
+}
+
 object PrivilegedPermissions {
     /** The permission Shizuku grants to apps (declared by its provider library). */
     const val SHIZUKU = "moe.shizuku.manager.permission.API_V23"
 
-    internal val privileged = PermissionSpec(SHIZUKU, "use the privileged service (Shizuku)")
+    internal val privileged = PermissionSpec(SHIZUKU, "use the privileged service")
+
+    private const val START = "Privileged service not running: start it in Settings → Privileges → use the privileged service"
 
     /** Failure text when a block needs the service and it isn't usable. */
     fun unavailable(state: PrivilegedState): BlockFailure = BlockFailure(
         when (state) {
-            PrivilegedState.NOT_INSTALLED -> "Privileged service unavailable: install Shizuku"
-            PrivilegedState.NOT_RUNNING -> "Privileged service unavailable: start Shizuku"
-            PrivilegedState.NO_PERMISSION -> "Privileged service unavailable: allow FlowPilot in Shizuku"
+            PrivilegedState.NOT_INSTALLED -> START
+            PrivilegedState.NOT_RUNNING -> START
+            PrivilegedState.NO_PERMISSION -> "Privileged service unavailable: allow FlowPilot in Shizuku, or start FlowPilot's own service in Settings → Privileges"
             PrivilegedState.READY -> "Privileged service unavailable"
         },
         "SecurityException",

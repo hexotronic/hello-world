@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 
 private val WHEN_CHANGED = ProceedMode("when_changed", "When changed", "Pause until the state has changed.")
 
-private const val NEEDS_SERVICE = "Needs the privileged service (Shizuku, Settings → Privileges) on this Android version."
+private const val NEEDS_SERVICE = "Needs the privileged service (Settings → Privileges) on this Android version."
 
 private val SUBSCRIPTION = subscriptionParam("Id of the subscription (SIM); default is the default data subscription.")
 
@@ -57,7 +57,7 @@ data class SwitchInfo(
                 "Checks whether Wi-Fi is enabled. With When changed the fiber pauses until Wi-Fi was switched on or off.",
                 "Enables or disables Wi-Fi. Wi-Fi can't be switched on on its own while airplane mode is active.",
                 "Since Android 10 apps can't switch Wi-Fi themselves: this block uses the privileged service " +
-                    "(Shizuku, Settings → Privileges). Some manufacturers block it.",
+                    "(Settings → Privileges). Some manufacturers block it.",
             ),
             SwitchInfo(
                 SystemSwitch.AIRPLANE_MODE, "connectivity.airplane_mode", BlockCategory.CONNECTIVITY,
@@ -189,7 +189,7 @@ class NightModeSetStateBlock(private val control: SwitchControl) : BlockDefiniti
     override val description = "Sets the night user interface mode: off, on or automatic."
     override val category = BlockCategory.INTERFACE
     override val kind = BlockKind.ACTION
-    override val notice = "Without the privileged service (Shizuku, Settings → Privileges) Android allows this only " +
+    override val notice = "Without the privileged service (Settings → Privileges) Android allows this only " +
         "in car or desk mode, and some manufacturers block it."
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(

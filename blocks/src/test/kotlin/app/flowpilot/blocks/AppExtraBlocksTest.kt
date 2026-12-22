@@ -49,7 +49,7 @@ class AppExtraBlocksTest {
         val engine = engineWith(fakes)
         engine.start(testFlow(begin(1, 2), block(2, "apps.app_notifications_enabled", params = mapOf("package" to fixed("a.b")))))
         advanceUntilIdle()
-        assertEquals(listOf("Privileged service unavailable: start Shizuku"), engine.appended())
+        assertEquals(listOf(PrivilegedPermissions.unavailable(PrivilegedState.NOT_RUNNING).message), engine.appended())
     }
 
     @Test

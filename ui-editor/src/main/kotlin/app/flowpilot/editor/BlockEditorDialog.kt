@@ -850,9 +850,9 @@ internal fun portLabel(port: Port): String = when (port) {
     Port.SET -> "Set"
 }
 
-/** Short name of a permission for the help page; Shizuku's API permission reads as "Shizuku". */
+/** Short name of a permission for the help page; Shizuku's API permission stands for the privileged service. */
 internal fun permissionLabel(permission: String): String =
-    if (permission.startsWith("moe.shizuku.")) "Shizuku" else permission.substringAfterLast('.')
+    if (permission.startsWith("moe.shizuku.")) "Privileged service" else permission.substringAfterLast('.')
 
 /** First sentence of a block description, the editor's subtitle; abbreviations like "e.g." don't end it. */
 internal fun shortDescription(description: String): String {

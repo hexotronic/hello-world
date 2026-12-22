@@ -761,8 +761,8 @@ class AndroidBluetoothHost(
 
     private companion object {
         const val NEEDS_PRIVILEGED =
-            "Android 13+ only lets apps switch Bluetooth with the privileged service (Shizuku) or the user's confirmation; " +
-                "allow \"Appear on top\" or set up Shizuku in Settings → Privileges"
+            "Android 13+ only lets apps switch Bluetooth with the privileged service or the user's confirmation; " +
+                "allow \"Appear on top\" or set up the privileged service in Settings → Privileges"
         const val GATT_ATTEMPTS = 3
         const val GATT_PAUSE_MILLIS = 600L
 

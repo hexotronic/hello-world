@@ -73,7 +73,7 @@ Format: `type id` — Name [kind] ports: … | proceed: … | params: id:TYPE=de
 - `apps.resolve_service` — Resolve service? [decision] ports: yes,no | proceed: immediately,maybe_immediately,when_picked | params: package:TEXT; class:TEXT; action:TEXT; dataUri:TEXT; mimeType:TEXT; category:TEXT; timeout:DURATION; channel:TEXT; showWindow:BOOLEAN=false | outputs: resolvedPackage,resolvedClass,displayName — Resolves the app service that handles an intent
 - `apps.service_start` — Service start [action] ports: ok | params: package:TEXT; class:TEXT; action:TEXT; dataUri:TEXT; mimeType:TEXT; category:TEXT; extras:ANY; flags:CHOICES (grant_read_uri|grant_write_uri|grant_persistable_uri|grant_prefix_uri); foreground:BOOLEAN=false — Starts an app service
 - `apps.shell_command` — Shell command [action] ports: ok | params: command:TEXT; directory:TEXT | outputs: output,error,exitCode — Executes a shell command and waits until it has completed
-- `apps.shell_command_privileged` — Shell command privileged [action] ports: ok | params: command:TEXT; directory:TEXT | outputs: output,error,exitCode — Executes a shell command as the user that started the privileged service (Shizuku): the shell (ADB) user, or r
+- `apps.shell_command_privileged` — Shell command privileged [action] ports: ok | params: command:TEXT; directory:TEXT | outputs: output,error,exitCode — Executes a shell command as the user that started the privileged service (Settings → Privileges): the shell (A
 - `apps.shell_command_superuser` — Shell command superuser [action] ports: ok | params: command:TEXT; directory:TEXT | outputs: output,error,exitCode — Executes a shell command as superuser (root, through su) and waits until it has completed
 
 ### battery power

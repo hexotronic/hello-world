@@ -24,4 +24,6 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlinx.coroutines.test)
+    // the TLS library Android has built in, for the wireless debugging tests
+    testImplementation(libs.conscrypt)
 }

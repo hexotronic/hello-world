@@ -66,14 +66,14 @@ class ShellCommandPrivilegedBlock(private val privileged: PrivilegedHost, privat
     override val typeId = "apps.shell_command_privileged"
     override val displayName = "Shell command privileged"
     override val description = "Executes a shell command as the user that started the privileged service " +
-        "(Shizuku): the shell (ADB) user, or root. Waits until the command has completed. " +
+        "(Settings → Privileges): the shell (ADB) user, or root. Waits until the command has completed. " +
         "Don't run commands that shut down or reboot the device."
     override val category = BlockCategory.APPS
     override val kind = BlockKind.ACTION
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(COMMAND, DIRECTORY)
     override val outputs = SHELL_OUTPUTS
-    override val notice = "Needs the privileged service (Shizuku). This feature isn't officially supported by Android."
+    override val notice = "Needs the privileged service. This feature isn't officially supported by Android."
 
     override fun summary(block: Block) = shellSummary(block, "Privileged shell")
 

@@ -216,7 +216,7 @@ class SystemSettingsBlocksTest {
         assertTrue(failures(bad).single().contains("no input method id"))
         fakes.privileged.state = PrivilegedState.NOT_RUNNING
         val off = run(action("settings.input_method_set", mapOf("inputMethod" to fixed("com.example.kbd/.Ime"))))
-        assertTrue(failures(off).single().contains("Shizuku"))
+        assertTrue(failures(off).single().contains("Privileged service not running: start it"))
     }
 
     // ------------------------------------------------------------ Language, properties

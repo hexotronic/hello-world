@@ -229,7 +229,7 @@ class LocationBlocksTest {
     fun `Location provider set state needs the privileged service`() = runTest {
         fakes.privileged.state = PrivilegedState.NOT_RUNNING
         val engine = run(action("location.location_provider_set_state", mapOf("state" to fixed(false))))
-        assertTrue(failures(engine).single().contains("start Shizuku"))
+        assertTrue(failures(engine).single().contains("Privileged service not running: start it"))
     }
 
     @Test

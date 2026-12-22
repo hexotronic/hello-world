@@ -100,14 +100,14 @@ class SwitchBlocksTest {
     }
 
     @Test
-    fun `without Shizuku the failure says what to do`() = runTest {
+    fun `without the service the failure says what to do`() = runTest {
         fakes.privileged.state = PrivilegedState.NOT_RUNNING
         val engine = run(setFlow("battery.power_save_mode_set_state", true))
-        assertTrue(failures(engine).single().contains("Privileged service unavailable: start Shizuku"))
+        assertTrue(failures(engine).single().contains("Privileged service not running: start it"))
     }
 
     @Test
-    fun `without Shizuku the app's own way is used where Android allows it`() = runTest {
+    fun `without the service the app's own way is used where Android allows it`() = runTest {
         fakes.privileged.state = PrivilegedState.NOT_INSTALLED
         switches.direct = true
         val engine = run(setFlow("connectivity.wifi_set_state", true))

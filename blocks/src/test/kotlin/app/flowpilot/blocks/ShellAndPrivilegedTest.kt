@@ -53,7 +53,7 @@ class ShellAndPrivilegedTest {
         assertTrue("Shell command privileged" in apps)
         val privileged = registry.get("apps.shell_command_privileged")!!
         assertEquals(listOf(PrivilegedPermissions.SHIZUKU), privileged.permissions.map { it.permission })
-        assertTrue(privileged.notice!!.contains("Shizuku"))
+        assertTrue(privileged.notice!!.contains("privileged service"))
     }
 
     @Test
@@ -74,10 +74,10 @@ class ShellAndPrivilegedTest {
     }
 
     @Test
-    fun `Shell command privileged fails with the next step when Shizuku isn't ready`() = runTest {
+    fun `Shell command privileged fails with the next step when the service isn't ready`() = runTest {
         fakes.privileged.state = PrivilegedState.NOT_RUNNING
         val engine = run(shellFlow("apps.shell_command_privileged", "id"))
-        assertTrue(failures(engine).single().contains("Privileged service unavailable: start Shizuku"))
+        assertTrue(failures(engine).single().contains("Privileged service not running: start it"))
         assertTrue(fakes.privileged.commands.isEmpty())
     }
 
@@ -158,9 +158,24 @@ class ShellAndPrivilegedTest {
     }
 
     @Test
+    fun `the start command needs no quotes and refuses unsafe paths`() {
+        val command = ServiceLauncher.command("/data/app/~~aB-1_x==/app.flowpilot-Zz9==/base.apk", "a.b.Main", "app.flowpilot", 10234)
+        assertEquals(
+            "CLASSPATH=/data/app/~~aB-1_x==/app.flowpilot-Zz9==/base.apk setsid app_process /system/bin --nice-name=flowpilot_service " +
+                "a.b.Main app.flowpilot 10234 /data/app/~~aB-1_x==/app.flowpilot-Zz9==/base.apk </dev/null >/data/local/tmp/flowpilot_service.log 2>&1 &",
+            command,
+        )
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            ServiceLauncher.command("/data/app/x;reboot/base.apk", "a.b.Main", "app.flowpilot", 10234)
+        }
+    }
+
+    @Test
     fun `unavailable names the next step for every state`() {
-        assertEquals("Privileged service unavailable: install Shizuku", PrivilegedPermissions.unavailable(PrivilegedState.NOT_INSTALLED).message)
-        assertEquals("Privileged service unavailable: allow FlowPilot in Shizuku", PrivilegedPermissions.unavailable(PrivilegedState.NO_PERMISSION).message)
+        for (state in listOf(PrivilegedState.NOT_INSTALLED, PrivilegedState.NOT_RUNNING)) {
+            assertTrue(PrivilegedPermissions.unavailable(state).message!!.startsWith("Privileged service not running: start it in Settings"))
+        }
+        assertTrue(PrivilegedPermissions.unavailable(PrivilegedState.NO_PERMISSION).message!!.contains("allow FlowPilot in Shizuku, or start"))
         assertEquals("SecurityException", PrivilegedPermissions.unavailable(PrivilegedState.NOT_RUNNING).type)
     }
 }

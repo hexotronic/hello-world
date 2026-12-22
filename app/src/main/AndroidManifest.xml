@@ -96,6 +96,18 @@
             android:name=".runtime.AlarmReceiver"
             android:exported="false" />
 
+        <!-- set-up of the own privileged service (RESEARCH §59) -->
+        <activity
+            android:name=".ui.privileged.PrivilegedSetupActivity"
+            android:exported="false"
+            android:label="@string/privileged_title"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".runtime.PairingCodeReceiver"
+            android:exported="false" />
+
         <!-- dialogs of flows (Dialog …, … pick? blocks) -->
         <activity
             android:name=".ui.dialog.DialogActivity"

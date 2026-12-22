@@ -28,7 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private val TETHER_WHEN_CHANGED = ProceedMode("when_changed", "When changed", "Pause until the clients have changed.")
 private val WHEN_CONNECTED = ProceedMode("when_connected", "When connected", "Pause until connected, or connecting failed.")
-private const val TETHER_NOTICE = "Needs the privileged service (Shizuku) and Android 11+. Not officially supported by " +
+private const val TETHER_NOTICE = "Needs the privileged service and Android 11+. Not officially supported by " +
     "Android; may not work on all devices, or where the manufacturer or carrier disabled tethering."
 
 private fun BlockContext.trimmed(id: String) = text(id)?.trim()?.ifEmpty { null }
@@ -135,7 +135,7 @@ class WifiHotspotClientsConnectedBlock(private val net: NetHost, private val pri
     override val kind = BlockKind.ACTION
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, TETHER_WHEN_CHANGED)
     override val permissions = listOf(PrivilegedPermissions.privileged)
-    override val notice = "Needs the privileged service (Shizuku). Not officially supported by Android; may not work on all devices."
+    override val notice = "Needs the privileged service. Not officially supported by Android; may not work on all devices."
     override val outputs = listOf(
         OutputSpec("count", "Client count", "Number of connected clients."),
         OutputSpec("macs", "Clients MAC addresses", "Array with the MAC address of each client."),
@@ -183,7 +183,7 @@ class UsbConfigurationSetBlock(private val privileged: PrivilegedHost) : BlockDe
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.ACTION
     override val permissions = listOf(PrivilegedPermissions.privileged)
-    override val notice = "Needs the privileged service (Shizuku). Not officially supported by Android; may not work on all devices."
+    override val notice = "Needs the privileged service. Not officially supported by Android; may not work on all devices."
     override val params = listOf(
         ParamSpec("configuration", "Configuration", ParamType.CHOICE, Value.Text(UsbFunction.NONE.id),
             choices = UsbFunction.entries.map { Choice(it.id, it.label) }, help = "Configuration to set; default is No data transfer."),
@@ -216,7 +216,7 @@ class WifiNetworkConnectBlock(private val net: NetHost, private val privileged: 
     override val category = BlockCategory.CONNECTIVITY
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, WHEN_CONNECTED)
-    override val notice = "Android 10+ needs the privileged service (Shizuku). Not officially supported by Android; may " +
+    override val notice = "Android 10+ needs the privileged service. Not officially supported by Android; may " +
         "not work on all devices."
     override val params = listOf(
         ParamSpec("name", "Network name", ParamType.TEXT, help = "Name (SSID) of the network."),

@@ -38,7 +38,7 @@ private suspend fun BlockContext.privileged(privileged: PrivilegedHost, command:
     return waitFor { privileged.exec(command) }
 }
 
-private const val PRIVILEGED_NOTICE = "Needs the privileged service (Shizuku). This feature isn't officially supported by Android."
+private const val PRIVILEGED_NOTICE = "Needs the privileged service. This feature isn't officially supported by Android."
 
 /** App installed?: checks whether an app is installed. */
 class AppInstalledBlock(private val apps: AppHost) : BlockDefinition {

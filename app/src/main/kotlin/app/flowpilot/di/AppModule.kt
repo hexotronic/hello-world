@@ -47,7 +47,7 @@ import app.flowpilot.blocks.android.AndroidPhoneHost
 import app.flowpilot.blocks.android.AndroidSensorHost
 import app.flowpilot.blocks.android.AndroidBluetoothHost
 import app.flowpilot.blocks.android.AndroidShellHost
-import app.flowpilot.blocks.android.ShizukuPrivilegedHost
+import app.flowpilot.blocks.android.FlowPilotPrivilegedHost
 import app.flowpilot.blocks.android.AndroidSettingsHost
 import app.flowpilot.blocks.android.AndroidStorageHost
 import app.flowpilot.blocks.android.AndroidSystemHost
@@ -155,11 +155,11 @@ object AppModule {
     fun bluetoothHost(@ApplicationContext context: Context, shells: ShellHosts): BluetoothHost =
         AndroidBluetoothHost(context, shells.privileged)
 
-    /** The privileged service (Shizuku) and the plain shell (RESEARCH §19). */
+    /** The privileged service (FlowPilot's own, or Shizuku) and the plain shell (RESEARCH §19). */
     @Provides
     @Singleton
     fun shellHosts(@ApplicationContext context: Context): ShellHosts =
-        ShellHosts(privileged = ShizukuPrivilegedHost(context), shell = AndroidShellHost())
+        ShellHosts(privileged = FlowPilotPrivilegedHost(context), shell = AndroidShellHost())
 
     /** System switches: Wi-Fi, airplane mode, mobile data, NFC, power save, night mode (RESEARCH §22). */
     @Provides

@@ -16,7 +16,7 @@ import app.flowpilot.model.Block
 import app.flowpilot.model.Port
 import java.io.File
 
-private const val UNOFFICIAL = "Needs the privileged service (Shizuku). This feature isn't officially supported by " +
+private const val UNOFFICIAL = "Needs the privileged service. This feature isn't officially supported by " +
     "Android and may not work on all devices."
 
 private suspend fun BlockContext.privilegedRun(privileged: PrivilegedHost, command: List<String>): ShellResult {
@@ -151,7 +151,7 @@ class CpuSpeedSetBlock(private val privileged: PrivilegedHost) : BlockDefinition
     override val typeId = "battery.cpu_speed_set"
     override val displayName = "CPU speed set"
     override val description = "Sets the CPU governor and speeds (kHz) of a processor, or of all. Writing cpufreq " +
-        "usually needs root; Shizuku started with adb is refused on most devices."
+        "usually needs root; the shell (ADB) user is refused on most devices."
     override val category = BlockCategory.BATTERY_POWER
     override val kind = BlockKind.ACTION
     override val permissions = listOf(PrivilegedPermissions.privileged)

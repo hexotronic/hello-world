@@ -46,7 +46,7 @@ data class AdbResult(val output: String, val error: String, val exitCode: Int)
 
 /**
  * A small ADB client (the protocol between adb and adbd: CNXN, AUTH, OPEN, WRTE, OKAY, CLSE) over
- * TCP, unencrypted; shell commands use shell protocol v2 (separate stderr and the exit code) when
+ * TCP, unencrypted unless [secure] is given and the device asks for TLS; shell commands use shell protocol v2 (separate stderr and the exit code) when
  * the device offers it (RESEARCH §54).
  */
 class AdbClient(
@@ -57,6 +57,8 @@ class AdbClient(
     /** How long the user has to allow the key on the device. */
     private val authTimeoutMillis: Int = 60_000,
     private val readTimeoutMillis: Int = 0,
+    /** Turns the connection into TLS when the device asks for it (wireless debugging); null = not supported. */
+    private val secure: ((Socket) -> Socket)? = null,
 ) : Closeable {
     @Volatile private var socket: Socket? = null
     @Volatile private var closed = false
@@ -87,8 +89,15 @@ class AdbClient(
         send(CNXN, VERSION, MAX_DATA, "host::features=shell_v2\u0000".toByteArray())
         var sentKey = false
         var signed = false
+        var paired = false
         while (true) {
-            val m = read()
+            val m = try {
+                read()
+            } catch (e: IOException) {
+                // with TLS 1.3 the device refuses an unknown key only after the handshake
+                if (paired) throw BlockFailure("ADB: the device doesn't know FlowPilot's key; pair again", "SecurityException", e)
+                throw e
+            }
             when (m.command) {
                 CNXN -> {
                     val banner = String(m.data, Charsets.UTF_8)
@@ -110,7 +119,19 @@ class AdbClient(
                         else -> throw failure("the device refused the key")
                     }
                 }
-                STLS -> throw failure("the device wants a TLS connection (wireless debugging), which FlowPilot doesn't support")
+                STLS -> {
+                    val upgrade = secure
+                        ?: throw failure("the device wants a TLS connection (wireless debugging), which this block doesn't support")
+                    send(STLS, STLS_VERSION, 0, ByteArray(0))
+                    val encrypted = try {
+                        upgrade(s)
+                    } catch (e: IOException) {
+                        throw BlockFailure("ADB: no secure connection (${e.message}). Is FlowPilot still paired?", "SecurityException", e)
+                    }
+                    input = DataInputStream(encrypted.getInputStream().buffered())
+                    output = encrypted.getOutputStream()
+                    paired = true
+                }
                 else -> Unit
             }
         }
@@ -224,6 +245,7 @@ class AdbClient(
         const val CLSE = 0x45534c43
         const val WRTE = 0x45545257
         const val STLS = 0x534c5453
+        const val STLS_VERSION = 0x01000000
         const val VERSION = 0x01000001
         const val MAX_DATA = 256 * 1024
         const val AUTH_TOKEN = 1

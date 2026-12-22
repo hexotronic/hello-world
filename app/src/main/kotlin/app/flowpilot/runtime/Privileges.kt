@@ -39,9 +39,11 @@ import app.flowpilot.blocks.android.FlowPilotAdminReceiver
 import app.flowpilot.blocks.android.FlowPilotButtonService
 import app.flowpilot.blocks.android.FlowPilotScreeningService
 import app.flowpilot.blocks.android.MediaListenerService
+import app.flowpilot.blocks.android.OwnPrivilegedService
 import app.flowpilot.blocks.android.ShizukuAccess
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.model.Flow
+import app.flowpilot.ui.privileged.PrivilegedSetupActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -90,6 +92,7 @@ enum class Privilege(
     ),
     BLUETOOTH_CONNECT(R.string.privilege_bt_connect, R.string.privilege_bt_connect_help, listOf(BluetoothPermissions.CONNECT)),
     BLUETOOTH_SCAN(R.string.privilege_bt_scan, R.string.privilege_bt_scan_help, listOf(BluetoothPermissions.SCAN)),
+    LOCAL_NETWORK(R.string.privilege_local_network, R.string.privilege_local_network_help, listOf(Manifest.permission.ACCESS_LOCAL_NETWORK)),
     PRIVILEGED(R.string.privilege_privileged, R.string.privilege_privileged_help, listOf(PrivilegedPermissions.SHIZUKU)),
     NOTIFICATION_ACCESS(
         R.string.privilege_notification_access, R.string.privilege_notification_access_help,
@@ -108,6 +111,9 @@ enum class Privilege(
 object Privileges {
     /** Android 16: live updates (promoted notifications). */
     private const val LIVE_UPDATES_SDK = 36
+
+    /** Android 17: the local network needs a permission. */
+    private const val LOCAL_NETWORK_SDK = 37
 
     /** Privileges every running flow profits from (shown on the flow detail screen). */
     val FOR_FLOWS = listOf(Privilege.NOTIFICATIONS, Privilege.HIBERNATION, Privilege.BATTERY)
@@ -152,7 +158,8 @@ object Privileges {
         // runtime permissions since Android 12; before, connecting needs nothing and scanning the location
         Privilege.BLUETOOTH_CONNECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) granted(context, privilege.permissions) else null
         Privilege.BLUETOOTH_SCAN -> granted(context, runtimePermissions(privilege))
-        Privilege.PRIVILEGED -> ShizukuAccess.state(context) == PrivilegedState.READY
+        Privilege.PRIVILEGED -> OwnPrivilegedService.binder() != null || ShizukuAccess.state(context) == PrivilegedState.READY
+        Privilege.LOCAL_NETWORK -> if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK) granted(context, privilege.permissions) else null
         Privilege.NOTIFICATION_ACCESS -> MediaListenerService.enabled(context)
         Privilege.ACCESSIBILITY -> FlowPilotAccessibilityService.enabled(context)
         Privilege.ACCESSIBILITY_BUTTON -> FlowPilotButtonService.enabled(context)
@@ -176,8 +183,8 @@ object Privileges {
     }
 
     /**
-     * Screen where the user grants (or revokes) the privilege; start it for a result. Null if the
-     * request went out another way (Shizuku shows its own permission dialog).
+     * Screen where the user grants (or revokes) the privilege; start it for a result. Null if there
+     * is none.
      */
     fun requestIntent(context: Context, privilege: Privilege): Intent? {
         val pkg = context.packageName
@@ -217,8 +224,8 @@ object Privileges {
             Privilege.ACTIVITY, Privilege.HEART_RATE, Privilege.LOCATION, Privilege.BACKGROUND_LOCATION,
             Privilege.BLUETOOTH_CONNECT, Privilege.BLUETOOTH_SCAN, Privilege.RECORD_AUDIO, Privilege.CAMERA,
             Privilege.CALENDAR, Privilege.CONTACTS -> appDetails(pkg)
-            // download page, the Shizuku app to start the service, or Shizuku's permission dialog
-            Privilege.PRIVILEGED -> ShizukuAccess.request(context)
+            Privilege.LOCAL_NETWORK -> appDetails(pkg)
+            Privilege.PRIVILEGED -> Intent(context, PrivilegedSetupActivity::class.java)
             // the app's own switch needs Android 11; before, the list of all listeners
             Privilege.NOTIFICATION_ACCESS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
@@ -269,6 +276,7 @@ object Privileges {
         } else {
             emptyList()
         }
+        Privilege.LOCAL_NETWORK -> if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK) privilege.permissions else emptyList()
         Privilege.ACTIVITY -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) privilege.permissions else emptyList()
         // the health permission replaced BODY_SENSORS for heart rate on Android 16
         Privilege.HEART_RATE -> listOf(if (Build.VERSION.SDK_INT >= 36) SensorPermissions.READ_HEART_RATE else Manifest.permission.BODY_SENSORS)

@@ -282,7 +282,7 @@ class LocationProviderSetStateBlock(private val host: LocationHost, private val 
         ParamSpec("state", "State", ParamType.BOOLEAN, Value.TRUE, help = "Enable (checked) or disable location."),
         platformProviderParam(LocationProvider.GPS, "Provider to switch; default is GPS (Android 8 only)."),
     )
-    override val notice = "Needs the privileged service (Shizuku). This feature isn't officially supported by Android."
+    override val notice = "Needs the privileged service. This feature isn't officially supported by Android."
 
     /** Time Android takes to report the new state. */
     private val settleMillis = 3_000L

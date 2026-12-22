@@ -35,7 +35,7 @@ private val WHEN_CHANGED = ProceedMode("when_changed", "When changed", "Pause un
 /** Shown by blocks that use calls Android reserves for system apps (Automate: yellow banner, video V6). */
 private const val NOT_SUPPORTED =
     "This feature isn't officially supported by Android; it may not work on every device or Android version. " +
-        "It is most reliable with the privileged service (Shizuku, Settings → Privileges)."
+        "It is most reliable with the privileged service (Settings → Privileges)."
 
 private val ADDRESS = ParamSpec("address", "Device address", ParamType.TEXT,
     help = "Hardware address of the device, like 00:11:22:AA:BB:CC.")

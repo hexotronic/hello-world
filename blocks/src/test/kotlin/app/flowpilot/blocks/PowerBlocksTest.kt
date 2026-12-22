@@ -204,7 +204,7 @@ class PowerBlocksTest {
     }
 
     @Test
-    fun `reboot fails when the device stays up or Shizuku is missing`() = runTest {
+    fun `reboot fails when the device stays up or the service is missing`() = runTest {
         val flow = testFlow(begin(1, 2), block(2, "battery.device_shutdown", Port.OK to 3), log(3, "up"))
         val stayed = run(flow)
         assertTrue(failures(stayed).single().contains("didn't go down"))
@@ -214,7 +214,7 @@ class PowerBlocksTest {
         assertTrue(failures(run(flow)).single().contains("refused the command"))
 
         fakes.privileged.state = PrivilegedState.NOT_INSTALLED
-        assertTrue(failures(run(flow)).single().contains("install Shizuku"))
+        assertTrue(failures(run(flow)).single().contains("Privileged service not running: start it"))
     }
 
     @Test

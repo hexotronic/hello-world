@@ -110,6 +110,9 @@
     <!-- Wallpaper image set (RESEARCH §33) -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!-- Android 17+: devices in the local network, and finding this device's own wireless debugging (RESEARCH §59) -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- privileged service (Shizuku, RESEARCH §19): see whether the Shizuku app is installed;
          speech recognition: see the installed recognition services (Android 11+ package visibility) -->
     <queries>
@@ -141,6 +144,14 @@
     </queries>
 
     <application>
+        <!-- FlowPilot's own privileged service hands its binder over here; only shell and root hold the permission (RESEARCH §59) -->
+        <provider
+            android:name=".android.PrivilegedProvider"
+            android:authorities="${applicationId}.privileged"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- Shizuku hands its binder to FlowPilot through this provider (Shizuku-API README) -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

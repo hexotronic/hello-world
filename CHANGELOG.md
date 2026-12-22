@@ -2,6 +2,24 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.50.0] – 2026-12-22 – Eigener privilegierter Dienst ohne Shizuku
+### Hinzugefügt
+- FlowPilot startet seinen privilegierten Dienst selbst: über „Debugging über WLAN“ (Android 11+, einmal koppeln), von einem Computer aus oder mit Root. Neue Seite *Privileged service* (Settings → Privileges), Code-Eingabe per Benachrichtigung.
+- „Start after a restart“ (aus, bis man es einschaltet): schaltet nach einem Neustart WLAN-Debugging ein und startet den Dienst.
+- Privileg „reach devices in the local network“ (Android 17+).
+
+### Geändert
+- Shizuku ist nur noch die Alternative. Meldungen und Hinweise der Blöcke nennen jetzt Settings → Privileges.
+
+### Behoben
+- Android 17: `ACCESS_LOCAL_NETWORK` fehlte im Manifest.
+
+### Tests
+- `AdbPairingTest` (Kopplung, TLS, falscher Code; auf Wunsch gegen das echte adb), `PrivilegedServiceTest` (nur Shell/Root dürfen den Dienst übergeben, nur FlowPilot darf ihn nutzen).
+
+### Doku
+- `RESEARCH.md` §59, `ARCHITECTURE.md` (E29), `MISSING.md`.
+
 ## [0.49.0] – 2026-12-22 – Motion gesture: fertige Bewegungen
 ### Hinzugefügt
 - *Motion gesture*: Auswahl **Movements** (Schütteln seitlich, hoch/runter, vor/zurück; Handgelenk drehen; aufs Display, auf den Rücken, auf die linke/rechte Kante, aufrecht, kopfüber; Aufheben; freier Fall) ohne Aufnahme, **Sensitivity** und Ausgabe **Movement**. Aufgenommene Gesten funktionieren weiter.

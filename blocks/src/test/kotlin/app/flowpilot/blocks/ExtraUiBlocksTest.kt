@@ -131,7 +131,7 @@ class ExtraUiBlocksTest {
         run(action("interface.attention_light"))
         assertEquals(listOf("ATTENTION_LIGHT -65536 1", "ATTENTION_LIGHT -1 0"), fakes.privileged.systemCalls)
         fakes.privileged.state = PrivilegedState.NOT_INSTALLED
-        assertTrue(failures(run(action("interface.attention_light"))).single().contains("Shizuku"))
+        assertTrue(failures(run(action("interface.attention_light"))).single().contains("Privileged service not running: start it"))
     }
 
     @Test

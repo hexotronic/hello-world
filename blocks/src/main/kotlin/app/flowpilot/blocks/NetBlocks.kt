@@ -878,7 +878,7 @@ class RestrictBackgroundDataSetStateBlock(private val net: NetHost, private val 
     override val params = listOf(
         ParamSpec("state", "Restrict background data", ParamType.BOOLEAN, Value.FALSE, help = "Turn on (checked) or off; default is off."),
     )
-    override val notice = "Needs the privileged service (Shizuku)."
+    override val notice = "Needs the privileged service."
 
     override fun summary(block: Block) = when (block.paramText("state")) {
         "true" -> "Data Saver on"

@@ -1052,4 +1052,26 @@ class ScreenshotTest {
             keepRunningSteps = listOf("Autostart: allow FlowPilot", "Battery saver: No restrictions"),
         )
     }
+
+    private fun privileged(name: String, user: app.flowpilot.blocks.android.OwnPrivilegedService.User?, paired: Boolean, step: app.flowpilot.runtime.SetupStep) =
+        shot(name) {
+            app.flowpilot.ui.privileged.PrivilegedSetupScreen(
+                app.flowpilot.ui.privileged.PrivilegedSetupState(
+                    user, step, paired, autoStart = user != null, wirelessSupported = true,
+                    shizuku = app.flowpilot.blocks.PrivilegedState.NOT_INSTALLED, computerCommand = "adb shell \"…\"",
+                ),
+                {}, {}, {}, {}, {}, {}, {}, {}, {},
+            )
+        }
+
+    @Test
+    fun privilegedSetup() = privileged(
+        "privileged_setup", null, false,
+        app.flowpilot.runtime.SetupStep.Failed("Pairing failed: the pairing code is wrong or no longer valid"),
+    )
+
+    @Test
+    fun privilegedRunning() = privileged(
+        "privileged_running", app.flowpilot.blocks.android.OwnPrivilegedService.User.SHELL, true, app.flowpilot.runtime.SetupStep.Idle,
+    )
 }

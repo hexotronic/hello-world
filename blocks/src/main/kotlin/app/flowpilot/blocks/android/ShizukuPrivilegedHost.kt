@@ -8,10 +8,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.IBinder
-import android.os.Parcel
-import app.flowpilot.blocks.PrivilegedBtOp
-import app.flowpilot.blocks.PrivilegedSysOp
-import app.flowpilot.blocks.PrivilegedHost
 import app.flowpilot.blocks.PrivilegedPermissions
 import app.flowpilot.blocks.PrivilegedState
 import app.flowpilot.blocks.ShellHost
@@ -71,7 +67,7 @@ object ShizukuAccess {
 }
 
 /** The privileged service through Shizuku: binds [PrivilegedService] and talks to it (E26). */
-class ShizukuPrivilegedHost(private val context: Context) : PrivilegedHost {
+class ShizukuPrivilegedHost(private val context: Context) : BinderPrivilegedHost() {
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, PrivilegedService::class.java.name))
         .daemon(false)
         .processNameSuffix("privileged")
@@ -99,7 +95,7 @@ class ShizukuPrivilegedHost(private val context: Context) : PrivilegedHost {
     override fun state(): PrivilegedState = ShizukuAccess.state(context)
 
     /** The service's binder, starting the service if needed (up to 15 s). */
-    private suspend fun service(): IBinder = lock.withLock {
+    public override suspend fun service(): IBinder = lock.withLock {
         binder?.takeIf { it.pingBinder() }?.let { return it }
         val state = state()
         if (state != PrivilegedState.READY) throw PrivilegedPermissions.unavailable(state)
@@ -113,69 +109,9 @@ class ShizukuPrivilegedHost(private val context: Context) : PrivilegedHost {
         bound
     }
 
-    private suspend fun <T> transact(code: Int, write: (Parcel) -> Unit, read: (Parcel) -> T): T {
-        val target = service()
-        return withContext(Dispatchers.IO) {
-            val data = Parcel.obtain()
-            val reply = Parcel.obtain()
-            try {
-                data.writeInterfaceToken(PrivilegedProtocol.DESCRIPTOR)
-                write(data)
-                if (!target.transact(code, data, reply, 0)) throw BlockFailure("Privileged service refused the call")
-                read(reply)
-            } catch (e: android.os.RemoteException) {
-                binder = null
-                throw BlockFailure("Privileged service stopped", "RemoteException", e)
-            } finally {
-                data.recycle()
-                reply.recycle()
-            }
-        }
+    public override fun lost() {
+        binder = null
     }
-
-    override suspend fun exec(command: List<String>, directory: String?): ShellResult = transact(
-        PrivilegedProtocol.EXEC,
-        { p ->
-            p.writeStringArray(command.toTypedArray())
-            p.writeString(directory)
-        },
-        { r -> ShellResult(r.readInt(), r.readString().orEmpty(), r.readString().orEmpty()) },
-    )
-
-    override suspend fun bluetooth(op: PrivilegedBtOp, profile: Int, address: String?, flag: Boolean): Boolean = transact(
-        PrivilegedProtocol.BLUETOOTH,
-        { p ->
-            p.writeInt(op.code)
-            p.writeInt(profile)
-            p.writeString(address)
-            p.writeInt(if (flag) 1 else 0)
-        },
-        { r ->
-            when (r.readInt()) {
-                1 -> true
-                0 -> false
-                else -> throw BlockFailure(r.readString() ?: "Privileged Bluetooth call failed", "SecurityException")
-            }
-        },
-    )
-
-    override suspend fun system(op: PrivilegedSysOp, arg: String, flag: Int) {
-        systemResult(op, arg, flag)
-    }
-
-    override suspend fun systemResult(op: PrivilegedSysOp, arg: String, flag: Int): String? = transact(
-        PrivilegedProtocol.SYSTEM,
-        { p ->
-            p.writeInt(op.code)
-            p.writeString(arg)
-            p.writeInt(flag)
-        },
-        { r ->
-            if (r.readInt() != 1) throw BlockFailure(r.readString() ?: "Privileged call failed", "SecurityException")
-            // services of protocol 5+ add the call's answer
-            if (r.dataAvail() > 0) r.readString() else null
-        },
-    )
 }
 
 /** Shell command as FlowPilot's own user. */

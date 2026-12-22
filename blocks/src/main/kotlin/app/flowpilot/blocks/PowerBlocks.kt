@@ -31,7 +31,7 @@ private val WHEN_CHANGED = ProceedMode("when_changed", "When changed", "Pause un
 private const val REBOOT_CAUTION =
     "Caution: a faulty flow could do this again and again. Keep \"Run on system startup\" off in the settings " +
         "while testing; the fiber only proceeds after the start-up when it is on. Needs the privileged service " +
-        "(Shizuku, Settings → Privileges); Shizuku must be started again after a reboot unless the device is rooted."
+        "(Settings → Privileges); it must be started again after a reboot unless the device is rooted."
 
 /** Live values that follow [changes]. */
 private fun live(changes: Flow<Unit>, read: () -> List<CurrentValue>): Flow<List<CurrentValue>> = flow {
@@ -254,7 +254,7 @@ class DeviceDozeSetStateBlock(private val power: PowerHost, private val privileg
         "feature itself on or off."
     override val category = BlockCategory.BATTERY_POWER
     override val kind = BlockKind.ACTION
-    override val notice = "Android doesn't let apps do this: it needs the privileged service (Shizuku, Settings → " +
+    override val notice = "Android doesn't let apps do this: it needs the privileged service (Settings → " +
         "Privileges). The device may refuse doze mode while it charges."
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(

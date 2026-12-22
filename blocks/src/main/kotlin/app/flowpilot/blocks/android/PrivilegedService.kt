@@ -9,6 +9,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.Looper
 import android.os.Parcel
+import androidx.annotation.Keep
 import app.flowpilot.blocks.PrivilegedBtOp
 import app.flowpilot.blocks.PrivilegedSysOp
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -19,7 +20,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
-/** Transaction codes and layout between [ShizukuPrivilegedHost] and [PrivilegedService]. */
+/** Transaction codes and layout between [BinderPrivilegedHost] and [PrivilegedService]. */
 internal object PrivilegedProtocol {
     const val DESCRIPTOR = "app.flowpilot.privileged"
 
@@ -35,20 +36,25 @@ internal object PrivilegedProtocol {
     /** Shizuku's code for destroying a user service (README: 16777115). */
     const val DESTROY = 16777115
 
-    /** Raise when the service's code changes, so Shizuku starts the new one. */
-    const val VERSION = 7
+    /** Raise when the service's code changes, so the new one is started. */
+    const val VERSION = 8
 
     /** Most output kept per stream. */
     const val MAX_OUTPUT = 1 shl 20
 }
 
 /**
- * The privileged service: Shizuku starts it in its own process as the shell (ADB) or root user
- * and hands its binder to FlowPilot (Shizuku "UserService"). It runs commands and the Bluetooth
+ * The privileged service in its own process as the shell (ADB) or root user: [PrivilegedMain] or
+ * Shizuku (as a "UserService") starts it and hands its binder to FlowPilot. It runs commands and the Bluetooth
  * calls Android reserves for privileged callers (RESEARCH §19). Shizuku first tries the
  * constructor with a Context, hence the overloads.
  */
-class PrivilegedService @JvmOverloads constructor(private val context: Context? = null) : Binder() {
+@Keep
+class PrivilegedService @JvmOverloads constructor(
+    private val context: Context? = null,
+    /** The only app that may call; -1 = whoever Shizuku gave the binder to. */
+    private val appUid: Int = -1,
+) : Binder() {
     init {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { HiddenApiBypass.addHiddenApiExemptions("L") }
@@ -71,6 +77,7 @@ class PrivilegedService @JvmOverloads constructor(private val context: Context? 
     }
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        if (appUid != -1 && getCallingUid() != appUid) throw SecurityException("Only for FlowPilot")
         when (code) {
             PrivilegedProtocol.DESTROY -> exitProcess(0)
             PrivilegedProtocol.EXEC -> {

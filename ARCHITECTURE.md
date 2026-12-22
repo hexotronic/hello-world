@@ -32,6 +32,7 @@ Stand: Phase 5, Paket 3 (alle Module umgesetzt: `model`, `expression`, `engine`,
 | E26 | **Privilegierter Dienst über Shizuku** (0.11.0): `PrivilegedService` ist ein Shizuku-UserService (eigener Prozess mit Shell- oder Root-UID) mit einem kleinen Binder-Protokoll (`PrivilegedProtocol`: EXEC, BLUETOOTH, DESTROY). `ShizukuPrivilegedHost` bindet ihn bei Bedarf (15 s), `ShizukuAccess` meldet den Zustand und den nächsten Schritt. Bluetooth-Blöcke nutzen den Dienst zuerst, sonst Reflection (E25). Dazu Shell command / Shell command privileged. | Die Shell-UID hat `BLUETOOTH_PRIVILEGED`, `MODIFY_PHONE_STATE`, `TETHER_PRIVILEGED` (RESEARCH §19). Shizuku ist der verbreitete Weg ohne Root und kommt ohne Play Services aus. |
 | E27 | **Flow-Dateien als lesbares JSON** (0.12.0): Teilen/Export = `FlowDocument` (`.flow.json`), Backup = `FlowBackup` (`flowpilot.backup`, jeder Flow mit eigener Schema-Version). Import behält freie Ids, Restore ersetzt gleiche Ids und behält den Rest. Dateizugriff nur über das Storage Access Framework. | Automates `.flo` ist binär und undokumentiert; JSON ist prüfbar, versionierbar und schon das Speicherformat (E2). |
 | E28 | **Systemschalter über eine gemeinsame Steuerung** (0.14.0): `SwitchHost` liest Zustände und kennt die erlaubten App-Wege, `SwitchCommands` die Shell-Befehle je Schalter und Android-Version, `SwitchControl` probiert sie über den privilegierten Dienst und prüft jeden durch Zurücklesen. | Android erlaubt Apps das Schalten kaum noch; Befehle unterscheiden sich je Version und Hersteller, ein Zurücklesen erkennt stille Fehlschläge. |
+| E29 | **Eigener privilegierter Dienst** (0.50.0): FlowPilot koppelt sich selbst mit dem WLAN-Debugging des Geräts (127.0.0.1) und startet `PrivilegedMain` per `app_process`. Der Binder kommt über einen Provider, den nur Shell und Root aufrufen dürfen; der Dienst antwortet nur FlowPilots UID. Der ADB-Schlüssel liegt verschlüsselt im App-Speicher. Ersetzt E26 als Standard. | Keine Zusatz-App nötig (Wunsch des Nutzers); Shizuku bleibt als Alternative. |
 | E11 | Hilt nur im Modul `app`. `ui-editor` enthält zustandslose Composables plus einen reinen Kotlin-Controller (`FlowEditorController`), der ohne Android getestet wird. | Testbarkeit, klare Trennung. |
 
 ## 2. Modulstruktur
@@ -167,6 +168,14 @@ Schema-Version 3. Einstellungen (Log-Level, Blockeinträge loggen, Autostart) li
 | Android | `blocks/…/android/AndroidBluetoothHost.kt` | `BluetoothAdapter`/`BluetoothManager`, Profil-Proxys pro Aufruf (`getProfileProxy`, 5 s), Broadcasts als `callbackFlow`, Discovery (~12 s) und LE-Scan (10 s, Hardware-Filter wo möglich), GATT mit Kanal für die Rückrufe (Presentation-Format-Deskriptor 0x2904, CCC 0x2902 für Benachrichtigungen), SCO über `setCommunicationDevice` (Android 12+) bzw. `startBluetoothSco`. Reflection-Fehler werden als `BlockFailure` mit dem Typ der Ursache gemeldet. |
 | Editor | `engine/…/BlockDefinition.kt`, `ui-editor/…/ArgumentPickerField.kt` | `notice` (gelber Hinweis oben im Block-Editor) und `argumentPicker` (Knopf über den Eingaben, z. B. „PICK DEVICE“: listet die gekoppelten Geräte und füllt Device address und Device name, V6). |
 | App | `ui/dialog/BluetoothDialog.kt`, `runtime/Privileges.kt`, `di/AppModule.kt` | `DialogRequest.BluetoothPick` zeigt erst die gekoppelten, dann die gefundenen Geräte live (gefiltert nach Device type und Paired). Privilegien „connect to paired Bluetooth devices“ und „scan for nearby Bluetooth devices“ (vor Android 12: Standort). |
+
+### Umsetzung (0.50.0: Eigener privilegierter Dienst)
+| Bereich | Datei | Inhalt |
+|---|---|---|
+| Protokoll (rein) | `blocks/…/AdbPairing.kt`, `AdbClient.kt` | `AdbIdentity`, `AdbPairing`, `Spake2`, `Edwards`, `PairingCipher`; STLS im `AdbClient`. |
+| Dienst | `blocks/…/android/PrivilegedMain.kt`, `PrivilegedService.kt` | Einstieg für `app_process`; Protokoll 8, prüft die UID des Aufrufers. |
+| Client | `blocks/…/android/OwnPrivilegedService.kt`, `BinderPrivilegedHost.kt`, `WirelessAdb.kt` | `PrivilegedProvider` nimmt den Binder an, `FlowPilotPrivilegedHost` nutzt den eigenen Dienst vor Shizuku; Suche, Kopplung, Start. |
+| App | `app/…/runtime/PrivilegedSetup.kt`, `ui/privileged/PrivilegedSetupActivity.kt` | Ablauf, Benachrichtigung, Autostart, Einrichtungsseite. |
 
 ### Umsetzung (0.49.0: Bewegungen in Motion gesture)
 | Bereich | Datei | Inhalt |

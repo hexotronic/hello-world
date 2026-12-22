@@ -77,7 +77,7 @@ class AndroidProfileHost(context: Context, private val privileged: PrivilegedHos
         } catch (e: SecurityException) {
             // only the default launcher may ask without MODIFY_QUIET_MODE; the shell user holds MANAGE_USERS ⚠
             val state = privileged.state()
-            if (state != PrivilegedState.READY) throw BlockFailure("Android refused: ${e.message}. Use the privileged service (Shizuku)", "SecurityException", e)
+            if (state != PrivilegedState.READY) throw BlockFailure("Android refused: ${e.message}. Use the privileged service", "SecurityException", e)
             val id = workProfile()?.userId ?: throw BlockFailure("No work profile", "IllegalStateException")
             privileged.systemResult(PrivilegedSysOp.QUIET_MODE, id.toString(), (if (enable) 1 else 0) or (if (noCredentials) 2 else 0)) == "1"
         }
