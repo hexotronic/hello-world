@@ -1,0 +1,9 @@
+{"flow": {"title": "Shake flashlight",
+ "description": "Shake the phone sideways to turn the flashlight on; shake again to turn it off. Record your own shake in block 2 (Record gesture).",
+ "blocks": [
+  {"id": 1, "type": "flow.flow_beginning", "exits": {"go": 2}},
+  {"id": 2, "type": "sensor.motion_gesture", "params": {"name": "Sideways shake", "gesture": "g1:4.8,0,0;10.6,0,0;13.7,0,0;13.4,0,0;9.8,0,0;3.8,0,0;-3.1,0,0;-9.3,0,0;-13.2,0,0;-13.8,0,0;-11.0,0,0;-5.5,0,0;1.4,0,0;7.9,0,0;12.5,0,0;14.0,0,0;12.0,0,0;7.1,0,0;0.4,0,0;-6.4,0,0;-11.6,0,0;-13.9,0,0;-12.8,0,0;-8.5,0,0;-2.1,0,0;4.8,0,0;10.6,0,0;13.7,0,0;13.4,0,0;9.8,0,0;3.8,0,0;-3.1,0,0;-9.3,0,0;-13.2,0,0;-13.8,0,0;-11.0,0,0;-5.5,0,0"}, "exits": {"ok": 3}},
+  {"id": 3, "type": "sound.flashlight_enabled", "proceed": "immediately", "exits": {"no": 4, "yes": 5}},
+  {"id": 4, "type": "sound.flashlight_set_state", "params": {"state": true}, "exits": {"ok": 2}},
+  {"id": 5, "type": "sound.flashlight_set_state", "params": {"state": false}, "exits": {"ok": 2}}
+]}}
