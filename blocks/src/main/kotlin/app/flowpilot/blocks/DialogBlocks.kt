@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.FlowUris
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.TimeRule
@@ -52,7 +53,7 @@ internal val DIALOG_TAIL = listOf(
     ParamSpec("timeout", "Timeout", ParamType.DURATION,
         help = "Time until the notification/dialog is cancelled automatically; may be late in power saving. Default is no timeout."),
     ParamSpec("channel", "Notification channel", ParamType.TEXT,
-        help = "ID of the notification channel for the notification; default is the Flow channel."),
+        help = "ID of the notification channel for the notification; default is the Flow channel.", picker = ParamPicker.CHANNEL),
     ParamSpec("showWindow", "Show window", ParamType.BOOLEAN, Value.FALSE,
         help = "Show the dialog window directly, without tapping the notification first. " +
             "Needs the \"appear on top\" privilege on Android 10+."),

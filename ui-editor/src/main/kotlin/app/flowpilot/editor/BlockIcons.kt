@@ -17,6 +17,10 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Abc
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccessibilityNew
@@ -355,6 +359,8 @@ object BlockIcons {
         "flow.fiber_stopped" to Icons.Outlined.HourglassEmpty,
         "flow.failure_catch" to Icons.Filled.Shield,
         "flow.log_append" to Icons.AutoMirrored.Filled.Notes,
+        "general.ai_ask" to Icons.Filled.AutoAwesome,
+        "general.ai_decision" to Icons.Filled.Psychology,
         "general.variable_set" to Icons.Filled.DataObject,
         "general.expression_decision" to Icons.Filled.Help,
         "general.for_each" to Icons.Filled.Loop,
@@ -595,6 +601,9 @@ object BlockIcons {
         "file.gdrive_delete" to Icons.Filled.CloudOff,
         "file.gdrive_file_exists" to Icons.Filled.CloudDone,
         "file.gdrive_make_directory" to Icons.Filled.DriveFolderUpload,
+        "sensor.altitude" to Icons.Filled.Terrain,
+        "sensor.rotation_speed" to Icons.Filled.RotateRight,
+        "sensor.speed" to Icons.Filled.Speed,
         "sensor.ambient_light" to Icons.Filled.LightMode,
         "sensor.ambient_temperature" to Icons.Filled.DeviceThermostat,
         "sensor.atmospheric_pressure" to Icons.Filled.Compress,

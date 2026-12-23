@@ -66,7 +66,7 @@ private fun intentParams(classLabel: String, actions: List<String>, flags: List<
     ParamSpec("action", "Action", ParamType.TEXT, suggestions = actions, help = "Action to perform."),
     ParamSpec("dataUri", "Data URI", ParamType.TEXT,
         help = "URI of the data to handle; a file path is shared through FlowPilot with read access."),
-    ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "Type of the data, e.g. text/plain or image/*."),
+    ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "Type of the data, e.g. text/plain or image/*.", picker = ParamPicker.MIME_TYPE),
     ParamSpec("category", "Category", ParamType.TEXT, suggestions = INTENT_CATEGORIES,
         help = "Category of the action; an array (or comma-separated list) for several."),
     ParamSpec("extras", "Extras", ParamType.ANY,
@@ -281,7 +281,7 @@ class BroadcastReceiveBlock(private val apps: AppHost) : BlockDefinition {
         ParamSpec("scheme", "URI scheme", ParamType.TEXT, help = "Scheme of the data URI to wait for, e.g. package or file."),
         ParamSpec("authority", "URI authority", ParamType.TEXT, help = "Authority (host, optionally :port) of the data URI."),
         ParamSpec("path", "URI path", ParamType.TEXT, help = "Path of the data URI; * matches any characters."),
-        ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "Type of the data to wait for."),
+        ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "Type of the data to wait for.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("category", "Category", ParamType.TEXT, suggestions = INTENT_CATEGORIES,
             help = "Category the broadcast must have; an array for several."),
         ParamSpec("sticky", "Use sticky", ParamType.BOOLEAN, Value.FALSE,
@@ -468,7 +468,7 @@ class AppStartVoiceBlock(private val apps: AppHost) : BlockDefinition {
 
 private val SHORTCUT_LOOKS = listOf(
     ParamSpec("label", "Label", ParamType.TEXT, help = "Caption of the shortcut; default is the name of the activity."),
-    ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file of an image for the shortcut; default is the activity's icon."),
+    ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file of an image for the shortcut; default is the activity's icon.", picker = ParamPicker.FILE),
 )
 
 private const val SHORTCUT_PRIVACY = "The launcher can read everything in a shortcut, so don't put sensitive data in it."

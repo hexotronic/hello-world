@@ -2,6 +2,23 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.52.0] – 2026-12-24 – KI-Blöcke, neue Sensoren, Auswahl fast überall
+### Hinzugefügt
+- *AI ask*: Ein Sprachmodell beantwortet einen Prompt, auf Wunsch über die Ausgabe eines anderen Blocks (**Input**). Antwort als Text, Zahl, Ja/Nein, eine von mehreren Möglichkeiten oder Dictionary/Array (JSON); sie landet in einer Variable.
+- *AI decision?*: beantwortet eine Frage mit YES oder NO. Beide nutzen das Modell aus dem Assistenten (Datei auf dem Handy oder eigener Server).
+- *Speed?* (GPS, km/h), *Altitude?* (Barometer, m), *Rotation speed?* (Gyroskop, °/s), alle mit Current values.
+- Auswahl in 74 weiteren Feldern: Dateien und Ordner, Kontakte (Telefon, E-Mail), Flows und Flow beginnings, Konten, Kalender, WLAN-Namen, Benachrichtigungskanäle, Sprachen, Zeichensätze, MIME-Typen, Klingeltöne, Sprachausgabe, Tastaturen. Felder mit Vorschlägen haben jetzt auch eine Liste.
+
+### Geändert
+- Fehlt der Sensor für Raumtemperatur oder Luftfeuchte, nennt „Current values“ einen Ersatz (*Weather?*, *Battery properties*).
+- Das Modell rechnet immer nur eine Antwort; ein gestoppter Flow bricht die Berechnung ab.
+
+### Tests
+- `AiBlocksTest` (Skript statt echtem Modell); `Package5BlocksTest` und `FieldPickersTest` erweitert.
+
+### Doku
+- `RESEARCH.md` §61, `ARCHITECTURE.md` (E32), `MISSING.md`, `docs/AI_PROMPT.md`.
+
 ## [0.51.0] – 2026-12-23 – Gesten-Test, Log-Fenster, Auswahl für Ordner und Kamera
 ### Hinzugefügt
 - *Motion gesture*: Schalter **Test**. Er bleibt an, solange der Block offen ist, und zeigt für jede Bewegung, zu wie viel Prozent sie zur Aufnahme passt. Mit **− / +** stellt man die nötige Genauigkeit ein (neues Argument **Accuracy**, Vorgabe 55 % = bisheriges Verhalten).

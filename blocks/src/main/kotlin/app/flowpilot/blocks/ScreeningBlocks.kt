@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -31,7 +32,7 @@ class CallScreeningBlock(private val hosts: PhoneHosts, private val hub: Screeni
     override val notice = SCREENING_NOTICE
     override val permissions = listOf(ScreeningPermissions.role)
     override val params = listOf(
-        ParamSpec("number", "Phone number", ParamType.TEXT, help = "Only screen calls from this number; default is any."),
+        ParamSpec("number", "Phone number", ParamType.TEXT, help = "Only screen calls from this number; default is any.", picker = ParamPicker.PHONE),
         ParamSpec("verification", "Verification status", ParamType.CHOICE,
             choices = CallerVerification.entries.map { Choice(it.id, it.label) },
             help = "Only screen callers with this STIR/SHAKEN verification status; default is any."),

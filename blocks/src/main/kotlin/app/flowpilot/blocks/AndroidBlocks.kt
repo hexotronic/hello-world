@@ -79,7 +79,10 @@ object AndroidBlocks {
 
     /** Package 5 "Sensor". */
     fun package5(sensors: SensorHost): List<BlockDefinition> = listOf(
+        AltitudeBlock(sensors),
         AmbientLightBlock(sensors),
+        RotationSpeedBlock(sensors),
+        SpeedBlock(sensors),
         AmbientTemperatureBlock(sensors),
         AtmosphericPressureBlock(sensors),
         DeviceAccelerationBlock(sensors),
@@ -414,6 +417,7 @@ object AndroidBlocks {
         launch: LaunchHub = LaunchHub.shared,
         plugins: PluginHost = PluginHost.NONE,
         adb: AdbHost = AdbHost.NONE,
+        ai: AiHost = AiHost.NONE,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui, interfaces) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -426,6 +430,6 @@ object AndroidBlocks {
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
                 shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
                 appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage) +
-                pluginBlocks(plugins) + adbBlocks(shells, adb, { content.storage.root.path }, content.io),
+                pluginBlocks(plugins) + adbBlocks(shells, adb, { content.storage.root.path }, content.io) + aiBlocks(ai),
         )
 }

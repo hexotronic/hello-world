@@ -6,6 +6,7 @@ import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -65,19 +66,19 @@ class EmailSendBlock(private val hosts: ContentHosts) : BlockDefinition {
         ParamSpec("host", "Host or IP address", ParamType.TEXT, help = "Hostname or IP address of the SMTP server."),
         ParamSpec("port", "Port", ParamType.NUMBER, help = "Remote port; default is 25, or 465 for SSL/TLS."),
         ParamSpec("account", "Log in account", ParamType.TEXT,
-            help = "Name of a generic credentials account (Account generic add) to log in with; default is no log in."),
+            help = "Name of a generic credentials account (Account generic add) to log in with; default is no log in.", picker = ParamPicker.ACCOUNT),
         ParamSpec("security", "Connection security", ParamType.CHOICE, Value.Text(MailSecurity.STARTTLS_OPTIONAL.id),
             choices = MailSecurity.entries.map { Choice(it.id, it.label, it.help) },
             help = "Security used or required for the connection; default is STARTTLS if available."),
         ParamSpec("insecure", "Certificate", ParamType.BOOLEAN, Value.FALSE,
             help = "Trust insecure, e.g. self-signed, certificates."),
         ParamSpec("from", "From", ParamType.TEXT, help = "E-mail address of the sender; default is the account username."),
-        ParamSpec("to", "To", ParamType.TEXT, help = "E-mail addresses the message is delivered to."),
-        ParamSpec("cc", "CC", ParamType.TEXT, help = "E-mail addresses that get a carbon copy."),
-        ParamSpec("bcc", "BCC", ParamType.TEXT, help = "E-mail addresses that get a blind carbon copy."),
+        ParamSpec("to", "To", ParamType.TEXT, help = "E-mail addresses the message is delivered to.", picker = ParamPicker.EMAIL),
+        ParamSpec("cc", "CC", ParamType.TEXT, help = "E-mail addresses that get a carbon copy.", picker = ParamPicker.EMAIL),
+        ParamSpec("bcc", "BCC", ParamType.TEXT, help = "E-mail addresses that get a blind carbon copy.", picker = ParamPicker.EMAIL),
         ParamSpec("subject", "Subject", ParamType.TEXT, help = "Subject of the message."),
         ParamSpec("message", "Message", ParamType.TEXT, multiline = true, help = "Message body."),
-        ParamSpec("attachments", "Attachments", ParamType.TEXT, help = "Path to a file, or an array of paths, to attach."),
+        ParamSpec("attachments", "Attachments", ParamType.TEXT, help = "Path to a file, or an array of paths, to attach.", picker = ParamPicker.FILE),
     )
 
     override fun summary(block: Block) = block.paramText("to")?.let { "E-mail $it" } ?: displayName

@@ -24,7 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.AlertDialog
@@ -418,16 +420,30 @@ private fun FixedField(
             var picking by remember { mutableStateOf(false) }
             val text = value?.let(ParamValues::fixedText).orEmpty()
             val picker = spec.picker
-            if (picking && (picker == ParamPicker.FOLDER || picker == ParamPicker.FILE_FOLDER)) {
-                FolderDialog(spec.label, text, onPick = {
-                    onChange(ParamValue.Fixed.text(FolderPaths.pick(text, it, keepName = picker == ParamPicker.FILE_FOLDER)))
+            val folder = when (picker) {
+                ParamPicker.FOLDER, ParamPicker.FILE_FOLDER -> FolderMode.FOLDER
+                ParamPicker.FILE -> FolderMode.FILE
+                ParamPicker.PATH -> FolderMode.BOTH
+                else -> null
+            }
+            val openSystemPicker = rememberSystemPicker(picker) {
+                onChange(ParamValue.Fixed.text(if (picker == ParamPicker.EMAIL && text.isNotBlank()) "${text.trim().trimEnd(',')}, $it" else it))
+            }
+            if (picking && folder != null) {
+                FolderDialog(spec.label, text, folder, onPick = {
+                    val path = if (folder == FolderMode.FOLDER) {
+                        FolderPaths.pick(text, it, keepName = picker == ParamPicker.FILE_FOLDER)
+                    } else {
+                        FolderPaths.escape(it.path)
+                    }
+                    onChange(ParamValue.Fixed.text(path))
                     picking = false
                 }, onDismiss = { picking = false })
-            } else if (picking && picker != null) {
+            } else if (picking) {
                 ParamPickerDialog(spec.label, picker, onPick = {
                     onChange(ParamValue.Fixed.text(it))
                     picking = false
-                }, onDismiss = { picking = false })
+                }, onDismiss = { picking = false }, values = spec.suggestions)
             }
             val error = if (spec.type == ParamType.TEXT) ParamValues.templateError(text) else null
             val hint = error ?: if (picker == ParamPicker.CAMERA) cameraName(text.trim()) else null
@@ -439,12 +455,16 @@ private fun FixedField(
                 placeholder = placeholder,
                 isError = error != null,
                 supportingText = hint?.let { { Text(it) } },
-                trailingIcon = spec.picker?.let { picker ->
+                trailingIcon = if (picker == null && spec.suggestions.isEmpty()) null else {
                     {
-                        IconButton(onClick = { picking = true }, enabled = enabled) {
-                            val folder = picker == ParamPicker.FOLDER || picker == ParamPicker.FILE_FOLDER
+                        IconButton(onClick = { openSystemPicker?.invoke() ?: run { picking = true } }, enabled = enabled) {
                             Icon(
-                                if (folder) Icons.Default.FolderOpen else Icons.Default.ArrowDropDown,
+                                when (picker) {
+                                    ParamPicker.FOLDER, ParamPicker.FILE_FOLDER, ParamPicker.FILE, ParamPicker.PATH -> Icons.Default.FolderOpen
+                                    ParamPicker.PHONE, ParamPicker.EMAIL -> Icons.Default.Contacts
+                                    ParamPicker.SOUND -> Icons.Default.MusicNote
+                                    else -> Icons.Default.ArrowDropDown
+                                },
                                 contentDescription = stringResource(R.string.picker_field_open, spec.label),
                             )
                         }

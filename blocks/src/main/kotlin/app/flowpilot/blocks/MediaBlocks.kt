@@ -207,7 +207,7 @@ class SpeechRecognitionBlock(private val media: MediaHost) : BlockDefinition {
     override val kind = BlockKind.ACTION
     override val permissions = listOf(MediaPermissions.recordAudio)
     override val params = listOf(
-        ParamSpec("language", "Language", ParamType.TEXT, help = "IETF language tag, e.g. de-DE; default is the device language."),
+        ParamSpec("language", "Language", ParamType.TEXT, help = "IETF language tag, e.g. de-DE; default is the device language.", picker = ParamPicker.LANGUAGE),
         ParamSpec("model", "Model", ParamType.CHOICE, Value.Text("free_form"),
             choices = listOf(Choice("free_form", "Free form"), Choice("web_search", "Web search")),
             help = "Language model; default is Free form."),
@@ -327,7 +327,7 @@ class ImageLoadBlock(private val media: MediaHost, private val store: ImageStore
         "Image flip/rotate to correct it."
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.ACTION
-    override val params = listOf(ParamSpec("uri", "Content URI", ParamType.TEXT, help = "Content URI or path of the image (JPEG, PNG, WebP …)."))
+    override val params = listOf(ParamSpec("uri", "Content URI", ParamType.TEXT, help = "Content URI or path of the image (JPEG, PNG, WebP …).", picker = ParamPicker.FILE))
     override val outputs = listOf(
         OutputSpec("width", "Width", "Width of the image, in pixels."),
         OutputSpec("height", "Height", "Height of the image, in pixels."),
@@ -552,7 +552,7 @@ class MediaStoreAddBlock(private val media: MediaHost, private val storage: Stor
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.ACTION
     override val permissions = listOf(ContentPermissions.allFiles)
-    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "File, or directory to scan recursively."))
+    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "File, or directory to scan recursively.", picker = ParamPicker.PATH))
 
     override fun summary(block: Block) = block.paramText("path")?.let { "Add $it to media store" } ?: displayName
 
@@ -576,7 +576,7 @@ class MediaTagsReadBlock(private val media: MediaHost, private val storage: Stor
         "90° clockwise, 7 transversed, 8 rotated 270° clockwise."
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.ACTION
-    override val params = listOf(ParamSpec("uri", "Content URI", ParamType.TEXT, help = "Content URI or path of the media."))
+    override val params = listOf(ParamSpec("uri", "Content URI", ParamType.TEXT, help = "Content URI or path of the media.", picker = ParamPicker.FILE))
     override val outputs = listOf(
         OutputSpec("title", "Media title", "Title."),
         OutputSpec("album", "Media album", "Album."),

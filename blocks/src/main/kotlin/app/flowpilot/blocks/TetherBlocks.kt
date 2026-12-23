@@ -9,6 +9,7 @@ import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -219,7 +220,7 @@ class WifiNetworkConnectBlock(private val net: NetHost, private val privileged: 
     override val notice = "Android 10+ needs the privileged service. Not officially supported by Android; may " +
         "not work on all devices."
     override val params = listOf(
-        ParamSpec("name", "Network name", ParamType.TEXT, help = "Name (SSID) of the network."),
+        ParamSpec("name", "Network name", ParamType.TEXT, help = "Name (SSID) of the network.", picker = ParamPicker.WIFI),
         ParamSpec("address", "Network address", ParamType.TEXT, help = "Address (BSSID) of the network."),
         ParamSpec("password", "Password", ParamType.TEXT,
             help = "Password (WPA/WPA2) used when adding the network; default is an open network."),

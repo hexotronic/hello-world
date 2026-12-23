@@ -1,6 +1,27 @@
 package app.flowpilot.editor
 
 import android.content.Context
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.ContentUris
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.CalendarContract
+import android.provider.ContactsContract
+import android.speech.tts.TextToSpeech
+import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.content.IntentCompat
+import java.nio.charset.Charset
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
@@ -50,9 +71,12 @@ import kotlin.math.atan
 import kotlin.math.roundToInt
 
 /** An entry of a field's pick list: [value] goes into the field, [detail] is shown below the label. */
-internal data class FieldOption(val label: String, val value: String, val detail: String = value)
+data class FieldOption(val label: String, val value: String, val detail: String = value)
 
-/** The entries of [picker], loaded off the main thread. */
+/** Entries only the app knows (flows, accounts); the app provides them around the editor. */
+val LocalFieldOptions = staticCompositionLocalOf<suspend (ParamPicker) -> List<FieldOption>> { { emptyList() } }
+
+/** The entries of [picker] that come from Android, loaded off the main thread. */
 internal fun fieldOptions(context: Context, picker: ParamPicker): List<FieldOption> = when (picker) {
     ParamPicker.PACKAGE -> {
         val pm = context.packageManager
@@ -62,7 +86,107 @@ internal fun fieldOptions(context: Context, picker: ParamPicker): List<FieldOpti
     }
     ParamPicker.CAMERA -> cameras(context)
     // browsed step by step in FolderDialog
-    ParamPicker.FOLDER, ParamPicker.FILE_FOLDER -> emptyList()
+    ParamPicker.FOLDER, ParamPicker.FILE_FOLDER, ParamPicker.FILE, ParamPicker.PATH -> emptyList()
+    // chosen in another app, see rememberContactPicker
+    ParamPicker.PHONE, ParamPicker.EMAIL, ParamPicker.SOUND -> emptyList()
+    // LocalFieldOptions
+    ParamPicker.FLOW, ParamPicker.FLOW_BEGINNING, ParamPicker.ACCOUNT -> emptyList()
+    ParamPicker.CHANNEL -> context.getSystemService(NotificationManager::class.java).notificationChannels
+        .map { FieldOption(it.name.toString().ifBlank { it.id }, it.id) }
+    ParamPicker.LANGUAGE -> Locale.getAvailableLocales().asSequence()
+        .filter { it.language.isNotEmpty() && it.variant.isEmpty() && it.script.isEmpty() }
+        .map { FieldOption(it.displayName, it.toLanguageTag()) }
+        .distinctBy { it.value }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        .toList()
+    ParamPicker.CHARSET -> (COMMON_CHARSETS + Charset.availableCharsets().keys).distinct().map(::plainOption)
+    ParamPicker.MIME_TYPE -> MIME_TYPES.map(::plainOption)
+    ParamPicker.TTS_ENGINE -> context.packageManager.let { pm ->
+        pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+            .map { FieldOption(it.loadLabel(pm).toString(), it.serviceInfo.packageName) }
+    }
+    ParamPicker.INPUT_METHOD -> context.getSystemService(InputMethodManager::class.java).inputMethodList
+        .map { FieldOption(it.loadLabel(context.packageManager).toString(), it.id) }
+    ParamPicker.WIFI -> wifiNetworks(context)
+    ParamPicker.CALENDAR -> calendars(context)
+}
+
+private fun plainOption(value: String) = FieldOption(value, value, "")
+
+private val COMMON_CHARSETS = listOf("UTF-8", "UTF-16", "ISO-8859-1", "ISO-8859-15", "windows-1252", "US-ASCII")
+
+private val MIME_TYPES = listOf(
+    "*/*", "text/*", "image/*", "audio/*", "video/*", "text/plain", "text/html", "text/csv", "text/x-vcard", "text/calendar",
+    "image/jpeg", "image/png", "image/webp", "image/gif", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/x-wav", "video/mp4",
+    "application/json", "application/xml", "application/pdf", "application/zip", "application/octet-stream",
+    "application/x-www-form-urlencoded", "multipart/form-data", "application/vnd.android.package-archive",
+)
+
+/** Networks of the last scan, strongest first; empty without the location privilege or with location off. */
+@SuppressLint("MissingPermission")
+private fun wifiNetworks(context: Context): List<FieldOption> {
+    val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return emptyList()
+    return wifi.scanResults.orEmpty().sortedByDescending { it.level }.mapNotNull { result ->
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            result.wifiSsid?.toString()?.removeSurrounding("\"")
+        } else {
+            @Suppress("DEPRECATION")
+            result.SSID
+        }
+        name?.takeIf { it.isNotBlank() }?.let { FieldOption(it, it, "${result.level} dBm") }
+    }.distinctBy { it.value }
+}
+
+private fun calendars(context: Context): List<FieldOption> {
+    val columns = arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME)
+    return context.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, columns, null, null, null)?.use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                val uri = ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, c.getLong(0)).toString()
+                add(FieldOption(c.getString(1) ?: uri, uri, c.getString(2).orEmpty()))
+            }
+        }
+    }.orEmpty()
+}
+
+/**
+ * Opens the system's own chooser of a [picker] for contacts or sounds; null for the other pickers.
+ * The contacts app grants access to the chosen entry only, so no contacts privilege is needed.
+ */
+@Composable
+internal fun rememberSystemPicker(picker: ParamPicker?, onPick: (String) -> Unit): (() -> Unit)? {
+    val context = LocalContext.current
+    val currentOnPick by rememberUpdatedState(onPick)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode != Activity.RESULT_OK || data == null) return@rememberLauncherForActivityResult
+        if (picker == ParamPicker.SOUND) {
+            // no URI = "None" was chosen
+            currentOnPick(
+                IntentCompat.getParcelableExtra(data, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)?.toString().orEmpty(),
+            )
+        } else {
+            val uri = data.data ?: return@rememberLauncherForActivityResult
+            // the number and the address are both in the DATA1 column
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(ContactsContract.Data.DATA1), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull()?.let { currentOnPick(it) }
+        }
+    }
+    val intent = when (picker) {
+        ParamPicker.PHONE -> Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        ParamPicker.EMAIL -> Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Email.CONTENT_URI)
+        ParamPicker.SOUND -> Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+        else -> return null
+    }
+    return {
+        try {
+            launcher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, R.string.picker_no_app, Toast.LENGTH_LONG).show()
+        }
+    }
 }
 
 /** The cameras apps can open. Reading these properties needs no permission. */
@@ -110,12 +234,24 @@ private fun installedApps(pm: PackageManager): List<ApplicationInfo> =
  * V12): title "<label>…", a search button, entries with icon, name and value, and Cancel.
  */
 @Composable
-internal fun ParamPickerDialog(label: String, picker: ParamPicker, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ParamPickerDialog(
+    label: String,
+    /** null: the entries are [values], the suggestions of the field. */
+    picker: ParamPicker?,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    values: List<String> = emptyList(),
+) {
+    val fromApp = LocalFieldOptions.current
     val context = LocalContext.current
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val options by produceState<List<FieldOption>?>(null, picker) {
-        value = withContext(Dispatchers.Default) { runCatching { fieldOptions(context, picker) }.getOrDefault(emptyList()) }
+        value = withContext(Dispatchers.Default) { 
+            runCatching {
+                if (picker == null) values.map(::plainOption) else fromApp(picker).ifEmpty { fieldOptions(context, picker) }
+            }.getOrDefault(emptyList())
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -153,7 +289,16 @@ internal fun ParamPickerDialog(label: String, picker: ParamPicker, onPick: (Stri
                         all.filter { it.label.contains(query.trim(), ignoreCase = true) || it.value.contains(query.trim(), ignoreCase = true) }
                     }
                     if (shown.isEmpty()) {
-                        Text(stringResource(R.string.picker_field_none))
+                        Text(
+                            stringResource(
+                                when (picker) {
+                                    ParamPicker.WIFI -> R.string.picker_none_wifi
+                                    ParamPicker.CALENDAR -> R.string.picker_none_calendar
+                                    ParamPicker.ACCOUNT -> R.string.picker_none_account
+                                    else -> R.string.picker_field_none
+                                },
+                            ),
+                        )
                     } else {
                         LazyColumn(Modifier.heightIn(max = 420.dp)) {
                             items(shown, key = { it.value }) { option ->
@@ -164,10 +309,11 @@ internal fun ParamPickerDialog(label: String, picker: ParamPicker, onPick: (Stri
                                         .padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    OptionIcon(picker, option)
-                                    Column(Modifier.padding(start = 14.dp)) {
+                                    val icon = picker == ParamPicker.PACKAGE || picker == ParamPicker.CAMERA || picker == ParamPicker.TTS_ENGINE
+                                    if (icon) OptionIcon(picker, option)
+                                    Column(Modifier.padding(start = if (icon) 14.dp else 0.dp)) {
                                         Text(option.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
+                                        if (option.detail.isNotEmpty()) Text(
                                             option.detail,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -197,12 +343,12 @@ internal fun cameraName(id: String): String? {
 
 /** The app icon of a package entry, loaded lazily; a generic icon until then or without one. */
 @Composable
-private fun OptionIcon(picker: ParamPicker, option: FieldOption) {
+private fun OptionIcon(picker: ParamPicker?, option: FieldOption) {
     val context = LocalContext.current
     val icon by produceState<ImageBitmap?>(null, option.value) {
         value = withContext(Dispatchers.Default) {
             when (picker) {
-                ParamPicker.PACKAGE -> runCatching {
+                ParamPicker.PACKAGE, ParamPicker.TTS_ENGINE -> runCatching {
                     context.packageManager.getApplicationIcon(option.value).toBitmap(96, 96).asImageBitmap()
                 }.getOrNull()
                 else -> null

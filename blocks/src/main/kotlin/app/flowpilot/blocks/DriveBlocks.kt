@@ -214,7 +214,7 @@ class DriveUploadBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOOGL
     override val permissions = listOf(ContentPermissions.allFiles)
     override val params = listOf(
         cloud.account,
-        ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Local path of the content to upload."),
+        ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Local path of the content to upload.", picker = ParamPicker.PATH),
         REMOTE_PATH.copy(help = "Where to place it on ${cloud.label}: into it if it's a folder, else as this name; default is ${cloud.rootName}."),
         RECURSIVE,
         ParamSpec("update", "Update", ParamType.BOOLEAN, Value.FALSE, help = "Only upload files that are newer than on ${cloud.label}."),

@@ -13,6 +13,13 @@ import app.flowpilot.engine.FlowEngine
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.Port
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.flow.first
+import app.flowpilot.model.ParamValue
+import app.flowpilot.model.FlowValidator
+import app.flowpilot.engine.FlowUris
+import app.flowpilot.editor.FieldOption
 import app.flowpilot.settings.AppSettings
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -120,6 +127,20 @@ class FlowEditorViewModel @AssistedInject constructor(
         if (before == null || sameBehavior(before, now) || !engine.isRunning(flowId)) return false
         engine.stop(flowId)
         return true
+    }
+
+    /** Entries for fields that take a flow of the user. */
+    suspend fun flowOptions(beginnings: Boolean): List<FieldOption> = repository.observeSummaries().first().flatMap { summary ->
+        if (!beginnings) return@flatMap listOf(FieldOption(summary.title, FlowUris.flow(summary.id), summary.description))
+        val blocks = (repository.load(summary.id) as? LoadedFlow.Ok)?.flow?.blocksOfType(FlowValidator.FLOW_BEGINNING_TYPE).orEmpty()
+        blocks.sortedBy { it.id }.map { block ->
+            val name = (block.params["title"] as? ParamValue.Fixed)?.let { (it.value as? JsonPrimitive)?.contentOrNull }?.ifBlank { null }
+            FieldOption(
+                if (name == null) summary.title else "${summary.title}: $name",
+                FlowUris.beginning(summary.id, block.id),
+                "Flow beginning, block ${block.id}",
+            )
+        }
     }
 
     override fun saveView(zoom: Double, centerX: Double, centerY: Double) {

@@ -42,7 +42,7 @@ private val POPUP = ParamSpec("popup", "Popup", ParamType.BOOLEAN, Value.FALSE, 
 private val TEST_SOUND = ParamSpec("testSound", "Test sound", ParamType.BOOLEAN, Value.FALSE,
     help = "Play a test sound; may not work on Android 6+.")
 private val CHANNEL = ParamSpec("channel", "Notification channel", ParamType.TEXT,
-    help = "ID of a notification channel for a notification during playback; default is no notification.")
+    help = "ID of a notification channel for a notification during playback; default is no notification.", picker = ParamPicker.CHANNEL)
 private val CAMERA = ParamSpec("camera", "Camera", ParamType.TEXT, picker = ParamPicker.CAMERA,
     help = "Camera id, see Current values; default is the first back-facing camera with a flash.")
 
@@ -515,7 +515,7 @@ class SoundPlayBlock(private val audio: AudioHost) : BlockDefinition {
     override val kind = BlockKind.ACTION
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, WHEN_COMPLETE)
     override val params = listOf(
-        ParamSpec("uri", "Sound URI", ParamType.TEXT, help = "Content URI or path of the sound file to play."),
+        ParamSpec("uri", "Sound URI", ParamType.TEXT, help = "Content URI or path of the sound file to play.", picker = ParamPicker.FILE),
         streamParam(AudioStream.NOTIFICATION, "Playback audio stream; default is Notification."),
         percentParam("volume", "Volume", "Playback volume; default is 100 %."),
         percentParam("speed", "Speed", "Playback speed; default is 100 %."),
@@ -686,8 +686,8 @@ private val SPEECH_PARAMS = listOf(
     ParamSpec("message", "Message", ParamType.TEXT, multiline = true,
         help = "Message to speak; may be an SSML document if the engine supports it."),
     percentParam("rate", "Rate", "Speed of speech; default is 100 %."),
-    ParamSpec("language", "Language", ParamType.TEXT, help = "IETF language tag, e.g. en-US; default is the device language."),
-    ParamSpec("engine", "Engine", ParamType.TEXT, help = "Package name of the TTS engine, see Current values; default is the system default."),
+    ParamSpec("language", "Language", ParamType.TEXT, help = "IETF language tag, e.g. en-US; default is the device language.", picker = ParamPicker.LANGUAGE),
+    ParamSpec("engine", "Engine", ParamType.TEXT, help = "Package name of the TTS engine, see Current values; default is the system default.", picker = ParamPicker.TTS_ENGINE),
     ParamSpec("offline", "Offline", ParamType.BOOLEAN, Value.FALSE,
         help = "Use only on-device synthesis, if the engine supports it."),
 )

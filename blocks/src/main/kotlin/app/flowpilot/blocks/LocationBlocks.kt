@@ -9,6 +9,7 @@ import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -35,7 +36,7 @@ private const val LOCATION_ISSUES = "Power saving, doze and task killers may del
 private val LATITUDE = ParamSpec("latitude", "Latitude", ParamType.NUMBER, help = "Latitude in degrees, -90 to 90.", unit = "°")
 private val LONGITUDE = ParamSpec("longitude", "Longitude", ParamType.NUMBER, help = "Longitude in degrees, -180 to 180.", unit = "°")
 private val LANGUAGE = ParamSpec("language", "Language", ParamType.TEXT,
-    help = "IETF language tag of the result, e.g. de-DE; default is the device language.")
+    help = "IETF language tag of the result, e.g. de-DE; default is the device language.", picker = ParamPicker.LANGUAGE)
 
 private fun BlockContext.latitude(id: String = "latitude", label: String = "Latitude"): Double =
     Geo.checkLatitude(label, number(id, label) ?: invalidArgument(label, "must be set"))

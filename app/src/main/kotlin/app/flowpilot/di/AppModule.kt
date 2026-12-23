@@ -1,6 +1,9 @@
 package app.flowpilot.di
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
+import app.flowpilot.engine.BlockFailure
+import app.flowpilot.assistant.AssistantModel
 import android.os.Build
 import app.flowpilot.R
 import app.flowpilot.blocks.AndroidBlocks
@@ -262,6 +265,7 @@ object AppModule {
         sys: SystemSettingsHosts,
         extras: ExtraUiHosts,
         server: HttpServerHub,
+        assistant: AssistantModel,
     ): BlockRegistry {
         // custom interfaces (widgets) are shown through Android's RemoteViews
         AndroidInterfaceRenderer.install(context)
@@ -275,6 +279,14 @@ object AppModule {
             profiles = app.flowpilot.blocks.android.AndroidProfileHost(context, shells.privileged),
             plugins = app.flowpilot.blocks.android.AndroidPluginHost(context),
             adb = app.flowpilot.blocks.android.AndroidAdbHost(context),
+            ai = { instructions ->
+                try {
+                    assistant.newChat(instructions, emptyList())
+                } catch (e: IllegalStateException) {
+                    if (e is CancellationException) throw e
+                    throw BlockFailure(e.message ?: "The AI model can't be used", cause = e)
+                }
+            },
         )
     }
 

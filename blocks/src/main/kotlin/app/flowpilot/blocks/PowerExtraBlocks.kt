@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -200,7 +201,7 @@ class MediaStoreRemoveBlock(private val media: MediaHost, private val storage: S
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.ACTION
     override val permissions = listOf(ContentPermissions.allFiles)
-    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Directory to remove recursively from the media store."))
+    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Directory to remove recursively from the media store.", picker = ParamPicker.FOLDER))
 
     override fun summary(block: Block) = block.paramText("path")?.let { "Remove $it from media store" } ?: displayName
 

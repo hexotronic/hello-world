@@ -28,7 +28,7 @@ private fun BlockContext.optText(id: String) = text(id)?.trim()?.ifEmpty { null 
 
 private fun paths(values: List<String>) = Value.Arr(values.mapTo(ArrayList()) { Value.of(it) })
 
-private val ZIP_FILE = ParamSpec("zipFile", "Source zip file", ParamType.TEXT, help = "Path of an existing zip file.")
+private val ZIP_FILE = ParamSpec("zipFile", "Source zip file", ParamType.TEXT, help = "Path of an existing zip file.", picker = ParamPicker.FILE)
 private val SOURCE_IN_ZIP = ParamSpec("sourcePath", "Source path in zip", ParamType.TEXT,
     help = "Path inside the archive; the last level may be a glob pattern. Default is the zip root directory.")
 
@@ -40,7 +40,7 @@ class ZipCompressBlock(hosts: ContentHosts) : FileBlock(hosts) {
         "of the source path may contain glob patterns."
     override val params = listOf(
         ParamSpec("zipFile", "Destination zip file", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Path of a new or an existing zip file."),
-        ParamSpec("sourcePath", "Source path", ParamType.TEXT, help = "Path of the content to compress."),
+        ParamSpec("sourcePath", "Source path", ParamType.TEXT, help = "Path of the content to compress.", picker = ParamPicker.PATH),
         ParamSpec("targetPath", "Destination folder in zip", ParamType.TEXT,
             help = "Directory inside the archive for the content; default is the zip root directory."),
         RECURSIVE.copy(help = "Also compress directories and all their content."),
@@ -140,7 +140,7 @@ class FileMonitorBlock(hosts: ContentHosts) : FileBlock(hosts) {
         "files in a directory, await Writable file closed rather than File created (the file may still be written), " +
         "and File moved to for files moved in after writing them elsewhere."
     override val params = listOf(
-        ParamSpec("path", "Path", ParamType.TEXT, help = "Path of the file or directory to watch."),
+        ParamSpec("path", "Path", ParamType.TEXT, help = "Path of the file or directory to watch.", picker = ParamPicker.PATH),
         ParamSpec("events", "Events", ParamType.CHOICES, choices = EVENTS.map { Choice(it.first, it.second) },
             help = "Events to await; default is all."),
     )
@@ -266,7 +266,7 @@ class FileApkExtractBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Extracts the AndroidManifest.xml of an Android package (APK) file as XML text. For " +
         "an installed app, App installed? gives its APK paths, the first is the base APK. Use xmlDecode to parse the " +
         "XML. Resource references appear as @0x… numbers."
-    override val params = listOf(ParamSpec("path", "File", ParamType.TEXT, help = "Path of the APK file."))
+    override val params = listOf(ParamSpec("path", "File", ParamType.TEXT, help = "Path of the APK file.", picker = ParamPicker.FILE))
     override val outputs = listOf(OutputSpec("manifest", "Manifest", "AndroidManifest.xml as text."))
 
     override suspend fun execute(ctx: BlockContext): Port {
@@ -296,7 +296,7 @@ class FileMultipartExtractBlock(hosts: ContentHosts) : FileBlock(hosts) {
         "With a part name, the index counts only the parts of that name."
     override val kind = BlockKind.DECISION
     override val params = listOf(
-        ParamSpec("path", "File", ParamType.TEXT, help = "Path of the multipart file."),
+        ParamSpec("path", "File", ParamType.TEXT, help = "Path of the multipart file.", picker = ParamPicker.FILE),
         ParamSpec("boundary", "Boundary mark", ParamType.TEXT, help = "Mark delimiting the parts (without the leading \"--\")."),
         ParamSpec("name", "Part name", ParamType.TEXT, help = "Name of the form-data part to extract; default is any."),
         ParamSpec("index", "Part index", ParamType.NUMBER, Value.of(0), help = "Index of the part to extract, from 0."),

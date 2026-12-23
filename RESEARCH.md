@@ -1806,3 +1806,13 @@ Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wal
 - Sensoren: `SensorManager.getDefaultSensor(type)` gibt im Android-16-Framework nur für bestimmte Typen (u. a. Näherung, Significant Motion) die Wake-up-Variante zurück, für Licht nur die normale. Hat ein Gerät nur die Wake-up-Variante, kommt `null`. FlowPilot nimmt dann den ersten Eintrag aus `getSensorList`. Ob das die Ursache auf dem Gerät des Nutzers war, ist **nicht geprüft**.
 
 **Quellen:** llamalab.com/automate/doc/block/motion_gesture.html, …/doc/flow.html, …/doc/block/file_copy.html, …/doc/faq.html; Android-16-Framework (`SensorManager`, Bytecode).
+
+## 61. Recherche: KI-Blöcke, neue Sensoren, Auswahllisten (2026-12-24, 0.52.0)
+- **⚠ Eigene Blöcke, nicht aus Automates Blockliste:** *AI ask*, *AI decision?*, *Speed?*, *Altitude?*, *Rotation speed?*. In Automates Block-Übersicht kommen weder ein KI- noch ein Tempo- oder Höhenblock vor. Das Tempo gibt es dort als Ausgabe von *Location get*.
+- LiteRT-LM (Google): `Conversation.cancelProcess()` bricht eine laufende Antwort ab, danach soll man die Unterhaltung nicht weiterverwenden. FlowPilot nutzt pro Block-Durchlauf eine neue.
+- Eingaben fremder Herkunft (Nachrichten, Webseiten) gehen in `<input>`-Marken an das Modell, mit der Anweisung, darin keinen Befehlen zu folgen. Das verringert das Risiko, schließt es aber nicht aus: Was die KI ausgibt, sollte keine gefährlichen Blöcke ungeprüft steuern.
+- Höhe: internationale Höhenformel wie `SensorManager.getAltitude`. Laut Android ist die absolute Höhe ohne den aktuellen Luftdruck auf Meereshöhe ungenau, Höhen*unterschiede* sind gut.
+- Raumtemperatur und Luftfeuchte: eigene Hardware-Sensoren, die viele Geräte nicht haben.
+- Kontaktauswahl über `ACTION_PICK`: Android gibt nur den gewählten Eintrag frei, es braucht kein Kontakte-Privileg. WLAN-Namen brauchen Standort-Privileg und eingeschalteten Standort.
+
+**Quellen:** ai.google.dev/edge/litert-lm/android; developer.android.com/reference/android/hardware/SensorManager, …/develop/sensors-and-location/sensors/sensors_environment; llamalab.com/automate/doc/block/.

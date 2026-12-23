@@ -301,6 +301,8 @@ Format: `type id` — Name [kind] ports: … | proceed: … | params: id:TYPE=de
 - `flow.subroutine` — Subroutine [special] ports: ok,new | params: returned:VARIABLES — Runs the blocks of the NEW path in a new fiber and waits until it stops
 
 ### general
+- `general.ai_ask` — AI ask [action] ports: ok | params: prompt:TEXT; input:ANY; format:CHOICE=text (text|number|yes_no|choice|json); choices:ANY; instructions:TEXT | outputs: answer — Lets an AI (language model) answer a prompt, e.g
+- `general.ai_decision` — AI decision? [decision] ports: yes,no | params: prompt:TEXT; input:ANY; instructions:TEXT — Lets an AI (language model) decide a yes or no question, e.g
 - `general.android_version` — Android version? [decision] ports: yes,no | params: minimum:NUMBER; maximum:NUMBER | outputs: current — Checks the Android version (API level, e.g
 - `general.array_add` — Array add [action] ports: ok | params: index:NUMBER; value:ANY | outputs: array — Inserts a value into an array at the index; the element there and all following ones move one position to the 
 - `general.array_remove` — Array remove [action] ports: ok | params: index:NUMBER | outputs: array,removed — Removes the element at the index (default the first) from an array; the following elements move one position t
@@ -403,6 +405,7 @@ Format: `type id` — Name [kind] ports: … | proceed: … | params: id:TYPE=de
 - `messaging.sms_sent` — SMS sent [action] ports: ok | params: phoneNumber:TEXT; subscriptionId:NUMBER | outputs: number,subscriptionId,message,timestamp — Awaits an outgoing SMS, sent by any app
 
 ### sensor
+- `sensor.altitude` — Altitude? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER; seaLevel:NUMBER=1013.25 | outputs: current — Checks the altitude above sea level in meters with the barometer
 - `sensor.ambient_light` — Ambient light? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks the ambient light level in lux with the light sensor
 - `sensor.ambient_temperature` — Ambient temperature? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks the ambient (room) temperature in degrees Celsius
 - `sensor.atmospheric_pressure` — Atmospheric pressure? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks the atmospheric pressure in hectopascal with the barometer
@@ -416,7 +419,9 @@ Format: `type id` — Name [kind] ports: … | proceed: … | params: id:TYPE=de
 - `sensor.physical_activity` — Physical activity [action] ports: ok | params: activities:CHOICES (in_vehicle|on_bicycle|on_foot|still|unknown|tilting|walking|running); minConfidence:NUMBER=0; interval:DURATION=30 | outputs: activity,confidence — Waits for a physical activity such as walking or running: the fiber pauses until one of the activities is dete
 - `sensor.proximity` — Proximity? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks the distance of an object to the screen in centimeter
 - `sensor.relative_humidity` — Relative humidity? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks the relative humidity of the air in percent
+- `sensor.rotation_speed` — Rotation speed? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks how fast the device turns, in degrees per second around any axis, with the gyroscope
 - `sensor.significant_motion` — Significant device motion [action] ports: ok — Waits for a significant device motion after being stationary, e.g
+- `sensor.speed` — Speed? [decision] ports: yes,no | proceed: when_changed,immediately | params: min:NUMBER; max:NUMBER | outputs: current — Checks how fast the device moves over ground, in km/h by GPS, e.g
 - `sensor.user_asleep` — User asleep? [decision] ports: yes,no | params: min:NUMBER; max:NUMBER | outputs: confidence,light,motion — Waits for the user falling asleep or waking up: the fiber pauses until a sleep update, about every 10 minutes,
 
 ### settings

@@ -4,11 +4,11 @@ import app.flowpilot.engine.PermissionSpec
 import kotlinx.coroutines.flow.Flow
 
 /** Hardware sensors the Sensor blocks read. */
-enum class SensorKind(val label: String) {
+enum class SensorKind(val label: String, /** What helps on a device without the sensor. */ val instead: String = "") {
     LIGHT("light"),
-    TEMPERATURE("ambient temperature"),
+    TEMPERATURE("ambient temperature", "Weather? gives the outdoor temperature, Battery properties that of the battery."),
     PRESSURE("pressure"),
-    HUMIDITY("relative humidity"),
+    HUMIDITY("relative humidity", "Weather? gives the outdoor humidity."),
     /** Acceleration without gravity (m/s², x/y/z). */
     LINEAR_ACCELERATION("linear acceleration"),
     /** Acceleration including gravity (m/s², x/y/z). */
@@ -25,6 +25,8 @@ enum class SensorKind(val label: String) {
     STEP_COUNTER("step counter"),
     /** One event per step. */
     STEP_DETECTOR("step detector"),
+    /** Speed over ground (m/s) from GPS; no hardware sensor of its own. */
+    SPEED("speed (GPS)"),
 }
 
 /** One sensor event: its values and the wall-clock time (ms) it happened. */
@@ -66,5 +68,6 @@ object SensorPermissions {
     internal val activity = PermissionSpec(ACTIVITY_RECOGNITION, "physical activity")
     internal val heartRate = PermissionSpec(READ_HEART_RATE, "heart rate")
     internal val location = PermissionSpec(FINE_LOCATION, "location (optional, for the speed)")
+    internal val speed = PermissionSpec(FINE_LOCATION, "location")
     internal val backgroundLocation = PermissionSpec(BACKGROUND_LOCATION, "location in the background (optional)")
 }

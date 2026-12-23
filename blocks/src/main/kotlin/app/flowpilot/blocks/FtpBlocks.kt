@@ -33,8 +33,8 @@ private val FTP_CONNECTION = listOf(
     ParamSpec("host", "Host or IP address", ParamType.TEXT, help = "Hostname or IP address of the FTP server."),
     ParamSpec("port", "Port", ParamType.NUMBER, help = "Remote port; default is 21, or 990 for FTPS implicit."),
     ParamSpec("account", "Log in account", ParamType.TEXT,
-        help = "Name of a generic credentials account (Account generic add) to log in with; default is anonymous."),
-    ParamSpec("encoding", "Control encoding", ParamType.TEXT, help = "Charset of the commands and names; default is UTF-8."),
+        help = "Name of a generic credentials account (Account generic add) to log in with; default is anonymous.", picker = ParamPicker.ACCOUNT),
+    ParamSpec("encoding", "Control encoding", ParamType.TEXT, help = "Charset of the commands and names; default is UTF-8.", picker = ParamPicker.CHARSET),
     ParamSpec("security", "Connection security", ParamType.CHOICE, Value.Text(FtpSecurity.NONE.id),
         choices = FtpSecurity.entries.map { Choice(it.id, it.label) }, help = "Whether to use a secure TLS connection (FTPS)."),
     ParamSpec("insecure", "Certificate", ParamType.BOOLEAN, Value.FALSE,
@@ -270,7 +270,7 @@ class FtpUploadBlock(hosts: ContentHosts) : FtpBlock(hosts) {
         "of the local path may contain glob patterns. Content goes into the remote path if it is a directory, or if " +
         "there are several items."
     override val params = FTP_CONNECTION + listOf(
-        ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Local path of the content to upload."),
+        ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Local path of the content to upload.", picker = ParamPicker.PATH),
         remotePath("Remote path to place the uploaded content."),
         RECURSIVE.copy(help = "Also upload directories and all their content."),
     )

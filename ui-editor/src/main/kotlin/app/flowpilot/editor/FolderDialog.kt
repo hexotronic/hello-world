@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
@@ -36,6 +37,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** What a [FolderDialog] lets the user pick. */
+internal enum class FolderMode { FOLDER, FILE, BOTH }
+
 /** Paths of the folder button in path fields. The fields hold templates: `{` starts an expression. */
 internal object FolderPaths {
     /** The folder to open first for the [text] of a field: the folder it names, else the one around it, else [root]. */
@@ -51,12 +55,15 @@ internal object FolderPaths {
      * file name (`photo.jpg`, `{now}.txt`); without one the path ends with `/`, so a name can follow.
      */
     fun pick(text: String, folder: File, keepName: Boolean): String {
-        val path = folder.path.replace("{", "\\{").replace("}", "\\}")
+        val path = escape(folder.path)
         if (!keepName) return path
         val name = lastLevel(text.trim())
         val isFile = (name.contains('.') || name.contains('{')) && name != "." && name != ".."
         return path + "/" + if (isFile) name else ""
     }
+
+    /** [path] as template text: braces in names stay braces. */
+    fun escape(path: String) = path.replace("{", "\\{").replace("}", "\\}")
 
     /** What follows the last `/` that isn't inside an expression. */
     private fun lastLevel(text: String): String {
@@ -74,16 +81,17 @@ internal object FolderPaths {
     }
 }
 
-/** Folder chooser of a path field: opens folders by tapping, "Select folder" takes the open one. */
+/** Chooser of a path field: opens folders and picks files by tapping, "Select folder" takes the open folder. */
 @Composable
-internal fun FolderDialog(label: String, text: String, onPick: (File) -> Unit, onDismiss: () -> Unit) {
+internal fun FolderDialog(label: String, text: String, mode: FolderMode, onPick: (File) -> Unit, onDismiss: () -> Unit) {
     val root = remember { Environment.getExternalStorageDirectory() }
     var folder by remember { mutableStateOf(FolderPaths.initial(text, root)) }
     // null while loading
-    val folders by produceState<List<File>?>(null, folder) {
+    val entries by produceState<List<File>?>(null, folder) {
         value = null
         value = withContext(Dispatchers.IO) {
-            folder.listFiles()?.filter { it.isDirectory && !it.isHidden }?.sortedBy { it.name.lowercase() }.orEmpty()
+            folder.listFiles()?.filter { !it.isHidden && (mode != FolderMode.FOLDER || it.isDirectory) }
+                ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).orEmpty()
         }
     }
     // throws while no storage volume is mounted
@@ -114,11 +122,17 @@ internal fun FolderDialog(label: String, text: String, onPick: (File) -> Unit, o
                     // apps can't read above the storage root
                     val parent = folder.parentFile?.takeIf { folder != root && it.canRead() }
                     if (parent != null) item { FolderRow(Icons.Default.ArrowUpward, stringResource(R.string.folder_parent)) { folder = parent } }
-                    items(folders.orEmpty()) { FolderRow(Icons.Default.Folder, it.name) { folder = it } }
-                    if (folders?.isEmpty() == true) {
+                    items(entries.orEmpty()) {
+                        if (it.isDirectory) {
+                            FolderRow(Icons.Default.Folder, it.name) { folder = it }
+                        } else {
+                            FolderRow(Icons.AutoMirrored.Filled.InsertDriveFile, it.name) { onPick(it) }
+                        }
+                    }
+                    if (entries?.isEmpty() == true) {
                         item {
                             Text(
-                                stringResource(R.string.folder_empty),
+                                stringResource(if (mode == FolderMode.FOLDER) R.string.folder_empty else R.string.folder_empty_files),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(8.dp),
@@ -128,7 +142,7 @@ internal fun FolderDialog(label: String, text: String, onPick: (File) -> Unit, o
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(folder) }) { Text(stringResource(R.string.folder_select)) } },
+        confirmButton = { if (mode != FolderMode.FILE) TextButton(onClick = { onPick(folder) }) { Text(stringResource(R.string.folder_select)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.picker_cancel)) } },
     )
 }

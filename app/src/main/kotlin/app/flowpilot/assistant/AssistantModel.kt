@@ -7,6 +7,7 @@ import app.flowpilot.engine.LlmChat
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -14,9 +15,12 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -127,6 +131,9 @@ class AssistantModel @Inject constructor(
     private val settings: AssistantSettings,
 ) {
     private val mutex = Mutex()
+
+    /** One answer at a time: flows and the assistant share the model. */
+    private val generating = Mutex()
     private var engine: Engine? = null
     private var loadedPath: String? = null
 
@@ -165,12 +172,28 @@ class AssistantModel @Inject constructor(
             ),
         )
         object : LlmChat {
-            override suspend fun send(message: String): String = withContext(Dispatchers.IO) {
-                val reply = conversation.sendMessage(message)
+            override suspend fun send(message: String): String = generating.withLock {
+                val reply = cancellable(conversation) { conversation.sendMessage(message) }
                 reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
             }
 
             override fun close() = conversation.close()
+        }
+    }
+
+    /** Runs the blocking [work]; a cancelled caller (stopped flow) also stops the model's computing. */
+    private suspend fun <T> cancellable(conversation: Conversation, work: () -> T): T = coroutineScope {
+        var done = false
+        val watcher = launch {
+            try {
+                awaitCancellation()
+            } finally {
+                if (!done) runCatching { conversation.cancelProcess() }
+            }
+        }
+        withContext(Dispatchers.IO) { work() }.also {
+            done = true
+            watcher.cancel()
         }
     }
 

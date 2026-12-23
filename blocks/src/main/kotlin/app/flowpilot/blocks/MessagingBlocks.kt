@@ -174,9 +174,9 @@ class ComposeEmailBlock(private val hosts: PhoneHosts) : BlockDefinition {
     override val category = BlockCategory.MESSAGING
     override val kind = BlockKind.ACTION
     override val params = listOf(
-        ParamSpec("to", "To", ParamType.TEXT, help = "E-mail address(es) the message should be delivered to."),
-        ParamSpec("cc", "CC", ParamType.TEXT, help = "E-mail address(es) that get a carbon copy."),
-        ParamSpec("bcc", "BCC", ParamType.TEXT, help = "E-mail address(es) that get a blind carbon copy."),
+        ParamSpec("to", "To", ParamType.TEXT, help = "E-mail address(es) the message should be delivered to.", picker = ParamPicker.EMAIL),
+        ParamSpec("cc", "CC", ParamType.TEXT, help = "E-mail address(es) that get a carbon copy.", picker = ParamPicker.EMAIL),
+        ParamSpec("bcc", "BCC", ParamType.TEXT, help = "E-mail address(es) that get a blind carbon copy.", picker = ParamPicker.EMAIL),
         ParamSpec("subject", "Subject", ParamType.TEXT, help = "Message subject."),
         ParamSpec("message", "Message", ParamType.TEXT, multiline = true, help = "Message body."),
         PACKAGE.copy(help = "Package name of the e-mail app to use; default is the user's choice."),

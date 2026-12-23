@@ -123,6 +123,50 @@ enum class ParamPicker {
 
     /** The folder for a file: like [FOLDER], but a file name already typed stays behind it. */
     FILE_FOLDER,
+
+    /** An existing file; its path goes into the field. */
+    FILE,
+
+    /** An existing file or folder. */
+    PATH,
+
+    /** Notification channels of FlowPilot; the channel id goes into the field. */
+    CHANNEL,
+
+    /** Languages as IETF tag (de-DE). */
+    LANGUAGE,
+
+    CHARSET,
+    MIME_TYPE,
+
+    /** Phone number of a contact, picked in the contacts app. */
+    PHONE,
+
+    /** E-mail address of a contact; added behind the addresses already there. */
+    EMAIL,
+
+    /** A system sound; its URI goes into the field. */
+    SOUND,
+
+    /** Speech output engines; the package name goes into the field. */
+    TTS_ENGINE,
+
+    INPUT_METHOD,
+
+    /** Names of the Wi-Fi networks in range. */
+    WIFI,
+
+    /** Calendars of the device; the calendar's URI goes into the field. */
+    CALENDAR,
+
+    /** The user's flows; the flow URI goes into the field. */
+    FLOW,
+
+    /** The Flow beginnings of the user's flows, for Flow start. */
+    FLOW_BEGINNING,
+
+    /** Accounts added by Account generic add; the name goes into the field. */
+    ACCOUNT,
 }
 
 /**

@@ -20,7 +20,7 @@ import java.util.UUID
 
 private fun BlockContext.argText(id: String) = text(id)?.trim()?.ifEmpty { null }
 
-private val ATTACHMENT = ParamSpec("attachment", "Attachment", ParamType.TEXT, help = "Path to an image or video file to attach.")
+private val ATTACHMENT = ParamSpec("attachment", "Attachment", ParamType.TEXT, help = "Path to an image or video file to attach.", picker = ParamPicker.FILE)
 
 /** The attachment file and its MIME type, or null without one. */
 private fun BlockContext.attachment(content: ContentHosts): Pair<File, String>? {

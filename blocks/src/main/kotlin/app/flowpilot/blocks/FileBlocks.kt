@@ -146,7 +146,7 @@ class FileDeleteBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val displayName = "File delete"
     override val description = "Deletes content on the external storage. The fiber pauses until it's deleted. " +
         "The last level of the path may contain glob patterns, e.g. *.jpg."
-    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Path to delete."), RECURSIVE)
+    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Path to delete.", picker = ParamPicker.PATH), RECURSIVE)
 
     override suspend fun execute(ctx: BlockContext): Port {
         val path = file(ctx)
@@ -177,7 +177,7 @@ class FileCopyBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Copies content on the external storage. The fiber pauses until it's copied. " +
         "The last level of the source path may contain glob patterns."
     override val params = listOf(
-        ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the content to copy."),
+        ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the content to copy.", picker = ParamPicker.PATH),
         ParamSpec("destination", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "Where the content is placed: into it if it's a directory, else as this name."),
         RECURSIVE,
@@ -207,7 +207,7 @@ class FileMoveBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Moves content on the external storage. The fiber pauses until it's moved. " +
         "The last level of the source path may contain glob patterns. Use File copy to keep the source."
     override val params = listOf(
-        ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the content to move."),
+        ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the content to move.", picker = ParamPicker.PATH),
         ParamSpec("destination", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "Where the content is placed: into it if it's a directory, else as this name."),
         RECURSIVE,
@@ -247,7 +247,7 @@ class FileExistsBlock(hosts: ContentHosts) : FileBlock(hosts) {
         "fiber pauses until the path was created or deleted; its parent directory must exist."
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, whenChanged)
-    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Path to check."))
+    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Path to check.", picker = ParamPicker.PATH))
     override val outputs = listOf(
         OutputSpec("type", "Type", "1 for a file, 2 for a directory."),
         OutputSpec("size", "Size", "File size in bytes."),
@@ -339,8 +339,8 @@ class FileReadTextBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Loads the content of a text file. Large files slow the flow down, since the text is " +
         "stored with the fiber."
     override val params = listOf(
-        ParamSpec("path", "File", ParamType.TEXT, help = "Path of the text file."),
-        ParamSpec("charset", "Charset", ParamType.TEXT, help = "Charset of the file, e.g. UTF-8; default is automatic detection."),
+        ParamSpec("path", "File", ParamType.TEXT, help = "Path of the text file.", picker = ParamPicker.FILE),
+        ParamSpec("charset", "Charset", ParamType.TEXT, help = "Charset of the file, e.g. UTF-8; default is automatic detection.", picker = ParamPicker.CHARSET),
     )
     override val outputs = listOf(OutputSpec("text", "Text content"))
 
@@ -365,7 +365,7 @@ class FileWriteBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val params = listOf(
         ParamSpec("content", "Content", ParamType.TEXT, multiline = true, help = "Content written to the file."),
         ParamSpec("path", "File", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Path of the destination file."),
-        ParamSpec("charset", "Charset", ParamType.TEXT, help = "Charset of the written text; default is UTF-8."),
+        ParamSpec("charset", "Charset", ParamType.TEXT, help = "Charset of the written text; default is UTF-8.", picker = ParamPicker.CHARSET),
         ParamSpec("decode", "Decode", ParamType.CHOICE, Value.Text("none"),
             choices = listOf(Choice("none", "No decoding"), Choice("hex", "Hexadecimal"), Choice("base64", "Base64")),
             help = "Decode content made by hexEncode or base64Encode into binary data, ignoring the charset."),
@@ -419,7 +419,7 @@ class FilePickBlock(ui: UiHosts, hosts: ContentHosts) : DialogBlock(ui) {
         ParamSpec("allowNew", "Allow new", ParamType.BOOLEAN, Value.FALSE,
             help = "Allow input of a new filename. The system chooser creates the (empty) file."),
         ParamSpec("extension", "File extension", ParamType.TEXT, help = "Only show files of this type, e.g. mp4; default is all files."),
-        ParamSpec("initialPath", "Initial path", ParamType.TEXT, help = "Path shown first; default is the primary external storage."),
+        ParamSpec("initialPath", "Initial path", ParamType.TEXT, help = "Path shown first; default is the primary external storage.", picker = ParamPicker.FOLDER),
     ) + DIALOG_TAIL
     override val outputs = listOf(OutputSpec("path", "Picked path"))
 

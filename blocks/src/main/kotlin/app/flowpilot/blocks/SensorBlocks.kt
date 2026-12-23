@@ -40,6 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 private val SENSOR_WHEN_CHANGED = ProceedMode(
@@ -49,14 +50,17 @@ private val SENSOR_WHEN_CHANGED = ProceedMode(
 /** How long Immediately waits for the first reading before failing. */
 private const val FIRST_READING_MILLIS = 5_000L
 
+/** The same for the speed: GPS needs a while to find its satellites. */
+private const val FIRST_SPEED_MILLIS = 60_000L
+
 /** Fails unless the device has the sensor. */
 internal fun SensorHost.require(kind: SensorKind) {
     if (!has(kind)) throw BlockFailure("No ${kind.label} sensor", "UnsupportedOperationException")
 }
 
-/** First reading of [readings], or a failure after [FIRST_READING_MILLIS]. */
+/** First reading of [readings], or a failure after a while. */
 internal suspend fun <T> firstReading(kind: SensorKind, readings: Flow<T>): T =
-    withTimeoutOrNull(FIRST_READING_MILLIS) { readings.first() }
+    withTimeoutOrNull(if (kind == SensorKind.SPEED) FIRST_SPEED_MILLIS else FIRST_READING_MILLIS) { readings.first() }
         ?: throw BlockFailure("The ${kind.label} sensor didn't report", "TimeoutException")
 
 /**
@@ -70,7 +74,7 @@ internal fun <T> SensorHost.live(
     show: (T) -> List<CurrentValue>,
 ): Flow<List<CurrentValue>> {
     fun noted(note: String) = empty.mapIndexed { i, v -> if (i == 0) v.copy(note = note) else v }
-    if (!has(kind)) return flowOf(noted("This device has no ${kind.label} sensor"))
+    if (!has(kind)) return flowOf(noted("This device has no ${kind.label} sensor. ${kind.instead}".trim()))
     return readings(kind).mapNotNull { read(it) }.map(show)
         .onStart { emit(noted("Waiting for the ${kind.label} sensor…")) }
         .catch { emit(noted(it.message ?: "The ${kind.label} sensor can't be read")) }
@@ -102,13 +106,16 @@ abstract class RangeSensorBlock(
     minLabel: String,
     maxLabel: String,
     outputLabel: String,
+    /** A further argument (a number) the value depends on. */
+    private val setting: ParamSpec? = null,
 ) : BlockDefinition {
     override val category = BlockCategory.SENSOR
     override val kind = BlockKind.DECISION
     override val proceedModes = listOf(SENSOR_WHEN_CHANGED, ProceedMode.IMMEDIATELY)
-    override val params = listOf(
+    override val params = listOfNotNull(
         ParamSpec("min", minLabel, ParamType.NUMBER, help = "$minLabel in $unit.", unit = unit),
         ParamSpec("max", maxLabel, ParamType.NUMBER, help = "$maxLabel in $unit.", unit = unit),
+        setting,
     )
     override val outputs = listOf(OutputSpec("current", outputLabel, "Current value in $unit."))
 
@@ -118,12 +125,15 @@ abstract class RangeSensorBlock(
     /** Sensor values → the block's value; null skips the reading (e.g. heart rate 0 = no contact). */
     protected open fun value(values: FloatArray): Double? = values[0].toDouble()
 
+    /** Like [value] with the number given for [setting]; null = not given. */
+    protected open fun value(values: FloatArray, setting: Double?): Double? = value(values)
+
     override fun summary(block: Block) = whenSummary(this, block)
 
     override fun liveValues(block: Block) = sensors.live(
         sensor,
         listOf(CurrentValue(liveLabel, null, unit)),
-        { value(it.values) },
+        { reading -> value(reading.values, setting?.let { block.paramText(it.id)?.toDoubleOrNull() }) },
         { listOf(CurrentValue.number(liveLabel, it, unit)) },
     )
 
@@ -133,8 +143,9 @@ abstract class RangeSensorBlock(
         val min = ctx.number("min", params[0].label)
         val max = ctx.number("max", params[1].label)
         fun inRange(v: Double) = (min == null || v >= min) && (max == null || v <= max)
+        val given = setting?.let { ctx.number(it.id, it.label) }
         sensors.require(sensor)
-        val values = sensors.readings(sensor).map { value(it.values) }.filter { it != null }.map { it!! }
+        val values = sensors.readings(sensor).map { value(it.values, given) }.filter { it != null }.map { it!! }
         val current = if (ctx.proceed == SENSOR_WHEN_CHANGED.id) {
             ctx.waitFor {
                 var start: Double? = null
@@ -199,6 +210,55 @@ class DeviceAccelerationBlock(sensors: SensorHost) : RangeSensorBlock(
         "or goes out of it."
 
     override fun value(values: FloatArray) = magnitude(values)
+}
+
+/** Speed?: speed over ground by GPS. FlowPilot's own block. */
+class SpeedBlock(sensors: SensorHost) :
+    RangeSensorBlock(sensors, SensorKind.SPEED, "km/h", "Minimum speed", "Maximum speed", "Current speed") {
+    override val typeId = "sensor.speed"
+    override val displayName = "Speed?"
+    override val description = "Checks how fast the device moves over ground, in km/h by GPS, e.g. in a car or on a " +
+        "bike. Needs a view of the sky; the first value may take up to a minute. With When changed the fiber pauses until the " +
+        "speed comes within the range, or goes out of it; GPS stays on meanwhile and uses much battery."
+    override val permissions = listOf(SensorPermissions.speed, SensorPermissions.backgroundLocation)
+
+    override fun value(values: FloatArray) = values[0] * 3.6
+}
+
+/** Altitude?: height by the barometer. FlowPilot's own block. */
+class AltitudeBlock(sensors: SensorHost) : RangeSensorBlock(
+    sensors, SensorKind.PRESSURE, "m", "Minimum altitude", "Maximum altitude", "Current altitude",
+    ParamSpec("seaLevel", "Sea-level pressure", ParamType.NUMBER, Value.Num(STANDARD_PRESSURE), unit = "hPa",
+        help = "Present air pressure at sea level, as weather services give it. With the default of $STANDARD_PRESSURE hPa " +
+            "the altitude is off by up to some hundred meters depending on the weather; differences, e.g. between floors, are right."),
+) {
+    override val typeId = "sensor.altitude"
+    override val displayName = "Altitude?"
+    override val description = "Checks the altitude above sea level in meters with the barometer. Fine enough to " +
+        "notice a change of floor. With When changed the fiber pauses until the altitude comes within the range, or goes out of it."
+
+    override fun value(values: FloatArray, setting: Double?): Double? {
+        val sea = setting ?: STANDARD_PRESSURE
+        if (sea <= 0) invalidArgument("Sea-level pressure", "must be positive")
+        // international barometric formula, as SensorManager.getAltitude
+        return 44_330.0 * (1.0 - (values[0] / sea).pow(1.0 / 5.255))
+    }
+
+    private companion object {
+        const val STANDARD_PRESSURE = 1013.25
+    }
+}
+
+/** Rotation speed?: how fast the device turns, by the gyroscope. FlowPilot's own block. */
+class RotationSpeedBlock(sensors: SensorHost) : RangeSensorBlock(
+    sensors, SensorKind.GYROSCOPE, "°/s", "Minimum rotation speed", "Maximum rotation speed", "Current rotation speed",
+) {
+    override val typeId = "sensor.rotation_speed"
+    override val displayName = "Rotation speed?"
+    override val description = "Checks how fast the device turns, in degrees per second around any axis, with the " +
+        "gyroscope. With When changed the fiber pauses until the speed comes within the range, or goes out of it."
+
+    override fun value(values: FloatArray) = Math.toDegrees(magnitude(values))
 }
 
 class MagneticFieldStrengthBlock(sensors: SensorHost) : RangeSensorBlock(

@@ -421,7 +421,7 @@ class NotificationPostedBlock(private val hosts: DeviceUiHosts, private val cont
             choices = listOf(Choice("public", "Public"), Choice("private", "Private"), Choice("secret", "Secret")),
             help = "Visibility on secure lock screens; default is any."),
         ParamSpec("picture", "Picture path", ParamType.TEXT,
-            help = "File where to save the big picture as JPEG; overwritten each time. Default is not to save."),
+            help = "File where to save the big picture as JPEG; overwritten each time. Default is not to save.", picker = ParamPicker.FILE_FOLDER),
         ParamSpec("index", "Index", ParamType.NUMBER, Value.ZERO,
             help = "Which of the matching notifications to output, from 0; only with Immediately."),
     )

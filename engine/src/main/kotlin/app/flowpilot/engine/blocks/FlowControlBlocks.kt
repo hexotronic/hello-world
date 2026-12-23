@@ -6,6 +6,7 @@ import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.expression.Operators
@@ -98,7 +99,7 @@ object FlowStartBlock : BlockDefinition {
     override val params = listOf(
         ParamSpec("stopWithParent", "Stop with parent", ParamType.BOOLEAN, Value.FALSE, section = ParamSection.OPTIONS,
             help = "Also stop the started fiber when this fiber stops."),
-        ParamSpec("flowUri", "Flow URI", ParamType.TEXT, help = "URI of the Flow beginning to start."),
+        ParamSpec("flowUri", "Flow URI", ParamType.TEXT, help = "URI of the Flow beginning to start.", picker = ParamPicker.FLOW_BEGINNING),
         ParamSpec("payload", "Payload", ParamType.ANY, help = "Passed to the Payload output of the Flow beginning."),
     )
     override val outputs = listOf(OutputSpec("fiberUri", "Fiber URI", "URI of the started fiber."))
@@ -120,7 +121,7 @@ object FlowStopBlock : BlockDefinition {
     override val category = BlockCategory.FLOW
     override val kind = BlockKind.ACTION
     override val params = listOf(
-        ParamSpec("flowUri", "Flow URI", ParamType.TEXT, help = "URI of the flow (without beginning); default is this flow."),
+        ParamSpec("flowUri", "Flow URI", ParamType.TEXT, help = "URI of the flow (without beginning); default is this flow.", picker = ParamPicker.FLOW),
     )
 
     override fun summary(block: Block) = block.paramText("flowUri")?.let { "Stop $it" } ?: displayName

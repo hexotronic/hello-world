@@ -266,7 +266,7 @@ class ContentWriteBlock(private val hosts: ContentHosts) : BlockDefinition {
     override val kind = BlockKind.ACTION
     override val permissions = listOf(ContentPermissions.allFiles)
     override val params = listOf(
-        ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the file with the content."),
+        ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the file with the content.", picker = ParamPicker.FILE),
         CONTENT_URI.copy(help = "Target URI for the content."),
         ParamSpec("mode", "Open mode", ParamType.CHOICE, Value.Text("w"),
             choices = listOf(
@@ -378,8 +378,8 @@ class ContentViewBlock(private val hosts: ContentHosts) : BlockDefinition {
     override val category = BlockCategory.CONTENT
     override val kind = BlockKind.ACTION
     override val params = listOf(
-        ParamSpec("uri", "URI", ParamType.TEXT, help = "URI or file path to view."),
-        ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "MIME type of the content; default is guessed from the URI."),
+        ParamSpec("uri", "URI", ParamType.TEXT, help = "URI or file path to view.", picker = ParamPicker.FILE),
+        ParamSpec("mimeType", "MIME type", ParamType.TEXT, help = "MIME type of the content; default is guessed from the URI.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package name of the app to use; default is the system's choice."),
         ParamSpec("chooser", "Chooser", ParamType.BOOLEAN, Value.FALSE, help = "Let the user choose the app; ignored if Package is set."),
     )

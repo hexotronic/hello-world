@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -87,7 +88,7 @@ internal suspend fun BlockContext.sleepOrChange(untilMillis: Long?, changes: Flo
 // ---------------------------------------------------------------- Calendar
 
 private val CALENDAR_URI = ParamSpec("calendar", "Calendar URI", ParamType.TEXT,
-    help = "URI of the calendar, as Calendar pick? gives it, e.g. content://com.android.calendar/calendars/1.")
+    help = "URI of the calendar, as Calendar pick? gives it, e.g. content://com.android.calendar/calendars/1.", picker = ParamPicker.CALENDAR)
 
 private val AVAILABILITY_CHOICES = CalendarConstants.AVAILABILITY.mapIndexed { i, label -> Choice("$i", label) }
 
@@ -113,7 +114,7 @@ class CalendarEventAddBlock(private val hosts: PersonalHosts, private val conten
         ParamSpec("color", "Color", ParamType.NUMBER, help = "ARGB color of the event; default is the calendar color. " +
             "If the calendar has a fixed palette the provider may refuse it."),
         ParamSpec("attendees", "Attendees", ParamType.ANY, help = "E-mail addresses: an array or a comma separated list. " +
-            "Invitations may be sent."),
+            "Invitations may be sent.", picker = ParamPicker.EMAIL),
         ParamSpec("availability", "Availability", ParamType.CHOICE, choices = AVAILABILITY_CHOICES,
             help = "Your availability during the event; default is Busy."),
         ParamSpec("privacy", "Privacy", ParamType.CHOICE,
@@ -272,7 +273,7 @@ class CalendarEventQueryBlock(private val hosts: PersonalHosts, private val cont
         ParamSpec("description", "Description", ParamType.TEXT, help = "Description to match, may contain * and ?; default is any."),
         ParamSpec("location", "Location name", ParamType.TEXT, help = "Location to match, may contain * and ?; default is any."),
         ParamSpec("attendees", "Attendees", ParamType.ANY,
-            help = "E-mail addresses of which at least one must attend; default is no attendee needed."),
+            help = "E-mail addresses of which at least one must attend; default is no attendee needed.", picker = ParamPicker.EMAIL),
         ParamSpec("availability", "Availability", ParamType.CHOICES, choices = AVAILABILITY_CHOICES,
             help = "Availabilities of events to match; none checked = any."),
         ParamSpec("ignoreAllDay", "Ignore all day", ParamType.BOOLEAN, Value.FALSE, help = "Ignore all-day events."),
@@ -581,7 +582,7 @@ class ContentProviderCallBlock(private val hosts: PersonalHosts, private val con
 
 // ---------------------------------------------------------------- Databases
 
-private val DATABASE_FILE = ParamSpec("file", "Database file", ParamType.TEXT, help = "Path of the SQLite database file.")
+private val DATABASE_FILE = ParamSpec("file", "Database file", ParamType.TEXT, help = "Path of the SQLite database file.", picker = ParamPicker.FILE)
 private val STATEMENT = ParamSpec("statement", "Statement", ParamType.TEXT, multiline = true,
     help = "SQL statement; default is to only open the database file.")
 private val RESULT_TYPE = ParamSpec("resultType", "Result type", ParamType.CHOICE, Value.Text("arrays"),
@@ -746,7 +747,7 @@ class AlarmAddBlock(private val hosts: PersonalHosts) : BlockDefinition {
             choices = listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
                 .mapIndexed { i, name -> Choice("$i", name) },
             help = "Repeat on these weekdays; none checked = no repeat. As expression: an array of 0 (Sunday) to 6."),
-        ParamSpec("sound", "Sound URI", ParamType.TEXT, help = "URI of the alarm sound, e.g. from Ringtone pick?; \"silent\" for none."),
+        ParamSpec("sound", "Sound URI", ParamType.TEXT, help = "URI of the alarm sound, e.g. from Ringtone pick?; \"silent\" for none.", picker = ParamPicker.SOUND),
         ParamSpec("vibrate", "Vibrate", ParamType.BOOLEAN, Value.Null, help = "Vibrate when the alarm goes off; unset = app default."),
     )
 

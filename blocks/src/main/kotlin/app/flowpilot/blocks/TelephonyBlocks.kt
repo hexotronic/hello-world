@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.PermissionSpec
@@ -43,7 +44,7 @@ internal fun subscriptionParam(help: String) = ParamSpec("subscriptionId", "Subs
 internal val SIM_SLOT = ParamSpec("simSlot", "SIM slot", ParamType.NUMBER,
     help = "Slot of the SIM card (0 = first) used instead of a subscription id; default is the slot of the default subscription.")
 
-internal val PHONE_NUMBER = ParamSpec("phoneNumber", "Phone number", ParamType.TEXT)
+internal val PHONE_NUMBER = ParamSpec("phoneNumber", "Phone number", ParamType.TEXT, picker = ParamPicker.PHONE)
 
 /** Subscription id argument as Int, or null if unset. */
 internal fun BlockContext.subscriptionId(): Int? = number("subscriptionId", "Subscription id")?.toInt()

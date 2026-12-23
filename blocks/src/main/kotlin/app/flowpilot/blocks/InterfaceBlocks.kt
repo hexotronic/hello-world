@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -88,9 +89,9 @@ class NotificationShowBlock(private val hosts: UiHosts, private val interfaces: 
         ParamSpec("shortCriticalText", "Short critical text", ParamType.TEXT,
             help = "Very short text, best under 7 characters, shown as a status bar chip of a live update. Android 16+."),
         ParamSpec("smallIcon", "Small icon URI", ParamType.TEXT,
-            help = "URI or file of the status bar icon, always shown monochrome; default is the FlowPilot icon."),
+            help = "URI or file of the status bar icon, always shown monochrome; default is the FlowPilot icon.", picker = ParamPicker.FILE),
         ParamSpec("largeIcon", "Large icon URI", ParamType.TEXT,
-            help = "URI or file of the large icon; may be hidden by a picture. Default is none."),
+            help = "URI or file of the large icon; may be hidden by a picture. Default is none.", picker = ParamPicker.FILE),
         ParamSpec("collapsedLayout", "Collapsed layout XML", ParamType.TEXT, multiline = true,
             help = "Layout document shown when collapsed (as in Interface layout update?)."),
         ParamSpec("expandedLayout", "Expanded layout XML", ParamType.TEXT, multiline = true,
@@ -100,10 +101,10 @@ class NotificationShowBlock(private val hosts: UiHosts, private val interfaces: 
         ParamSpec("color", "Accent color", ParamType.NUMBER,
             help = "Accent color as ARGB number, e.g. 0xFF00E5FF; the system may adjust it. Default is the system color."),
         ParamSpec("picture", "Picture URI", ParamType.TEXT,
-            help = "URI or file of an image shown as big picture; may hide the large icon. Default is none."),
+            help = "URI or file of an image shown as big picture; may hide the large icon. Default is none.", picker = ParamPicker.FILE),
         ParamSpec("person", "Person URI", ParamType.TEXT,
             help = "contact, mailto:, tel: or name: URI of a person relevant to this notification."),
-        ParamSpec("channel", "Channel", ParamType.TEXT, help = "ID of the notification channel; default is the Flow channel."),
+        ParamSpec("channel", "Channel", ParamType.TEXT, help = "ID of the notification channel; default is the Flow channel.", picker = ParamPicker.CHANNEL),
         ParamSpec("visibility", "Visibility", ParamType.CHOICE, Value.Text("private"),
             choices = listOf(
                 Choice("public", "Public", "Show the whole notification on the lock screen."),
@@ -256,7 +257,7 @@ class ClipboardSetBlock(private val hosts: UiHosts) : BlockDefinition {
         ParamSpec("html", "Content HTML", ParamType.TEXT, multiline = true, help = "HTML content; text must be set too."),
         ParamSpec("uri", "Content URI", ParamType.TEXT, help = "URI of content."),
         ParamSpec("mimeType", "Content MIME type", ParamType.TEXT,
-            help = "Default: the type of the URI, text/html with HTML, text/plain with text."),
+            help = "Default: the type of the URI, text/html with HTML, text/plain with text.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("label", "Label", ParamType.TEXT, help = "Label of the content; default is no label."),
         ParamSpec("sensitive", "Sensitive", ParamType.BOOLEAN, Value.FALSE,
             help = "Hide the content in clipboard previews (Android 13+)."),

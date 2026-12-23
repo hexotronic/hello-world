@@ -224,7 +224,7 @@ class RingtoneSetBlock(private val hosts: SystemSettingsHosts) : BlockDefinition
     override val category = BlockCategory.SETTINGS
     override val kind = BlockKind.ACTION
     override val permissions = listOf(ContentPermissions.writeSettings)
-    override val params = listOf(RINGTONE_TYPE, ParamSpec("uri", "Sound URI", ParamType.TEXT, help = "URI of the sound; empty = silent."))
+    override val params = listOf(RINGTONE_TYPE, ParamSpec("uri", "Sound URI", ParamType.TEXT, help = "URI of the sound; empty = silent.", picker = ParamPicker.SOUND))
 
     override suspend fun execute(ctx: BlockContext): Port {
         hosts.settings.setRingtone(ctx.ringtoneType().value, ctx.argText("uri"))
@@ -288,7 +288,7 @@ class InputMethodSetBlock(private val hosts: SystemSettingsHosts) : BlockDefinit
     override val notice = PRIVILEGED_NOTICE
     override val permissions = listOf(PrivilegedPermissions.privileged)
     override val params = listOf(
-        ParamSpec("inputMethod", "Input method", ParamType.TEXT, help = "Id of the input method, as Input method pick? gives it."),
+        ParamSpec("inputMethod", "Input method", ParamType.TEXT, help = "Id of the input method, as Input method pick? gives it.", picker = ParamPicker.INPUT_METHOD),
         ParamSpec("subtype", "Input method subtype", ParamType.NUMBER, help = "Subtype, as Input method pick? gives it; default is none."),
         ParamSpec("enable", "Enable", ParamType.BOOLEAN, Value.FALSE, help = "Enable the input method first if it is disabled."),
     )
@@ -454,7 +454,7 @@ class WallpaperImageSetBlock(private val hosts: SystemSettingsHosts, private val
     override val category = BlockCategory.SETTINGS
     override val kind = BlockKind.ACTION
     override val params = listOf(
-        ParamSpec("image", "Image URI", ParamType.TEXT, help = "Content URI or file path of the image; default clears the wallpaper."),
+        ParamSpec("image", "Image URI", ParamType.TEXT, help = "Content URI or file path of the image; default clears the wallpaper.", picker = ParamPicker.FILE),
         WHICH,
     )
 

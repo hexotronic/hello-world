@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.LogLevel
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -34,7 +35,7 @@ class ContentSharedBlock(private val hub: ShareHub) : BlockDefinition {
     override val kind = BlockKind.ACTION
     override val params = listOf(
         SHARE_TITLE,
-        ParamSpec("mimeType", "Content MIME type", ParamType.TEXT, help = "MIME type of content to accept, e.g. image/*; default is any."),
+        ParamSpec("mimeType", "Content MIME type", ParamType.TEXT, help = "MIME type of content to accept, e.g. image/*; default is any.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("multiple", "Multiple", ParamType.BOOLEAN, Value.FALSE, help = "Accept several items at once; the outputs become arrays."),
     )
     override val outputs = listOf(
@@ -76,7 +77,7 @@ class ContentOfferBlock(private val hub: ShareHub) : BlockDefinition {
     override val kind = BlockKind.ACTION
     override val params = listOf(
         SHARE_TITLE,
-        ParamSpec("mimeType", "Content MIME type", ParamType.TEXT, help = "MIME type of the content on offer; default is any."),
+        ParamSpec("mimeType", "Content MIME type", ParamType.TEXT, help = "MIME type of the content on offer; default is any.", picker = ParamPicker.MIME_TYPE),
     )
     override val outputs = listOf(OutputSpec("mimeType", "Content MIME type", "MIME type the other app requested."))
 
@@ -104,8 +105,8 @@ class ContentOfferResultBlock(private val hub: ShareHub, private val content: Co
     override val category = BlockCategory.CONTENT
     override val kind = BlockKind.ACTION
     override val params = listOf(
-        ParamSpec("uri", "Content URI", ParamType.TEXT, help = "URI or file to give; default cancels the request without content."),
-        ParamSpec("mimeType", "Content MIME type", ParamType.TEXT, help = "Actual MIME type of the content; default is resolved from the URI."),
+        ParamSpec("uri", "Content URI", ParamType.TEXT, help = "URI or file to give; default cancels the request without content.", picker = ParamPicker.FILE),
+        ParamSpec("mimeType", "Content MIME type", ParamType.TEXT, help = "Actual MIME type of the content; default is resolved from the URI.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("flags", "Flags", ParamType.CHOICES,
             choices = listOf(
                 Choice("read", "Grant read"), Choice("write", "Grant write"),

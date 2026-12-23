@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.51.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
+Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.52.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -215,6 +215,7 @@ FlowPilot hat **406 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 
 42. **Gerätetest eigener Dienst (0.50.0):** Settings → Privileges → „use the privileged service“. Schritte 1–3 durchgehen: Kommt die Benachrichtigung, wird der Code angenommen, steht danach „Running (ADB rights)“? Dann *Shell command privileged* mit `id` (erwartet uid=2000) und *Bluetooth set state*. FlowPilot aus den letzten Apps wischen und neu öffnen: noch „Running“? Zuletzt „Start after a restart“ einschalten und neu starten.
 43. **Gerätetest 0.51.0:** *Motion gesture* → aufnehmen → Test an, mehrmals bewegen, Genauigkeit einstellen. *Ambient light?* → Current values: Wert oder Hinweis? Kamera-Liste (alle Linsen da?), Ordner-Knopf, laufenden Flow ändern (stoppt?), Log-Schalter.
+44. **Gerätetest 0.52.0:** *AI ask* mit echtem Modell (Text, Zahl, JSON; Flow währenddessen stoppen). *Speed?* im Auto oder auf dem Rad, auch bei ausgeschaltetem Bildschirm. *Altitude?* zwischen zwei Stockwerken. Auswahl: Kontakt, WLAN, Kalender, Flow, Datei, Klingelton.
 
 41. **Gerätetest Bewegungen (0.49.0):** Flow `docs/flows/all_movements.json` einfügen und jede Bewegung 5-mal machen: Welche wird erkannt, welche verwechselt? Einmal mit ausgeschaltetem Bildschirm schütteln und eine Weile mit dem Handy in der Tasche gehen und joggen: Gibt es Fehlalarme?
 

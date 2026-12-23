@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -193,7 +194,7 @@ class FloatingButtonShowBlock(private val hosts: ExtraUiHosts) : BlockDefinition
     override val kind = BlockKind.ACTION
     override val permissions = listOf(AppPermissions.overlay)
     override val params = listOf(
-        ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file path of the button image, shown in one color; default is a dot."),
+        ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file path of the button image, shown in one color; default is a dot.", picker = ParamPicker.FILE),
         ParamSpec("color", "Color", ParamType.NUMBER, help = "RGB color of the button background; default is blue."),
     )
 
@@ -220,7 +221,7 @@ class QuickSettingsTileShowBlock(private val hosts: ExtraUiHosts) : BlockDefinit
     override val kind = BlockKind.DECISION
     override val params = listOf(
         ParamSpec("label", "Label", ParamType.TEXT, help = "Tile caption."),
-        ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file path of the tile image, shown in one color."),
+        ParamSpec("icon", "Icon URI", ParamType.TEXT, help = "URI or file path of the tile image, shown in one color.", picker = ParamPicker.FILE),
         ParamSpec("subtitle", "Subtitle", ParamType.TEXT, help = "Shown below the label if supported (Android 10+)."),
         ParamSpec("active", "State", ParamType.BOOLEAN, Value.FALSE, help = "Draw the tile as active (bright); default is inactive."),
         ParamSpec("flags", "Flags", ParamType.CHOICES, choices = listOf(Choice("unlock", "Unlock first")),

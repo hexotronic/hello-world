@@ -25,7 +25,10 @@ import app.flowpilot.engine.BlockFailure
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -52,12 +55,14 @@ class AndroidSensorHost(private val context: Context) : SensorHost {
             SensorKind.ROTATION_VECTOR -> Sensor.TYPE_ROTATION_VECTOR
             SensorKind.STEP_COUNTER -> Sensor.TYPE_STEP_COUNTER
             SensorKind.STEP_DETECTOR -> Sensor.TYPE_STEP_DETECTOR
+            SensorKind.SPEED -> return null
         }
         // getDefaultSensor misses sensors that a device only has as wake-up variant
         return manager?.getDefaultSensor(type) ?: manager?.getSensorList(type)?.firstOrNull()
     }
 
-    override fun has(kind: SensorKind): Boolean = sensor(kind) != null
+    override fun has(kind: SensorKind): Boolean =
+        if (kind == SensorKind.SPEED) context.packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS) else sensor(kind) != null
 
     override fun power(kind: SensorKind): Double? = sensor(kind)?.power?.toDouble()
 
@@ -75,7 +80,20 @@ class AndroidSensorHost(private val context: Context) : SensorHost {
         if (!granted(permission)) throw BlockFailure("The \"$name\" privilege isn't granted", "SecurityException")
     }
 
-    override fun readings(kind: SensorKind, periodMicros: Int): Flow<SensorReading> = callbackFlow {
+    override fun readings(kind: SensorKind, periodMicros: Int): Flow<SensorReading> =
+        if (kind == SensorKind.SPEED) gpsSpeeds() else hardwareReadings(kind, periodMicros)
+
+    private fun gpsSpeeds(): Flow<SensorReading> = flow {
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            throw BlockFailure("The \"location\" privilege isn't granted", "SecurityException")
+        }
+        if (context.getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) != true) {
+            throw BlockFailure("Location (GPS) is switched off")
+        }
+        emitAll(speeds(1_000).map { SensorReading(floatArrayOf(it), System.currentTimeMillis()) })
+    }
+
+    private fun hardwareReadings(kind: SensorKind, periodMicros: Int): Flow<SensorReading> = callbackFlow {
         val sensor = sensor(kind) ?: throw BlockFailure("No ${kind.label} sensor", "UnsupportedOperationException")
         checkPrivilege(kind)
         // event timestamps are elapsed realtime in ns; convert to wall-clock ms

@@ -58,13 +58,13 @@ class Package5BlocksTest {
     }
 
     @Test
-    fun `registry has the sensor blocks with Automate names`() {
+    fun `registry has the sensor blocks with Automate names and three of its own`() {
         val registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts, sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras)
         assertEquals(
             listOf(
-                "Ambient light?", "Ambient temperature?", "Atmospheric pressure?", "Device acceleration?", "Device hinge angle?",
+                "Altitude?", "Ambient light?", "Ambient temperature?", "Atmospheric pressure?", "Device acceleration?", "Device hinge angle?",
                 "Device orientation?", "Heart rate?", "Magnetic field strength?", "Motion gesture", "Pedometer",
-                "Physical activity", "Proximity?", "Relative humidity?", "Significant device motion", "User asleep?",
+                "Physical activity", "Proximity?", "Relative humidity?", "Rotation speed?", "Significant device motion", "Speed?", "User asleep?",
             ),
             registry.byCategory()[BlockCategory.SENSOR]!!.map { it.displayName },
         )
@@ -259,6 +259,29 @@ class Package5BlocksTest {
     }
 
     @Test
+    fun `speed, altitude and rotation speed convert the readings`() = runTest {
+        sensors.emit(SensorKind.SPEED, 25f)
+        val speed = run(single(decision("sensor.speed", "min" to fixed(80), "max" to fixed(100))))
+        sensors.emit(SensorKind.PRESSURE, 1000f)
+        val high = run(single(decision("sensor.altitude", "min" to fixed(110), "max" to fixed(112))))
+        val sea = run(single(decision("sensor.altitude", "seaLevel" to fixed(1000), "min" to fixed(1))))
+        val turning = run(single(decision("sensor.rotation_speed", "min" to fixed(179), "max" to fixed(181))))
+        sensors.emit(SensorKind.GYROSCOPE, 0f, Math.PI.toFloat(), 0f)
+        advanceUntilIdle()
+        assertEquals(listOf("90"), speed.appended())
+        assertTrue(high.appended().single().startsWith("110."), high.appended().toString())
+        assertEquals(listOf("no: 0"), sea.appended())
+        assertTrue(turning.appended().single().startsWith("180"), turning.appended().toString())
+    }
+
+    @Test
+    fun `a missing sensor names the alternative`() = runTest {
+        sensors.available -= SensorKind.TEMPERATURE
+        val note = AmbientTemperatureBlock(sensors).liveValues(Block(2, "sensor.ambient_temperature")).toList().single().single().note
+        assertTrue("Weather?" in note, note)
+    }
+
+    @Test
     fun `activity detector rules`() {
         fun best(cadence: Double = 0.0, vibration: Double = 0.0, tilt: Double = 0.0, speed: Double? = null) =
             ActivityDetector.detect(ActivityFeatures(cadence, vibration, tilt, speed)).first().first
@@ -347,7 +370,7 @@ class Package5BlocksTest {
         val pressure = registry["sensor.atmospheric_pressure"]!!
         assertEquals(null, pressure.powerUsage())
         assertEquals(
-            listOf(listOf(CurrentValue("Pressure", null, "hPa", "This device has no pressure sensor"))),
+            listOf(listOf(CurrentValue("Pressure", null, "hPa", "This device has no pressure sensor."))),
             pressure.liveValues(Block(2, "sensor.atmospheric_pressure"))!!.toList(),
         )
 

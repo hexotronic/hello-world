@@ -179,7 +179,7 @@ class WifiNetworkConnectedBlock(private val net: NetHost) : BlockDefinition {
     override val proceedModes = listOf(ProceedMode.IMMEDIATELY, WHEN_CHANGED)
     override val permissions = listOf(NetPermissions.location)
     override val params = listOf(
-        ParamSpec("name", "Network name", ParamType.TEXT, help = "Name (SSID) of the network to check; default is any."),
+        ParamSpec("name", "Network name", ParamType.TEXT, help = "Name (SSID) of the network to check; default is any.", picker = ParamPicker.WIFI),
         ParamSpec("address", "Network address", ParamType.TEXT, help = "Address (BSSID) of the network to check; default is any."),
     )
     override val outputs = listOf(
@@ -349,9 +349,9 @@ class HttpRequestBlock(private val net: NetHost, private val storage: StorageHos
         ParamSpec("url", "Request URL", ParamType.TEXT, help = "URL of the content."),
         ParamSpec("method", "Request method", ParamType.CHOICE, choices = METHODS.map { Choice(it, it) },
             help = "Request method; default is GET, or POST with a body."),
-        ParamSpec("contentType", "Request content type", ParamType.TEXT, help = "MIME type of the request content, e.g. application/json."),
+        ParamSpec("contentType", "Request content type", ParamType.TEXT, help = "MIME type of the request content, e.g. application/json.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("body", "Request content body", ParamType.ANY, help = "Body: text, array or dictionary; default is none."),
-        ParamSpec("bodyPath", "Request content path", ParamType.ANY, help = "File path, or array of paths, to upload; default is none."),
+        ParamSpec("bodyPath", "Request content path", ParamType.ANY, help = "File path, or array of paths, to upload; default is none.", picker = ParamPicker.FILE),
         ParamSpec("headers", "Request headers", ParamType.ANY, help = "Dictionary of additional request headers, e.g. {\"Authorization\": \"Bearer …\"}."),
         ParamSpec("timeout", "Timeout", ParamType.DURATION, Value.of(15), help = "Connect and read timeout, 0 for none; default 15 s."),
         ParamSpec("certificate", "Certificate", ParamType.BOOLEAN, Value.FALSE, help = "Trust insecure, self-signed certificates."),
@@ -443,7 +443,7 @@ class HttpAcceptBlock(private val server: HttpServerHub, private val storage: St
         ParamSpec("method", "Request method", ParamType.CHOICE, Value.Text("GET"), choices = HttpRequestBlock.METHODS.map { Choice(it, it) },
             help = "Request method; default is GET."),
         ParamSpec("contentType", "Request content type", ParamType.TEXT,
-            help = "MIME type of requests to accept, e.g. application/json or text/*; default is any."),
+            help = "MIME type of requests to accept, e.g. application/json or text/*; default is any.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("save", "Save request", ParamType.CHOICE, Value.Text("none"), choices = SAVE_CHOICES,
             help = "Where the request content goes; default is Don't save."),
         ParamSpec("path", "Request content path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for Save to file; default is the Download directory."),
@@ -502,9 +502,9 @@ class HttpResponseBlock(private val server: HttpServerHub, private val storage: 
     override val kind = BlockKind.ACTION
     override val params = listOf(
         ParamSpec("status", "Response status code", ParamType.NUMBER, Value.of(200), help = "Status code; default is 200 OK."),
-        ParamSpec("contentType", "Response content type", ParamType.TEXT, help = "MIME type of the response content, e.g. text/html."),
+        ParamSpec("contentType", "Response content type", ParamType.TEXT, help = "MIME type of the response content, e.g. text/html.", picker = ParamPicker.MIME_TYPE),
         ParamSpec("body", "Response content body", ParamType.ANY, help = "Body: text, array or dictionary; default is none."),
-        ParamSpec("bodyPath", "Response content path", ParamType.ANY, help = "File path, or array of paths, to send; default is none."),
+        ParamSpec("bodyPath", "Response content path", ParamType.ANY, help = "File path, or array of paths, to send; default is none.", picker = ParamPicker.FILE),
         ParamSpec("headers", "Response headers", ParamType.ANY, help = "Dictionary of additional response headers."),
     )
 
