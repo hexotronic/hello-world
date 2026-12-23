@@ -37,6 +37,8 @@ data class SettingsState(
     val alwaysEditFlowchart: Boolean = false,
     /** Settings → Interface: the flowchart editor opens locked. */
     val lockByDefault: Boolean = false,
+    /** Ids of the flows whose log is switched off (switch above the log). */
+    val logOffFlows: Set<String> = emptySet(),
 )
 
 /**
@@ -60,9 +62,14 @@ class AppSettings(private val prefs: SharedPreferences) {
             .putString(KEY_FIRST_DAY, next.firstDayOfWeek?.name)
             .putBoolean(KEY_ALWAYS_EDIT, next.alwaysEditFlowchart)
             .putBoolean(KEY_LOCK_DEFAULT, next.lockByDefault)
+            .putStringSet(KEY_LOG_OFF, next.logOffFlows)
             .apply()
         _state.value = next
     }
+
+    /** Switches the log of one flow on or off. */
+    fun setFlowLog(flowId: String, on: Boolean) =
+        update { it.copy(logOffFlows = if (on) it.logOffFlows - flowId else it.logOffFlows + flowId) }
 
     private fun read() = SettingsState(
         runOnStartup = prefs.getBoolean(KEY_STARTUP, false),
@@ -75,6 +82,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             ?.let { name -> java.time.DayOfWeek.entries.firstOrNull { it.name == name } },
         alwaysEditFlowchart = prefs.getBoolean(KEY_ALWAYS_EDIT, false),
         lockByDefault = prefs.getBoolean(KEY_LOCK_DEFAULT, false),
+        logOffFlows = prefs.getStringSet(KEY_LOG_OFF, null).orEmpty().toSet(),
     )
 
     private fun limit(key: String) =
@@ -90,5 +98,6 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_FIRST_DAY = "first_day_of_week"
         const val KEY_ALWAYS_EDIT = "always_edit_flowchart"
         const val KEY_LOCK_DEFAULT = "lock_by_default"
+        const val KEY_LOG_OFF = "log_off_flows"
     }
 }

@@ -24,6 +24,9 @@
     <string name="detail_log_size">Log (%1$s)</string>
     <string name="detail_runtime">Runtime</string>
     <string name="detail_log_empty">Nothing logged yet.</string>
+    <string name="detail_log_switch">Write log</string>
+    <string name="detail_log_off">Log is off: nothing is written, not even failures.</string>
+    <string name="editor_flow_stopped">Flow stopped because you changed it. Start it again to use the new version.</string>
     <string name="detail_clear_log">Clear log</string>
     <string name="detail_edit_flowchart">Edit flowchart</string>
     <string name="detail_edit_properties">Edit properties</string>

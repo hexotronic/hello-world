@@ -43,7 +43,7 @@ private val TEST_SOUND = ParamSpec("testSound", "Test sound", ParamType.BOOLEAN,
     help = "Play a test sound; may not work on Android 6+.")
 private val CHANNEL = ParamSpec("channel", "Notification channel", ParamType.TEXT,
     help = "ID of a notification channel for a notification during playback; default is no notification.")
-private val CAMERA = ParamSpec("camera", "Camera", ParamType.TEXT,
+private val CAMERA = ParamSpec("camera", "Camera", ParamType.TEXT, picker = ParamPicker.CAMERA,
     help = "Camera id, see Current values; default is the first back-facing camera with a flash.")
 
 private fun BlockContext.stream(default: AudioStream): AudioStream {
@@ -764,7 +764,7 @@ class SpeakToFileBlock(private val audio: AudioHost, private val storage: Storag
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.ACTION
     override val permissions = listOf(ContentPermissions.allFiles)
-    override val params = SPEECH_PARAMS + ParamSpec("path", "Path", ParamType.TEXT,
+    override val params = SPEECH_PARAMS + ParamSpec("path", "Path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
         help = "File or directory for the audio file; default is a WAV file in the Notifications directory.")
     override val outputs = listOf(OutputSpec("file", "Audio file", "Path of the WAV audio file."))
 

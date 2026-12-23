@@ -9,6 +9,7 @@ import app.flowpilot.editor.EditorState
 import app.flowpilot.editor.FlowEditorActions
 import app.flowpilot.editor.FlowEditorController
 import app.flowpilot.engine.BlockRegistry
+import app.flowpilot.engine.FlowEngine
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
 import app.flowpilot.model.Port
@@ -19,6 +20,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 sealed interface EditorScreenState {
@@ -46,6 +49,7 @@ class FlowEditorViewModel @AssistedInject constructor(
     val registry: BlockRegistry,
     @ApplicationScope private val appScope: CoroutineScope,
     private val settings: AppSettings,
+    private val engine: FlowEngine,
 ) : ViewModel(), FlowEditorActions {
 
     @AssistedFactory
@@ -55,6 +59,11 @@ class FlowEditorViewModel @AssistedInject constructor(
 
     private val _state = MutableStateFlow<EditorScreenState>(EditorScreenState.Loading)
     val state: StateFlow<EditorScreenState> = _state.asStateFlow()
+
+    private val stoppedChannel = Channel<Unit>(Channel.CONFLATED)
+
+    /** The running flow was stopped because it was changed. */
+    val stopped = stoppedChannel.receiveAsFlow()
 
     private var controller: FlowEditorController? = null
     private var savedContent: Flow? = null
@@ -99,9 +108,18 @@ class FlowEditorViewModel @AssistedInject constructor(
         val c = controller ?: return
         val current = c.flow
         if (content(current) == savedContent) return
+        val before = savedContent
         val stored = repository.save(current)
         savedContent = content(stored)
         c.replaceSaved(stored)
+        if (stopIfChanged(before, current)) stoppedChannel.trySend(Unit)
+    }
+
+    /** A running flow keeps the blocks it was started with, so a change that matters stops it. */
+    private suspend fun stopIfChanged(before: Flow?, now: Flow): Boolean {
+        if (before == null || sameBehavior(before, now) || !engine.isRunning(flowId)) return false
+        engine.stop(flowId)
+        return true
     }
 
     override fun saveView(zoom: Double, centerX: Double, centerY: Double) {
@@ -113,8 +131,12 @@ class FlowEditorViewModel @AssistedInject constructor(
         // A changed view alone (zoom, position) keeps the modification time.
         val c = controller ?: return
         val pending = c.flow
-        val changed = content(pending) != savedContent
-        appScope.launch { repository.save(pending, touch = changed) }
+        val before = savedContent
+        val changed = content(pending) != before
+        appScope.launch {
+            repository.save(pending, touch = changed)
+            stopIfChanged(before, pending)
+        }
     }
 
     override fun undo() { controller?.undo() }
@@ -137,4 +159,10 @@ class FlowEditorViewModel @AssistedInject constructor(
     private companion object {
         const val AUTOSAVE_DELAY_MS = 600L
     }
+}
+
+/** Whether both do the same when they run: positions, comments, title and description don't matter. */
+internal fun sameBehavior(a: Flow, b: Flow): Boolean {
+    fun essence(flow: Flow) = flow.blocks.map { it.copy(x = 0.0, y = 0.0, comment = null) }.sortedBy { it.id }
+    return essence(a) == essence(b)
 }

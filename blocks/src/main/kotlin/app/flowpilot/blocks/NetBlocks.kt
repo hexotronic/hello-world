@@ -358,7 +358,7 @@ class HttpRequestBlock(private val net: NetHost, private val storage: StorageHos
         ParamSpec("redirect", "Redirect", ParamType.BOOLEAN, Value.FALSE, help = "Check to NOT follow redirects; default follows them."),
         ParamSpec("save", "Save response", ParamType.CHOICE, Value.Text("none"), choices = SAVE_CHOICES,
             help = "Where the response content goes; default is Don't save."),
-        ParamSpec("path", "Response path", ParamType.TEXT, help = "File or directory for Save to file; default is the Download directory."),
+        ParamSpec("path", "Response path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for Save to file; default is the Download directory."),
     )
     override val outputs = listOf(
         OutputSpec("status", "Response status code", "HTTP status code, e.g. 200."),
@@ -446,7 +446,7 @@ class HttpAcceptBlock(private val server: HttpServerHub, private val storage: St
             help = "MIME type of requests to accept, e.g. application/json or text/*; default is any."),
         ParamSpec("save", "Save request", ParamType.CHOICE, Value.Text("none"), choices = SAVE_CHOICES,
             help = "Where the request content goes; default is Don't save."),
-        ParamSpec("path", "Request content path", ParamType.TEXT, help = "File or directory for Save to file; default is the Download directory."),
+        ParamSpec("path", "Request content path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for Save to file; default is the Download directory."),
     )
     override val outputs = listOf(
         OutputSpec("uri", "Request URI", "Array of the whole request URI and the capture groups."),

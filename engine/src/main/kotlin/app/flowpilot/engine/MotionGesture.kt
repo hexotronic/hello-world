@@ -82,8 +82,8 @@ class GestureSegmenter {
 
 /** Compares gestures with dynamic time warping (⚠ own method; Automate's is unknown). */
 object GestureMatcher {
-    /** Matches if the relative distance is at most this (0 = identical). */
-    const val THRESHOLD = 0.45
+    /** Accuracy in percent a performed gesture needs unless the block says otherwise (⚠ own value). */
+    const val DEFAULT_ACCURACY = 55
 
     /**
      * Mean distance along the best warping path, relative to the mean strength of [recorded];
@@ -122,8 +122,14 @@ object GestureMatcher {
         return mean / max(strength, 0.1)
     }
 
-    fun matches(recorded: MotionGesture, performed: List<FloatArray>): Boolean =
-        distance(recorded.samples, performed) <= THRESHOLD
+    /** How well [performed] fits [recorded]: 100 = identical, 0 = something else, or much shorter or longer. */
+    fun accuracy(recorded: MotionGesture, performed: List<FloatArray>): Int {
+        val distance = distance(recorded.samples, performed)
+        return if (distance >= 1) 0 else ((1 - distance) * 100 + 1e-9).toInt()
+    }
+
+    fun matches(recorded: MotionGesture, performed: List<FloatArray>, accuracy: Int = DEFAULT_ACCURACY): Boolean =
+        accuracy(recorded, performed) >= accuracy
 
     private fun diff(a: FloatArray, b: FloatArray): Double {
         val dx = (a[0] - b[0]).toDouble()

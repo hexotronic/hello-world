@@ -6,6 +6,7 @@ import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -241,7 +242,7 @@ class DriveDownloadBlock(hosts: ContentHosts, cloud: CloudDrive = CloudDrive.GOO
     override val params = listOf(
         cloud.account,
         REMOTE_PATH.copy(help = "Remote path of the content to download."),
-        ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Where to place it: into it if it's a directory, else as this name."),
+        ParamSpec("localPath", "Local path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Where to place it: into it if it's a directory, else as this name."),
         RECURSIVE,
         ParamSpec("update", "Update", ParamType.BOOLEAN, Value.FALSE, help = "Only download files that are newer than the local ones."),
     )

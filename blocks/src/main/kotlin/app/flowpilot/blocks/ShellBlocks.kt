@@ -5,6 +5,7 @@ import app.flowpilot.engine.BlockContext
 import app.flowpilot.engine.BlockDefinition
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -17,7 +18,7 @@ internal val COMMAND = ParamSpec("command", "Command", ParamType.TEXT,
     help = "Command to execute, with its arguments. It isn't run by a shell: for pipes or redirection " +
         "use sh -c \"…\". Quote file names with cliEncode.")
 
-internal val DIRECTORY = ParamSpec("directory", "Working directory", ParamType.TEXT,
+internal val DIRECTORY = ParamSpec("directory", "Working directory", ParamType.TEXT, picker = ParamPicker.FOLDER,
     help = "Directory to execute the command in; default is the external storage.")
 
 internal val SHELL_OUTPUTS = listOf(

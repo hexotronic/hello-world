@@ -27,6 +27,9 @@ import app.flowpilot.editor.style.Neon
 val TerminalText = Color(0xFFB8F7FF)
 val TerminalDim = Color(0xFF5D6F8C)
 
+/** Space above and below each line. */
+val TerminalLinePadding = 2.dp
+
 /**
  * Log line colours: timestamp dim, level letter by severity, block entries dimmer than messages.
  * Failure lines are red as a whole, as in Automate.
@@ -66,7 +69,7 @@ fun TerminalLine(text: AnnotatedString, dim: Boolean = false, inset: Dp = 16.dp)
             .padding(horizontal = inset)
             .background(Neon.Terminal)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 12.dp, vertical = TerminalLinePadding),
     )
 }
 

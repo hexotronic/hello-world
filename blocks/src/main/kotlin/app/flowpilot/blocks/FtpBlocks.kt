@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.blocks.invalidArgument
@@ -161,7 +162,7 @@ class FtpDownloadBlock(hosts: ContentHosts) : FtpBlock(hosts) {
         "level of the remote path may contain glob patterns."
     override val params = FTP_CONNECTION + listOf(
         remotePath("Remote path of the content to download."),
-        ParamSpec("localPath", "Local path", ParamType.TEXT, help = "Local path to place the downloaded content."),
+        ParamSpec("localPath", "Local path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Local path to place the downloaded content."),
         RECURSIVE.copy(help = "Also download directories and all their content."),
     )
 

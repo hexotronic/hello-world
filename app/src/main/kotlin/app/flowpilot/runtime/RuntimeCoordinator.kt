@@ -123,7 +123,9 @@ class RuntimeCoordinator @Inject constructor(
     private fun persistLogs() {
         val buffer = Channel<LogEntity>(Channel.UNLIMITED)
         scope.launch {
-            engine.events.collect { if (it is EngineEvent.Logged) buffer.trySend(entity(it.entry)) }
+            engine.events.collect {
+                if (it is EngineEvent.Logged && it.flowId !in settings.state.value.logOffFlows) buffer.trySend(entity(it.entry))
+            }
         }
         scope.launch {
             while (true) {

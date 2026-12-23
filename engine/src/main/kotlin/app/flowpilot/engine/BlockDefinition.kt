@@ -111,7 +111,19 @@ data class ParamSpec(
 }
 
 /** Lists the block editor offers inside a text field, e.g. the installed apps for a package (video V12). */
-enum class ParamPicker { PACKAGE }
+enum class ParamPicker {
+    /** Installed apps; the package name goes into the field. */
+    PACKAGE,
+
+    /** The cameras of the device; the camera id goes into the field. */
+    CAMERA,
+
+    /** A folder of the storage; its path replaces the field. */
+    FOLDER,
+
+    /** The folder for a file: like [FOLDER], but a file name already typed stays behind it. */
+    FILE_FOLDER,
+}
 
 /**
  * Where the block editor shows a variable: [OUTPUT] under "Output variables" (only assigned),
@@ -135,9 +147,10 @@ data class ProceedMode(val id: String, val label: String, val help: String = "")
 
 /**
  * A value the block editor shows under "Current values" (Automate: a read-only field that updates
- * live, e.g. the light level of Ambient light?). [value] null = not known (yet), e.g. no sensor.
+ * live, e.g. the light level of Ambient light?). [value] null = not known (yet), e.g. no sensor;
+ * [note] says why.
  */
-data class CurrentValue(val label: String, val value: String?, val unit: String = "") {
+data class CurrentValue(val label: String, val value: String?, val unit: String = "", val note: String = "") {
     companion object {
         /** A number with two decimals, as Automate shows sensor values ("599.00"). */
         fun number(label: String, value: Double?, unit: String = "") =

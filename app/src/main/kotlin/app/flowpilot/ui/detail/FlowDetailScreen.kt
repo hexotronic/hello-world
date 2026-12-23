@@ -1,5 +1,13 @@
 package app.flowpilot.ui.detail
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.flowpilot.ui.common.TerminalLinePadding
+import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -124,6 +132,7 @@ fun FlowDetailRoute(
         onStart = viewModel::start,
         onStop = viewModel::stop,
         onClearLog = viewModel::clearLog,
+        onLogOn = viewModel::setLogOn,
         onEditFlowchart = onEditFlowchart,
         onSaveProperties = viewModel::saveProperties,
         onDuplicate = viewModel::duplicate,
@@ -166,6 +175,7 @@ fun FlowDetailScreen(
     onShare: () -> Unit = {},
     onExport: () -> Unit = {},
     onCopy: () -> Unit = {},
+    onLogOn: (Boolean) -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editProperties by rememberSaveable { mutableStateOf(false) }
@@ -267,7 +277,7 @@ fun FlowDetailScreen(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(16.dp),
                 )
-                is DetailContent.Ready -> DetailBody(content.flow, state, start, onStop, onOpenRuntime, showPrivileges)
+                is DetailContent.Ready -> DetailBody(content.flow, state, start, onStop, onOpenRuntime, showPrivileges, onClearLog, onLogOn)
             }
         }
     }
@@ -309,14 +319,12 @@ private fun DetailBody(
     onStop: () -> Unit,
     onOpenRuntime: () -> Unit,
     showPrivileges: Boolean,
+    onClearLog: () -> Unit,
+    onLogOn: (Boolean) -> Unit,
 ) {
     val running = state.runningFibers > 0
     val colors = MaterialTheme.colorScheme
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.log.size) {
-        if (state.log.isNotEmpty()) listState.animateScrollToItem(state.log.size + 1)
-    }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (flow.description.isNotBlank()) {
@@ -357,17 +365,57 @@ private fun DetailBody(
                 }
                 NeonSectionTitle(stringResource(R.string.detail_privileges))
                 if (showPrivileges) PrivilegeList(state.privileges)
-                NeonSectionTitle(stringResource(R.string.detail_log_size, formatBytes(state.logBytes)))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NeonSectionTitle(stringResource(R.string.detail_log_size, formatBytes(state.logBytes)), Modifier.weight(1f))
+                    val switchLabel = stringResource(R.string.detail_log_switch)
+                    Switch(
+                        checked = state.logOn,
+                        onCheckedChange = onLogOn,
+                        modifier = Modifier.padding(horizontal = 8.dp).semantics { contentDescription = switchLabel },
+                    )
+                    IconButton(onClick = onClearLog, enabled = state.log.isNotEmpty()) {
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.detail_clear_log))
+                    }
+                }
             }
         }
         item { TerminalEdge(top = true) }
-        if (state.log.isEmpty()) {
-            item { TerminalLine(AnnotatedString("> " + stringResource(R.string.detail_log_empty)), dim = true) }
+        item { LogWindow(state.log) }
+        item {
+            TerminalLine(
+                AnnotatedString(
+                    when {
+                        !state.logOn -> "> " + stringResource(R.string.detail_log_off)
+                        state.log.isEmpty() -> "> " + stringResource(R.string.detail_log_empty)
+                        else -> "> _"
+                    },
+                ),
+                dim = true,
+            )
         }
-        items(state.log) { line -> TerminalLine(colorizeLog(line)) }
-        item { TerminalLine(AnnotatedString("> _"), dim = true) }
         item { TerminalEdge(top = false) }
         item { Spacer(Modifier.padding(bottom = 88.dp)) }
+    }
+}
+
+/** Lines visible at once; older ones are reached by scrolling. */
+private const val LOG_WINDOW_LINES = 15
+
+/** The log in a window of its own. It follows new lines unless the user has scrolled up to read. */
+@Composable
+private fun LogWindow(log: List<String>) {
+    if (log.isEmpty()) return
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = log.lastIndex)
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        // only a finished scroll decides, not the moment in which new lines are added below
+        snapshotFlow { list.isScrollInProgress }.drop(1).collect { scrolling -> if (!scrolling) follow = !list.canScrollForward }
+    }
+    // the newest line, not the count: a full log keeps its length
+    LaunchedEffect(log) { if (follow && !list.isScrollInProgress) list.scrollToItem(log.lastIndex) }
+    val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() } + TerminalLinePadding * 2
+    LazyColumn(state = list, modifier = Modifier.fillMaxWidth().heightIn(max = lineHeight * LOG_WINDOW_LINES)) {
+        items(log) { line -> TerminalLine(colorizeLog(line)) }
     }
 }
 

@@ -1798,3 +1798,11 @@ Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wal
 - **Merkmale des Hintergrunds:** Vor Android 14 wird 0x03 (beide Bildschirme) angenommen, für die Vorschau 0 ⚠.
 - **URIs:** `flowpilot://interface/screensaver/<n>` und `…/wallpaper/<n>`, fortlaufend ab Prozessstart ⚠. Jeder Start des Bildschirmschoners ist eine neue Oberfläche.
 - Der Picker öffnet sich mit dem Paket `app.flowpilot` (Debug-Build: `app.flowpilot.debug`).
+
+## 60. Recherche: Gesten-Test, Log, Auswahlfelder (2026-12-23, 0.51.0)
+- *Motion gesture* bei Automate: Aufnahme, Name, 0,5 s Ruhe zwischen zwei Gesten; Gesten seien persönlich und müssten evtl. neu aufgenommen werden. Einen Test oder eine einstellbare Genauigkeit nennt die Seite nicht. **⚠ Test-Schalter, Prozentwert und Accuracy sind FlowPilots eigene Erweiterung.** 100 % = gleiche Kurve; die Vorgabe 55 % entspricht der bisherigen Schwelle (relativer Abstand 0,45). Eine gespeicherte Aufnahme ist gerundet, daher bleibt selbst dieselbe Bewegung knapp unter 100 %; „+“ endet deshalb bei 95 %.
+- Automate-Doku „Flow“: Optionen ändert nur der Nutzer beim Bearbeiten, nie zur Laufzeit. Was beim Bearbeiten eines *laufenden* Flows passiert, steht dort nicht. **⚠ Das Stoppen ist FlowPilots eigene Regel** (Wunsch des Nutzers).
+- **⚠ Log-Schalter pro Flow, 15-Zeilen-Fenster, Ordner-Knopf und Kamera-Liste** sind ebenfalls eigene Umsetzungen; in den ausgewerteten Quellen steht nichts dazu.
+- Sensoren: `SensorManager.getDefaultSensor(type)` gibt im Android-16-Framework nur für bestimmte Typen (u. a. Näherung, Significant Motion) die Wake-up-Variante zurück, für Licht nur die normale. Hat ein Gerät nur die Wake-up-Variante, kommt `null`. FlowPilot nimmt dann den ersten Eintrag aus `getSensorList`. Ob das die Ursache auf dem Gerät des Nutzers war, ist **nicht geprüft**.
+
+**Quellen:** llamalab.com/automate/doc/block/motion_gesture.html, …/doc/flow.html, …/doc/block/file_copy.html, …/doc/faq.html; Android-16-Framework (`SensorManager`, Bytecode).

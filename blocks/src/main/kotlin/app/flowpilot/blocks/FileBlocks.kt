@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.PermissionSpec
@@ -177,7 +178,7 @@ class FileCopyBlock(hosts: ContentHosts) : FileBlock(hosts) {
         "The last level of the source path may contain glob patterns."
     override val params = listOf(
         ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the content to copy."),
-        ParamSpec("destination", "Destination path", ParamType.TEXT,
+        ParamSpec("destination", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "Where the content is placed: into it if it's a directory, else as this name."),
         RECURSIVE,
         ParamSpec("update", "Update", ParamType.BOOLEAN, Value.FALSE, help = "Only copy files that are newer than the destination."),
@@ -207,7 +208,7 @@ class FileMoveBlock(hosts: ContentHosts) : FileBlock(hosts) {
         "The last level of the source path may contain glob patterns. Use File copy to keep the source."
     override val params = listOf(
         ParamSpec("path", "Source path", ParamType.TEXT, help = "Path of the content to move."),
-        ParamSpec("destination", "Destination path", ParamType.TEXT,
+        ParamSpec("destination", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "Where the content is placed: into it if it's a directory, else as this name."),
         RECURSIVE,
     )
@@ -285,7 +286,7 @@ class FileListBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Lists content on the external storage. The fiber pauses until it's listed. " +
         "The last level of the path may contain glob patterns."
     override val params = listOf(
-        ParamSpec("path", "Path", ParamType.TEXT, help = "Path of the directory to list."),
+        ParamSpec("path", "Path", ParamType.TEXT, picker = ParamPicker.FOLDER, help = "Path of the directory to list."),
         ParamSpec("modifiedSince", "Modified since", ParamType.NUMBER,
             help = "Only include content modified after this time (Unix seconds)."),
         CONTENT_TYPES,
@@ -322,7 +323,7 @@ class FileMakeDirectoryBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val displayName = "File make directory"
     override val description = "Creates a directory on the external storage, with its parent directories. " +
         "Does nothing if it already exists."
-    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, help = "Directory path to create."))
+    override val params = listOf(ParamSpec("path", "Path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Directory path to create."))
 
     override suspend fun execute(ctx: BlockContext): Port {
         val path = file(ctx)
@@ -363,7 +364,7 @@ class FileWriteBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Writes or appends content to a file. The fiber pauses until it's saved."
     override val params = listOf(
         ParamSpec("content", "Content", ParamType.TEXT, multiline = true, help = "Content written to the file."),
-        ParamSpec("path", "File", ParamType.TEXT, help = "Path of the destination file."),
+        ParamSpec("path", "File", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Path of the destination file."),
         ParamSpec("charset", "Charset", ParamType.TEXT, help = "Charset of the written text; default is UTF-8."),
         ParamSpec("decode", "Decode", ParamType.CHOICE, Value.Text("none"),
             choices = listOf(Choice("none", "No decoding"), Choice("hex", "Hexadecimal"), Choice("base64", "Base64")),

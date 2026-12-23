@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.Choice
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -38,7 +39,7 @@ class ZipCompressBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val description = "Compresses content into a zip file. The fiber pauses until it's done. The last level " +
         "of the source path may contain glob patterns."
     override val params = listOf(
-        ParamSpec("zipFile", "Destination zip file", ParamType.TEXT, help = "Path of a new or an existing zip file."),
+        ParamSpec("zipFile", "Destination zip file", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "Path of a new or an existing zip file."),
         ParamSpec("sourcePath", "Source path", ParamType.TEXT, help = "Path of the content to compress."),
         ParamSpec("targetPath", "Destination folder in zip", ParamType.TEXT,
             help = "Directory inside the archive for the content; default is the zip root directory."),
@@ -79,7 +80,7 @@ class ZipExtractBlock(hosts: ContentHosts) : FileBlock(hosts) {
     override val params = listOf(
         ZIP_FILE,
         SOURCE_IN_ZIP,
-        ParamSpec("targetPath", "Destination path", ParamType.TEXT, help = "Directory to place the extracted content in."),
+        ParamSpec("targetPath", "Destination path", ParamType.TEXT, picker = ParamPicker.FOLDER, help = "Directory to place the extracted content in."),
         RECURSIVE.copy(default = Value.TRUE, help = "Also extract directories and all their content."),
     )
 
@@ -301,7 +302,7 @@ class FileMultipartExtractBlock(hosts: ContentHosts) : FileBlock(hosts) {
         ParamSpec("index", "Part index", ParamType.NUMBER, Value.of(0), help = "Index of the part to extract, from 0."),
         ParamSpec("save", "Save part", ParamType.CHOICE, Value.Text("none"), choices = SAVE_CHOICES,
             help = "How to keep the part content; default is don't save."),
-        ParamSpec("partPath", "Part content path", ParamType.TEXT,
+        ParamSpec("partPath", "Part content path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "File or directory for Save to file; default is a file in the Download directory."),
     )
     override val outputs = listOf(

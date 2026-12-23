@@ -59,4 +59,18 @@ class MotionGestureTest {
         assertFalse(GestureMatcher.matches(recorded, otherAxis))
         assertFalse(GestureMatcher.matches(recorded, longer))
     }
+
+    @Test
+    fun `accuracy is 100 for the same gesture and decides at the needed value`() {
+        val recorded = MotionGesture(shake(0))
+        assertEquals(100, GestureMatcher.accuracy(recorded, shake(0)))
+        val similar = shake(0, samples = 36, amplitude = 7f)
+        val accuracy = GestureMatcher.accuracy(recorded, similar)
+        assertTrue(accuracy in GestureMatcher.DEFAULT_ACCURACY..99, "$accuracy")
+        assertTrue(GestureMatcher.matches(recorded, similar, accuracy))
+        assertFalse(GestureMatcher.matches(recorded, similar, accuracy + 1))
+        // far too long, and another direction
+        assertEquals(0, GestureMatcher.accuracy(recorded, shake(0, samples = 120)))
+        assertTrue(GestureMatcher.accuracy(recorded, shake(2)) < GestureMatcher.DEFAULT_ACCURACY)
+    }
 }

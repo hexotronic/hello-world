@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.AlertDialog
@@ -77,6 +78,7 @@ import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSection
 import app.flowpilot.engine.OutputSpec
 import app.flowpilot.engine.ParamSection
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.expression.Value
@@ -207,6 +209,19 @@ fun BlockEditorDialog(
                             ProceedField(definition, proceed, enabled = !readOnly) { proceed = it }
                         }
                         for (spec in options) {
+                            if (spec.type == ParamType.GESTURE) {
+                                GestureField(
+                                    value = params[spec.id] as? ParamValue.Fixed,
+                                    accuracy = params[ACCURACY],
+                                    movementsChosen = when (val m = params[MOVEMENTS]) {
+                                        is ParamValue.Fixed -> ParamValues.fixedText(m).let { it.isNotBlank() && it != "[]" }
+                                        else -> m != null
+                                    },
+                                    enabled = !readOnly,
+                                    onAccuracy = { params = params + (ACCURACY to ParamValue.Fixed.number(it)) },
+                                ) { v -> params = if (v == null) params - spec.id else params + (spec.id to v) }
+                                continue
+                            }
                             ParamField(spec, params[spec.id], variables, !readOnly, blockOptions) { v ->
                                 params = if (v == null) params - spec.id else params + (spec.id to v)
                             }
@@ -262,6 +277,10 @@ fun BlockEditorDialog(
     }
     if (showHelp && definition != null) BlockHelpDialog(definition) { showHelp = false }
 }
+
+/** Arguments of Motion gesture that belong to its recorded gesture. */
+private const val ACCURACY = "accuracy"
+private const val MOVEMENTS = "movements"
 
 @Composable
 private fun SectionTitle(text: String) = NeonSectionTitle(text)
@@ -319,10 +338,6 @@ private fun ParamField(
     }
     if (spec.type == ParamType.VARIABLES) {
         VariablesField(spec, value, variables, enabled, onChange)
-        return
-    }
-    if (spec.type == ParamType.GESTURE) {
-        GestureField(spec, value as? ParamValue.Fixed, enabled, onChange)
         return
     }
     val isExpr = value is ParamValue.Expr
@@ -403,13 +418,19 @@ private fun FixedField(
             var picking by remember { mutableStateOf(false) }
             val text = value?.let(ParamValues::fixedText).orEmpty()
             val picker = spec.picker
-            if (picking && picker != null) {
+            if (picking && (picker == ParamPicker.FOLDER || picker == ParamPicker.FILE_FOLDER)) {
+                FolderDialog(spec.label, text, onPick = {
+                    onChange(ParamValue.Fixed.text(FolderPaths.pick(text, it, keepName = picker == ParamPicker.FILE_FOLDER)))
+                    picking = false
+                }, onDismiss = { picking = false })
+            } else if (picking && picker != null) {
                 ParamPickerDialog(spec.label, picker, onPick = {
                     onChange(ParamValue.Fixed.text(it))
                     picking = false
                 }, onDismiss = { picking = false })
             }
             val error = if (spec.type == ParamType.TEXT) ParamValues.templateError(text) else null
+            val hint = error ?: if (picker == ParamPicker.CAMERA) cameraName(text.trim()) else null
             OutlinedTextField(
                 value = text,
                 onValueChange = { onChange(if (it.isEmpty()) null else ParamValue.Fixed.text(it)) },
@@ -417,11 +438,15 @@ private fun FixedField(
                 label = { Text(spec.label) },
                 placeholder = placeholder,
                 isError = error != null,
-                supportingText = error?.let { { Text(it) } },
+                supportingText = hint?.let { { Text(it) } },
                 trailingIcon = spec.picker?.let { picker ->
                     {
                         IconButton(onClick = { picking = true }, enabled = enabled) {
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.picker_field_open, spec.label))
+                            val folder = picker == ParamPicker.FOLDER || picker == ParamPicker.FILE_FOLDER
+                            Icon(
+                                if (folder) Icons.Default.FolderOpen else Icons.Default.ArrowDropDown,
+                                contentDescription = stringResource(R.string.picker_field_open, spec.label),
+                            )
                         }
                     }
                 },
@@ -535,6 +560,7 @@ private fun CurrentValueField(value: CurrentValue) {
         readOnly = true,
         label = { Text(value.label) },
         prefix = value.unit.takeIf { it.isNotEmpty() }?.let { { Text("$it ") } },
+        supportingText = value.note.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),

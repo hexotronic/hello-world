@@ -15,6 +15,7 @@ import app.flowpilot.engine.LogLevel
 import app.flowpilot.model.Flow
 import app.flowpilot.runtime.Privilege
 import app.flowpilot.runtime.Privileges
+import app.flowpilot.settings.AppSettings
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -23,6 +24,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -41,6 +43,8 @@ data class FlowDetailState(
     val log: List<String> = emptyList(),
     /** Size of the shown log in bytes (Automate shows "Log (430 B)"). */
     val logBytes: Int = 0,
+    /** Switch above the log: off = nothing is written for this flow. */
+    val logOn: Boolean = true,
     /** Privileges the flow's blocks need, as Automate's per-flow "Privileges" list. */
     val privileges: List<Privilege> = Privileges.FOR_FLOWS,
 )
@@ -66,6 +70,7 @@ class FlowDetailViewModel @AssistedInject constructor(
     private val logs: LogRepository,
     private val registry: BlockRegistry,
     private val transfer: FlowTransfer,
+    private val settings: AppSettings,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -83,7 +88,8 @@ class FlowDetailViewModel @AssistedInject constructor(
         repository.observe(flowId),
         engine.running,
         logLines,
-    ) { loaded, running, log ->
+        settings.state.map { flowId !in it.logOffFlows }.distinctUntilChanged(),
+    ) { loaded, running, log, logOn ->
         FlowDetailState(
             content = when (loaded) {
                 null -> DetailContent.Missing
@@ -93,6 +99,7 @@ class FlowDetailViewModel @AssistedInject constructor(
             runningFibers = running[flowId] ?: 0,
             privileges = (loaded as? LoadedFlow.Ok)?.flow?.let { Privileges.forFlow(it, registry) } ?: Privileges.FOR_FLOWS,
             log = log,
+            logOn = logOn,
             logBytes = log.sumOf { it.toByteArray().size + 1 },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FlowDetailState())
@@ -118,6 +125,8 @@ class FlowDetailViewModel @AssistedInject constructor(
         viewModelScope.launch { logs.clear(flowId) }
     }
 
+    fun setLogOn(on: Boolean) = settings.setFlowLog(flowId, on)
+
     fun saveProperties(title: String, description: String) {
         val flow = (state.value.content as? DetailContent.Ready)?.flow ?: return
         viewModelScope.launch { repository.save(flow.copy(title = title.ifBlank { FlowRepository.UNTITLED }, description = description)) }
@@ -142,6 +151,7 @@ class FlowDetailViewModel @AssistedInject constructor(
             engine.log.clear(flowId)
             logs.clear(flowId)
             repository.delete(flowId)
+            settings.setFlowLog(flowId, on = true) // forgets the deleted flow
             onDeleted()
         }
     }

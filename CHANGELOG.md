@@ -2,6 +2,26 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.51.0] – 2026-12-23 – Gesten-Test, Log-Fenster, Auswahl für Ordner und Kamera
+### Hinzugefügt
+- *Motion gesture*: Schalter **Test**. Er bleibt an, solange der Block offen ist, und zeigt für jede Bewegung, zu wie viel Prozent sie zur Aufnahme passt. Mit **− / +** stellt man die nötige Genauigkeit ein (neues Argument **Accuracy**, Vorgabe 55 % = bisheriges Verhalten).
+- Log auf der Flow-Seite: Fenster mit den letzten 15 Zeilen, ältere durch Scrollen; darüber ein Schalter (Log pro Flow aus) und ein Knopf zum Löschen.
+- Zielpfad-Felder (22) haben einen Ordner-Knopf. Ein schon eingetippter Dateiname bleibt stehen.
+- Kamera-Felder haben eine Auswahlliste mit Name, Id, Megapixeln, Bildwinkel und Blitz.
+
+### Geändert
+- Ein laufender Flow stoppt, wenn man ihn im Editor ändert. Verschieben, Kommentare, Titel und Beschreibung stoppen ihn nicht.
+- „Current values“ der Sensor-Blöcke sagt, warum kein Wert da ist.
+
+### Behoben
+- Sensoren, die ein Gerät nur als Wake-up-Variante hat, wurden als „nicht vorhanden“ behandelt (z. B. *Ambient light?*).
+
+### Tests
+- `GestureTestSwitchTest`, `LogWindowTest`, `StopEditedFlowTest`, `FieldPickersTest`, `FolderPathsTest`; `MotionGestureTest` und `Package5BlocksTest` erweitert.
+
+### Doku
+- `RESEARCH.md` §60, `ARCHITECTURE.md` (E30), `MISSING.md`.
+
 ## [0.50.0] – 2026-12-22 – Eigener privilegierter Dienst ohne Shizuku
 ### Hinzugefügt
 - FlowPilot startet seinen privilegierten Dienst selbst: über „Debugging über WLAN“ (Android 11+, einmal koppeln), von einem Computer aus oder mit Root. Neue Seite *Privileged service* (Settings → Privileges), Code-Eingabe per Benachrichtigung.

@@ -93,6 +93,17 @@
     <string name="gesture_waiting">Perform the gesture, then hold still…</string>
     <string name="gesture_recorded">Gesture recorded (%1$s s)</string>
     <string name="gesture_none">No gesture recorded</string>
+    <string name="gesture_test">Test</string>
+    <string name="gesture_test_waiting">Perform the gesture, then hold still for a moment. Test stays on until you close the block.</string>
+    <string name="gesture_test_hit">%1$d %% – recognised</string>
+    <string name="gesture_test_miss">%1$d %% – not recognised</string>
+    <string name="gesture_test_length">Much shorter or longer than the recording (%1$s s instead of %2$s s).</string>
+    <string name="gesture_test_count">%1$d of %2$d recognised. Last: %3$s</string>
+    <string name="gesture_test_movements">Movements are chosen above, so the flow waits for those and not for this recording.</string>
+    <string name="gesture_accuracy">Needed: %1$d %%</string>
+    <string name="gesture_accuracy_expression">Needed accuracy comes from an expression; the test uses %1$d %%.</string>
+    <string name="gesture_accuracy_less">Less accurate</string>
+    <string name="gesture_accuracy_more">More accurate</string>
     <string name="gesture_no_sensor">No motion sensor</string>
     <string name="field_unset">Not set</string>
     <string name="field_variable_hint">Variable name</string>
@@ -135,5 +146,15 @@
     <string name="picker_field_title">%1$s…</string>
     <string name="picker_field_open">Choose %1$s</string>
     <string name="picker_field_search">Search</string>
+    <string name="camera_back">Back camera</string>
+    <string name="camera_front">Front camera</string>
+    <string name="camera_external">External camera</string>
+    <string name="camera_id">Id %1$s</string>
+    <string name="camera_view">%1$d° view</string>
+    <string name="camera_flash">flash</string>
+    <string name="folder_parent">Parent folder</string>
+    <string name="folder_empty">No folders in here</string>
+    <string name="folder_select">Select folder</string>
+    <string name="folder_no_access">FlowPilot may not see all folders yet. Allow access to all files in Settings → Privileges.</string>
     <string name="picker_field_none">Nothing found</string>
 </resources>

@@ -7,6 +7,7 @@ import app.flowpilot.engine.BlockFailure
 import app.flowpilot.engine.BlockKind
 import app.flowpilot.engine.CurrentValue
 import app.flowpilot.engine.OutputSpec
+import app.flowpilot.engine.ParamPicker
 import app.flowpilot.engine.ParamSpec
 import app.flowpilot.engine.ParamType
 import app.flowpilot.engine.ProceedMode
@@ -35,7 +36,7 @@ private fun BlockContext.zoom(): Double {
 
 private fun BlockContext.rotation(): Int? = number("rotation", "Rotation")?.let { CameraRotation.nearest90(it) }
 
-private val CAMERA_PARAM = ParamSpec("camera", "Camera", ParamType.TEXT,
+private val CAMERA_PARAM = ParamSpec("camera", "Camera", ParamType.TEXT, picker = ParamPicker.CAMERA,
     help = "Camera id, see Camera available?; default is the first back-facing camera.")
 private val ZOOM_PARAM = ParamSpec("zoom", "Zoom", ParamType.NUMBER, help = "Zoom within the camera's range; default is 0 %.", unit = "%")
 private val ROTATION_PARAM = ParamSpec("rotation", "Rotation", ParamType.NUMBER,
@@ -75,7 +76,7 @@ class TakePictureBlock(private val camera: CameraHost, private val storage: Stor
         ParamSpec("delay", "Shutter delay", ParamType.DURATION, help = "Time between focusing and taking the picture; default is no delay."),
         ParamSpec("latitude", "Exif latitude", ParamType.NUMBER, help = "Latitude written into the Exif data.", unit = "°"),
         ParamSpec("longitude", "Exif longitude", ParamType.NUMBER, help = "Longitude written into the Exif data.", unit = "°"),
-        ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the picture; default is a JPEG file in the DCIM directory."),
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for the picture; default is a JPEG file in the DCIM directory."),
         QUIET_PARAM,
     )
     override val outputs = listOf(OutputSpec("file", "Image file", "Path of the JPEG image file."))
@@ -164,7 +165,7 @@ class VideoRecordBlock(private val camera: CameraHost, private val storage: Stor
         ParamSpec("stabilization", "Stabilization", ParamType.BOOLEAN, Value.FALSE, help = "Use video stabilization to reduce shaking."),
         ParamSpec("duration", "Maximum duration", ParamType.DURATION, help = "Maximum length of the recording; default is no limit."),
         ParamSpec("size", "Maximum file size", ParamType.NUMBER, help = "Maximum size of the file; default is no limit.", unit = "B"),
-        ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the video; default is an MP4 file in the DCIM directory."),
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for the video; default is an MP4 file in the DCIM directory."),
         ParamSpec("audioFocus", "Audio focus", ParamType.CHOICE, Value.Text(AudioFocus.TRANSIENT_EXCLUSIVE.id), choices = AudioFocus.CHOICES,
             help = "Audio focus to request; default is Transient exclusive."),
         ParamSpec("channel", "Notification channel", ParamType.TEXT, help = "Notification channel during the recording (not supported yet)."),
@@ -255,7 +256,7 @@ class ScreenshotBlock(
     override val params = listOf(
         ParamSpec("display", "Display id", ParamType.NUMBER,
             help = "Id of the display to capture; other than the primary display needs the privileged service. Android 11+."),
-        ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the image; default is a PNG file in the DCIM directory."),
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for the image; default is a PNG file in the DCIM directory."),
     )
     override val outputs = listOf(OutputSpec("file", "Image file", "Path of the PNG image file."))
 

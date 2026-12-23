@@ -61,7 +61,7 @@ internal suspend fun <T> firstReading(kind: SensorKind, readings: Flow<T>): T =
 
 /**
  * Live readings of [kind] for the block editor's "Current values": [empty] first (and when the
- * sensor is missing or not permitted), then every reading.
+ * sensor is missing or not permitted) with a note why, then every reading.
  */
 internal fun <T> SensorHost.live(
     kind: SensorKind,
@@ -69,8 +69,11 @@ internal fun <T> SensorHost.live(
     read: (SensorReading) -> T?,
     show: (T) -> List<CurrentValue>,
 ): Flow<List<CurrentValue>> {
-    if (!has(kind)) return flowOf(empty)
-    return readings(kind).mapNotNull { read(it) }.map(show).onStart { emit(empty) }.catch { emit(empty) }
+    fun noted(note: String) = empty.mapIndexed { i, v -> if (i == 0) v.copy(note = note) else v }
+    if (!has(kind)) return flowOf(noted("This device has no ${kind.label} sensor"))
+    return readings(kind).mapNotNull { read(it) }.map(show)
+        .onStart { emit(noted("Waiting for the ${kind.label} sensor…")) }
+        .catch { emit(noted(it.message ?: "The ${kind.label} sensor can't be read")) }
 }
 
 /**
@@ -489,7 +492,11 @@ class MotionGestureBlock(private val sensors: SensorHost) : BlockDefinition {
                 "Default is none: the recorded gesture."),
         ParamSpec("sensitivity", "Sensitivity", ParamType.CHOICE, Value.Text(MotionSensitivity.MEDIUM.id), section = ParamSection.OPTIONS,
             choices = MotionSensitivity.entries.map { Choice(it.id, it.label) }, help = "How gentle a shake or twist may be; for Movements only."),
-        ParamSpec("gesture", "Record gesture", ParamType.GESTURE, section = ParamSection.OPTIONS, help = "Tap the button and perform the gesture."),
+        ParamSpec("gesture", "Record gesture", ParamType.GESTURE, section = ParamSection.OPTIONS, help = "Tap the button and perform the gesture. " +
+            "Test shows how accurately you repeat it, until you close the block."),
+        ParamSpec("accuracy", "Accuracy", ParamType.NUMBER, Value.Num(GestureMatcher.DEFAULT_ACCURACY.toDouble()), section = ParamSection.OPTIONS,
+            help = "How closely a movement must resemble the recorded gesture, 1 to 100 %; for the recorded gesture only. " +
+                "Lower recognises more, but also other movements. Default is ${GestureMatcher.DEFAULT_ACCURACY}."),
         ParamSpec("name", "Gesture name", ParamType.TEXT, section = ParamSection.OPTIONS, help = "Name of the gesture, shown in the block."),
     )
     override val outputs = listOf(OutputSpec("movement", "Movement", "Id of the performed movement, e.g. shake_sideways; null for a recorded gesture."))
@@ -525,13 +532,15 @@ class MotionGestureBlock(private val sensors: SensorHost) : BlockDefinition {
             return Port.OK
         }
         val gesture = MotionGesture.decode(ctx.text("gesture")) ?: invalidArgument("Record gesture", "no gesture recorded, and no Movements chosen")
+        val accuracy = ctx.number("accuracy", "Accuracy")?.toInt() ?: GestureMatcher.DEFAULT_ACCURACY
+        if (accuracy !in 1..100) invalidArgument("Accuracy", "must be 1 to 100")
         ctx.setOutput("movement", Value.Null)
         sensors.require(SensorKind.LINEAR_ACCELERATION)
         ctx.waitFor {
             val segmenter = GestureSegmenter()
             sensors.readings(SensorKind.LINEAR_ACCELERATION, MotionGesture.PERIOD_MICROS).first { r ->
                 val performed = segmenter.add(r.values)
-                performed != null && GestureMatcher.matches(gesture, performed)
+                performed != null && GestureMatcher.matches(gesture, performed, accuracy)
             }
         }
         return Port.OK

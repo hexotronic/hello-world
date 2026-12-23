@@ -240,6 +240,25 @@ class Package5BlocksTest {
     }
 
     @Test
+    fun `motion gesture accuracy decides what counts`() = runTest {
+        val recorded = MotionGesture(shake(0).take(40)).encode()
+        fun flow(accuracy: Int) =
+            single(action("sensor.motion_gesture", "gesture" to fixed(recorded), "accuracy" to fixed(accuracy)), "shaken")
+        // 95: storing a recording rounds it, so even the same movement stays just below 100
+        val strict = run(flow(95))
+        shake(0, samples = 32).forEach { sensors.emit(SensorKind.LINEAR_ACCELERATION, *it) }
+        runCurrent()
+        assertTrue(strict.appended().isEmpty())
+        shake(0).forEach { sensors.emit(SensorKind.LINEAR_ACCELERATION, *it) }
+        advanceUntilIdle()
+        assertEquals(listOf("shaken"), strict.appended())
+
+        val wrong = run(flow(0))
+        advanceUntilIdle()
+        assertTrue(failures(wrong).any { "1 to 100" in it }, failures(wrong).toString())
+    }
+
+    @Test
     fun `activity detector rules`() {
         fun best(cadence: Double = 0.0, vibration: Double = 0.0, tilt: Double = 0.0, speed: Double? = null) =
             ActivityDetector.detect(ActivityFeatures(cadence, vibration, tilt, speed)).first().first
@@ -321,14 +340,14 @@ class Package5BlocksTest {
         assertEquals(0.001, light.powerUsage())
         sensors.emit(SensorKind.LIGHT, 599f)
         val values = light.liveValues(Block(2, "sensor.ambient_light"))!!.take(2).toList()
-        assertEquals(listOf(CurrentValue("Level", null, "lx")), values[0])
+        assertEquals(listOf(CurrentValue("Level", null, "lx", "Waiting for the light sensor…")), values[0])
         assertEquals(listOf(CurrentValue("Level", "599.00", "lx")), values[1])
 
         sensors.available -= SensorKind.PRESSURE
         val pressure = registry["sensor.atmospheric_pressure"]!!
         assertEquals(null, pressure.powerUsage())
         assertEquals(
-            listOf(listOf(CurrentValue("Pressure", null, "hPa"))),
+            listOf(listOf(CurrentValue("Pressure", null, "hPa", "This device has no pressure sensor"))),
             pressure.liveValues(Block(2, "sensor.atmospheric_pressure"))!!.toList(),
         )
 

@@ -53,7 +53,8 @@ class AndroidSensorHost(private val context: Context) : SensorHost {
             SensorKind.STEP_COUNTER -> Sensor.TYPE_STEP_COUNTER
             SensorKind.STEP_DETECTOR -> Sensor.TYPE_STEP_DETECTOR
         }
-        return manager?.getDefaultSensor(type)
+        // getDefaultSensor misses sensors that a device only has as wake-up variant
+        return manager?.getDefaultSensor(type) ?: manager?.getSensorList(type)?.firstOrNull()
     }
 
     override fun has(kind: SensorKind): Boolean = sensor(kind) != null

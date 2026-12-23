@@ -87,7 +87,7 @@ class AudioRecordBlock(private val media: MediaHost, private val storage: Storag
             help = "Encoding and file format; default is AAC-LC."),
         ParamSpec("quality", "Audio quality", ParamType.NUMBER, Value.of(100), help = "Quality of the encoding; default is 100 %.", unit = "%"),
         ParamSpec("duration", "Maximum duration", ParamType.DURATION, help = "Maximum length of the recording; default is no limit."),
-        ParamSpec("path", "Destination path", ParamType.TEXT,
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "File or directory for the audio file; default is a file in the Notifications directory."),
         ParamSpec("focus", "Audio focus", ParamType.CHOICE, Value.Text(AudioFocus.TRANSIENT_EXCLUSIVE.id), choices = AudioFocus.CHOICES,
             help = "Audio focus to request; default is Transient exclusive."),
@@ -372,7 +372,7 @@ class ImageWriteBlock(private val media: MediaHost, private val store: ImageStor
     override val kind = BlockKind.ACTION
     override val permissions = listOf(ContentPermissions.allFiles)
     override val params = listOf(
-        ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the image; default is a file in the DCIM directory."),
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for the image; default is a file in the DCIM directory."),
         ParamSpec("mimeType", "MIME type", ParamType.CHOICE, choices = WRITE_TYPES,
             help = "Image type to write; default is that of the loaded image (PNG if it can't be written)."),
         ParamSpec("quality", "Quality", ParamType.NUMBER, Value.of(100), help = "Quality of the compression; default is 100 %.", unit = "%"),
@@ -623,7 +623,7 @@ class QrCodeGenerateBlock(private val media: MediaHost, private val storage: Sto
             help = "Level of error correction; default is Medium."),
         ParamSpec("padding", "Padding", ParamType.NUMBER, Value.of(1), help = "Light border around the code, in modules; default is 1.", unit = "px"),
         ParamSpec("mimeType", "MIME type", ParamType.CHOICE, Value.Text(ImageTypes.PNG), choices = TYPES, help = "Image type; default is PNG."),
-        ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the image; default is a file in the DCIM directory."),
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for the image; default is a file in the DCIM directory."),
     )
     override val outputs = listOf(OutputSpec("file", "Image file", "Path of the QR code image file."))
 
@@ -670,7 +670,7 @@ abstract class CaptureBlock(ui: UiHosts, private val storage: StorageHost) : Dia
     protected abstract val extension: String
 
     protected val tail = listOf(
-        ParamSpec("path", "Destination path", ParamType.TEXT, help = "File or directory for the result; default is a file in the DCIM directory."),
+        ParamSpec("path", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER, help = "File or directory for the result; default is a file in the DCIM directory."),
         ParamSpec("package", "Package", ParamType.TEXT, picker = ParamPicker.PACKAGE, help = "Package of the camera app to use; default is the system's preferred camera app."),
     ) + DIALOG_TAIL
 

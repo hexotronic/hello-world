@@ -177,7 +177,7 @@ class ContentReadBlock(private val hosts: ContentHosts) : BlockDefinition {
     override val permissions = listOf(ContentPermissions.allFiles)
     override val params = listOf(
         CONTENT_URI.copy(help = "URI of the source content."),
-        ParamSpec("destination", "Destination path", ParamType.TEXT,
+        ParamSpec("destination", "Destination path", ParamType.TEXT, picker = ParamPicker.FILE_FOLDER,
             help = "File, or directory for a file with an automatic name; default is the Download directory."),
     )
     override val outputs = listOf(
