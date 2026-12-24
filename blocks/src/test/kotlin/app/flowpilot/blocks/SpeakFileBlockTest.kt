@@ -1,30 +1,31 @@
 package app.flowpilot.blocks
 
+import app.flowpilot.engine.ClaudeFlows
 import app.flowpilot.engine.FlowEngine
 import app.flowpilot.engine.LlmChat
 import app.flowpilot.engine.LogLevel
+import app.flowpilot.model.FlowJson
 import app.flowpilot.model.ParamValue
 import app.flowpilot.model.Port
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.File
 
-/** AI talk, Speak file and the File argument of the AI blocks. */
-class AiTalkBlockTest {
+/** Speak file, voice questions with connected blocks, and the File argument of the AI blocks. */
+class SpeakFileBlockTest {
     private val fakes = Fakes()
     private val sent = mutableListOf<String>()
-    private val remembered = mutableListOf<Int>()
-    private val host = AiHost { _, _, examples ->
-        remembered += examples.size
+    private val host = AiHost { _, _, _ ->
         object : LlmChat {
             override suspend fun send(message: String): String {
                 sent += message
-                return "**Answer** ${sent.size}"
+                return "Answer ${sent.size}"
             }
         }
     }
@@ -44,23 +45,23 @@ class AiTalkBlockTest {
     private fun FlowEngine.failures() = log.entries("flow-1").filter { it.level == LogLevel.FAILURE }.map { it.message }
 
     @Test
-    fun `questions about a file are answered aloud until nobody asks`() = runTest {
-        fakes.media.speechQueue += listOf("How much is it?", "When?", "Danke.")
-        val engine = run("general.ai_talk", mapOf("file" to fixed("bill.txt"), "say" to fixed("Ask me"), "engine" to fixed("voice:")), mapOf("answer" to "a", "conversation" to "c"), "{a} {#c} {c[0][\"question\"]}")
-        assertEquals(listOf("**Answer** 2 2 How much is it?"), engine.appended(), engine.failures().toString())
-        assertEquals("How much is it?\n\n<input>\nThe bill is 25 Euro.\n</input>", sent[0])
-        // the second question knows the first
-        assertEquals(listOf(0, 1), remembered)
-        assertEquals(listOf("Ask me", "Answer 1", "Answer 2"), fakes.audio.spoken.map { it.text })
-        assertTrue(fakes.audio.spoken.all { it.engine == "voice:" })
-    }
-
-    @Test
-    fun `the first question needs no microphone`() = runTest {
-        val engine = run("general.ai_talk", mapOf("file" to fixed("bill.txt"), "prompt" to fixed("Summarize"), "max" to fixed(1)))
-        assertEquals(listOf("done"), engine.appended(), engine.failures().toString())
-        assertEquals(1, sent.size)
-        assertEquals(0, fakes.media.speechSpecs.size)
+    fun `the example flow answers spoken questions about a file until stop`() = runTest {
+        val flow = FlowJson.decode(ClaudeFlows.normalize(File("../docs/flows/voice_questions.json").readText())).flow
+        val withFile = flow.copy(blocks = flow.blocks.map { if (it.type == "general.ai_ask") it.copy(params = it.params + ("file" to fixed("bill.txt"))) else it })
+        val engine = engineWith(fakes, host)
+        assertEquals(emptyList<String>(), ClaudeFlows.check(flow, engine.registry))
+        for (end in listOf(listOf("Stop."), emptyList())) {
+            sent.clear()
+            fakes.audio.spoken.clear()
+            fakes.media.speech = emptyList()
+            fakes.media.speechQueue += listOf("How much is it?", "When?") + end
+            engine.start(withFile)
+            advanceUntilIdle()
+            assertFalse(engine.isRunning(flow.id))
+            assertEquals(listOf("How much is it?", "When?").map { "$it\n\n<input>\nThe bill is 25 Euro.\n</input>" }, sent)
+            assertEquals(listOf("Answer 1", "Answer 2"), fakes.audio.spoken.map { it.text })
+        }
+        assertEquals(emptyList<String>(), engine.log.entries(flow.id).filter { it.level == LogLevel.FAILURE }.map { it.message })
     }
 
     @Test

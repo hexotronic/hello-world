@@ -1,6 +1,6 @@
 # MISSING.md – Was FlowPilot noch fehlt
 
-Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.54.0). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
+Stand: 2026-12-13, nach dem Paket „Apps: Root und ADB“ (App-Version 0.54.1). Grundlage: [RESEARCH.md](RESEARCH.md), [docs/VIDEO_ANALYSIS.md](docs/VIDEO_ANALYSIS.md) (Videos V1–V12).
 Aufwand: **klein** = bis ½ Tag · **mittel** = 1–3 Tage · **groß** = mehr als 3 Tage oder mit unsicherem Ausgang.
 
 ---
@@ -217,7 +217,7 @@ FlowPilot hat **406 Blöcke**: die 10 Basisblöcke (Flow beginning, Fork, Fiber 
 43. **Gerätetest 0.51.0:** *Motion gesture* → aufnehmen → Test an, mehrmals bewegen, Genauigkeit einstellen. *Ambient light?* → Current values: Wert oder Hinweis? Kamera-Liste (alle Linsen da?), Ordner-Knopf, laufenden Flow ändern (stoppt?), Log-Schalter.
 44. **Gerätetest 0.52.0:** *AI ask* mit echtem Modell (Text, Zahl, JSON; Flow währenddessen stoppen). *Speed?* im Auto oder auf dem Rad, auch bei ausgeschaltetem Bildschirm. *Altitude?* zwischen zwei Stockwerken. Auswahl: Kontakt, WLAN, Kalender, Flow, Datei, Klingelton.
 45. **Gerätetest 0.53.0:** Modell suchen, laden (App dabei schließen, WLAN trennen), benutzen, löschen; gesperrtes Modell mit Token. *AI agent?* mit echtem Modell: harmloser Block, SMS mit Rückfrage, Fragen an den Nutzer, Bildschirm-Modus in einer Chat-App, Flow währenddessen stoppen.
-46. **Gerätetest 0.54.0:** *Speech recognition* mit Deutsch (welche Meldung, kommt das Sprachpaket?). Stimme laden und Probe hören (⚠ LiteRT 2.5.0 statt 2.4.2: Stürzt die App ab?), daneben ein Sprachmodell benutzen. *Speak file* mit PDF, *Speak stop*, Flow stoppen. *AI talk* über ein Dokument. *On phone*: Leert sich der Speicher nach einer Minute und beim Verlassen? Editor: ziehen, neue Blöcke.
+46. **Gerätetest 0.54.0:** *Speech recognition* mit Deutsch (welche Meldung, kommt das Sprachpaket?). Stimme laden und Probe hören (⚠ LiteRT 2.5.0 statt 2.4.2: Stürzt die App ab?), daneben ein Sprachmodell benutzen. *Speak file* mit PDF, *Speak stop*, Flow stoppen. Flow `docs/flows/voice_questions.json` einfügen, in *AI ask* ein Dokument wählen und per Sprache fragen. *On phone*: Leert sich der Speicher nach einer Minute und beim Verlassen? Editor: ziehen, neue Blöcke.
 
 41. **Gerätetest Bewegungen (0.49.0):** Flow `docs/flows/all_movements.json` einfügen und jede Bewegung 5-mal machen: Welche wird erkannt, welche verwechselt? Einmal mit ausgeschaltetem Bildschirm schütteln und eine Weile mit dem Handy in der Tasche gehen und joggen: Gibt es Fehlalarme?
 

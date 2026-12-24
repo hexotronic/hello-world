@@ -432,6 +432,6 @@ object AndroidBlocks {
                 shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
                 appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage) +
                 pluginBlocks(plugins) + adbBlocks(shells, adb, { content.storage.root.path }, content.io) + aiBlocks(ai, agent, ui.dialogs, a11y.ui, DocumentReader(content, media)) +
-                listOf(AiTalkBlock(ai, audio, media, DocumentReader(content, media)), SpeakFileBlock(audio, DocumentReader(content, media))),
+                listOf(SpeakFileBlock(audio, DocumentReader(content, media))),
         )
 }

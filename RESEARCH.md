@@ -1835,7 +1835,7 @@ Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wal
 - Gespräche merken sich je Name die letzten 8 Aufträge und Antworten, bis FlowPilot neu startet.
 
 ## 64. Recherche: Stimmen auf dem Handy, Dokumente (2026-12-24, 0.54.0)
-- **⚠ Eigene Blöcke, nicht in Automate:** *Speak file*, *AI talk*; ebenso die Stimmen-Modelle.
+- **⚠ Eigene Blöcke, nicht in Automate:** *Speak file*; ebenso die Stimmen-Modelle. *AI talk* gab es nur in 0.54.0: Auf Wunsch des Nutzers entfernt, weil sich *Speech recognition*, *AI ask* und *Speak* verbinden lassen (`docs/flows/voice_questions.json`).
 - MediaPipe Audio 1.5.0 (`TextToSpeech`) spricht `.litertlm`-Dateien; dokumentierte Modelle: Pocket TTS (Kyutai, CC-BY-4.0), Phonon und Kokoro (Apache 2.0). FlowPilot bietet nur diese an, weil andere Sprachausgabe-Modelle dort nicht laufen.
 - **Gemessen (Linux-PC, 4 Kerne, Python-Paket mediapipe 1.5.0, echte Modelle):** Deutsch: laden 0,2 s, 8,2 s Sprache in 1,9 s, rund 550 MB mehr Speicher; nach dem Schließen bleiben rund 110 MB. Phonon: rund 300 MB. ⚠ Auf Android nicht gemessen. Das deutsche Modell meldet nur die Stimme juergen, die Modellseite nennt zusätzlich alba.
 - `tasks-core` bringt Googles Statistik-Versand mit (`com.google.android.datatransport`). FlowPilot schließt ihn aus; die Sprachausgabe ruft ihn nicht auf. `libmediapipe_tasks_jni.so` ist nur für Bild und Text und fehlt ebenfalls.

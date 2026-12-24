@@ -2,6 +2,16 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.54.1] – 2026-12-24 – AI talk entfernt
+### Entfernt
+- *AI talk*: Dasselbe geht mit *Speech recognition* → *AI ask* → *Speak*. Flows, die den Block schon enthalten, müssen umgebaut werden.
+
+### Hinzugefügt
+- Beispiel-Flow `docs/flows/voice_questions.json`: per Sprache fragen, Antwort hören, von vorn; endet bei Stille, „stop“ oder „danke“.
+
+### Tests
+- `AiTalkBlockTest` heißt jetzt `SpeakFileBlockTest` und prüft den Beispiel-Flow.
+
 ## [0.54.0] – 2026-12-24 – Eigene Stimmen, Dokumente vorlesen und befragen, sparsame Modelle
 ### Hinzugefügt
 - Reiter **Voices** unter *AI models*: kleine Sprachausgabe-Modelle, die ohne Internet auf dem Handy laufen (Pocket TTS für 7 Sprachen, auch Deutsch; Phonon; Kokoro). Laden, Probe hören, Stimme wählen, löschen.

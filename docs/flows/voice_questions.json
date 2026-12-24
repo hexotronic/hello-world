@@ -1,0 +1,9 @@
+{"flow": {"title": "Voice questions",
+ "description": "Ask by voice, the AI answers aloud, again and again. Say stop or nothing to end. Choose a document in block 4 (File) to ask about it.",
+ "blocks": [
+  {"id": 1, "type": "flow.flow_beginning", "exits": {"go": 2}},
+  {"id": 2, "type": "sound.speech_recognition", "params": {"formatting": true}, "outputs": {"texts": "heard"}, "exits": {"ok": 3}},
+  {"id": 3, "type": "general.expression_decision", "params": {"formula": "=#heard > 0 && !matches(lowerCase(heard[0]), \"(stop|ende|danke|thanks)[.!]?\")"}, "exits": {"yes": 4}},
+  {"id": 4, "type": "general.ai_ask", "params": {"prompt": "=heard[0]", "instructions": "Your answer is read aloud: one to four short sentences in the language of the question, no lists, headings or symbols."}, "outputs": {"answer": "answer"}, "exits": {"ok": 5}},
+  {"id": 5, "type": "sound.speak", "proceed": "when_complete", "params": {"message": "=answer", "stream": "music"}, "exits": {"ok": 2}}
+]}}

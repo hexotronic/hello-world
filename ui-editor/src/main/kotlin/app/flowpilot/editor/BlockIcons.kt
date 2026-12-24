@@ -361,7 +361,6 @@ object BlockIcons {
         "flow.failure_catch" to Icons.Filled.Shield,
         "flow.log_append" to Icons.AutoMirrored.Filled.Notes,
         "general.ai_agent" to Icons.Filled.SmartToy,
-        "general.ai_talk" to Icons.Filled.RecordVoiceOver,
         "general.ai_ask" to Icons.Filled.AutoAwesome,
         "general.ai_decision" to Icons.Filled.Psychology,
         "general.variable_set" to Icons.Filled.DataObject,

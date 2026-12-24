@@ -294,7 +294,7 @@
     <string name="models_keep_1">1 minute</string>
     <string name="models_keep_5">5 minutes</string>
     <string name="models_keep_30">30 minutes</string>
-    <string name="voices_help">Voices that run on this phone, without internet. The assistant uses the chosen one; in flows, choose it in the field Engine of Speak, Speak to file, Speak file and AI talk.</string>
+    <string name="voices_help">Voices that run on this phone, without internet. The assistant uses the chosen one; in flows, choose it in the field Engine of Speak, Speak to file and Speak file.</string>
     <string name="voices_speak_answers">Read the assistant\'s answers aloud</string>
     <string name="voices_sample">Listen to %1$s</string>
     <string name="voices_sample_stop">Stop %1$s</string>
