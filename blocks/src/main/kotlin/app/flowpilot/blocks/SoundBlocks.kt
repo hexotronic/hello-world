@@ -34,7 +34,7 @@ private fun streamParam(default: AudioStream, help: String) = ParamSpec(
     "stream", "Audio stream", ParamType.CHOICE, Value.Text(default.id), choices = AudioStream.CHOICES, help = help,
 )
 
-private fun percentParam(id: String, label: String, help: String, default: Int? = 100) = ParamSpec(
+internal fun percentParam(id: String, label: String, help: String, default: Int? = 100) = ParamSpec(
     id, label, ParamType.NUMBER, default?.let { Value.of(it) } ?: Value.Null, help = help, unit = "%",
 )
 
@@ -52,7 +52,7 @@ private fun BlockContext.stream(default: AudioStream): AudioStream {
 }
 
 /** A percentage argument as fraction; [max] percent at most, more than 0 if [positive]. */
-private fun BlockContext.fraction(id: String, label: String, default: Double, max: Double = 100.0, positive: Boolean = false): Double {
+internal fun BlockContext.fraction(id: String, label: String, default: Double, max: Double = 100.0, positive: Boolean = false): Double {
     val percent = number(id, label) ?: return default
     if (percent < 0 || percent > max || (positive && percent == 0.0)) {
         invalidArgument(label, if (positive) "must be greater than 0 and at most ${max.toInt()} %" else "must be 0 to ${max.toInt()} %")
@@ -687,14 +687,14 @@ private val SPEECH_PARAMS = listOf(
         help = "Message to speak; may be an SSML document if the engine supports it."),
     percentParam("rate", "Rate", "Speed of speech; default is 100 %."),
     ParamSpec("language", "Language", ParamType.TEXT, help = "IETF language tag, e.g. en-US; default is the device language.", picker = ParamPicker.LANGUAGE),
-    ParamSpec("engine", "Engine", ParamType.TEXT, help = "Package name of the TTS engine, see Current values; default is the system default.", picker = ParamPicker.TTS_ENGINE),
+    ParamSpec("engine", "Engine", ParamType.TEXT, help = "Speech engine of the phone, or a voice model from Assistant → Models → Voices; default is the system default.", picker = ParamPicker.TTS_ENGINE),
     ParamSpec("offline", "Offline", ParamType.BOOLEAN, Value.FALSE,
         help = "Use only on-device synthesis, if the engine supports it."),
 )
 
-private fun BlockContext.speech(stream: AudioStream = AudioStream.NOTIFICATION, volume: Double = 1.0, focus: AudioFocus = AudioFocus.TRANSIENT_MAY_DUCK) =
+private fun BlockContext.speech(stream: AudioStream = AudioStream.NOTIFICATION, volume: Double = 1.0, focus: AudioFocus = AudioFocus.TRANSIENT_MAY_DUCK, message: String? = null) =
     SpeechSpec(
-        text = text("message")?.takeIf { it.isNotBlank() } ?: invalidArgument("Message", "is required"),
+        text = message ?: text("message")?.takeIf { it.isNotBlank() } ?: invalidArgument("Message", "is required"),
         rate = fraction("rate", "Rate", 1.0, max = 600.0, positive = true),
         language = text("language")?.trim()?.ifEmpty { null },
         engine = text("engine")?.trim()?.ifEmpty { null },
@@ -736,6 +736,49 @@ class SpeakBlock(private val audio: AudioHost) : BlockDefinition {
         val spec = ctx.speech(stream, ctx.fraction("volume", "Volume", 1.0), ctx.focus(stream, AudioFocus.TRANSIENT_MAY_DUCK))
         val key = ctx.fiberUri
         if (ctx.proceed == WHEN_COMPLETE.id) ctx.waitFor { audio.speak(key, spec, true) } else audio.speak(key, spec, false)
+        return Port.OK
+    }
+}
+
+/** Speak file: reads a document aloud. FlowPilot's own (⚠ not in Automate, RESEARCH §64). */
+class SpeakFileBlock(private val audio: AudioHost, private val documents: DocumentReader) : BlockDefinition {
+    override val typeId = "sound.speak_file"
+    override val displayName = "Speak file"
+    override val description = "Reads a document aloud: text, Markdown, HTML, PDF, Word (docx), OpenDocument (odt) or EPUB. " +
+        "With When complete the fiber pauses until the end. A Speak stop block of the same fiber stops it early."
+    override val category = BlockCategory.CAMERA_SOUND
+    override val kind = BlockKind.ACTION
+    override val proceedModes = listOf(ProceedMode.IMMEDIATELY, WHEN_COMPLETE)
+    override val permissions = listOf(ContentPermissions.allFiles)
+    override val params = listOf(
+        ParamSpec("file", "File", ParamType.TEXT, help = "Document to read aloud.", picker = ParamPicker.FILE),
+        ParamSpec("start", "Start", ParamType.NUMBER, help = "Position in the text to start from, in percent; default is 0, the beginning.", unit = "%"),
+    ) + SPEECH_PARAMS.filter { it.id != "message" } + listOf(
+        streamParam(AudioStream.MUSIC, "Playback audio stream; default is Music."),
+        percentParam("volume", "Volume", "Playback volume; default is 100 %."),
+        ParamSpec("focus", "Audio focus", ParamType.CHOICE, Value.Text(AudioFocus.TRANSIENT.id),
+            choices = AudioFocus.CHOICES, help = "Audio focus to request; default is Transient."),
+    )
+    override val outputs = listOf(OutputSpec("text", "Text", "The text of the document."))
+    override val notice = "PDF needs Android 15, or an updated Android 12 to 14. Scanned pages have no text."
+
+    override fun summary(block: Block) = block.paramText("file")?.let { "Speak ${it.substringAfterLast('/')}" } ?: displayName
+
+    override fun liveValues(block: Block) = engines(audio)
+
+    override suspend fun execute(ctx: BlockContext): Port {
+        val start = ctx.number("start", "Start") ?: 0.0
+        if (start < 0 || start >= 100) invalidArgument("Start", "must be from 0 to less than 100")
+        val stream = ctx.stream(AudioStream.MUSIC)
+        val spec = ctx.speech(stream, ctx.fraction("volume", "Volume", 1.0), ctx.focus(stream, AudioFocus.TRANSIENT), message = "")
+        val wait = ctx.proceed == WHEN_COMPLETE.id
+        val key = ctx.fiberUri
+        val text = ctx.waitFor { documents.read(ctx) }
+        ctx.setOutput("text", Value.Text(text))
+        // from the beginning of a word
+        val from = (text.length * start / 100).toInt().let { at -> if (at == 0) 0 else text.indexOfAny(charArrayOf(' ', '\n'), at).coerceAtLeast(0) }
+        val parts = DocumentText.chunks(text.substring(from)).map { spec.copy(text = it) }
+        if (wait) ctx.waitFor { parts.forEach { audio.speak(key, it, true) } } else parts.forEach { audio.speak(key, it, false) }
         return Port.OK
     }
 }

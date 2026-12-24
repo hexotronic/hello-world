@@ -9,24 +9,62 @@ import app.flowpilot.model.ParamValue
 import app.flowpilot.model.Port
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Pure editing operations on flows. Every function returns a new [Flow]. */
 object FlowEdits {
-    /** Positions snap to this grid (dp). */
-    const val SNAP = 12.0
+    /** Positions snap to the lines of the drawn background grid (dp). */
+    const val SNAP = FlowLayout.GRID.toDouble()
+
+    /** Room (dp) kept free around a block that is placed automatically; connections run in it. */
+    private const val GAP_X = 24.0
+    private const val GAP_Y = 36.0
 
     fun snap(v: Double): Double = max(0.0, (v / SNAP).roundToInt() * SNAP)
 
-    /** Adds a block of [type]; returns the new flow and the new block number. */
+    /**
+     * How far blocks at [places] have to move so that none covers a block of [flow]: the shortest
+     * way on the grid, downwards if several are equally short; (0, 0) if there is room already.
+     */
+    fun freeShift(flow: Flow, places: List<Pair<Double, Double>>): Pair<Double, Double> {
+        if (places.isEmpty() || flow.blocks.isEmpty()) return 0.0 to 0.0
+        fun free(dx: Double, dy: Double) = places.all { (x, y) ->
+            x + dx >= 0 && y + dy >= 0 && flow.blocks.none { b ->
+                abs(b.x - x - dx) < FlowLayout.BLOCK_WIDTH + GAP_X && abs(b.y - y - dy) < FlowLayout.BLOCK_HEIGHT + GAP_Y
+            }
+        }
+        if (free(0.0, 0.0)) return 0.0 to 0.0
+        // squares around the wanted place, growing: the nearest place in square n is at most n * √2 away
+        var best: Pair<Int, Int>? = null
+        var bestDistance = Int.MAX_VALUE
+        var ring = 1
+        while (ring * ring <= bestDistance) {
+            for (i in -ring..ring) {
+                for ((cx, cy) in listOf(i to ring, ring to i, -ring to i, i to -ring)) {
+                    val distance = cx * cx + cy * cy
+                    if (distance < bestDistance && free(cx * SNAP, cy * SNAP)) {
+                        best = cx to cy
+                        bestDistance = distance
+                    }
+                }
+            }
+            ring++
+        }
+        return best!!.let { (cx, cy) -> cx * SNAP to cy * SNAP }
+    }
+
+    /** Adds a block of [type] at (x, y) or the nearest free place; returns the new flow and the new block number. */
     fun addBlock(flow: Flow, type: String, x: Double, y: Double): Pair<Flow, Int> {
         val id = flow.nextBlockNumber
-        val block = Block(id = id, type = type, x = snap(x), y = snap(y))
+        val (dx, dy) = freeShift(flow, listOf(snap(x) to snap(y)))
+        val block = Block(id = id, type = type, x = snap(x) + dx, y = snap(y) + dy)
         return flow.copy(blocks = flow.blocks + block, nextBlockNumber = id + 1) to id
     }
 
-    private fun snapFree(v: Double): Double = (v / SNAP).roundToInt() * SNAP
+    /** Like [snap], but also left of and above the origin. */
+    fun snapFree(v: Double): Double = (v / SNAP).roundToInt() * SNAP
 
     /**
      * How far all blocks shift when a block is dropped at (x, y) left of or above the origin: as in
@@ -92,7 +130,8 @@ object FlowEdits {
         flow.blocks.filter { it.id in ids }.sortedBy { it.id }.map { b -> b.copy(exits = b.exits.filterValues { it in ids }) }
 
     /**
-     * Adds copied [blocks] with new numbers, their top-left corner at ([x], [y]); connections
+     * Adds copied [blocks] with new numbers, their top-left corner at ([x], [y]) or, as a group, at
+     * the nearest place where they cover no other block; connections
      * between them follow the new numbers. Returns the new flow and the new block numbers.
      */
     fun pasteBlocks(flow: Flow, blocks: List<Block>, x: Double, y: Double): Pair<Flow, List<Int>> {
@@ -101,11 +140,13 @@ object FlowEdits {
         val top = blocks.minOf { it.y }
         var next = flow.nextBlockNumber
         val numbers = blocks.associate { it.id to next++ }
-        val pasted = blocks.map { b ->
+        val places = blocks.map { snap(x + it.x - left) to snap(y + it.y - top) }
+        val (dx, dy) = freeShift(flow, places)
+        val pasted = blocks.mapIndexed { i, b ->
             b.copy(
                 id = numbers.getValue(b.id),
-                x = snap(x + b.x - left),
-                y = snap(y + b.y - top),
+                x = places[i].first + dx,
+                y = places[i].second + dy,
                 exits = b.exits.mapNotNull { (port, to) -> numbers[to]?.let { port to it } }.toMap(),
             )
         }
@@ -116,7 +157,10 @@ object FlowEdits {
     fun duplicateBlock(flow: Flow, id: Int): Pair<Flow, Int>? {
         val original = flow.block(id) ?: return null
         val newId = flow.nextBlockNumber
-        val copy = original.copy(id = newId, x = snap(original.x + 24), y = snap(original.y + 96), exits = emptyMap())
+        val x = snap(original.x)
+        val y = snap(original.y + FlowLayout.BLOCK_HEIGHT + GAP_Y)
+        val (dx, dy) = freeShift(flow, listOf(x to y))
+        val copy = original.copy(id = newId, x = x + dx, y = y + dy, exits = emptyMap())
         return flow.copy(blocks = flow.blocks + copy, nextBlockNumber = newId + 1) to newId
     }
 

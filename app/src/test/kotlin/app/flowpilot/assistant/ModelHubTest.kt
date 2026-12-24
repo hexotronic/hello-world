@@ -23,7 +23,8 @@ import java.security.MessageDigest
 class ModelHubTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val settings = AssistantSettings(context)
-    private val downloads = ModelDownloads(context, settings)
+    private val voices = VoiceSettings(context)
+    private val downloads = ModelDownloads(context, settings, voices)
     private val manager = shadowOf(context.getSystemService(DownloadManager::class.java))
     private val content = "weights".toByteArray()
     private val sha = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }

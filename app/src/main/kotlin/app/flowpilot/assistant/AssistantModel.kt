@@ -1,45 +1,55 @@
 package app.flowpilot.assistant
 
+import android.app.ActivityManager
 import android.content.Context
 import app.flowpilot.engine.LlmChat
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Content
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.Message
-import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The loaded language model (LiteRT-LM); loading takes seconds, so it stays loaded once used. */
+/**
+ * The language model on the phone (LiteRT-LM). It's in memory only while it answers and a while
+ * after (RESEARCH §64), so conversations are kept as text and continue with a freshly loaded model.
+ */
 @Singleton
 class AssistantModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settings: AssistantSettings,
     private val downloads: ModelDownloads,
+    private val voice: VoiceModel,
 ) {
-    private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Conversations of the loaded engine; they have to be closed before it. Only touched while [memory] is locked. */
+    private val conversations = mutableSetOf<LocalChat>()
 
     /** One answer at a time: flows and the assistant share the model. */
-    private val generating = Mutex()
-    private var engine: Engine? = null
-    private var loaded: String? = null
+    val memory = LazyModel<ChatEngine>(scope, { settings.state.value.keepMillis }) { engine ->
+        conversations.toList().forEach { it.drop() }
+        engine.close()
+    }
+
+    /** Replaced in tests, where the native library doesn't run. */
+    internal var loader: (File, Boolean, File) -> ChatEngine = { model, gpu, cache -> LiteRtLm.load(model, gpu, cache) }
+
+    init {
+        voice.makeRoom = { bytes -> if (!fits(bytes)) memory.releaseIdle() }
+    }
 
     /**
-     * A new conversation with [systemPrompt] and the worked [examples] (user, model pairs); loads
-     * the phone's model first if needed, or talks to the configured server. [modelId] (see
-     * [ModelIds]) uses another model than the chosen one.
+     * A new conversation with [systemPrompt] and the worked [examples] (user, model pairs) with
+     * the phone's model or the configured server. [modelId] (see [ModelIds]) uses another model
+     * than the chosen one. The model is loaded by the first message.
      */
     suspend fun newChat(systemPrompt: String, examples: List<Pair<String, String>>, modelId: String? = null): LlmChat = withContext(Dispatchers.IO) {
         // a download may have finished while nobody was looking
@@ -57,62 +67,95 @@ class AssistantModel @Inject constructor(
         } else {
             settings.file(modelId) ?: throw IllegalStateException("The AI model \"$modelId\" isn't on this phone, see Assistant → Models")
         }
-        val conversation = mutex.withLock {
-            val wanted = "${model.path}|${state.gpu}"
-            var current = engine
-            if (current == null || loaded != wanted) {
-                // never close an engine that is computing an answer for a flow
-                generating.withLock { free() }
-                val config = EngineConfig(
-                    modelPath = model.path,
-                    backend = if (settings.state.value.gpu) Backend.GPU() else Backend.CPU(),
-                    cacheDir = context.cacheDir.path,
-                )
-                current = Engine(config).also { it.initialize() }
-                engine = current
-                loaded = wanted
-            }
-            current.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(systemPrompt),
-                    initialMessages = examples.flatMap { (user, model) -> listOf(Message.user(user), Message.model(model)) },
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3),
-                ),
-            )
-        }
-        object : LlmChat {
-            override suspend fun send(message: String): String = generating.withLock {
-                val reply = cancellable(conversation) { conversation.sendMessage(message) }
-                reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
-            }
+        LocalChat(model, state.gpu, systemPrompt, examples)
+    }
 
-            override fun close() = conversation.close()
+    private inner class LocalChat(private val model: File, private val gpu: Boolean, private val systemPrompt: String, examples: List<Pair<String, String>>) : LlmChat {
+        private val history = examples.toMutableList()
+        private var conversation: ChatConversation? = null
+        private var closed = false
+
+        override suspend fun send(message: String): String = memory.use("${model.name}|$gpu", create = ::load) { engine ->
+            check(!closed) { "The conversation is closed" }
+            val current = conversation ?: engine.conversation(systemPrompt, history.toList()).also {
+                conversation = it
+                conversations += this
+            }
+            var done = false
+            try {
+                val reply = cancellable(current) { current.send(message) }
+                history += message to reply
+                done = true
+                reply
+            } finally {
+                // an interrupted answer isn't in the history: go on from there
+                if (!done) drop()
+            }
+        }
+
+        private fun load(): ChatEngine {
+            if (!model.isFile) throw IllegalStateException("The AI model \"${model.name}\" isn't on this phone any more")
+            if (!fits(model.length())) voice.memory.releaseIdle()
+            return loader(model, gpu, settings.cacheFor(model.name))
+        }
+
+        fun drop() {
+            conversations -= this
+            conversation?.let { runCatching { it.close() } }
+            conversation = null
+        }
+
+        /** Returns at once; the native conversation is closed when no answer is being computed. */
+        override fun close() {
+            scope.launch {
+                memory.exclusive {
+                    closed = true
+                    drop()
+                }
+            }
         }
     }
 
+    /** Whether [bytes] more fit into the memory that is free now. */
+    private fun fits(bytes: Long): Boolean {
+        val info = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+        return !info.lowMemory && info.availMem - info.threshold > bytes
+    }
+
     /** Runs the blocking [work]; a cancelled caller (stopped flow) also stops the model's computing. */
-    private suspend fun <T> cancellable(conversation: Conversation, work: () -> T): T = coroutineScope {
+    private suspend fun <T> cancellable(conversation: ChatConversation, work: () -> T): T = coroutineScope {
         var done = false
         val watcher = launch {
             try {
                 awaitCancellation()
             } finally {
-                if (!done) runCatching { conversation.cancelProcess() }
+                if (!done) runCatching { conversation.cancel() }
             }
         }
-        withContext(Dispatchers.IO) { work() }.also {
-            done = true
+        try {
+            withContext(Dispatchers.IO) { work() }
+        } catch (e: Exception) {
+            // the runtime reports a cancelled answer as an error of its own
+            ensureActive()
+            throw e
+        } finally {
+            done = isActive
             watcher.cancel()
         }
     }
 
-    /** Frees the model's memory; waits for an answer being computed. */
-    suspend fun unload() = mutex.withLock { generating.withLock { free() } }
+    /** Frees the memory of all models, after waiting for an answer being computed. */
+    suspend fun unload() {
+        memory.release()
+        voice.memory.release()
+    }
 
-    private fun free() {
-        engine?.close()
-        engine = null
-        loaded = null
+    /** Frees the memory of the models that aren't working right now (Android needs memory, or the app was left). */
+    fun releaseIdle() {
+        scope.launch {
+            memory.releaseIdle()
+            voice.memory.releaseIdle()
+        }
     }
 }
 

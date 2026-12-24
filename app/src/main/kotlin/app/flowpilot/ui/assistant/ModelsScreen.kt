@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +24,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -32,7 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -74,19 +78,30 @@ import app.flowpilot.assistant.ModelDownloads
 import app.flowpilot.assistant.ModelHub
 import app.flowpilot.assistant.ModelIds
 import app.flowpilot.assistant.ModelText
+import app.flowpilot.assistant.VoiceModel
+import app.flowpilot.assistant.VoiceOffer
+import app.flowpilot.assistant.VoiceSettings
+import app.flowpilot.assistant.VoiceSettingsState
 import app.flowpilot.assistant.serverModels
+import app.flowpilot.blocks.AudioHost
+import app.flowpilot.blocks.AudioStream
+import app.flowpilot.blocks.SpeechSpec
+import app.flowpilot.blocks.VoiceModels
 import app.flowpilot.editor.style.neonCanvas
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class ModelsUiState(
     val query: String = "",
@@ -106,6 +121,8 @@ data class ModelsUiState(
     val importProgress: Float? = null,
     val message: String? = null,
     val memoryBytes: Long = 0,
+    /** File name of the voice model that speaks its sample. */
+    val sampling: String? = null,
 )
 
 interface ModelsActions {
@@ -122,6 +139,14 @@ interface ModelsActions {
     fun import(uri: Uri)
     fun loadServer(url: String)
     fun useServer(url: String, model: String)
+    fun downloadVoice(offer: VoiceOffer)
+    fun useVoice(fileName: String, voice: String?)
+    /** Speaks a sample with the chosen voice, or stops it. */
+    fun sample(fileName: String)
+    fun deleteVoice(fileName: String)
+    fun setSpeakAnswers(on: Boolean)
+    fun setKeepMillis(millis: Long)
+    fun freeMemory()
 }
 
 /** The window for choosing the AI model (RESEARCH §62). */
@@ -133,6 +158,9 @@ class ModelsViewModel @Inject constructor(
     private val hub: ModelHub,
     val downloads: ModelDownloads,
     private val token: HubToken,
+    val voices: VoiceSettings,
+    private val voice: VoiceModel,
+    private val audio: AudioHost,
 ) : ViewModel(), ModelsActions {
     private val _state = MutableStateFlow(
         ModelsUiState(
@@ -142,6 +170,12 @@ class ModelsViewModel @Inject constructor(
     )
     val state: StateFlow<ModelsUiState> = _state.asStateFlow()
     private var searching: Job? = null
+    private var sampling: Job? = null
+
+    /** The models in memory right now. */
+    val inMemory: StateFlow<List<String>> = combine(model.memory.loaded, voice.memory.loaded) { a, b ->
+        listOfNotNull(a, b).map { it.substringBeforeLast('|').substringAfterLast('~') }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), emptyList())
 
     /** Runs [work]; its failure becomes the message on the screen. */
     private fun run(work: suspend () -> Unit): Job = viewModelScope.launch {
@@ -257,6 +291,73 @@ class ModelsViewModel @Inject constructor(
     }
 
     override fun useServer(url: String, model: String) = settings.useServer(url, model)
+
+    override fun downloadVoice(offer: VoiceOffer) {
+        _state.update { it.copy(message = null) }
+        run {
+            val file = hub.files(offer.hub).firstOrNull { it.path == offer.path } ?: throw java.io.IOException("Hugging Face no longer has this file")
+            downloads.start(offer.fileName, file, hub.downloadUrl(offer.hub, file, null), _state.value.wifiOnly, voice = true)
+        }
+    }
+
+    override fun useVoice(fileName: String, voice: String?) {
+        voices.use(fileName, voice)
+        run { this.voice.learnVoices(fileName) }
+    }
+
+    override fun sample(fileName: String) {
+        val running = _state.value.sampling
+        sampling?.cancel()
+        if (running == fileName) return
+        val chosen = voices.state.value.voice?.takeIf { voices.state.value.model == fileName }
+        sampling = run {
+            _state.update { it.copy(sampling = fileName, message = null) }
+            try {
+                voice.learnVoices(fileName)
+                val language = VoiceSettings.choose(voices.state.value.voices[fileName].orEmpty(), chosen, null)?.language.orEmpty()
+                val engine = VoiceModels.PREFIX + fileName + chosen?.let { "#$it" }.orEmpty()
+                audio.speak(SAMPLE_KEY, SpeechSpec(sampleText(language), 1.0, null, engine, offline = true, stream = AudioStream.MUSIC), wait = true)
+            } finally {
+                // another sample may have begun
+                _state.update { if (it.sampling == fileName) it.copy(sampling = null) else it }
+            }
+        }
+    }
+
+    private fun sampleText(language: String) = when (language.substringBefore('-')) {
+        "de" -> "Hallo, so klingt diese Stimme. Der Akku ist zu 80 Prozent geladen."
+        "fr" -> "Bonjour, voici ma voix. La batterie est chargée à 80 pour cent."
+        "es" -> "Hola, así suena esta voz. La batería está al 80 por ciento."
+        "it" -> "Ciao, questa è la mia voce. La batteria è carica all'80 per cento."
+        "pt" -> "Olá, esta é a minha voz. A bateria está com 80 por cento."
+        "nl" -> "Hallo, zo klinkt deze stem. De batterij is 80 procent geladen."
+        "hi" -> "नमस्ते, यह मेरी आवाज़ है।"
+        "zh" -> "你好,这是我的声音。"
+        "ja" -> "こんにちは、これが私の声です。"
+        else -> "Hello, this is how this voice sounds. The battery is at 80 percent."
+    }
+
+    override fun deleteVoice(fileName: String) {
+        sampling?.cancel()
+        run {
+            voice.memory.release()
+            voices.remove(fileName)
+            settings.clearCache(fileName)
+        }
+    }
+
+    override fun setSpeakAnswers(on: Boolean) = voices.setSpeakAnswers(on)
+
+    override fun setKeepMillis(millis: Long) {
+        settings.setKeepMillis(millis)
+        if (millis <= 0) model.releaseIdle()
+    }
+
+    override fun freeMemory() = model.releaseIdle()
+
+    private companion object {
+        const val SAMPLE_KEY = "voice-sample"
+    }
 }
 
 @Composable
@@ -264,12 +365,14 @@ fun ModelsRoute(viewModel: ModelsViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.state.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.state.collectAsStateWithLifecycle()
+    val voices by viewModel.voices.state.collectAsStateWithLifecycle()
+    val inMemory by viewModel.inMemory.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         val job = viewModel.viewModelScope.launch { viewModel.follow() }
         onPauseOrDispose { job.cancel() }
     }
     val hubFirst = remember { settings.models.isEmpty() && settings.serverUrl == null }
-    ModelsScreen(state, settings, downloads, viewModel, onBack, initialTab = if (hubFirst) 1 else if (settings.serverUrl != null) 2 else 0, onHubShown = viewModel::firstSearch)
+    ModelsScreen(state, settings, downloads, viewModel, onBack, initialTab = if (hubFirst) 1 else if (settings.serverUrl != null) 2 else 0, onHubShown = viewModel::firstSearch, voices = voices, inMemory = inMemory)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -282,6 +385,8 @@ fun ModelsScreen(
     onBack: () -> Unit,
     initialTab: Int = 0,
     onHubShown: () -> Unit = {},
+    voices: VoiceSettingsState = VoiceSettingsState(),
+    inMemory: List<String> = emptyList(),
 ) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     Scaffold(
@@ -296,8 +401,8 @@ fun ModelsScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-                listOf(R.string.models_tab_phone, R.string.models_tab_hub, R.string.models_tab_server).forEachIndexed { i, title ->
+            PrimaryScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 0.dp) {
+                listOf(R.string.models_tab_phone, R.string.models_tab_hub, R.string.models_tab_server, R.string.models_tab_voices).forEachIndexed { i, title ->
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(title)) })
                 }
             }
@@ -305,12 +410,13 @@ fun ModelsScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
             when (tab) {
-                0 -> PhoneTab(state, settings, downloads, actions)
+                0 -> PhoneTab(state, settings, downloads.filterKeys { name -> VoiceOffer.ALL.none { it.fileName == name } }, inMemory, actions)
                 1 -> {
                     LaunchedEffect(Unit) { onHubShown() }
                     HubTab(state, settings, downloads, actions)
                 }
-                else -> ServerTab(state, settings, actions)
+                2 -> ServerTab(state, settings, actions)
+                else -> VoicesTab(state, voices, downloads, actions)
             }
         }
     }
@@ -336,7 +442,7 @@ private fun DownloadRow(download: ModelDownload, actions: ModelsActions) {
 }
 
 @Composable
-private fun PhoneTab(state: ModelsUiState, settings: AssistantSettingsState, downloads: Map<String, ModelDownload>, actions: ModelsActions) {
+private fun PhoneTab(state: ModelsUiState, settings: AssistantSettingsState, downloads: Map<String, ModelDownload>, inMemory: List<String>, actions: ModelsActions) {
     var delete by remember { mutableStateOf<LocalModel?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(actions::import) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -366,6 +472,7 @@ private fun PhoneTab(state: ModelsUiState, settings: AssistantSettingsState, dow
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
             }
         }
+        item { MemorySettings(settings, inMemory, actions) }
     }
     delete?.let { model ->
         AlertDialog(
@@ -375,6 +482,81 @@ private fun PhoneTab(state: ModelsUiState, settings: AssistantSettingsState, dow
             confirmButton = { TextButton(onClick = { actions.delete(model); delete = null }) { Text(stringResource(R.string.models_delete_confirm)) } },
             dismissButton = { TextButton(onClick = { delete = null }) { Text(stringResource(R.string.assistant_cancel)) } },
         )
+    }
+}
+
+/** How long models stay in memory, and which are there now. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MemorySettings(settings: AssistantSettingsState, inMemory: List<String>, actions: ModelsActions) {
+    Column(Modifier.padding(vertical = 8.dp)) {
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (inMemory.isEmpty()) stringResource(R.string.models_memory_none) else stringResource(R.string.models_memory, inMemory.joinToString()),
+                Modifier.weight(1f).padding(vertical = 12.dp),
+            )
+            if (inMemory.isNotEmpty()) TextButton(onClick = actions::freeMemory) { Text(stringResource(R.string.models_memory_free)) }
+        }
+        Small(stringResource(R.string.models_keep_help))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((millis, label) in listOf(0L to R.string.models_keep_0, 60_000L to R.string.models_keep_1, 300_000L to R.string.models_keep_5, 1_800_000L to R.string.models_keep_30)) {
+                FilterChip(selected = settings.keepMillis == millis, onClick = { actions.setKeepMillis(millis) }, label = { Text(stringResource(label)) })
+            }
+        }
+    }
+}
+
+/** Voice models: small, one language each except for Kokoro. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoicesTab(state: ModelsUiState, voices: VoiceSettingsState, downloads: Map<String, ModelDownload>, actions: ModelsActions) {
+    val offers = remember { VoiceOffer.sorted() }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        item {
+            Small(stringResource(R.string.voices_help), Modifier.padding(vertical = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.voices_speak_answers), Modifier.weight(1f))
+                Switch(checked = voices.speakAnswers, onCheckedChange = actions::setSpeakAnswers)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.models_wifi_only), Modifier.weight(1f))
+                Switch(checked = state.wifiOnly, onCheckedChange = actions::setWifiOnly)
+            }
+            HorizontalDivider()
+        }
+        items(offers, key = { it.fileName }) { offer ->
+            val name = offer.fileName
+            val local = voices.models.firstOrNull { it.fileName == name }
+            val used = local != null && voices.model == name
+            val download = downloads[name]
+            Row(Modifier.fillMaxWidth().clickable(enabled = local != null) { actions.useVoice(name, null) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (local != null) RadioButton(selected = used, onClick = { actions.useVoice(name, null) })
+                Column(Modifier.weight(1f)) {
+                    Text(offer.title)
+                    Small(listOf(if (offer.title.endsWith(offer.languages)) "" else offer.languages, ModelText.size(local?.bytes ?: offer.bytes), offer.license, offer.note).filter { it.isNotEmpty() }.joinToString(" · "))
+                    download?.error?.let { Small(it, color = MaterialTheme.colorScheme.error) }
+                }
+                if (local != null) {
+                    val playing = state.sampling == name
+                    IconButton(onClick = { actions.sample(name) }) {
+                        Icon(if (playing) Icons.Default.Stop else Icons.Default.PlayArrow, stringResource(if (playing) R.string.voices_sample_stop else R.string.voices_sample, offer.title))
+                    }
+                    IconButton(onClick = { actions.deleteVoice(name) }) { Icon(Icons.Default.Delete, stringResource(R.string.models_delete, offer.title)) }
+                } else if (download == null || download.error != null) {
+                    IconButton(onClick = { actions.downloadVoice(offer) }) { Icon(Icons.Default.Download, stringResource(R.string.models_download, offer.title)) }
+                }
+            }
+            if (download != null && download.error == null) DownloadRow(download, actions)
+            val names = voices.voices[name].orEmpty()
+            if (used && names.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = voices.voice == null, onClick = { actions.useVoice(name, null) }, label = { Text(stringResource(R.string.voices_automatic)) })
+                    for (voice in names) FilterChip(selected = voices.voice == voice.id, onClick = { actions.useVoice(name, voice.id) }, label = { Text(voice.title) })
+                }
+            }
+            HorizontalDivider()
+        }
     }
 }
 

@@ -249,7 +249,11 @@ internal fun ParamPickerDialog(
     val options by produceState<List<FieldOption>?>(null, picker) {
         val loaded = withContext(Dispatchers.Default) {
             runCatching {
-                if (picker == null) values.map(::plainOption) else fromApp(picker).ifEmpty { fieldOptions(context, picker) }
+                if (picker == null) values.map(::plainOption) else {
+                    val own = fromApp(picker)
+                    // the voice models are in one list with the phone's speech engines
+                    if (own.isEmpty() || picker == ParamPicker.TTS_ENGINE) own + fieldOptions(context, picker) else own
+                }
             }.getOrDefault(emptyList())
         }
         // never while the dialog is being composed: Compose would miss the change and go on showing "Loading"

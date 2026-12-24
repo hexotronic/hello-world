@@ -188,7 +188,7 @@ object AppModule {
     /** Audio, speech, vibration, flashlight and cameras (RESEARCH §26). */
     @Provides
     @Singleton
-    fun audioHost(@ApplicationContext context: Context): AudioHost = AndroidAudioHost(context)
+    fun audioHost(@ApplicationContext context: Context, voices: app.flowpilot.assistant.VoiceModel): AudioHost = AndroidAudioHost(context, voices)
 
     /** Network state, HTTP, ping, USB and infrared (RESEARCH §27). */
     @Provides

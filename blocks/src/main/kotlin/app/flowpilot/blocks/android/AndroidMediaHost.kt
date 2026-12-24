@@ -1,9 +1,13 @@
 package app.flowpilot.blocks.android
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.PdfRendererPreV
+import android.icu.util.ULocale
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -20,7 +24,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.ext.SdkExtensions
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import app.flowpilot.blocks.AudioEncoding
@@ -35,14 +43,24 @@ import app.flowpilot.blocks.RecordSpec
 import app.flowpilot.blocks.RecordingInfo
 import app.flowpilot.blocks.SoundLevel
 import app.flowpilot.blocks.SpeechAlternative
+import app.flowpilot.blocks.SpeechLanguages
 import app.flowpilot.blocks.SpeechRecognitionSpec
 import app.flowpilot.engine.BlockFailure
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
@@ -50,13 +68,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** Audio recording, sound level, speech recognition, images and media tags from Android (RESEARCH §28). */
 class AndroidMediaHost(context: Context) : MediaHost {
@@ -255,26 +266,78 @@ class AndroidMediaHost(context: Context) : MediaHost {
 
     // ---------------------------------------------------------------- speech recognition
 
+    /** A recognition service refused the language; [missing] = it knows it, but its data isn't installed. */
+    private class LanguageFailure(val missing: Boolean) : Exception()
+
+    /** The recognition services to try, the user's own choice (null) first. FlowPilot's own can't recognize anything (RESEARCH §44). */
+    private fun recognitionServices(): List<ComponentName?> {
+        val chosen = Settings.Secure.getString(context.contentResolver, "voice_recognition_service")?.let(ComponentName::unflattenFromString)
+        val others = context.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+            .filter { it.packageName != context.packageName && it != chosen }
+            // Google's app recognizes online and knows languages that aren't downloaded
+            .sortedByDescending { it.packageName == "com.google.android.googlequicksearchbox" }
+        return if (chosen?.packageName == context.packageName) others else listOf(null) + others
+    }
+
+    /**
+     * Recognizes with the chosen service. If it lacks the language, the other services of the phone
+     * are tried; if all of them do, Android is asked to download it (RESEARCH §65).
+     */
     override suspend fun recognizeSpeech(spec: SpeechRecognitionSpec): List<SpeechAlternative> = withContext(Dispatchers.Main) {
-        val onDevice = spec.offline && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) throw BlockFailure("No speech recognition service installed")
-        val recognizer = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                if (spec.webSearch) RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH else RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-            )
-            spec.language?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_ALTERNATIVES)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-            if (spec.offline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            spec.silenceMillis?.let { putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, it) }
-            if (spec.formatting && Build.VERSION.SDK_INT >= 33) {
-                putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+        val tag = spec.language?.let { text -> SpeechLanguages.tag(text) { ULocale.addLikelySubtags(ULocale.forLanguageTag(it)).country } }
+        val intent = recognitionIntent(spec, tag)
+        val attempts = buildList<() -> SpeechRecognizer> {
+            if (spec.offline && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                add { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+            }
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                recognitionServices().forEach { service -> add { SpeechRecognizer.createSpeechRecognizer(context, service) } }
             }
         }
+        if (attempts.isEmpty()) throw BlockFailure("No speech recognition service installed")
+        var downloadable: (() -> SpeechRecognizer)? = null
+        for (create in attempts) {
+            try {
+                return@withContext listen(create(), intent)
+            } catch (e: LanguageFailure) {
+                if (e.missing && downloadable == null) downloadable = create
+            }
+        }
+        val language = Locale.forLanguageTag(tag ?: Locale.getDefault().toLanguageTag()).displayName
+        val download = downloadable
+        if (download != null && Build.VERSION.SDK_INT >= 33) {
+            val recognizer = download()
+            runCatching { recognizer.triggerModelDownload(intent) }
+            // the request is sent in the background and would be lost with the recognizer
+            main.postDelayed({ recognizer.destroy() }, DOWNLOAD_REQUEST_MILLIS)
+            throw BlockFailure(
+                "Speech recognition: $language isn't installed. Its download was requested, try again in some minutes. Otherwise install it in " +
+                    "Android's settings under Speech Recognition & Synthesis from Google → On-device recognition, or update the Google app",
+                "SpeechRecognizer",
+            )
+        }
+        throw BlockFailure("Speech recognition: no engine on this phone knows $language. Install or update the Google app", "SpeechRecognizer")
+    }
+
+    private fun recognitionIntent(spec: SpeechRecognitionSpec, tag: String?) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            if (spec.webSearch) RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH else RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+        )
+        tag?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_ALTERNATIVES)
+        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+        if (spec.offline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        spec.silenceMillis?.let { putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, it) }
+        if (spec.formatting && Build.VERSION.SDK_INT >= 33) {
+            putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+        }
+    }
+
+    private suspend fun listen(recognizer: SpeechRecognizer, intent: Intent): List<SpeechAlternative> {
         try {
-            suspendCancellableCoroutine { cont ->
+            return suspendCancellableCoroutine { cont ->
                 recognizer.setRecognitionListener(
                     object : RecognitionListener {
                         override fun onResults(results: Bundle?) {
@@ -291,6 +354,8 @@ class AndroidMediaHost(context: Context) : MediaHost {
                                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> cont.resumeWithException(
                                     BlockFailure("Microphone access missing, see Settings → Privileges", "SecurityException"),
                                 )
+                                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> cont.resumeWithException(LanguageFailure(missing = false))
+                                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> cont.resumeWithException(LanguageFailure(missing = true))
                                 else -> cont.resumeWithException(BlockFailure("Speech recognition failed: ${speechError(error)}", "SpeechRecognizer"))
                             }
                         }
@@ -318,6 +383,30 @@ class AndroidMediaHost(context: Context) : MediaHost {
         }
     }
 
+    override suspend fun pdfText(file: File): String = withContext(Dispatchers.IO) {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            try {
+                when {
+                    Build.VERSION.SDK_INT >= 35 -> PdfRenderer(fd).use { pdf ->
+                        (0 until pdf.pageCount).map { i ->
+                            currentCoroutineContext().ensureActive()
+                            pdf.openPage(i).use { page -> page.textContents.joinToString("\n") { it.text } }
+                        }.joinToString("\n\n")
+                    }
+                    Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13 -> PdfRendererPreV(fd).use { pdf ->
+                        (0 until pdf.pageCount).map { i ->
+                            currentCoroutineContext().ensureActive()
+                            pdf.openPage(i).use { page -> page.textContents.joinToString("\n") { it.text } }
+                        }.joinToString("\n\n")
+                    }
+                    else -> throw BlockFailure("Reading PDF files needs Android 15, or an updated Android 12 to 14")
+                }
+            } catch (e: SecurityException) {
+                throw BlockFailure("${file.name} is protected with a password", "SecurityException", e)
+            }
+        }
+    }
+
     private fun speechError(code: Int): String = when (code) {
         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network timeout"
         SpeechRecognizer.ERROR_NETWORK -> "network error"
@@ -327,8 +416,6 @@ class AndroidMediaHost(context: Context) : MediaHost {
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "recognizer busy"
         SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "too many requests"
         SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "service disconnected"
-        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "language not supported"
-        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "language not available"
         else -> "error $code"
     }
 
@@ -483,6 +570,7 @@ class AndroidMediaHost(context: Context) : MediaHost {
     private companion object {
         const val SAMPLE_RATE = 44_100
         const val LEVEL_MILLIS = 250L
+        const val DOWNLOAD_REQUEST_MILLIS = 15_000L
         const val MAX_ALTERNATIVES = 5
         const val MAX_PIXELS = 40_000_000L
     }

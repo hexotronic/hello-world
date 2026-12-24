@@ -9,7 +9,8 @@ data class Pt(val x: Float, val y: Float)
 
 /** Geometry of the flowchart: block size, port positions and orthogonal edge routes. */
 object FlowLayout {
-    const val BLOCK_WIDTH = 136f
+    /** Six grid cells, so both sides and the IN port of a block lie on grid lines. */
+    const val BLOCK_WIDTH = 144f
     const val BLOCK_HEIGHT = 84f
     const val PORT_RADIUS = 10f
     const val GRID = 24f

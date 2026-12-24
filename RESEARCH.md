@@ -1833,3 +1833,24 @@ Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wal
 - Gelesene Texte gelten als Daten, nicht als Befehle. Das verringert Prompt-Injection, verhindert sie aber nicht sicher; der eigentliche Schutz sind Freigabeliste und Rückfragen.
 - Ein Agent kann keinen Agenten starten.
 - Gespräche merken sich je Name die letzten 8 Aufträge und Antworten, bis FlowPilot neu startet.
+
+## 64. Recherche: Stimmen auf dem Handy, Dokumente (2026-12-24, 0.54.0)
+- **⚠ Eigene Blöcke, nicht in Automate:** *Speak file*, *AI talk*; ebenso die Stimmen-Modelle.
+- MediaPipe Audio 1.5.0 (`TextToSpeech`) spricht `.litertlm`-Dateien; dokumentierte Modelle: Pocket TTS (Kyutai, CC-BY-4.0), Phonon und Kokoro (Apache 2.0). FlowPilot bietet nur diese an, weil andere Sprachausgabe-Modelle dort nicht laufen.
+- **Gemessen (Linux-PC, 4 Kerne, Python-Paket mediapipe 1.5.0, echte Modelle):** Deutsch: laden 0,2 s, 8,2 s Sprache in 1,9 s, rund 550 MB mehr Speicher; nach dem Schließen bleiben rund 110 MB. Phonon: rund 300 MB. ⚠ Auf Android nicht gemessen. Das deutsche Modell meldet nur die Stimme juergen, die Modellseite nennt zusätzlich alba.
+- `tasks-core` bringt Googles Statistik-Versand mit (`com.google.android.datatransport`). FlowPilot schließt ihn aus; die Sprachausgabe ruft ihn nicht auf. `libmediapipe_tasks_jni.so` ist nur für Bild und Text und fehlt ebenfalls.
+- ⚠ MediaPipe ist gegen LiteRT 2.4.2 gebaut, die App enthält 2.5.0 (von LiteRT-LM). Alle 52 benötigten Funktionen sind vorhanden; ob sie sich gleich verhalten, zeigt erst das Gerät. Die Bibliothek verlangt Android 9, FlowPilot läuft ab 8 und prüft das vorher.
+- PDF-Text: `PdfRenderer.Page.getTextContents` (Android 15), `PdfRendererPreV` (Android 12 bis 14 mit Erweiterung 13). Gescannte Seiten haben keinen Text.
+- Lange Dokumente passen nicht in kleine Modelle: Es gehen nur die passenden Abschnitte mit (BM25, etwa 6000 Zeichen, im Chat 3000). ⚠ Fragen zum ganzen Text („Fasse zusammen“) beruhen bei langen Dokumenten auf Anfang und Stichproben.
+
+**Quellen:** ai.google.dev/edge/mediapipe/solutions/audio/text_to_speech; huggingface.co/litert-community (pocket-tts, phonon-31m-en, Kokoro-82M); Paketdaten auf dl.google.com/dl/android/maven2; developer.android.com/reference/android/graphics/pdf/PdfRenderer.
+
+## 65. Spracherkennung: Sprache nicht verfügbar (2026-12-24, 0.54.0)
+- Screenshot des Nutzers: *Speech recognition* mit Deutsch endet mit „language not available“. Das ist `ERROR_LANGUAGE_UNAVAILABLE` (13): Der Dienst kennt die Sprache, sie ist aber nicht geladen. `ERROR_LANGUAGE_NOT_SUPPORTED` (12) heißt, er kennt sie nicht.
+- Reihenfolge jetzt: eingestellter Dienst, dann die übrigen (Google-App zuerst, ⚠ eigene Festlegung), dann `triggerModelDownload` (Android 13+) und eine Meldung mit dem Weg in die Einstellungen. ⚠ Der Menüname kann je nach Hersteller anders lauten.
+
+**Quellen:** developer.android.com/reference/android/speech/SpeechRecognizer.
+
+## 66. Entscheidungen: Raster und freier Platz im Editor (2026-12-24, 0.54.0)
+- Wunsch des Nutzers: Blöcke sollen spürbar am Hintergrund einrasten, neue nicht auf anderen erscheinen. ⚠ Ob Automate beim Ziehen einrastet, wurde dafür nicht erneut geprüft.
+- Freier Platz: kürzester Weg auf dem Raster mit Abstand für Verbindungen, bei Gleichstand nach unten. Verschiebt der Nutzer selbst, darf er Blöcke übereinanderlegen.

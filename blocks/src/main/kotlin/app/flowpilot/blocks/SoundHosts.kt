@@ -151,6 +151,20 @@ data class SpeechSpec(
 /** A camera of the flashlight and camera blocks. */
 data class CameraEntry(val id: String, val facing: String, val hasFlash: Boolean)
 
+/** Voices that FlowPilot itself computes on the phone from a downloaded model (RESEARCH §64). */
+interface VoiceModels {
+    /** Fails with a readable message if [engine] can't speak [language]. */
+    suspend fun check(engine: String, language: String?)
+
+    /** Computes the speech and hands it over piece by piece: samples from -1 to 1, and their rate in Hz. */
+    suspend fun speak(engine: String, text: String, language: String?, rate: Double, output: suspend (FloatArray, Int) -> Unit)
+
+    companion object {
+        /** Start of engine names: voice: alone is the chosen voice, voice:file or voice:file#name a certain one. */
+        const val PREFIX = "voice:"
+    }
+}
+
 /** Text-to-speech engine: package and display name. */
 data class TtsEngine(val packageName: String, val label: String)
 
@@ -212,6 +226,7 @@ interface AudioHost {
 
     fun stopTone(key: String)
 
+    /** [SpeechSpec.engine] may also name a voice model of FlowPilot, see [VoiceModels]. */
     suspend fun speak(key: String, spec: SpeechSpec, wait: Boolean)
 
     fun stopSpeech(key: String)

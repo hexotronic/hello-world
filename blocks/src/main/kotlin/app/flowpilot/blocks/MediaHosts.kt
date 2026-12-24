@@ -122,6 +122,9 @@ interface MediaHost {
     /** Recognizes speech; an empty list if nothing was understood. */
     suspend fun recognizeSpeech(spec: SpeechRecognitionSpec): List<SpeechAlternative>
 
+    /** The text of a PDF [file]. */
+    suspend fun pdfText(file: File): String = throw app.flowpilot.engine.BlockFailure("PDF files can't be read here")
+
     /** Recordings currently running on the device (Android 7+). */
     fun recordings(): List<RecordingInfo>
 

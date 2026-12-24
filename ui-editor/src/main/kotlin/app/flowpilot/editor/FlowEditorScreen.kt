@@ -116,6 +116,8 @@ fun FlowEditorScreen(
     var selectionMenuOpen by remember { mutableStateOf(false) }
     /** Selection mode (Automate video V10): the selected block numbers; empty = normal mode. */
     var selectionState by remember { mutableStateOf(emptySet<Int>()) }
+    /** A block just added, until the view shows it. */
+    var added by remember { mutableStateOf<Int?>(null) }
     var highlighted by remember { mutableStateOf<Int?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val flow = state.flow
@@ -162,6 +164,13 @@ fun FlowEditorScreen(
             selectionState = ids.toSet()
             confirm(plural(message, ids.size))
         }
+    }
+
+    // a new block gets a free place, which can be outside the view
+    LaunchedEffect(added, flow) {
+        val block = added?.let(flow::block) ?: return@LaunchedEffect
+        viewport.reveal(Pt(block.x.toFloat() + FlowLayout.BLOCK_WIDTH / 2, block.y.toFloat() + FlowLayout.BLOCK_HEIGHT / 2), density)
+        added = null
     }
 
     BackHandler(enabled = selection.isNotEmpty()) { selectionState = emptySet() }
@@ -418,6 +427,7 @@ fun FlowEditorScreen(
                     (center.y - FlowLayout.BLOCK_HEIGHT / 2).toDouble(),
                 )
                 dialog = id?.let { EditorDialog.Edit(it) }
+                added = id
             },
             onDismiss = { dialog = null },
         )

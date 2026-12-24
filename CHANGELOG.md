@@ -2,6 +2,31 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.54.0] – 2026-12-24 – Eigene Stimmen, Dokumente vorlesen und befragen, sparsame Modelle
+### Hinzugefügt
+- Reiter **Voices** unter *AI models*: kleine Sprachausgabe-Modelle, die ohne Internet auf dem Handy laufen (Pocket TTS für 7 Sprachen, auch Deutsch; Phonon; Kokoro). Laden, Probe hören, Stimme wählen, löschen.
+- *Speak*, *Speak to file*: Diese Stimmen stehen im Feld **Engine** zur Auswahl.
+- *Speak file*: liest Text, Markdown, HTML, PDF, Word (docx), OpenDocument (odt) und EPUB vor, auf Wunsch ab einer Stelle.
+- *AI talk*: Gespräch per Sprache, auf Wunsch über ein Dokument. Endet, wenn niemand etwas sagt, oder bei „stop“ oder „danke“.
+- *AI ask*, *AI decision?*: Feld **File**.
+- Assistent: Mikrofon, Dokument anhängen und befragen, Dokument vorlesen, Antworten vorlesen.
+- Editor: Ein neuer, eingefügter oder verdoppelter Block bekommt den nächsten freien Platz und wird sichtbar.
+
+### Geändert
+- KI-Modelle werden erst bei der ersten Frage geladen und danach wieder entladen: nach einstellbarer Zeit (Standard 1 Minute, Stimmen höchstens 10 s), beim Verlassen der App und bei Speichermangel. Gespräche gehen danach weiter. *On phone* zeigt, was gerade im Speicher ist.
+- Beim Löschen eines Modells verschwinden auch seine vorbereiteten Zwischendaten.
+- Editor: Blöcke rasten schon beim Ziehen an den Linien des Hintergrunds ein (24 statt 12 dp) und sind genau 6 Kästchen breit.
+
+### Behoben
+- *Speech recognition*: „language not available“. FlowPilot probiert jetzt auch die anderen Erkennungsdienste, fordert das fehlende Sprachpaket an und erklärt, was zu tun ist. Sprachen gehen auch als Name („German“) oder ohne Land („de“). Maximum silence 0 bedeutet Standard statt Fehler.
+- Ein gestoppter Flow konnte einen Fehler der KI ins Log schreiben.
+
+### Tests
+- `DocumentTextTest`, `AiTalkBlockTest`, `LazyModelTest`, `AssistantModelTest`; `FlowEditsTest` und `ModelsScreenTest` erweitert.
+
+### Doku
+- `RESEARCH.md` §64 bis §66, `ARCHITECTURE.md` (E35 bis E37), `MISSING.md`, `docs/AI_PROMPT.md`.
+
 ## [0.53.0] – 2026-12-24 – KI-Agent als Block, Modellauswahl mit Hugging Face
 ### Hinzugefügt
 - *AI agent?*: der Assistent als Block. Die KI bekommt einen Auftrag und erledigt ihn in Schritten mit den im Assistenten freigegebenen Blöcken, auf Wunsch auch über den Bildschirm (lesen, tippen, scrollen, Text eingeben). YES = erledigt, NO = nicht geschafft oder Limit erreicht. Ausgaben: Antwort, Schritte, gebauter Flow.

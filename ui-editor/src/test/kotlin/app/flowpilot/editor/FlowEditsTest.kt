@@ -25,7 +25,7 @@ class FlowEditsTest {
     @Test
     fun `snap rounds to grid and clamps at zero`() {
         assertEquals(24.0, FlowEdits.snap(19.0))
-        assertEquals(12.0, FlowEdits.snap(17.9))
+        assertEquals(0.0, FlowEdits.snap(11.9))
         assertEquals(0.0, FlowEdits.snap(-40.0))
     }
 
@@ -44,7 +44,8 @@ class FlowEditsTest {
         assertEquals(4, id)
         assertEquals(5, flow.nextBlockNumber)
         val b = flow.block(4)!!
-        assertEquals(36.0, b.x)
+        // (24, 48) on the grid is covered by other blocks: the nearest free place is beside them
+        assertEquals(168.0, b.x)
         assertEquals(48.0, b.y)
     }
 
@@ -78,7 +79,8 @@ class FlowEditsTest {
         assertEquals(base.block(2)!!.params, copy.params)
         assertEquals(base.block(2)!!.outputs, copy.outputs)
         assertTrue(copy.exits.isEmpty())
-        assertEquals(216.0, copy.y)
+        // right below is block 3, so the copy goes below that
+        assertEquals(0.0 to 360.0, copy.x to copy.y)
         assertNull(FlowEdits.duplicateBlock(base, 42))
     }
 
@@ -141,8 +143,8 @@ class FlowEditsTest {
         assertEquals(next + 2, flow.nextBlockNumber)
         val a = flow.block(ids[0])!!
         val b = flow.block(ids[1])!!
-        assertEquals(300.0 to 600.0, a.x to a.y)
-        assertEquals(300.0 to 720.0, b.x to b.y)
+        assertEquals(312.0 to 600.0, a.x to a.y)
+        assertEquals(312.0 to 720.0, b.x to b.y)
         assertEquals(mapOf(Port.OK to ids[1]), a.exits)
         assertEquals(base.block(2)!!.params, b.params)
         assertEquals(base.block(2)!!.outputs, b.outputs)
@@ -155,5 +157,28 @@ class FlowEditsTest {
         val (flow, ids) = FlowEdits.pasteBlocks(base, emptyList(), 0.0, 0.0)
         assertSame(base, flow)
         assertTrue(ids.isEmpty())
+    }
+
+    @Test
+    fun `a new block never covers another one`() {
+        var flow = Flow(id = "f", title = "F")
+        // always at the same place, the center of the view
+        repeat(12) { flow = FlowEdits.addBlock(flow, "date_time.delay", 200.0, 300.0).first }
+        for (a in flow.blocks) for (b in flow.blocks) if (a.id < b.id) {
+            assertTrue(kotlin.math.abs(a.x - b.x) >= FlowLayout.BLOCK_WIDTH || kotlin.math.abs(a.y - b.y) >= FlowLayout.BLOCK_HEIGHT, "$a covers $b")
+        }
+        assertTrue(flow.blocks.all { it.x >= 0 && it.y >= 0 && it.x % FlowEdits.SNAP == 0.0 && it.y % FlowEdits.SNAP == 0.0 })
+        // the first stays where it was wanted, the second goes below it
+        assertEquals(192.0 to 312.0, flow.blocks[0].let { it.x to it.y })
+        assertEquals(192.0 to 432.0, flow.blocks[1].let { it.x to it.y })
+    }
+
+    @Test
+    fun `pasted blocks keep their arrangement and cover nothing`() {
+        val copied = listOf(Block(1, "date_time.delay", x = 0.0, y = 0.0), Block(2, "date_time.delay", x = 192.0, y = 120.0))
+        val (flow, ids) = FlowEdits.pasteBlocks(Flow(id = "f", title = "F", blocks = copied, nextBlockNumber = 3), copied, 0.0, 0.0)
+        val (a, b) = ids.map { flow.block(it)!! }
+        assertEquals(192.0 to 120.0, b.x - a.x to b.y - a.y)
+        assertEquals(0.0 to 0.0, FlowEdits.freeShift(flow.copy(blocks = copied), listOf(a.x to a.y, b.x to b.y)))
     }
 }

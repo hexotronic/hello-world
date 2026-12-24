@@ -93,7 +93,7 @@ class FlowEditorControllerTest {
         assertEquals(0.0, c.state.value.flow.block(1)!!.x)
         c.setLocked(false)
         c.moveBlock(1, 300.0, 300.0)
-        assertEquals(300.0, c.state.value.flow.block(1)!!.x)
+        assertEquals(312.0, c.state.value.flow.block(1)!!.x)
     }
 
     @Test

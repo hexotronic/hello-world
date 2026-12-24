@@ -609,6 +609,9 @@ class FakeMedia : MediaHost {
     val levels = MutableSharedFlow<Double>(replay = 1)
     var speech: List<SpeechAlternative> = emptyList()
     var speechFailure: BlockFailure? = null
+
+    /** Said one after the other, before [speech]; then nothing, if anything was queued. */
+    val speechQueue = ArrayDeque<String>()
     val speechSpecs = mutableListOf<SpeechRecognitionSpec>()
     var active: List<RecordingInfo> = emptyList()
     private val activeChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
@@ -652,6 +655,7 @@ class FakeMedia : MediaHost {
     override suspend fun recognizeSpeech(spec: SpeechRecognitionSpec): List<SpeechAlternative> {
         speechSpecs += spec
         speechFailure?.let { throw it }
+        speechQueue.removeFirstOrNull()?.let { return listOf(SpeechAlternative(it, 1.0)) }
         return speech
     }
 

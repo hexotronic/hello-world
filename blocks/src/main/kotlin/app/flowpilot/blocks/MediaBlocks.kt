@@ -202,7 +202,7 @@ class SpeechRecognitionBlock(private val media: MediaHost) : BlockDefinition {
     override val description = "Records speech and transcribes it into text. The fiber pauses until the user stops " +
         "speaking. Spoken texts holds alternative interpretations, the most likely first; confidence scores holds a " +
         "score per interpretation (1 high, 0 low, -1 unknown). Not every device has a speech recognition engine; if " +
-        "the language isn't supported, install it in the engine's settings."
+        "the language isn't installed, FlowPilot tries the other engines on the phone and asks for its download."
     override val category = BlockCategory.CAMERA_SOUND
     override val kind = BlockKind.ACTION
     override val permissions = listOf(MediaPermissions.recordAudio)
@@ -214,7 +214,7 @@ class SpeechRecognitionBlock(private val media: MediaHost) : BlockDefinition {
         ParamSpec("formatting", "Formatting", ParamType.BOOLEAN, Value.FALSE,
             help = "Add punctuation and capitalization, if the engine supports it. Android 13+."),
         ParamSpec("silence", "Maximum silence duration", ParamType.DURATION,
-            help = "Silence that ends the speech; default depends on the engine (about 0.5 s)."),
+            help = "Silence that ends the speech; default (or 0) depends on the engine, about 0.5 s."),
         ParamSpec("offline", "Offline", ParamType.BOOLEAN, Value.FALSE, help = "Use only on-device recognition, if the engine supports it."),
     )
     override val outputs = listOf(
@@ -225,14 +225,14 @@ class SpeechRecognitionBlock(private val media: MediaHost) : BlockDefinition {
 
     override suspend fun execute(ctx: BlockContext): Port {
         val silence = ctx.number("silence", "Maximum silence duration")
-        if (silence != null && silence <= 0) invalidArgument("Maximum silence duration", "must be greater than 0")
+        if (silence != null && silence < 0) invalidArgument("Maximum silence duration", "must not be negative")
         val model = ctx.textOrNull("model") ?: "free_form"
         if (model != "free_form" && model != "web_search") invalidArgument("Model", "unknown '$model'")
         val spec = SpeechRecognitionSpec(
             language = ctx.textOrNull("language"),
             webSearch = model == "web_search",
             formatting = ctx.param("formatting").truthy,
-            silenceMillis = silence?.let { (it * 1000).toLong() },
+            silenceMillis = silence?.takeIf { it > 0 }?.let { (it * 1000).toLong() },
             offline = ctx.param("offline").truthy,
         )
         val results = ctx.waitFor { media.recognizeSpeech(spec) }

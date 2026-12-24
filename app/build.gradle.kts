@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "app.flowpilot"
         versionCode = 1
-        versionName = "0.53.0"
+        versionName = "0.54.0"
     }
 
     buildTypes {
@@ -26,6 +26,11 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+    }
+
+    packaging {
+        // for MediaPipe's image and text tasks only
+        jniLibs.excludes += "**/libmediapipe_tasks_jni.so"
     }
 
     buildFeatures {
@@ -51,6 +56,13 @@ dependencies {
     implementation(project(":blocks"))
     // on-device language model of the assistant (RESEARCH §56)
     implementation(libs.litertlm.android)
+    // voices computed on the phone (RESEARCH §64)
+    implementation(libs.mediapipe.audio) {
+        // Google's usage statistics; speech doesn't need them, and nothing should leave the phone
+        exclude(group = "com.google.android.datatransport")
+        // LiteRT-LM brings the same library (libLiteRt.so) in the variant litert-ynnpack
+        exclude(group = "com.google.ai.edge.litert", module = "litert")
+    }
     implementation(project(":data"))
     implementation(project(":ui-editor"))
 

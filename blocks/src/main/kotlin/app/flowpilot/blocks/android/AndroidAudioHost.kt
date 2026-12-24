@@ -14,7 +14,9 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaMetadata
 import android.media.MediaPlayer
 import android.media.ToneGenerator
@@ -46,20 +48,11 @@ import app.flowpilot.blocks.PlayerMethod
 import app.flowpilot.blocks.SoundSpec
 import app.flowpilot.blocks.SpeechSpec
 import app.flowpilot.blocks.TtsEngine
+import app.flowpilot.blocks.VoiceModels
+import app.flowpilot.blocks.WavFormat
 import app.flowpilot.engine.BlockFailure
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -68,9 +61,30 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Audio, speech, vibration, flashlight and camera state from Android (RESEARCH §26). */
-class AndroidAudioHost(context: Context) : AudioHost {
+class AndroidAudioHost(context: Context, private val voices: VoiceModels? = null) : AudioHost {
     private val context = context.applicationContext
     private val audio: AudioManager get() = context.getSystemService(AudioManager::class.java)
     private val cameraManager: CameraManager get() = context.getSystemService(CameraManager::class.java)
@@ -573,7 +587,90 @@ class AndroidAudioHost(context: Context) : AudioHost {
         return tts
     }
 
+    // FlowPilot's own voices: one speaks at a time, the others wait in line like with Android's engines
+
+    private val voiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val voiceLine = Mutex()
+    private val voiceJobs = ConcurrentHashMap<String, MutableSet<Job>>()
+
+    private fun voice(spec: SpeechSpec): VoiceModels? =
+        if (spec.engine?.startsWith(VoiceModels.PREFIX) == true) voices ?: throw BlockFailure("Voice models aren't available") else null
+
+    private suspend fun speakVoice(voices: VoiceModels, key: String, spec: SpeechSpec, wait: Boolean) {
+        voices.check(spec.engine!!, spec.language)
+        val job = voiceScope.async(start = CoroutineStart.LAZY) { voiceLine.withLock { playVoice(voices, spec) } }
+        val jobs = voiceJobs.getOrPut(key) { ConcurrentHashMap.newKeySet() }
+        jobs += job
+        job.invokeOnCompletion { jobs -= job }
+        job.start()
+        if (!wait) return
+        try {
+            job.await()
+        } catch (e: CancellationException) {
+            // either Speak stop ended the speech, or this fiber itself was stopped
+            job.cancel()
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private suspend fun playVoice(voices: VoiceModels, spec: SpeechSpec) {
+        val focus = requestFocus(spec.focus, spec.stream)
+        var track: AudioTrack? = null
+        var frames = 0
+        try {
+            voices.speak(spec.engine!!, spec.text, spec.language, spec.rate) { samples, rate ->
+                val player = track ?: AudioTrack.Builder()
+                    .setAudioAttributes(attributes(spec.stream))
+                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(maxOf(rate * Float.SIZE_BYTES / 2, AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build().also {
+                        track = it
+                        it.setVolume(spec.volume.toFloat().coerceIn(0f, 1f))
+                        it.play()
+                    }
+                var done = 0
+                while (done < samples.size) {
+                    currentCoroutineContext().ensureActive()
+                    val n = player.write(samples, done, minOf(rate / 10, samples.size - done), AudioTrack.WRITE_BLOCKING)
+                    if (n <= 0) throw BlockFailure("The speech can't be played (error $n)", "AudioTrack")
+                    done += n
+                    frames += n
+                }
+            }
+            // everything is computed, but the last words are still being played
+            track?.let { player ->
+                player.stop()
+                val until = SystemClock.elapsedRealtime() + 3_000
+                while (player.playbackHeadPosition < frames && SystemClock.elapsedRealtime() < until) delay(30)
+            }
+        } finally {
+            track?.let { runCatching { it.pause(); it.flush() }; it.release() }
+            focus?.let { audio.abandonAudioFocusRequest(it) }
+        }
+    }
+
+    private suspend fun voiceToFile(voices: VoiceModels, spec: SpeechSpec, file: File) = withContext(Dispatchers.IO) {
+        voices.check(spec.engine!!, spec.language)
+        file.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw BlockFailure("Can't create directory ${it.path}") }
+        RandomAccessFile(file, "rw").use { out ->
+            out.setLength(0)
+            out.write(ByteArray(WavFormat.HEADER))
+            var sampleRate = 24_000
+            var bytes = 0
+            voices.speak(spec.engine, spec.text, spec.language, spec.rate) { samples, rate ->
+                sampleRate = rate
+                val pcm = WavFormat.pcm16(samples)
+                out.write(pcm)
+                bytes += pcm.size
+            }
+            out.seek(0)
+            out.write(WavFormat.header(bytes, sampleRate))
+        }
+    }
+
     override suspend fun speak(key: String, spec: SpeechSpec, wait: Boolean) {
+        voice(spec)?.let { return speakVoice(it, key, spec, wait) }
         val tts = prepare(spec)
         val id = "fp-${utteranceIds.incrementAndGet()}"
         val params = Bundle().apply {
@@ -600,6 +697,7 @@ class AndroidAudioHost(context: Context) : AudioHost {
     }
 
     override fun stopSpeech(key: String) {
+        voiceJobs.remove(key)?.forEach { it.cancel() }
         val ids = speaking.remove(key) ?: return
         if (synchronized(ids) { ids.isEmpty() }) return
         // TextToSpeech can only stop everything of an engine; the fiber's speech is among it
@@ -607,6 +705,10 @@ class AndroidAudioHost(context: Context) : AudioHost {
     }
 
     override suspend fun speakToFile(spec: SpeechSpec, file: File): File {
+        voice(spec)?.let {
+            voiceToFile(it, spec, file)
+            return file
+        }
         val tts = prepare(spec)
         withContext(Dispatchers.IO) {
             file.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw BlockFailure("Can't create directory ${it.path}") }

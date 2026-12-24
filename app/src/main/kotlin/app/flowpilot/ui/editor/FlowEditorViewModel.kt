@@ -4,25 +4,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowpilot.assistant.AssistantSettings
 import app.flowpilot.assistant.ModelIds
+import app.flowpilot.assistant.VoiceSettings
 import app.flowpilot.assistant.serverModels
+import app.flowpilot.blocks.VoiceModels
 import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.LoadedFlow
 import app.flowpilot.di.ApplicationScope
 import app.flowpilot.editor.EditorState
+import app.flowpilot.editor.FieldOption
 import app.flowpilot.editor.FlowEditorActions
 import app.flowpilot.editor.FlowEditorController
 import app.flowpilot.engine.BlockRegistry
 import app.flowpilot.engine.FlowEngine
+import app.flowpilot.engine.FlowUris
 import app.flowpilot.model.Block
 import app.flowpilot.model.Flow
-import app.flowpilot.model.Port
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.coroutines.flow.first
-import app.flowpilot.model.ParamValue
 import app.flowpilot.model.FlowValidator
-import app.flowpilot.engine.FlowUris
-import app.flowpilot.editor.FieldOption
+import app.flowpilot.model.ParamValue
+import app.flowpilot.model.Port
 import app.flowpilot.settings.AppSettings
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -37,9 +36,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 sealed interface EditorScreenState {
     data object Loading : EditorScreenState
@@ -61,6 +63,7 @@ class FlowEditorViewModel @AssistedInject constructor(
     private val settings: AppSettings,
     private val engine: FlowEngine,
     private val assistant: AssistantSettings,
+    private val voices: VoiceSettings,
 ) : ViewModel(), FlowEditorActions {
 
     @AssistedFactory
@@ -138,6 +141,17 @@ class FlowEditorViewModel @AssistedInject constructor(
         val state = assistant.state.value
         val server = if (state.savedServerUrl.isBlank()) emptyList() else runCatching { serverModels(state.savedServerUrl) }.getOrDefault(emptyList())
         return state.models.map { FieldOption(it.title, it.fileName, it.origin) } + server.map { FieldOption(it, ModelIds.ofServer(it), "Server") }
+    }
+
+    /** The voice models on the phone, for fields that take a speech engine. */
+    fun voiceOptions(): List<FieldOption> {
+        val state = voices.state.value
+        if (state.models.isEmpty()) return emptyList()
+        return listOf(FieldOption("Voice chosen in AI models", VoiceModels.PREFIX, "FlowPilot")) + state.models.flatMap { model ->
+            val names = state.voices[model.fileName].orEmpty()
+            if (names.size < 2) listOf(FieldOption(model.title, VoiceModels.PREFIX + model.fileName, model.origin))
+            else names.map { FieldOption(it.title, "${VoiceModels.PREFIX}${model.fileName}#${it.id}", model.title) }
+        }
     }
 
     /** Entries for fields that take a flow of the user. */

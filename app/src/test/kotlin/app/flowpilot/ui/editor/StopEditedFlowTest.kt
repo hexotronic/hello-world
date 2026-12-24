@@ -71,6 +71,7 @@ class StopEditedFlowTest {
             val viewModel = FlowEditorViewModel(
                 "f", repository, registry, scope, AppSettings(ApplicationProvider.getApplicationContext<Context>()), engine,
                 app.flowpilot.assistant.AssistantSettings(ApplicationProvider.getApplicationContext()),
+                app.flowpilot.assistant.VoiceSettings(ApplicationProvider.getApplicationContext()),
             )
             advanceTimeBy(1_000)
             assertTrue(engine.isRunning("f"))

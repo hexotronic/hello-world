@@ -45,6 +45,8 @@ data class AssistantSettingsState(
     /** The server's address, kept while the phone's model is in use. */
     val savedServerUrl: String = "",
     val models: List<LocalModel> = emptyList(),
+    /** How long an unused model stays in memory. */
+    val keepMillis: Long = 60_000,
 ) {
     val ready: Boolean get() = serverUrl != null || modelName != null
 }
@@ -73,6 +75,7 @@ class AssistantSettings @Inject constructor(@param:ApplicationContext private va
             serverModel = prefs.getString(KEY_SERVER_MODEL, "").orEmpty(),
             savedServerUrl = server,
             models = models,
+            keepMillis = prefs.getLong(KEY_KEEP, 60_000),
         )
     }
 
@@ -114,6 +117,22 @@ class AssistantSettings @Inject constructor(@param:ApplicationContext private va
         reload()
     }
 
+    fun setKeepMillis(millis: Long) {
+        prefs.edit().putLong(KEY_KEEP, millis).apply()
+        reload()
+    }
+
+    /** Where the runtime keeps prepared data of the model [fileName] so that it loads faster; Android may clear it. */
+    fun cacheFor(fileName: String): File = File(context.cacheDir, "models/$fileName").apply { mkdirs() }
+
+    /** Prepared data can be as large as the model itself. */
+    fun clearCache(fileName: String) {
+        if (fileName.isEmpty() || '/' in fileName) return
+        File(context.cacheDir, "models/$fileName").deleteRecursively()
+        // up to 0.53.0 it was next to other temporary files
+        context.cacheDir.listFiles().orEmpty().filter { it.isFile && it.name.startsWith(fileName) }.forEach { it.delete() }
+    }
+
     /** Copies a picked model file (.litertlm / .task) into the app and uses it; [progress] gets 0..1. */
     suspend fun importModel(uri: Uri, progress: (Float) -> Unit): String = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
@@ -151,6 +170,7 @@ class AssistantSettings @Inject constructor(@param:ApplicationContext private va
 
     fun removeModel(fileName: String) {
         if ('/' !in fileName) modelDirs().forEach { File(it, fileName).delete() }
+        clearCache(fileName)
         reload()
     }
 
@@ -160,6 +180,7 @@ class AssistantSettings @Inject constructor(@param:ApplicationContext private va
         const val DOWNLOAD_DIR = "models"
         private const val KEY_MODEL = "model"
         private const val KEY_ALLOWED = "allowed"
+        private const val KEY_KEEP = "keep_millis"
         private const val KEY_GPU = "gpu"
         private const val KEY_SERVER = "server"
         private const val KEY_SERVER_ON = "server_on"

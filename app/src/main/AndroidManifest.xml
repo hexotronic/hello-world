@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- voice models need Android 9, which VoiceModel checks before it touches the library -->
+    <uses-sdk tools:overrideLibrary="com.google.mediapipe.tasks.audio, com.google.mediapipe.tasks.core" />
 
     <!-- engine in the foreground while flows run (RESEARCH.md §12.1) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

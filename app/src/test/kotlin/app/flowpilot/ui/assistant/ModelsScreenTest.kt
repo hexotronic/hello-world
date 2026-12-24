@@ -14,6 +14,9 @@ import app.flowpilot.assistant.HubSort
 import app.flowpilot.assistant.LocalModel
 import app.flowpilot.assistant.ModelDownload
 import app.flowpilot.assistant.ModelIds
+import app.flowpilot.assistant.VoiceEntry
+import app.flowpilot.assistant.VoiceOffer
+import app.flowpilot.assistant.VoiceSettingsState
 import app.flowpilot.ui.theme.FlowPilotTheme
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
@@ -47,6 +50,13 @@ class ModelsScreenTest {
         override fun import(uri: Uri) { calls += "import" }
         override fun loadServer(url: String) { calls += "load $url" }
         override fun useServer(url: String, model: String) { calls += "server $url $model" }
+        override fun downloadVoice(offer: VoiceOffer) { calls += "voice ${offer.path}" }
+        override fun useVoice(fileName: String, voice: String?) { calls += "use voice $voice" }
+        override fun sample(fileName: String) { calls += "sample" }
+        override fun deleteVoice(fileName: String) { calls += "delete voice" }
+        override fun setSpeakAnswers(on: Boolean) { calls += "speak $on" }
+        override fun setKeepMillis(millis: Long) { calls += "keep $millis" }
+        override fun freeMemory() { calls += "free" }
     }
     private val gemma = HubModel("litert-community/gemma-4-E2B-it-litert-lm", 2_132_906, "apache-2.0")
     private val locked = HubModel("litert-community/Gemma3-1B-IT", 11_696, "gemma", gated = true)
@@ -89,5 +99,29 @@ class ModelsScreenTest {
         compose.onNodeWithText("Server").assertIsSelected()
         compose.onNodeWithText("qwen3:8b").performClick()
         assertEquals(listOf("server http://pc:11434/v1 qwen3:8b"), calls)
+    }
+
+    @Test
+    fun `voices are downloaded, tried and chosen`() {
+        val english = VoiceOffer.ALL.first { "phonon" in it.path }.fileName
+        val voices = VoiceSettingsState(
+            models = listOf(LocalModel(english, 87_205_888)), model = english,
+            voices = mapOf(english to listOf(VoiceEntry("freya", "en-US"), VoiceEntry("lukas", "en-US"))),
+        )
+        compose.setContent { FlowPilotTheme { ModelsScreen(state, settings, emptyMap(), actions, {}, 3, voices = voices) } }
+        captureScreenRoboImage("build/outputs/roborazzi/models_voices.png")
+        compose.onNodeWithContentDescription("Download Pocket TTS German").performClick()
+        compose.onNodeWithContentDescription("Listen to Phonon").performClick()
+        compose.onNodeWithText("Lukas (English (United States))").performClick()
+        assertEquals(listOf("voice pocket_tts_de_int8.litertlm", "sample", "use voice lukas"), calls)
+    }
+
+    @Test
+    fun `memory can be freed and its use limited`() {
+        compose.setContent { FlowPilotTheme { ModelsScreen(state, settings, emptyMap(), actions, {}, 0, inMemory = listOf("small.litertlm")) } }
+        captureScreenRoboImage("build/outputs/roborazzi/models_memory.png")
+        compose.onNodeWithText("Free").performClick()
+        compose.onNodeWithText("Not at all").performClick()
+        assertEquals(listOf("free", "keep 0"), calls)
     }
 }

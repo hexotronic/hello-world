@@ -82,6 +82,9 @@ internal enum class AiFormat(val id: String, val label: String, val rule: String
 internal val PROMPT = ParamSpec("prompt", "Prompt", ParamType.TEXT, multiline = true, help = "What the AI should do or answer.")
 internal val INPUT = ParamSpec("input", "Input", ParamType.ANY,
     help = "What it's about, e.g. the output of another block: text, or an array or dictionary, which the AI gets as JSON. Default is none.")
+internal val AI_FILE = ParamSpec("file", "File", ParamType.TEXT, picker = ParamPicker.FILE,
+    help = "Document it's about: text, Markdown, HTML, PDF, Word (docx), OpenDocument (odt) or EPUB. Of a long one, the AI gets the " +
+        "passages that match the prompt, about 6000 characters. Needs the privilege access all files. Default is none.")
 internal val INSTRUCTIONS = ParamSpec("instructions", "Instructions", ParamType.TEXT, multiline = true,
     help = "How the AI should behave, e.g. its role or language. Default is none.")
 
@@ -108,6 +111,10 @@ internal fun BlockContext.aiInput(): String? = when (val v = param("input")) {
 internal fun AiFormat.rule(choices: List<String>) =
     if (this == AiFormat.CHOICE) rule + " " + choices.joinToString(", ") { JsonPrimitive(it).toString() } else rule
 
+/** The text of the document in the argument File that matters for [question]; null = no file. */
+private suspend fun BlockContext.aiFile(documents: DocumentReader?, question: String): String? =
+    if (text("file").isNullOrBlank()) null else (documents ?: throw BlockFailure("Files can't be read here")).read(this).let { DocumentText.passages(it, question) }
+
 /** The arguments Answer as and Choices. */
 internal fun BlockContext.aiFormat(): Pair<AiFormat, List<String>> {
     val id = text("format") ?: AiFormat.TEXT.id
@@ -121,9 +128,9 @@ internal fun BlockContext.aiFormat(): Pair<AiFormat, List<String>> {
 }
 
 /** Asks the model once, and a second time if the reply isn't in [format]. */
-private suspend fun BlockContext.askAi(host: AiHost, format: AiFormat, choices: List<String>): Value {
+private suspend fun BlockContext.askAi(host: AiHost, documents: DocumentReader?, format: AiFormat, choices: List<String>): Value {
     val prompt = text("prompt")?.trim()?.ifEmpty { null } ?: invalidArgument("Prompt", "is required")
-    val input = aiInput()
+    val input = listOfNotNull(aiInput(), waitFor { aiFile(documents, prompt) }).joinToString("\n\n").ifEmpty { null }
     val rule = format.rule(choices)
     val instructions = listOfNotNull(
         text("instructions")?.trim()?.ifEmpty { null },
@@ -144,7 +151,7 @@ private suspend fun BlockContext.askAi(host: AiHost, format: AiFormat, choices: 
 }
 
 /** AI ask: a language model answers a prompt; its answer goes into a variable. */
-class AiAskBlock(private val host: AiHost) : BlockDefinition {
+class AiAskBlock(private val host: AiHost, private val documents: DocumentReader? = null) : BlockDefinition {
     override val typeId = "general.ai_ask"
     override val displayName = "AI ask"
     override val description = "Lets an AI (language model) answer a prompt, e.g. summarize, translate, sort or extract, " +
@@ -154,6 +161,7 @@ class AiAskBlock(private val host: AiHost) : BlockDefinition {
     override val params = listOf(
         PROMPT,
         INPUT,
+        AI_FILE,
         FORMAT,
         CHOICES,
         INSTRUCTIONS,
@@ -165,26 +173,26 @@ class AiAskBlock(private val host: AiHost) : BlockDefinition {
 
     override suspend fun execute(ctx: BlockContext): Port {
         val (format, choices) = ctx.aiFormat()
-        ctx.setOutput("answer", ctx.askAi(host, format, choices))
+        ctx.setOutput("answer", ctx.askAi(host, documents, format, choices))
         return Port.OK
     }
 }
 
 /** AI decision?: a language model answers a question with yes or no. */
-class AiDecisionBlock(private val host: AiHost) : BlockDefinition {
+class AiDecisionBlock(private val host: AiHost, private val documents: DocumentReader? = null) : BlockDefinition {
     override val typeId = "general.ai_decision"
     override val displayName = "AI decision?"
     override val description = "Lets an AI (language model) decide a yes or no question, e.g. whether a message is urgent, " +
         "optionally about the output of another block. " + WHERE
     override val category = BlockCategory.GENERAL
     override val kind = BlockKind.DECISION
-    override val params = listOf(PROMPT.copy(label = "Question", help = "A question to be answered with yes or no."), INPUT, INSTRUCTIONS, MODEL)
+    override val params = listOf(PROMPT.copy(label = "Question", help = "A question to be answered with yes or no."), INPUT, AI_FILE, INSTRUCTIONS, MODEL)
 
     override fun summary(block: Block) = block.paramText("prompt")?.let { "AI: ${it.lineSequence().first()}" } ?: displayName
 
     override suspend fun execute(ctx: BlockContext): Port =
-        if (ctx.askAi(host, AiFormat.YES_NO, emptyList()) == Value.TRUE) Port.YES else Port.NO
+        if (ctx.askAi(host, documents, AiFormat.YES_NO, emptyList()) == Value.TRUE) Port.YES else Port.NO
 }
 
-internal fun aiBlocks(host: AiHost, agent: AgentHost = AgentHost.NONE, dialogs: DialogHost? = null, screen: AccessibilityHost? = null): List<BlockDefinition> =
-    listOf(AiAskBlock(host), AiDecisionBlock(host), AiAgentBlock(host, agent, dialogs, screen))
+internal fun aiBlocks(host: AiHost, agent: AgentHost = AgentHost.NONE, dialogs: DialogHost? = null, screen: AccessibilityHost? = null, documents: DocumentReader? = null): List<BlockDefinition> =
+    listOf(AiAskBlock(host, documents), AiDecisionBlock(host, documents), AiAgentBlock(host, agent, dialogs, screen))

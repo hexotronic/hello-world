@@ -101,6 +101,15 @@ class ViewportState {
         offset = Offset(viewSize.width / 2f - p.x * density * scale, viewSize.height / 2f - p.y * density * scale)
     }
 
+    /** Centers the view on [p] unless it's already well visible. */
+    fun reveal(p: Pt, density: Float) {
+        if (viewSize == IntSize.Zero) return
+        val x = p.x * density * scale + offset.x
+        val y = p.y * density * scale + offset.y
+        val margin = FlowLayout.BLOCK_WIDTH / 2 * density * scale
+        if (x < margin || y < margin || x > viewSize.width - margin || y > viewSize.height - margin) centerOn(p, density)
+    }
+
     /** Flowchart position (dp) shown at the center of the view. */
     fun center(density: Float): Pt = Pt(
         (viewSize.width / 2f - offset.x) / (scale * density),
@@ -264,9 +273,22 @@ fun FlowchartCanvas(
         }
     }
 
+    /** The way of a dragged [block] on the background grid: it jumps from line to line instead of sliding. */
+    fun onGrid(block: Block, d: Pt): Pt = shifted(d).let {
+        Pt((FlowEdits.snapFree(block.x + it.x) - block.x).toFloat(), (FlowEdits.snapFree(block.y + it.y) - block.y).toFloat())
+    }
+
+    val gridStep = moving?.let { (id, d) -> flow.block(id)?.let { onGrid(it, d) } }
+    // a light tick for each grid line, not for the place where the drag begins
+    var lastStep by remember { mutableStateOf<Pt?>(null) }
+    LaunchedEffect(gridStep) {
+        if (gridStep != null && lastStep != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        lastStep = gridStep
+    }
+
     // the flow as shown: the dragged block at its current place
-    val shown = moving?.let { (id, d) ->
-        val total = shifted(d)
+    val shown = moving?.let { (id, _) ->
+        val total = gridStep ?: Pt(0f, 0f)
         flow.copy(blocks = flow.blocks.map { if (it.id == id) it.copy(x = it.x + total.x, y = it.y + total.y) else it })
     } ?: flow
     val hidden = connection?.sources?.toSet().orEmpty()
@@ -314,7 +336,7 @@ fun FlowchartCanvas(
             val inColor = EditorColors.inPort(neon.dark)
             for (block in flow.blocks) {
                 key(block.id) {
-                    val displacement = moving?.takeIf { it.first == block.id }?.second?.let(::shifted)
+                    val displacement = moving?.takeIf { it.first == block.id }?.let { gridStep }
                     BlockNode(
                         block = block,
                         registry = registry,

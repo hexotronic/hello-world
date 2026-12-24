@@ -34,10 +34,10 @@ data class ModelDownload(val fileName: String, val doneBytes: Long, val totalByt
  * after its size and checksum were right.
  */
 @Singleton
-class ModelDownloads @Inject constructor(@param:ApplicationContext private val context: Context, private val settings: AssistantSettings) {
+class ModelDownloads @Inject constructor(@param:ApplicationContext private val context: Context, private val settings: AssistantSettings, private val voices: VoiceSettings) {
     private val manager = context.getSystemService(DownloadManager::class.java)
 
-    /** file name → "download id|size|sha256" */
+    /** file name → "download id|size|sha256|folder"; without folder it's a language model */
     private val prefs = context.getSharedPreferences("model_downloads", Context.MODE_PRIVATE)
     private val mutex = Mutex()
     private val _state = MutableStateFlow<Map<String, ModelDownload>>(emptyMap())
@@ -45,21 +45,22 @@ class ModelDownloads @Inject constructor(@param:ApplicationContext private val c
 
     val active: Boolean get() = prefs.all.isNotEmpty()
 
-    suspend fun start(fileName: String, file: HubFile, url: String, wifiOnly: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun start(fileName: String, file: HubFile, url: String, wifiOnly: Boolean, voice: Boolean = false) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            if (prefs.contains(fileName) || settings.file(fileName) != null) return@withLock
-            val dir = settings.downloadDir() ?: throw IOException("The phone's storage isn't available")
+            if (prefs.contains(fileName) || (if (voice) voices.file(fileName) else settings.file(fileName)) != null) return@withLock
+            val folder = if (voice) VoiceSettings.DIR else AssistantSettings.DOWNLOAD_DIR
+            val dir = context.getExternalFilesDir(folder) ?: throw IOException("The phone's storage isn't available")
             if (file.bytes > dir.usableSpace) throw IOException("Not enough free storage: the model needs ${ModelText.size(file.bytes)}")
             val part = fileName + AssistantSettings.PARTIAL
             File(dir, part).delete()
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle(fileName.substringAfterLast('~'))
-                .setDestinationInExternalFilesDir(context, AssistantSettings.DOWNLOAD_DIR, part)
+                .setDestinationInExternalFilesDir(context, folder, part)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setAllowedOverMetered(!wifiOnly)
                 .setAllowedOverRoaming(false)
             val id = manager.enqueue(request)
-            prefs.edit().putString(fileName, "$id|${file.bytes}|${file.sha256}").apply()
+            prefs.edit().putString(fileName, "$id|${file.bytes}|${file.sha256}|$folder").apply()
             _state.value += fileName to ModelDownload(fileName, 0, file.bytes)
         }
         refresh()
@@ -99,8 +100,12 @@ class ModelDownloads @Inject constructor(@param:ApplicationContext private val c
         }
     }
 
+    /** The folder in the app's storage the download [name] goes to. */
+    private fun folder(name: String) = prefs.getString(name, null)?.split('|')?.getOrNull(3) ?: AssistantSettings.DOWNLOAD_DIR
+
     private fun finish(name: String, bytes: Long, sha: String) {
-        val dir = settings.downloadDir() ?: return
+        val folder = folder(name)
+        val dir = context.getExternalFilesDir(folder) ?: return
         val part = File(dir, name + AssistantSettings.PARTIAL)
         when {
             !part.isFile -> fail(name, bytes, "The downloaded file is gone")
@@ -111,7 +116,7 @@ class ModelDownloads @Inject constructor(@param:ApplicationContext private val c
                 forget(name)
                 _state.value -= name
                 // the first model is used at once, later ones on request
-                if (settings.state.value.ready) settings.reload() else settings.useModel(name)
+                if (folder == VoiceSettings.DIR) voices.reload() else if (settings.state.value.ready) settings.reload() else settings.useModel(name)
             }
         }
     }
@@ -123,9 +128,10 @@ class ModelDownloads @Inject constructor(@param:ApplicationContext private val c
 
     /** Ends the service's record of the download, which also deletes the unfinished file. */
     private fun forget(name: String) {
+        val folder = folder(name)
         prefs.getString(name, null)?.let { manager.remove(it.substringBefore('|').toLong()) }
         prefs.edit().remove(name).apply()
-        settings.downloadDir()?.let { File(it, name + AssistantSettings.PARTIAL).delete() }
+        context.getExternalFilesDir(folder)?.let { File(it, name + AssistantSettings.PARTIAL).delete() }
     }
 
     private fun note(status: Int, reason: Int) = when {
