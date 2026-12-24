@@ -1,8 +1,5 @@
 package app.flowpilot.ui.assistant
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -31,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -81,7 +78,6 @@ data class AssistantUiState(
     val entries: List<ChatEntry> = emptyList(),
     val busy: Boolean = false,
     val status: String? = null,
-    val importProgress: Float? = null,
 )
 
 @HiltViewModel
@@ -136,9 +132,13 @@ class AssistantViewModel @Inject constructor(
         chat = null
     }
 
-    fun setServer(url: String, model: String) {
-        settings.setServer(url, model)
-        newChat()
+    private var usedModel: Triple<String?, String?, String>? = null
+
+    /** Starts a new chat if the chosen model isn't the one of the conversation. */
+    fun modelChanged() {
+        val now = settings.state.value.let { Triple(it.modelName, it.serverUrl, it.serverModel) }
+        if (usedModel != null && usedModel != now) newChat()
+        usedModel = now
     }
 
     /** A new conversation: also picks up changed block permissions. */
@@ -146,20 +146,6 @@ class AssistantViewModel @Inject constructor(
         chat?.close()
         chat = null
         _state.value = AssistantUiState()
-    }
-
-    fun importModel(uri: Uri) {
-        viewModelScope.launch {
-            _state.update { it.copy(importProgress = 0f) }
-            val message = try {
-                newChat()
-                model.unload()
-                "Model ${settings.importModel(uri) { p -> _state.update { it.copy(importProgress = p) } }} ready"
-            } catch (e: Exception) {
-                e.message ?: e.toString()
-            }
-            _state.update { it.copy(importProgress = null, status = message) }
-        }
     }
 
     fun setAllowed(types: Set<String>) {
@@ -174,14 +160,14 @@ class AssistantViewModel @Inject constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
+fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit, onModels: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.state.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var permissions by rememberSaveable { mutableStateOf(false) }
-    var serverDialog by rememberSaveable { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importModel) }
+    // another model was chosen: the open conversation belongs to the old one
+    LaunchedEffect(settings.modelName, settings.serverUrl, settings.serverModel) { viewModel.modelChanged() }
     val list = rememberLazyListState()
     LaunchedEffect(state.entries.size) { if (state.entries.isNotEmpty()) list.animateScrollToItem(state.entries.lastIndex) }
 
@@ -196,8 +182,7 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.assistant_menu)) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.assistant_pick_model)) }, onClick = { menu = false; picker.launch(arrayOf("*/*")) })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.assistant_server)) }, onClick = { menu = false; serverDialog = true })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.assistant_models)) }, onClick = { menu = false; onModels() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.assistant_blocks, settings.allowed.size)) }, onClick = { menu = false; permissions = true })
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (settings.gpu) R.string.assistant_gpu_on else R.string.assistant_gpu_off)) },
@@ -211,8 +196,7 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            state.importProgress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
-            val source = settings.serverUrl?.let { "${settings.serverModel.ifBlank { "server" }} @ $it" } ?: settings.modelName
+            val source = settings.serverUrl?.let { "${settings.serverModel.ifBlank { "server" }} @ $it" } ?: settings.modelName?.substringAfterLast('~')
             val hint = when {
                 source == null -> stringResource(R.string.assistant_no_model)
                 settings.allowed.isEmpty() -> stringResource(R.string.assistant_no_blocks, source)
@@ -224,6 +208,7 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item { Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)) }
+                if (source == null) item { Button(onClick = onModels) { Text(stringResource(R.string.assistant_get_model)) } }
                 items(state.entries) { entry -> ChatBubble(entry) }
             }
             state.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp)) }
@@ -244,23 +229,6 @@ fun AssistantRoute(viewModel: AssistantViewModel, onBack: () -> Unit) {
                 }
             }
         }
-    }
-    if (serverDialog) {
-        var url by rememberSaveable { mutableStateOf(settings.serverUrl.orEmpty()) }
-        var name by rememberSaveable { mutableStateOf(settings.serverModel) }
-        AlertDialog(
-            onDismissRequest = { serverDialog = false },
-            title = { Text(stringResource(R.string.assistant_server)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.assistant_server_help), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(stringResource(R.string.assistant_server_url)) }, singleLine = true)
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.assistant_server_model)) }, singleLine = true)
-                }
-            },
-            confirmButton = { TextButton(onClick = { viewModel.setServer(url, name); serverDialog = false }) { Text(stringResource(R.string.assistant_save)) } },
-            dismissButton = { TextButton(onClick = { viewModel.setServer("", ""); serverDialog = false }) { Text(stringResource(R.string.assistant_use_phone)) } },
-        )
     }
     if (permissions) {
         BlockPermissionsDialog(viewModel.registry, settings.allowed, onDismiss = { permissions = false }) {

@@ -418,6 +418,7 @@ object AndroidBlocks {
         plugins: PluginHost = PluginHost.NONE,
         adb: AdbHost = AdbHost.NONE,
         ai: AiHost = AiHost.NONE,
+        agent: AgentHost = AgentHost.NONE,
     ): BlockRegistry =
         BlockRegistry(
             StandardBlocks.all + package2(ui, interfaces) + package3(ui, phone) + package4(ui, content) + package5(sensors) +
@@ -430,6 +431,6 @@ object AndroidBlocks {
                 screeningBlocks(phone, screening) + mailBlocks(content) + mmsBlocks(phone, content) +
                 shareBlocks(ui, content, share) + storageBlocks(content) + ftpBlocks(content) +
                 appExtraBlocks(shells, profiles, launch) + powerExtraBlocks(shells, media, content.storage) +
-                pluginBlocks(plugins) + adbBlocks(shells, adb, { content.storage.root.path }, content.io) + aiBlocks(ai),
+                pluginBlocks(plugins) + adbBlocks(shells, adb, { content.storage.root.path }, content.io) + aiBlocks(ai, agent, ui.dialogs, a11y.ui),
         )
 }

@@ -2,6 +2,9 @@ package app.flowpilot.ui.editor
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.flowpilot.assistant.AssistantSettings
+import app.flowpilot.assistant.ModelIds
+import app.flowpilot.assistant.serverModels
 import app.flowpilot.data.FlowRepository
 import app.flowpilot.data.LoadedFlow
 import app.flowpilot.di.ApplicationScope
@@ -57,6 +60,7 @@ class FlowEditorViewModel @AssistedInject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     private val settings: AppSettings,
     private val engine: FlowEngine,
+    private val assistant: AssistantSettings,
 ) : ViewModel(), FlowEditorActions {
 
     @AssistedFactory
@@ -127,6 +131,13 @@ class FlowEditorViewModel @AssistedInject constructor(
         if (before == null || sameBehavior(before, now) || !engine.isRunning(flowId)) return false
         engine.stop(flowId)
         return true
+    }
+
+    /** Entries for the field Model of the AI blocks: the phone's models, then the server's. */
+    suspend fun modelOptions(): List<FieldOption> {
+        val state = assistant.state.value
+        val server = if (state.savedServerUrl.isBlank()) emptyList() else runCatching { serverModels(state.savedServerUrl) }.getOrDefault(emptyList())
+        return state.models.map { FieldOption(it.title, it.fileName, it.origin) } + server.map { FieldOption(it, ModelIds.ofServer(it), "Server") }
     }
 
     /** Entries for fields that take a flow of the user. */

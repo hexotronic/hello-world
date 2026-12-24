@@ -266,6 +266,10 @@ object AppModule {
         extras: ExtraUiHosts,
         server: HttpServerHub,
         assistant: AssistantModel,
+        assistantSettings: app.flowpilot.assistant.AssistantSettings,
+        flows: FlowRepository,
+        // the engine itself needs the registry
+        engine: javax.inject.Provider<FlowEngine>,
     ): BlockRegistry {
         // custom interfaces (widgets) are shown through Android's RemoteViews
         AndroidInterfaceRenderer.install(context)
@@ -279,16 +283,26 @@ object AppModule {
             profiles = app.flowpilot.blocks.android.AndroidProfileHost(context, shells.privileged),
             plugins = app.flowpilot.blocks.android.AndroidPluginHost(context),
             adb = app.flowpilot.blocks.android.AndroidAdbHost(context),
-            ai = { instructions ->
+            ai = { instructions, model, examples ->
                 try {
-                    assistant.newChat(instructions, emptyList())
+                    assistant.newChat(instructions, examples, model)
                 } catch (e: IllegalStateException) {
                     if (e is CancellationException) throw e
                     throw BlockFailure(e.message ?: "The AI model can't be used", cause = e)
                 }
             },
+            agent = object : app.flowpilot.blocks.AgentHost {
+                override val engine: FlowEngine get() = engine.get()
+                override fun allowed() = assistantSettings.state.value.allowed
+                override suspend fun saveFlow(flow: app.flowpilot.model.Flow) = flows.save(flow.copy(id = flows.freshId(), createdAt = null))
+                override val ownPackage = context.packageName
+            },
         )
     }
+
+    @Provides
+    @Singleton
+    fun modelHub(hub: app.flowpilot.assistant.HuggingFaceHub): app.flowpilot.assistant.ModelHub = hub
 
     @Provides
     @Singleton

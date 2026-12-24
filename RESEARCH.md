@@ -1816,3 +1816,20 @@ Gelesen: die Automate-Seiten dream_setup, dream_created, wallpaper_setup und wal
 - Kontaktauswahl über `ACTION_PICK`: Android gibt nur den gewählten Eintrag frei, es braucht kein Kontakte-Privileg. WLAN-Namen brauchen Standort-Privileg und eingeschalteten Standort.
 
 **Quellen:** ai.google.dev/edge/litert-lm/android; developer.android.com/reference/android/hardware/SensorManager, …/develop/sensors-and-location/sensors/sensors_environment; llamalab.com/automate/doc/block/.
+
+## 62. Recherche: Modelle von Hugging Face (2026-12-24, 0.53.0)
+- Suche: `GET huggingface.co/api/models?filter=litert-lm&search=…&sort=downloads|trendingScore|lastModified`, mit `expand[]` für Dateien, Zugang und Aufgabe. Dateigrößen und SHA-256 stehen in `/api/models/<id>/tree/main`. Ohne Anmeldung gelten Limits (gemessen: 500 API-Abfragen je 5 Minuten; dazu ein nicht beziffertes Download-Kontingent je IP-Adresse).
+- Auf dem Handy läuft nur das Format LiteRT-LM (`.litertlm`). FlowPilot blendet Sprach- und Embedding-Modelle sowie Dateien für einzelne Chips, NPU und Browser aus. ⚠ Das geschieht über Aufgabe und Dateinamen; ein unpassendes Modell kann durchrutschen. Am 24.12.2026 blieben 79 der 100 beliebtesten übrig.
+- Gesperrte Modelle antworten mit 401. Der Token geht nur an huggingface.co; der Download selbst nutzt die Adresse, auf die Hugging Face weiterleitet. Bei gesperrten Modellen verbirgt die Schnittstelle die Prüfsumme, dort wird nur die Größe geprüft.
+- Download über Androids `DownloadManager`. Er kann nur in den externen App-Speicher schreiben.
+- ⚠ Faustregel „zu groß“: Datei größer als der halbe Arbeitsspeicher. Eigene Schätzung, nicht gemessen.
+
+**Quellen:** huggingface.co/docs/hub/api, …/docs/hub/models-gated; Antworten der Schnittstelle selbst; developer.android.com/reference/android/app/DownloadManager.Request.
+
+## 63. Entscheidungen: AI agent? (2026-12-24, 0.53.0)
+- **⚠ Eigener Block, nicht in Automate.** Mit dem Nutzer abgestimmt: ein Block mit allen Optionen; Rechte aus dem Assistenten; Rückfrage einstellbar, Standard nur bei Riskantem; Bildschirm als Wahlmöglichkeit.
+- Riskant ist alles, was nicht auf einer festen Liste harmloser Blöcke steht. Neue Blöcke fragen also von selbst. *App start* gilt nur ohne Adresse oder Aktion als harmlos.
+- Bildschirm: nummerierte Elemente statt Ansichtsbaum. Rückfrage einmal pro App und bei Knöpfen wie Senden oder Kaufen. ⚠ Diese Knöpfe werden nur auf Deutsch und Englisch erkannt. In Einstellungen, Play Store, Banking- und Bezahl-Apps wird jede Berührung gefragt (⚠ Erkennung am Paketnamen). Passwortfelder und FlowPilot selbst sind tabu.
+- Gelesene Texte gelten als Daten, nicht als Befehle. Das verringert Prompt-Injection, verhindert sie aber nicht sicher; der eigentliche Schutz sind Freigabeliste und Rückfragen.
+- Ein Agent kann keinen Agenten starten.
+- Gespräche merken sich je Name die letzten 8 Aufträge und Antworten, bis FlowPilot neu startet.

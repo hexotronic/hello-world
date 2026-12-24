@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Abc
@@ -359,6 +360,7 @@ object BlockIcons {
         "flow.fiber_stopped" to Icons.Outlined.HourglassEmpty,
         "flow.failure_catch" to Icons.Filled.Shield,
         "flow.log_append" to Icons.AutoMirrored.Filled.Notes,
+        "general.ai_agent" to Icons.Filled.SmartToy,
         "general.ai_ask" to Icons.Filled.AutoAwesome,
         "general.ai_decision" to Icons.Filled.Psychology,
         "general.variable_set" to Icons.Filled.DataObject,

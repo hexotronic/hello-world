@@ -158,6 +158,7 @@
     <string name="picker_no_app">No app for this choice is installed</string>
     <string name="picker_none_wifi">No networks. Needs the location privilege, and Wi-Fi and location switched on.</string>
     <string name="picker_none_calendar">No calendars. Needs the calendar privilege.</string>
+    <string name="picker_none_ai_model">No AI models yet. Get one in Assistant → Models.</string>
     <string name="picker_none_account">No accounts yet. The block Account generic add creates one.</string>
     <string name="folder_select">Select folder</string>
     <string name="folder_no_access">FlowPilot may not see all folders yet. Allow access to all files in Settings → Privileges.</string>

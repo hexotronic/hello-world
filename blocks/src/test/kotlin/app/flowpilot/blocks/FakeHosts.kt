@@ -1445,12 +1445,12 @@ class FakeBluetooth : BluetoothHost {
 
 /** Engine with all FlowPilot blocks on the test scheduler; clock starts 2026-12-09T20:00:00Z. */
 @OptIn(ExperimentalCoroutinesApi::class)
-fun TestScope.engineWith(fakes: Fakes): FlowEngine {
+fun TestScope.engineWith(fakes: Fakes, ai: AiHost = AiHost.NONE, agent: AgentHost = AgentHost.NONE): FlowEngine {
     val scope = CoroutineScope(SupervisorJob())
     backgroundScope.coroutineContext.job.invokeOnCompletion { scope.cancel() }
     val dispatcher = StandardTestDispatcher(testScheduler)
     return FlowEngine(
-        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch, fakes.plugins, fakes.adb),
+        registry = AndroidBlocks.registry(fakes.hosts, fakes.phoneHosts, fakes.contentHosts.copy(io = dispatcher), fakes.sensors, fakes.bluetooth, fakes.shells, fakes.switches, fakes.power, fakes.apps, fakes.location, fakes.audio, fakes.net, fakes.media, fakes.camera, fakes.personal, fakes.deviceUi, fakes.a11y, fakes.sys, fakes.extras, fakes.server, fakes.entries, fakes.interfaces, fakes.nfc, fakes.screening, fakes.share, fakes.profiles, fakes.launch, fakes.plugins, fakes.adb, ai, agent),
         parentScope = scope,
         dispatcher = dispatcher,
         clock = EngineClock { 1_796_846_400_000L + testScheduler.currentTime },

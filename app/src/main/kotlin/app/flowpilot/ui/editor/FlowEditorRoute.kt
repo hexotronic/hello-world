@@ -40,6 +40,7 @@ fun FlowEditorRoute(viewModel: FlowEditorViewModel, onBack: () -> Unit) {
                     ParamPicker.FLOW_BEGINNING -> viewModel.flowOptions(beginnings = true)
                     ParamPicker.ACCOUNT -> AccountManager.get(context).getAccountsByType(AndroidCredentialHost.accountType(context))
                         .map { FieldOption(it.name, it.name, "") }
+                    ParamPicker.AI_MODEL -> viewModel.modelOptions()
                     else -> emptyList()
                 }
             },

@@ -90,7 +90,7 @@ internal fun fieldOptions(context: Context, picker: ParamPicker): List<FieldOpti
     // chosen in another app, see rememberContactPicker
     ParamPicker.PHONE, ParamPicker.EMAIL, ParamPicker.SOUND -> emptyList()
     // LocalFieldOptions
-    ParamPicker.FLOW, ParamPicker.FLOW_BEGINNING, ParamPicker.ACCOUNT -> emptyList()
+    ParamPicker.FLOW, ParamPicker.FLOW_BEGINNING, ParamPicker.ACCOUNT, ParamPicker.AI_MODEL -> emptyList()
     ParamPicker.CHANNEL -> context.getSystemService(NotificationManager::class.java).notificationChannels
         .map { FieldOption(it.name.toString().ifBlank { it.id }, it.id) }
     ParamPicker.LANGUAGE -> Locale.getAvailableLocales().asSequence()
@@ -247,11 +247,13 @@ internal fun ParamPickerDialog(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val options by produceState<List<FieldOption>?>(null, picker) {
-        value = withContext(Dispatchers.Default) { 
+        val loaded = withContext(Dispatchers.Default) {
             runCatching {
                 if (picker == null) values.map(::plainOption) else fromApp(picker).ifEmpty { fieldOptions(context, picker) }
             }.getOrDefault(emptyList())
         }
+        // never while the dialog is being composed: Compose would miss the change and go on showing "Loading"
+        withContext(Dispatchers.Main) { value = loaded }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -295,6 +297,7 @@ internal fun ParamPickerDialog(
                                     ParamPicker.WIFI -> R.string.picker_none_wifi
                                     ParamPicker.CALENDAR -> R.string.picker_none_calendar
                                     ParamPicker.ACCOUNT -> R.string.picker_none_account
+                                    ParamPicker.AI_MODEL -> R.string.picker_none_ai_model
                                     else -> R.string.picker_field_none
                                 },
                             ),

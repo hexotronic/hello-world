@@ -167,6 +167,9 @@ enum class ParamPicker {
 
     /** Accounts added by Account generic add; the name goes into the field. */
     ACCOUNT,
+
+    /** The AI models on the phone and on the assistant's server. */
+    AI_MODEL,
 }
 
 /**

@@ -26,8 +26,10 @@ class AiBlocksTest {
     private val sent = mutableListOf<String>()
     private var instructions = ""
     private var closed = 0
+    private var usedModel: String? = null
 
-    private val host = AiHost { given ->
+    private val host = AiHost { given, model, _ ->
+        usedModel = model
         instructions = given
         object : LlmChat {
             override suspend fun send(message: String): String {
@@ -86,8 +88,10 @@ class AiBlocksTest {
     fun `decision takes yes and no`() = runTest {
         replies += "Yes."
         assertEquals(listOf("yes"), run("general.ai_decision", "prompt" to fixed("Urgent?")).logged())
+        assertNull(usedModel)
         replies += "**No**, it isn't."
-        assertEquals(listOf("no"), run("general.ai_decision", "prompt" to fixed("Urgent?")).logged())
+        assertEquals(listOf("no"), run("general.ai_decision", "prompt" to fixed("Urgent?"), "model" to fixed("server:big")).logged())
+        assertEquals("server:big", usedModel)
     }
 
     @Test

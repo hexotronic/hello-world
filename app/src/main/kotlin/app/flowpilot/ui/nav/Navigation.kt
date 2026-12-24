@@ -38,6 +38,10 @@ data object SettingsKey : NavKey
 @Serializable
 data object AssistantKey : NavKey
 
+/** Choosing the assistant's AI model. */
+@Serializable
+data object ModelsKey : NavKey
+
 /** Back stack and screens (Navigation 3). Every entry gets its own ViewModel store. */
 @Composable
 fun FlowPilotNavigation(registry: BlockRegistry, alwaysEditFlowchart: () -> Boolean = { false }) {
@@ -92,6 +96,13 @@ fun FlowPilotNavigation(registry: BlockRegistry, alwaysEditFlowchart: () -> Bool
             entry<AssistantKey> {
                 app.flowpilot.ui.assistant.AssistantRoute(
                     viewModel = hiltViewModel<app.flowpilot.ui.assistant.AssistantViewModel>(),
+                    onBack = { backStack.removeLastOrNull() },
+                    onModels = { backStack.add(ModelsKey) },
+                )
+            }
+            entry<ModelsKey> {
+                app.flowpilot.ui.assistant.ModelsRoute(
+                    viewModel = hiltViewModel<app.flowpilot.ui.assistant.ModelsViewModel>(),
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

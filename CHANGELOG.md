@@ -2,6 +2,28 @@
 
 Format: neueste Einträge oben. Phasen gemäß Projektplan (0 Recherche … 6 Feinschliff).
 
+## [0.53.0] – 2026-12-24 – KI-Agent als Block, Modellauswahl mit Hugging Face
+### Hinzugefügt
+- *AI agent?*: der Assistent als Block. Die KI bekommt einen Auftrag und erledigt ihn in Schritten mit den im Assistenten freigegebenen Blöcken, auf Wunsch auch über den Bildschirm (lesen, tippen, scrollen, Text eingeben). YES = erledigt, NO = nicht geschafft oder Limit erreicht. Ausgaben: Antwort, Schritte, gebauter Flow.
+- Optionen: Input, Rückfragen vor Aktionen (nur Riskantes / immer / nie), Fragen an den Nutzer, Flows bauen, Antwortform, Gespräch fortsetzen, Anweisungen, Modell, Schritt- und Zeitlimit, Schritte ins Log.
+- Fenster **AI models** (Assistent → ⋮ → Models…) mit drei Reitern: *On phone*, *Hugging Face* (Suche, Sortierung, Größe, Lizenz, Download) und *Server* (Liste der Modelle von Ollama, LM Studio …).
+- Downloads laufen im Hintergrund weiter und setzen nach Verbindungsabbruch fort; Größe und Prüfsumme werden kontrolliert. Zugangs-Token für gesperrte Modelle, verschlüsselt gespeichert.
+- *AI ask*, *AI decision?*, *AI agent?*: Feld **Model** mit Auswahlliste.
+
+### Geändert
+- Mehrere Modelle können gleichzeitig auf dem Handy liegen. Die Serveradresse bleibt gespeichert, wenn man zum Handy-Modell wechselt.
+
+### Behoben
+- Der Wechsel zwischen CPU und GPU wirkte erst nach einem Neustart der App.
+- Ein gestoppter Assistent ließ den gerade laufenden Block weiterlaufen.
+- Ein Modellwechsel konnte das Modell schließen, während ein Flow noch auf eine Antwort wartete.
+
+### Tests
+- `AiAgentBlockTest`, `ModelHubTest`, `ModelsScreenTest`.
+
+### Doku
+- `RESEARCH.md` §62 und §63, `ARCHITECTURE.md` (E33, E34), `MISSING.md`, `docs/AI_PROMPT.md`.
+
 ## [0.52.0] – 2026-12-24 – KI-Blöcke, neue Sensoren, Auswahl fast überall
 ### Hinzugefügt
 - *AI ask*: Ein Sprachmodell beantwortet einen Prompt, auf Wunsch über die Ausgabe eines anderen Blocks (**Input**). Antwort als Text, Zahl, Ja/Nein, eine von mehreren Möglichkeiten oder Dictionary/Array (JSON); sie landet in einer Variable.
